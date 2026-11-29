@@ -379,6 +379,12 @@ class CommandRegistrationMixin:
         description = plugin_data.get("description", "")
         tags = plugin_data.get("tags", [])
         execute_command = tool.get("execute_command", "")
+        yaml_args = plugin_data.get("args")
+        if not isinstance(yaml_args, dict):
+            if yaml_args is not None:
+                print_warn(f"Addon '{name}' declares a non-mapping args block; ignoring it.")
+            yaml_args = {}
+        yaml_args = {str(key): str(value) for key, value in yaml_args.items()}
         addon_category = plugin_data.get("category", YAML_PLUGIN_CATEGORY)
         addon_os = normalise_os(plugin_data.get("os"), default=ANY_OS)
         addon_trigger = normalise_trigger(plugin_data.get("trigger"))
@@ -447,6 +453,7 @@ class CommandRegistrationMixin:
                             execute_command,
                             {**self.params, **param_values},
                             cli_args,
+                            defaults=yaml_args,
                         ).strip()
                         if install_path:
                             if args:

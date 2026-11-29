@@ -1,6 +1,6 @@
 ---
 name: lazyaddon-creator
-description: Create a working LazyOwn lazyaddon YAML from a GitHub URL in one shot. Knows the exact schema, placeholder allowlist, install/execute/C2 staging semantics and validation rules.
+description: Create a working LazyOwn lazyaddon YAML from a GitHub URL in one shot. Knows the exact schema, placeholder allowlist, runtime --argN argument rendering, install/execute/C2 staging semantics and validation rules.
 version: 1.0.0
 author: LazyOwn RedTeam
 license: MIT
@@ -129,6 +129,36 @@ tool:
   - **Secrets are never placeholders** (visible in `ps`): tokens, secret keys and
     passwords travel via env vars (`AZURE_ARM_TOKEN`, `K8S_TOKEN`, …) or free args,
     and the description must say so.
+- **Runtime arguments (`--argN`)** — per-invocation values passed on the command
+  line map to `{argN}` placeholders WITHOUT declaring anything in the addon YAML:
+  `myaddon --arg1 value1 --arg2 value2` renders every `{arg1}`/`{arg2}` occurrence
+  in `execute_command`. Contract (single home `core/addon_args.py`, pinned by
+  `tests/test_addon_args.py`):
+  - Resolution order per token: CLI `--argN` > the addon YAML optional `args:`
+    defaults block > live shell params (classic keys). A `{{argN}}`/`{argN}` token
+    that resolves NOWHERE is **dropped entirely together with a directly
+    preceding pure flag token** (`-w {arg1}` disappears as a unit) — never
+    rendered empty, so no dangling flags.
+  - Runtime `argN` values are `shlex.quote`-ed (one argument is one shell word);
+    classic placeholders keep the historical raw substitution. Control
+    characters in any supplied value abort with `ValueError`.
+  - `--` stops extraction; the remaining tokens are appended as free args.
+    `--name=value` and `--name value` both work; last occurrence wins.
+  - Use `{argN}` for per-run optional knobs the addon can live without
+    (`CLEANUP={arg1}` mode flags, timeout overrides, extra output paths). Use
+    declared params for values the command NEEDS to be complete.
+  - Optional static fallbacks live in a top-level `args:` mapping in the addon
+    YAML (`args: {arg1: "0"}`); CLI values always win.
+
+  ```yaml
+  # template (no declaration needed)
+  execute_command: CLEANUP={arg1} bash cleanup.sh {url}
+  # shell flow
+  #   myaddon                      -> C=<url> bash cleanup.sh
+  #   myaddon --arg1 1             -> C=<url> CLEANUP='1' bash cleanup.sh
+  args:
+    arg1: "0"                    # optional YAML fallback, CLI wins
+  ```
 - The default command must be complete and useful with zero free args.
 
 Known builtin `payload.json` keys (no declaration needed beyond the `params`
@@ -153,6 +183,7 @@ start_pass start_user startip subdomain target target_path template_name toast_m
 topoexploit_path topoexploit_port trivy_scan_type trivy_target tui_theme ui_hints url url_traffic_1
 url_traffic_2 url_traffic_3 user user_agent_1 user_agent_2 user_agent_3 user_agent_lin
 user_agent_win username usrwordlist wordlist orchestrator
+loop_windows_hyperloader
 local_llm llamacpp_host llm_model_llamacpp agent_model_timeout
 android_serial dirtyinit_device_path
 wifi_ssid

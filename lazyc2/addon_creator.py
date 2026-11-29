@@ -419,6 +419,7 @@ class AddonCreatorConfig:
             "c2_reverse_shell_password",
             "c2_trusted_proxy_count",
             "loop_beacon_handoff",
+            "loop_windows_hyperloader",
             "beacon_docker_escape",
             "loop_blindspot_enabled",
             "loop_c2_autostart",

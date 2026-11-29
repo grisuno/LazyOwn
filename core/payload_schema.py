@@ -1726,6 +1726,24 @@ SCHEMA: dict[str, FieldSpec] = {
             category="c2",
         ),
         _spec(
+            "loop_windows_hyperloader",
+            FieldKind.BOOL,
+            False,
+            "Probe the WHvP isolated execution environment after the Windows beacon deploys.",
+            long_help=(
+                "When the Windows foothold handoff deploys the stage-1/2 "
+                "beacon over the WinBox guest agent, the handoff also runs "
+                "the winbox_hyperloader_whvp atomic spec: HyperLoader is "
+                "cross-compiled with mingw, staged through the shared "
+                "folder and executed on the lab guest, where its Stardust "
+                "shellcode runs inside a hypervisor-isolated vCPU "
+                "(Windows Hypervisor Platform) that no userland EDR hook "
+                "can instrument. Lab-only: the guest needs nested "
+                "Hyper-V enabled for WHvCreatePartition to succeed."
+            ),
+            category="c2",
+        ),
+        _spec(
             "c2_bind_address",
             FieldKind.IP,
             "0.0.0.0",

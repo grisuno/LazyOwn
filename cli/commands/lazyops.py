@@ -2211,13 +2211,17 @@ class LazyCommandSet(LazyOwnCommandSet):
             subs.setdefault("rhost", target)
             from core.addon_args import extract_cli_args, render_command
 
+            yaml_args = data.get("args")
+            if not isinstance(yaml_args, dict):
+                yaml_args = {}
+            yaml_args = {str(key): str(value) for key, value in yaml_args.items()}
             rest_tokens, cli_args = extract_cli_args(args[2:])
             positional = [a for a in rest_tokens if not a.startswith("--")]
             if not flag_target and positional:
                 target = positional[0]
                 subs.setdefault("target", target)
                 subs.setdefault("rhost", target)
-            command = render_command(template, subs, cli_args)
+            command = render_command(template, subs, cli_args, defaults=yaml_args)
             if ("{target}" in template or "{rhost}" in template) and not (target or "").strip():
                 print_error(f"Addon '{name}' needs a target: pass --target or assign rhost.")
                 return

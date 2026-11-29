@@ -3,11 +3,16 @@
 Single concern: for each open service (product/version) gather keyless
 CVE intel via :func:`modules.lazy_cve_feed.correlate` (OSV + KEV + EPSS
 + Exploit-DB + MSF, heat-graded) and render a fenced, LLM-consumable
-context block. Everything is configured from the orchestrator
-(``ss_cve`` section in ``config/orchestrator.yaml`` per profile, or
-``payload.json -> orchestrator.ss_cve``). Published context also lands
-on the SQLite worker message board (kind ``intel``) so autonomous-loop
-workers read it in their next prompt.
+context block. When the orchestrator ``behavior_check`` section is
+enabled and passed along, each service also gains a behavioral
+double-check verdict (:mod:`modules.behavior_id`) so a banner-to-CVE
+shortcut is never trusted blindly — banners can be lies (masquerade,
+tarpits) and the planner reads the annotation instead. Everything is
+configured from the orchestrator (``ss_cve`` section in
+``config/orchestrator.yaml`` per profile, or ``payload.json ->
+orchestrator.ss_cve``). Published context also lands on the SQLite
+worker message board (kind ``intel``) so autonomous-loop workers read
+it in their next prompt.
 """
 
 from __future__ import annotations
@@ -18,6 +23,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from modules.behavior_id import annotate_rows, render_verdict
 from modules.loop import boundary
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -63,15 +69,20 @@ def build_for_services(services: list[dict[str, Any]], config: dict[str, Any] | 
 
     Args:
         services: Plain service rows (see :func:`rows_from_results`).
-        config: Resolved orchestrator ``ss_cve`` settings.
+        config: Resolved orchestrator ``ss_cve`` settings; when it also
+            carries a ``behavior_check`` mapping, each service row gets
+            a behavioral double-check verdict annotation.
 
     Returns:
         Payload mapping with ``generated_at``, ``services`` (each with
-        its top ``cves``) and ``total_cves``.
+        its top ``cves``, plus ``behavior`` when enabled) and
+        ``total_cves``.
     """
     cfg = dict(config or {})
     max_services = max(1, int(cfg.get("max_services", 5) or 5))
     max_cves = max(1, int(cfg.get("max_cves", 5) or 5))
+    behavior_cfg = cfg.get("behavior_check")
+    behavior_cfg = dict(behavior_cfg) if isinstance(behavior_cfg, dict) else None
     payload: dict[str, Any] = {"generated_at": time.time(), "services": [], "total_cves": 0}
     for row in services[:max_services]:
         entry = dict(row)
@@ -95,6 +106,11 @@ def build_for_services(services: list[dict[str, Any]], config: dict[str, Any] | 
         except Exception:
             cves = []
         entry["cves"] = cves
+        if behavior_cfg is not None and int(entry.get("port", 0) or 0) > 0 and entry.get("host"):
+            try:
+                annotate_rows([entry], behavior_cfg)
+            except Exception:
+                entry["behavior"] = {"verdict": "unknown", "confidence": 0.0, "reasons": ["probe error"]}
         payload["services"].append(entry)
         payload["total_cves"] += len(cves)
     return payload
@@ -123,26 +139,33 @@ def render_block(payload: dict[str, Any]) -> str:
         payload: Mapping produced by :func:`build_for_services`.
 
     Returns:
-        Multi-line string; empty when the payload has no CVEs.
+        Multi-line string; empty when the payload carries neither CVE
+        intel nor behavior verdicts.
     """
     lines: list[str] = []
     for entry in payload.get("services") or []:
         cves = entry.get("cves") or []
-        if not cves:
+        behavior_line = render_verdict(entry)
+        if not cves and not behavior_line:
             continue
         label = f"{entry.get('product', '?')} {entry.get('version', '')}".strip()
         port = entry.get("port") or 0
         if port:
             label = f"{label} ({port})"
-        cve_text = "; ".join(
-            f"{cve.get('cve')}[heat={cve.get('heat', '?')}"
-            + (",kev" if cve.get("kev") else "")
-            + (",exploitdb/msf" if cve.get("exploit") else "")
-            + (",in-range" if cve.get("in_range") else "")
-            + "]"
-            for cve in cves
-        )
-        lines.append(f"{label}: {cve_text}")
+        if cves:
+            cve_text = "; ".join(
+                f"{cve.get('cve')}[heat={cve.get('heat', '?')}"
+                + (",kev" if cve.get("kev") else "")
+                + (",exploitdb/msf" if cve.get("exploit") else "")
+                + (",in-range" if cve.get("in_range") else "")
+                + "]"
+                for cve in cves
+            )
+            lines.append(f"{label}: {cve_text}")
+        else:
+            lines.append(f"{label}: no CVE intel for the claimed stack")
+        if behavior_line:
+            lines.append(f"  {behavior_line}")
     return "\n".join(lines)
 
 

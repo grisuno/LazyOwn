@@ -32,6 +32,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import threading
 import time
 from datetime import datetime
 from typing import Any
@@ -2948,44 +2949,47 @@ class LazyOwnShell(
         self.run_command(command)
 
     def run_command(self, command):
-        """Run a command and print output in real-time
+        """Run a command and stream its output verbatim in real-time.
 
-        This method executes a given command using `subprocess.Popen` and streams both the standard output and standard error to the console in real-time. The output from both streams is appended to the `self.output` attribute. If interrupted, the process is terminated gracefully.
+        Commands without shell operators (``| & ; ( ) < > `` and
+        backtick) run through ``shlex.split`` with ``shell=False``
+        (list-form argv); anything with operators runs through the
+        shell so pipes and redirects keep working. Standard output
+        streams live and standard error is pumped concurrently so a
+        chatty stderr can never deadlock the pipe. Both streams are
+        appended to ``self.output`` verbatim (no decoration). On
+        ``KeyboardInterrupt`` the process is terminated gracefully.
 
         :param command: The command to be executed.
         :type command: str
 
         :returns: None
 
-        Manual execution:
-        1. Execute the command specified by the `command` parameter.
-        2. Stream and print the command's standard output and error to the console in real-time.
-        3. Append all output to the `self.output` attribute.
-        4. Handle `KeyboardInterrupt` by terminating the process and printing an error message.
-
-        Dependencies:
-        - `subprocess` module for running the command and capturing output.
-        - `print_msg` function for printing output to the console.
-        - `print_error` function for printing error messages to the console.
-
         Example:
             To execute a command, call `run_command("ls -l")`.
 
         Note:
-            - The `command` parameter should be a string representing the command to be executed.
             - `self.output` must be initialized before calling this method.
-            - Ensure proper exception handling to manage process interruptions.
         """
 
-        process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        from core.safe_exec import resolve_shell_policy
+
+        argv, use_shell = resolve_shell_policy(command)
+        process = subprocess.Popen(argv, shell=use_shell, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         try:
+
+            def _pump_stderr() -> None:
+                for err_line in iter(process.stderr.readline, ""):
+                    self.output += err_line
+                    print(err_line, end="")
+
+            stderr_thread = threading.Thread(target=_pump_stderr, daemon=True)
+            stderr_thread.start()
             for line in iter(process.stdout.readline, ""):
                 self.output += line
-                print_msg(line)
-            for line in iter(process.stderr.readline, ""):
-                self.output += line
-                print_msg(line)
+                print(line, end="")
             process.stdout.close()
+            stderr_thread.join(timeout=2.0)
             process.stderr.close()
             process.wait()
         except KeyboardInterrupt:

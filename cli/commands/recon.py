@@ -541,6 +541,7 @@ class ReconCommandSet(LazyOwnCommandSet):
                 cfg = _oc.ss_cve_config()
                 if not cfg.get("enabled"):
                     return
+                cfg["behavior_check"] = _oc.behavior_check_config()
                 payload = payload_builder(cfg)
                 if not payload.get("total_cves"):
                     return
@@ -582,7 +583,10 @@ class ReconCommandSet(LazyOwnCommandSet):
         def _ss_cve_for_results(cfg):
             from modules import ss_cve_context as _mod
 
-            return _mod.build_for_services(_mod.rows_from_results(results), cfg)
+            rows = _mod.rows_from_results(results)
+            for row in rows:
+                row.setdefault("host", rhost)
+            return _mod.build_for_services(rows, cfg)
 
         def _ss_cve_for_query(cfg):
             from modules import ss_cve_context as _mod

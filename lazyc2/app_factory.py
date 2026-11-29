@@ -30,6 +30,7 @@ from flask_socketio import SocketIO
 from lazyc2.blueprints import api_v1_bp, register_blueprints
 from lazyc2.blueprints.orchestrator import orchestrator_bp
 from lazyc2.extensions import short_urls as short_urls_ext
+from lazyc2.extensions.masquerade import apply_masquerade
 from lazyc2.security.constants import CONTENT_SECURITY_POLICY
 from lazyc2.security.cors import CorsPolicy
 from lazyc2.security.csrf import CSRFPolicy
@@ -242,6 +243,7 @@ def create_app() -> Flask:
     register_blueprints(app, limiter=limiter)
     app.register_blueprint(orchestrator_bp)
     app.register_blueprint(api_v1_bp, url_prefix="/api/v1")
+    apply_masquerade(app)
 
     @app.before_request
     def _enforce_https_redirect():

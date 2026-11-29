@@ -302,6 +302,45 @@ def safe_run_argv(
     return result
 
 
+_SHELL_OPERATOR_RE = re.compile(r"[|&;()<>`\n]")
+
+
+def resolve_shell_policy(command: str) -> tuple[Sequence[str] | str, bool]:
+    """Split one command string into (argv, use_shell) by operator policy.
+
+    Commands without shell operators run as list-form argv with
+    ``shell=False`` (quoting-safe, no interpretation); anything with an
+    operator needs the shell so pipes and redirects keep working. The
+    shell path is auditable: every activation logs a debug line with
+    the command head. Null bytes and oversized commands are rejected
+    before any execution decision.
+
+    Args:
+        command: Raw command string (operator-authored).
+
+    Returns:
+        ``(argv, use_shell)``: list-form argv plus ``use_shell=False``,
+        or the raw string plus ``use_shell=True``. Empty input yields
+        ``([], False)``.
+
+    Raises:
+        CommandInjectionError: Null byte in the command.
+        ValueError: Empty or oversized command.
+    """
+    text = str(command or "")
+    if "\x00" in text:
+        raise CommandInjectionError("Null byte in command rejected")
+    if len(text) > _MAX_COMMAND_LENGTH:
+        raise ValueError(f"command exceeds {_MAX_COMMAND_LENGTH} chars")
+    if not text.strip():
+        return [], False
+    if _SHELL_OPERATOR_RE.search(text):
+        log.debug("shell policy: shell=True for operator command: %s", text[:120])
+        return text, True
+    argv = shlex.split(text)
+    return argv, False
+
+
 def safe_run_shell(
     command: str,
     *,

@@ -209,6 +209,38 @@ profiles:
     decoy:
       mode: page
       operator_allowlist: 127.0.0.1
+    masquerade:
+      enabled: true
+      profile: tomcat9
+      proxy:
+        enabled: false
+        bind: ""
+        ports: []
+        tls_ports: []
+        backends: {}
+        operator_allowlist: ""
+        tarpit_ms: 0
+        read_timeout_sec: 5.0
+        decoy_api:
+          enabled: true
+          latency_ms: 0
+        tarpit_maze:
+          enabled: true
+          links_per_page: 8
+          page_delay_ms: 0
+    behavior_check:
+      enabled: true
+      timeout_sec: 2.0
+      max_services: 5
+      probe_tls: true
+    deception:
+      enabled: true
+      cooldown_sec: 60.0
+      notify_channels: []
+    honeytokens:
+      enabled: false
+      watch: true
+      kinds: [aws_key, kubeconfig, ssh_key, credentials_file, api_env]
     sinks:
       world_model: true
       killchain: true

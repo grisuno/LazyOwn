@@ -82,6 +82,7 @@ def _credentials_work(srv, user: str, password: str) -> bool:
     import base64 as _b64
     import ssl as _ssl
     import urllib.request as _rq
+
     hosts = ["127.0.0.1"]
     try:
         lhost = str(json.loads((_BASE_DIR / "payload.json").read_text()).get("lhost", "") or "")
@@ -90,15 +91,17 @@ def _credentials_work(srv, user: str, password: str) -> bool:
     except (json.JSONDecodeError, OSError):
         pass
     token = _b64.b64encode(f"{user}:{password}".encode()).decode()
-    context = _ssl.create_unverified_context()
-    opener = _rq.build_opener(_rq.ProxyHandler({}))
+    context = _ssl.SSLContext(_ssl.PROTOCOL_TLS_CLIENT)
+    context.check_hostname = False
+    context.verify_mode = _ssl.CERT_NONE
+    opener = _rq.build_opener(_rq.ProxyHandler({}), _rq.HTTPSHandler(context=context))
     for host in hosts:
         request = _rq.Request(
             f"https://{host}:{srv.port}/api/listeners",
             headers={"Authorization": f"Basic {token}"},
         )
         try:
-            with opener.open(request, timeout=5, context=context) as response:
+            with opener.open(request, timeout=5) as response:
                 if response.status == 200:
                     return True
         except Exception:

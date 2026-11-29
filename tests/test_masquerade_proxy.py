@@ -17,6 +17,7 @@ import unittest.mock as mock
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
+from core.masquerade_profiles import resolve_profile  # noqa: E402
 from modules import deception_alerts  # noqa: E402
 from modules.masquerade_proxy import _allowed_peers, shared_manager  # noqa: E402
 
@@ -98,7 +99,7 @@ class AllowedPeersSpec(unittest.TestCase):
         self.assertTrue(_peer_allowed("::ffff:127.0.0.1", networks, peers))
 
     def test_cidr_allowlist_matches(self):
-        from modules.masquerade_proxy import _allowed_networks, _normalize_peer, _peer_allowed
+        from modules.masquerade_proxy import _allowed_networks, _peer_allowed
 
         cfg = {"operator_allowlist": "10.20.0.0/16"}
         networks = _allowed_networks(cfg)
@@ -193,20 +194,68 @@ class TlsHandshakeSpec(unittest.TestCase):
     def setUp(self) -> None:
         self.manager = shared_manager()
         self.manager.stop()
-        cert = os.path.join(_REPO_ROOT, "cert.pem")
-        key = os.path.join(_REPO_ROOT, "key.pem")
-        if not (os.path.isfile(cert) and os.path.isfile(key)):
-            self.skipTest("cert.pem/key.pem not present in repository root")
+        self._tmp = tempfile.mkdtemp(prefix="tls-handshake-")
+        self._patches = [
+            mock.patch("modules.masquerade_proxy.CERT_PATH", pathlib.Path(self._tmp) / "test-cert.pem"),
+            mock.patch("modules.masquerade_proxy.KEY_PATH", pathlib.Path(self._tmp) / "test-key.pem"),
+        ]
+        for patcher in self._patches:
+            patcher.start()
+        self._generate_ephemeral_cert()
 
     def tearDown(self) -> None:
         self.manager.stop()
+        for patcher in self._patches:
+            patcher.stop()
+        shutil.rmtree(self._tmp, ignore_errors=True)
+
+    def _generate_ephemeral_cert(self) -> None:
+        """Self-generate the server cert: the test never depends on
+        repository cert files (CI has none)."""
+        import datetime
+
+        from cryptography import x509
+        from cryptography.hazmat.primitives import hashes, serialization
+        from cryptography.hazmat.primitives.asymmetric import rsa
+        from cryptography.x509.oid import NameOID
+
+        key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "masquerade-test")])
+        now = datetime.datetime.now(datetime.UTC)
+        cert = (
+            x509.CertificateBuilder()
+            .subject_name(name)
+            .issuer_name(name)
+            .public_key(key.public_key())
+            .serial_number(x509.random_serial_number())
+            .not_valid_before(now)
+            .not_valid_after(now + datetime.timedelta(days=1))
+            .sign(key, hashes.SHA256())
+        )
+        (pathlib.Path(self._tmp) / "test-cert.pem").write_bytes(cert.public_bytes(serialization.Encoding.PEM))
+        (pathlib.Path(self._tmp) / "test-key.pem").write_bytes(
+            key.private_bytes(
+                serialization.Encoding.PEM,
+                serialization.PrivateFormat.TraditionalOpenSSL,
+                serialization.NoEncryption(),
+            )
+        )
 
     def _start_tls(self, port: int) -> None:
         from modules.orchestrator_config import masquerade_config
 
         cfg = masquerade_config()
         cfg["proxy"] = dict(cfg["proxy"])
-        cfg["proxy"].update({"enabled": True, "bind": "127.0.0.1", "ports": [port], "tls_ports": [port], "tarpit_ms": 0, "read_timeout_sec": 0.6})
+        cfg["proxy"].update(
+            {
+                "enabled": True,
+                "bind": "127.0.0.1",
+                "ports": [port],
+                "tls_ports": [port],
+                "tarpit_ms": 0,
+                "read_timeout_sec": 0.6,
+            }
+        )
         self.manager.start(cfg)
 
     def test_tls_port_handshakes_and_serves_fake_stack(self):
@@ -218,14 +267,32 @@ class TlsHandshakeSpec(unittest.TestCase):
         context = ssl_module.SSLContext(ssl_module.PROTOCOL_TLS_CLIENT)
         context.check_hostname = False
         context.verify_mode = ssl_module.CERT_NONE
+        context.maximum_version = ssl_module.TLSVersion.TLSv1_2
+        context.set_ciphers("DEFAULT:@SECLEVEL=1")
         with socket.create_connection(("127.0.0.1", port), timeout=4) as raw:
             with context.wrap_socket(raw, server_hostname="127.0.0.1") as tls_sock:
-                self.assertIsNotNone(tls_sock.version())
-                self.assertIsNotNone(tls_sock.cipher())
+                self.assertEqual(tls_sock.version(), "TLSv1.2")
+                cipher = tls_sock.cipher()
+                self.assertIsNotNone(cipher)
+                self.assertIn("AES", cipher[0])
                 tls_sock.sendall(b"GET /admin HTTP/1.0\r\n\r\n")
                 data = tls_sock.recv(4096).decode("utf-8", errors="replace")
         self.assertTrue(data.startswith("HTTP/1.1 404 Not Found"))
         self.assertIn("Apache-Coyote/1.1", data)
+
+    def test_negotiated_cipher_matches_the_fake_stack(self):
+        import ssl as ssl_module
+
+        port = _free_port()
+        self._start_tls(port)
+        context = ssl_module.SSLContext(ssl_module.PROTOCOL_TLS_CLIENT)
+        context.check_hostname = False
+        context.verify_mode = ssl_module.CERT_NONE
+        with socket.create_connection(("127.0.0.1", port), timeout=4) as raw:
+            with context.wrap_socket(raw, server_hostname="127.0.0.1") as tls_sock:
+                cipher = tls_sock.cipher()
+                self.assertIsNotNone(cipher)
+                self.assertIn(cipher[0], resolve_profile("tomcat9").tls_ciphers.split(":"))
 
 
 class DeceptionWiringSpec(unittest.TestCase):
@@ -253,7 +320,9 @@ class DeceptionWiringSpec(unittest.TestCase):
 
         cfg = masquerade_config()
         cfg["proxy"] = dict(cfg["proxy"])
-        cfg["proxy"].update({"enabled": True, "bind": "127.0.0.1", "ports": ports, "tarpit_ms": 0, "read_timeout_sec": 0.6})
+        cfg["proxy"].update(
+            {"enabled": True, "bind": "127.0.0.1", "ports": ports, "tarpit_ms": 0, "read_timeout_sec": 0.6}
+        )
         self.manager.start(cfg)
 
     def _read_rows(self, name: str) -> list[dict]:
@@ -312,9 +381,13 @@ class DeceptionWiringSpec(unittest.TestCase):
         self.assertTrue(data.startswith("HTTP/1.1 200 OK"))
         payload = json.loads(data.split("\r\n\r\n", 1)[1])
         self.assertEqual(payload["total"], 6)
-        alerts = self._wait_rows("alerts.jsonl", lambda row: row["layer"] == "decoy" and "harvested fake API" in row["detail"])
+        alerts = self._wait_rows(
+            "alerts.jsonl", lambda row: row["layer"] == "decoy" and "harvested fake API" in row["detail"]
+        )
         self.assertTrue(any(row["layer"] == "decoy" for row in alerts))
-        hits = self._wait_rows("hits.jsonl", lambda row: row["served"] == "decoy_api" and row["path"] == "/api/v1/users")
+        hits = self._wait_rows(
+            "hits.jsonl", lambda row: row["served"] == "decoy_api" and row["path"] == "/api/v1/users"
+        )
         self.assertTrue(any(row["served"] == "decoy_api" for row in hits))
 
     def test_maze_crawl_alerts(self):
@@ -325,7 +398,9 @@ class DeceptionWiringSpec(unittest.TestCase):
             data = client.recv(65536).decode("utf-8", errors="replace")
         self.assertTrue(data.startswith("HTTP/1.1 200 OK"))
         self.assertIn('href="/intranet/abc/', data)
-        alerts = self._wait_rows("alerts.jsonl", lambda row: row["layer"] == "tarpit" and "tarpit maze" in row["detail"])
+        alerts = self._wait_rows(
+            "alerts.jsonl", lambda row: row["layer"] == "tarpit" and "tarpit maze" in row["detail"]
+        )
         self.assertTrue(any(row["layer"] == "tarpit" for row in alerts))
 
     def test_plain_404_hit_alerts_as_decoy(self):

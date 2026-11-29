@@ -68,7 +68,7 @@ _TOMCAT_404_BODY = (
     '<!doctype html><html lang="en"><head><title>HTTP Status 404 \u2013 Not Found</title>'
     '<style type="text/css">h1 {font-family:Tahoma,Arial,sans-serif;color:white;'
     "background-color:#525D76;font-size:22px;} body {font-family:Tahoma,Arial,sans-serif;}"
-    ' b {font-family:Tahoma,Arial,sans-serif;color:white;background-color:#525D76;}</style>'
+    " b {font-family:Tahoma,Arial,sans-serif;color:white;background-color:#525D76;}</style>"
     "</head><body><h1>HTTP Status 404 \u2013 Not Found</h1><hr />"
     "<p><b>Type</b> Status Report</p><p><b>Message</b> Not Found</p>"
     "<p><b>Description</b> The origin server did not find a current representation "
@@ -79,7 +79,7 @@ _TOMCAT_400_BODY = (
     '<!doctype html><html lang="en"><head><title>HTTP Status 400 \u2013 Bad Request</title>'
     '<style type="text/css">h1 {font-family:Tahoma,Arial,sans-serif;color:white;'
     "background-color:#525D76;font-size:22px;} body {font-family:Tahoma,Arial,sans-serif;}"
-    ' b {font-family:Tahoma,Arial,sans-serif;color:white;background-color:#525D76;}</style>'
+    " b {font-family:Tahoma,Arial,sans-serif;color:white;background-color:#525D76;}</style>"
     "</head><body><h1>HTTP Status 400 \u2013 Bad Request</h1><hr />"
     "<p><b>Type</b> Exception Report</p>"
     "<p><b>Message</b> Invalid character found in the request target.</p>"
@@ -106,9 +106,7 @@ _IIS_500_BODY = (
     "on the server. The current custom error settings prevent the details from "
     "being viewed remotely.</p></body></html>"
 )
-_GENERIC_ERROR_BODY = (
-    "<html><head><title>{title}</title></head><body><h1>{title}</h1></body></html>"
-)
+_GENERIC_ERROR_BODY = "<html><head><title>{title}</title></head><body><h1>{title}</h1></body></html>"
 
 
 @dataclass(frozen=True)

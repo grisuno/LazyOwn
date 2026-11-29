@@ -75,14 +75,18 @@ class DeceptionCommandSet(LazyOwnCommandSet):
             print_msg(f"deception escalation: enabled={cfg.get('enabled')} cooldown={cfg.get('cooldown_sec')}s")
             print_msg(f"notify channels: {cfg.get('notify_channels') or '(console + worker board only)'}")
             print_msg(f"proxy shield running: {proxy_state.get('running')} ports={proxy_state.get('ports')}")
-            print_msg(f"honeytokens planted: {len(honey_state.get('planted') or [])} watching={honey_state.get('watching')}")
+            print_msg(
+                f"honeytokens planted: {len(honey_state.get('planted') or [])} watching={honey_state.get('watching')}"
+            )
             return
         if action == "test":
             layer = args[1] if len(args) > 1 else "decoy"
             if layer not in deception_alerts.LAYERS:
                 print_error(f"unknown layer: {layer}")
                 return
-            fired = deception_alerts.emit_alert(layer, "synthetic test", peer="127.0.0.1", detail="operator sink check", severity="info")
+            fired = deception_alerts.emit_alert(
+                layer, "synthetic test", peer="127.0.0.1", detail="operator sink check", severity="info"
+            )
             if fired:
                 print_succ("test alert emitted to every sink (ledger, worker board, channels, console)")
             else:
@@ -124,7 +128,9 @@ class DeceptionCommandSet(LazyOwnCommandSet):
         if action == "plant":
             cfg = honeytokens_config()
             if not cfg.get("enabled") and "--force" not in args:
-                print_warn("honeytokens disabled in orchestrator config (orchestrator.honeytokens.enabled); use --force to plant anyway")
+                print_warn(
+                    "honeytokens disabled in orchestrator config (orchestrator.honeytokens.enabled); use --force to plant anyway"
+                )
                 return
             planted = honeytokens.plant(cfg)
             print_succ(f"planted {len(planted)} token(s); starting watcher")

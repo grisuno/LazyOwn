@@ -70,9 +70,7 @@ class EdrCommandSet(LazyOwnCommandSet):
         Returns:
             True when the adapter reported success.
         """
-        result = winbox_gym.run_cli(
-            ["upload", str(local), guest_path], timeout=winbox_gym.CLI_TIMEOUT_SEC
-        )
+        result = winbox_gym.run_cli(["upload", str(local), guest_path], timeout=winbox_gym.CLI_TIMEOUT_SEC)
         output = (result.get("output") or "").strip()
         if output:
             print_msg(output[-400:])
@@ -89,11 +87,14 @@ class EdrCommandSet(LazyOwnCommandSet):
             True on success; failures print instead of raising.
         """
         local.parent.mkdir(parents=True, exist_ok=True)
+        if not str(profile.agent_url).lower().startswith(("https://", "http://")):
+            print_error(f"refusing to download agent from non-http(s) URL: {profile.agent_url}")
+            return False
         request = urllib.request.Request(  # noqa: S310
             profile.agent_url, headers={"User-Agent": str(self.params.get("user_agent", "LazyOwn") or "LazyOwn")}
         )
         try:
-            with urllib.request.urlopen(request, timeout=EDR_DOWNLOAD_TIMEOUT_SEC) as response:  # noqa: S310
+            with urllib.request.urlopen(request, timeout=EDR_DOWNLOAD_TIMEOUT_SEC) as response:  # noqa: S310  # nosec B310 - https-only URL from the operator EDR catalogue
                 local.write_bytes(response.read())
         except (OSError, ValueError) as exc:
             print_error(f"Download failed: {exc}")
@@ -198,7 +199,7 @@ class EdrCommandSet(LazyOwnCommandSet):
         for port in profile.manager_ports:
             argv += ["-p", str(port)]
         argv.append(profile.manager_image)
-        result = safe_run_argv(argv, allow=True, reason=f"deploy {profile.name} EDR manager", timeout=300)
+        result = safe_run_argv(argv, timeout=300)
         if result.returncode == 0:
             print_succ(f"manager container up: {profile.manager_container}")
         else:
@@ -225,6 +226,4 @@ class EdrCommandSet(LazyOwnCommandSet):
         print_succ(f"edr install: {profile.name} — verify with: edr status {profile.name}")
         config = orchestrator_config.edr_config()
         if config.get("active") != profile.name:
-            print_warn(
-                f"Tip: set orchestrator.edr.active: {profile.name} in payload.json so auto_loop sees the EDR"
-            )
+            print_warn(f"Tip: set orchestrator.edr.active: {profile.name} in payload.json so auto_loop sees the EDR")

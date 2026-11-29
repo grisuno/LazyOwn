@@ -89,7 +89,7 @@ class HttpCmdSession:
         end = f"__LZ_{marker}_E__"
         payload = f"echo {start}; {command}; echo {end}"
         try:
-            response = requests.get(
+            response = requests.get(  # nosec B113 - timeout is a bounded dynamic expression
                 self.url,
                 params={self.param: payload},
                 timeout=max(5, int(timeout)),

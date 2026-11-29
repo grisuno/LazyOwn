@@ -129,6 +129,7 @@ def _seed_for(kind: str) -> bytes:
         _KIND_SEEDS[kind] = digest
     return digest
 
+
 _PATH_CANDIDATES: dict[str, tuple[str, ...]] = {
     "aws_key": ("old_backups/aws_credentials.txt", ".aws/credentials-legacy"),
     "kubeconfig": ("old_backups/kubeconfig-staging.yaml", ".kube/config.bak"),

@@ -91,6 +91,7 @@ def _product_identity(text: str) -> str:
             return identity
     return ""
 
+
 log = logging.getLogger("behavior_id")
 
 
@@ -218,12 +219,8 @@ def _tls_certificate_info(tls_sock: Any) -> dict[str, Any]:
         if isinstance(cert, dict):
             subject = cert.get("subject") or ()
             issuer = cert.get("issuer") or ()
-            info["cert_cn"] = next(
-                (value for rdn in subject for key, value in rdn if key == "commonName"), ""
-            )
-            info["issuer_cn"] = next(
-                (value for rdn in issuer for key, value in rdn if key == "commonName"), ""
-            )
+            info["cert_cn"] = next((value for rdn in subject for key, value in rdn if key == "commonName"), "")
+            info["issuer_cn"] = next((value for rdn in issuer for key, value in rdn if key == "commonName"), "")
             info["self_signed"] = bool(info["cert_cn"]) and info["cert_cn"] == info["issuer_cn"]
     except Exception:
         pass
@@ -499,9 +496,7 @@ def assess_claim(
     if observed and claim_families and observed not in claim_families:
         verdict["verdict"] = "contradicted"
         verdict["confidence"] = 0.15
-        verdict["reasons"].append(
-            f"banner claims {'/'.join(sorted(claim_families))} but behavior says {observed}"
-        )
+        verdict["reasons"].append(f"banner claims {'/'.join(sorted(claim_families))} but behavior says {observed}")
         return verdict
     server = str(http.get("server", "") or "").strip()
     claimed_text = f"{product} {version}".strip().lower()
@@ -515,9 +510,7 @@ def assess_claim(
     if not server:
         verdict["verdict"] = "masked"
         verdict["confidence"] = 0.4
-        verdict["reasons"].append(
-            "no Server header observed: banner claim unverified (hardened or masqueraded stack)"
-        )
+        verdict["reasons"].append("no Server header observed: banner claim unverified (hardened or masqueraded stack)")
         return verdict
     claim_identity = _product_identity(claimed_text)
     server_identity = _product_identity(server)
@@ -600,8 +593,20 @@ def annotate_rows(
         if not host or port <= 0:
             continue
         try:
-            report = probe(host, port, product=str(row.get("product", "") or ""), name=str(row.get("name", "") or ""), timeout=timeout, probe_tls=probe_tls)
-            verdict = assess_claim(str(row.get("product", "") or ""), str(row.get("version", "") or ""), str(row.get("name", "") or ""), report)
+            report = probe(
+                host,
+                port,
+                product=str(row.get("product", "") or ""),
+                name=str(row.get("name", "") or ""),
+                timeout=timeout,
+                probe_tls=probe_tls,
+            )
+            verdict = assess_claim(
+                str(row.get("product", "") or ""),
+                str(row.get("version", "") or ""),
+                str(row.get("name", "") or ""),
+                report,
+            )
             row["behavior"] = {
                 "verdict": verdict["verdict"],
                 "confidence": round(float(verdict["confidence"]), 2),
@@ -639,7 +644,9 @@ def probe_timeout(config: dict[str, Any]) -> float:
         The timeout in seconds (bounded to sane values).
     """
     try:
-        return min(10.0, max(0.5, float(config.get("timeout_sec", _PROBE_TLS_TIMEOUT_DEFAULT) or _PROBE_TLS_TIMEOUT_DEFAULT)))
+        return min(
+            10.0, max(0.5, float(config.get("timeout_sec", _PROBE_TLS_TIMEOUT_DEFAULT) or _PROBE_TLS_TIMEOUT_DEFAULT))
+        )
     except (TypeError, ValueError):
         return _PROBE_TLS_TIMEOUT_DEFAULT
 

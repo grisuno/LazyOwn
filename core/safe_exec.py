@@ -302,7 +302,7 @@ def safe_run_argv(
     return result
 
 
-_SHELL_OPERATOR_RE = re.compile(r"[|&;()<>`\n]")
+_SHELL_OPERATOR_RE = re.compile(r"[|&;()<>`$*?~\n]")
 
 
 def resolve_shell_policy(command: str) -> tuple[Sequence[str] | str, bool]:
@@ -310,10 +310,12 @@ def resolve_shell_policy(command: str) -> tuple[Sequence[str] | str, bool]:
 
     Commands without shell operators run as list-form argv with
     ``shell=False`` (quoting-safe, no interpretation); anything with an
-    operator needs the shell so pipes and redirects keep working. The
-    shell path is auditable: every activation logs a debug line with
-    the command head. Null bytes and oversized commands are rejected
-    before any execution decision.
+    operator — pipes/redirects, but also ``$`` (env expansion), ``*``
+    and ``?`` (globs) and ``~`` (home expansion) — needs the shell so
+    operator-typed lines keep their bash semantics. The shell path is
+    auditable: every activation logs a debug line with the command
+    head. Null bytes and oversized commands are rejected before any
+    execution decision.
 
     Args:
         command: Raw command string (operator-authored).

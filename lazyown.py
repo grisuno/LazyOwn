@@ -2975,22 +2975,35 @@ class LazyOwnShell(
         from core.safe_exec import resolve_shell_policy
 
         argv, use_shell = resolve_shell_policy(command)
+        if not use_shell and not argv:
+            return
         process = subprocess.Popen(argv, shell=use_shell, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        output_lock = threading.Lock()
+
+        def _emit(line: str) -> None:
+            with output_lock:
+                self.output += line
+            print(line, end="")
+
         try:
 
             def _pump_stderr() -> None:
-                for err_line in iter(process.stderr.readline, ""):
-                    self.output += err_line
-                    print(err_line, end="")
+                try:
+                    for err_line in iter(process.stderr.readline, ""):
+                        _emit(err_line)
+                except (OSError, ValueError):
+                    return
 
             stderr_thread = threading.Thread(target=_pump_stderr, daemon=True)
             stderr_thread.start()
             for line in iter(process.stdout.readline, ""):
-                self.output += line
-                print(line, end="")
+                _emit(line)
             process.stdout.close()
             stderr_thread.join(timeout=2.0)
-            process.stderr.close()
+            try:
+                process.stderr.close()
+            except (OSError, ValueError):
+                pass
             process.wait()
         except KeyboardInterrupt:
             process.terminate()

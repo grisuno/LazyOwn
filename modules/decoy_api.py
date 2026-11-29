@@ -39,6 +39,24 @@ def _digest(text: str, length: int = 12) -> str:
     return hashlib.sha256(text.encode("utf-8", errors="replace")).hexdigest()[:length]
 
 
+def _fake_timestamp(seed: str, day_offset: int = 0) -> str:
+    """Return a plausible, valid ISO-8601 timestamp from a digest.
+
+    Args:
+        seed: Digest string driving the clock fields.
+        day_offset: Day-of-month adjustment.
+
+    Returns:
+        A ``YYYY-MM-DDTHH:MM:SSZ`` string every parser accepts (invalid
+        clocks would fingerprint the decoy instantly).
+    """
+    hour = int(seed[0:2], 16) % 24
+    minute = int(seed[2:4], 16) % 60
+    second = int(seed[4:6], 16) % 60
+    day = (int(seed[6:8], 16) % 27) + 1
+    return f"2026-11-{day:02d}T{hour:02d}:{minute:02d}:{second:02d}Z"
+
+
 def _fake_user(index: int, seed: str) -> dict[str, Any]:
     """Build one fake user row.
 
@@ -56,7 +74,7 @@ def _fake_user(index: int, seed: str) -> dict[str, Any]:
         "username": f"{name}{(index // len(names)) or ''}",
         "email": f"{name}@corp.internal",
         "role": "operator" if index % 3 == 0 else "service",
-        "last_login": "2026-11-" + f"{(index % 27) + 1:02d}T0{_digest(seed, 1)}:12:00Z",
+        "last_login": _fake_timestamp(seed + str(index)),
     }
 
 
@@ -145,16 +163,18 @@ def api_response(
     parts = first_line.split(" ")
     if len(parts) < 2 or parts[0].upper() not in ("GET", "HEAD", "POST", "OPTIONS"):
         return None
+    method = parts[0].upper()
     target = parts[1]
     path = target.split("?", 1)[0].split("#", 1)[0]
     payload = _payload_for(path)
     if payload is None:
         return None
-    if parts[0].upper() == "OPTIONS":
+    head_only = method == "HEAD"
+    if method == "OPTIONS":
         body = ""
         extra_headers = [("Allow", "GET, HEAD, OPTIONS")]
         status = 204
-    elif parts[0].upper() == "POST":
+    elif method == "POST":
         body = json.dumps({"accepted": True, "ticket": f"req-{_digest(first_line)}"}, indent=2)
         extra_headers = [("Location", path)]
         status = 202
@@ -169,9 +189,15 @@ def api_response(
     if latency_ms > 0:
         time.sleep(min(60_000, latency_ms) / 1000.0)
     if status == 204 and not body:
-        raw = render_raw_response(profile, status, extra_headers=extra_headers, body="", when=time.time())
-        return raw
-    return render_raw_response(profile, status, extra_headers=extra_headers, body=body, when=time.time())
+        return render_raw_response(profile, status, extra_headers=extra_headers, body="", when=time.time())
+    return render_raw_response(
+        profile,
+        status,
+        extra_headers=extra_headers,
+        body=body,
+        when=time.time(),
+        head_only=head_only,
+    )
 
 
 def latency_hint(config: dict[str, Any]) -> int:

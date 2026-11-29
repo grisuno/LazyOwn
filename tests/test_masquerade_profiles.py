@@ -59,7 +59,7 @@ class ShapeHeadersSpec(unittest.TestCase):
         mapping = dict(shaped)
         names = [name.lower() for name, _value in shaped]
         self.assertNotIn("server", names)
-        self.assertEqual(mapping.get("X-Powered-By"), "Servlet/3.1 JSP/2.3")
+        self.assertEqual(mapping.get("X-Powered-By"), "Servlet/4.0 JSP/2.3")
         self.assertIn("x-secret-internal", names)
 
     def test_iis_extra_headers_present_in_order(self):
@@ -139,6 +139,79 @@ class DateAndTlsSpec(unittest.TestCase):
             summary = profile_summary(resolve_profile(name))
             json.dumps(summary)
             self.assertIn("server", summary)
+
+
+class ProfileRealismSpec(unittest.TestCase):
+    def test_every_profile_cipher_string_is_accepted(self):
+        import ssl as ssl_module
+
+        from core.masquerade_profiles import server_ssl_context
+
+        cert, key = _cert_paths()
+        if not (os.path.isfile(cert) and os.path.isfile(key)):
+            self.skipTest("cert.pem/key.pem not present in repository root")
+        for name in profile_names():
+            profile = resolve_profile(name)
+            try:
+                context = server_ssl_context(profile, cert, key)
+            except ssl_module.SSLError as exc:
+                self.fail(f"profile {name} cipher string rejected by OpenSSL: {exc}")
+            self.assertEqual(context.minimum_version, ssl_module.TLSVersion.TLSv1_2)
+
+    def test_old_stacks_never_negotiate_tls13(self):
+        import ssl as ssl_module
+
+        from core.masquerade_profiles import server_ssl_context
+
+        cert, key = _cert_paths()
+        if not (os.path.isfile(cert) and os.path.isfile(key)):
+            self.skipTest("cert.pem/key.pem not present in repository root")
+        for name in ("tomcat9", "iis85"):
+            context = server_ssl_context(resolve_profile(name), cert, key)
+            self.assertEqual(context.maximum_version, ssl_module.TLSVersion.TLSv1_2)
+
+    def test_tomcat9_servlet_version_matches_name(self):
+        profile = resolve_profile("tomcat9")
+        self.assertIn("Servlet/4.0", profile.powered_by)
+
+    def test_no_profile_advertises_unsupported_alpn(self):
+        from core.masquerade_profiles import server_ssl_context
+
+        cert, key = _cert_paths()
+        if not (os.path.isfile(cert) and os.path.isfile(key)):
+            self.skipTest("cert.pem/key.pem not present in repository root")
+        for name in profile_names():
+            profile = resolve_profile(name)
+            for protocol in profile.alpn:
+                self.assertEqual(protocol, "http/1.1", f"profile {name} advertises {protocol} but the stack only speaks HTTP/1.1")
+
+    def test_no_legacy_des_cipher_survives(self):
+        for name in profile_names():
+            self.assertNotIn("DES-CBC3", resolve_profile(name).tls_ciphers)
+
+
+class ContentTypeDedupSpec(unittest.TestCase):
+    def test_explicit_content_type_replaces_profile_default(self):
+        from core.masquerade_profiles import render_raw_response
+
+        raw = render_raw_response(
+            resolve_profile("tomcat9"),
+            200,
+            extra_headers=[("Content-Type", "application/json"), ("X-Request-Id", "req-1")],
+            body='{"ok": true}',
+        )
+        head = raw.decode("utf-8").split("\r\n\r\n", 1)[0]
+        content_types = [line for line in head.split("\r\n") if line.lower().startswith("content-type:")]
+        self.assertEqual(len(content_types), 1)
+        self.assertEqual(content_types[0].lower(), "content-type: application/json")
+
+    def test_head_only_omits_body_keeps_length(self):
+        from core.masquerade_profiles import render_raw_response
+
+        raw = render_raw_response(resolve_profile("tomcat9"), 404, head_only=True)
+        text = raw.decode("utf-8")
+        self.assertIn("Content-Length: 619", text)
+        self.assertFalse(text.endswith("Not Found</h1></body></html>"))
 
 
 class OrchestratorConfigSpec(unittest.TestCase):
@@ -243,7 +316,7 @@ class FlaskHookSpec(unittest.TestCase):
         self.assertEqual(response.status_code, 404)
         names = list(response.headers.keys())
         self.assertNotIn("Server", names)
-        self.assertEqual(response.headers.get("X-Powered-By"), "Servlet/3.1 JSP/2.3")
+        self.assertEqual(response.headers.get("X-Powered-By"), "Servlet/4.0 JSP/2.3")
         self.assertEqual(names[0].lower(), "x-powered-by")
 
     def test_werkzeug_default_error_bodies_replaced(self):
@@ -259,7 +332,7 @@ class FlaskHookSpec(unittest.TestCase):
         response = client.get("/ok")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.get_json(), {"ok": True})
-        self.assertEqual(response.headers.get("X-Powered-By"), "Servlet/3.1 JSP/2.3")
+        self.assertEqual(response.headers.get("X-Powered-By"), "Servlet/4.0 JSP/2.3")
 
 
 class ListenerOptionsSpec(unittest.TestCase):

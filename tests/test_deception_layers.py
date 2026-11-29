@@ -102,7 +102,14 @@ class HoneytokensSpec(unittest.TestCase):
         self._patches = [
             mock.patch("modules.honeytokens.MANIFEST_DIR", manifest_dir),
             mock.patch("modules.honeytokens.MANIFEST_PATH", manifest_dir / "manifest.json"),
+            mock.patch("modules.honeytokens.SEED_PATH", manifest_dir / ".seed"),
         ]
+        import modules.honeytokens as honey
+
+        honey._SEED_CACHE = None
+        honey._KIND_SEEDS.clear()
+        self.addCleanup(setattr, honey, "_SEED_CACHE", None)
+        self.addCleanup(honey._KIND_SEEDS.clear)
         for patcher in self._patches:
             patcher.start()
 
@@ -167,6 +174,38 @@ class HoneytokensSpec(unittest.TestCase):
         path = Path(self._tmp) / "old_backups" / "aws_credentials.txt"
         self.assertEqual(token_id("aws_key", path), token_id("aws_key", path))
 
+    def test_ssh_key_is_structurally_valid(self):
+        content = content_for("ssh_key")
+        self.assertIn("BEGIN OPENSSH PRIVATE KEY", content)
+        from cryptography.hazmat.primitives import serialization
+
+        key_text = content.split("#")[0].strip()
+        key = serialization.load_ssh_private_key(key_text.encode(), password=None)
+        self.assertIsNotNone(key)
+
+    def test_kubeconfig_never_leaks_lhost(self):
+        from core.config import load_payload
+
+        lhost = str((load_payload() or {}).get("lhost", "") or "")
+        content = content_for("kubeconfig")
+        if lhost:
+            self.assertNotIn(lhost, content)
+        self.assertNotIn("127.0.0.1", content)
+        self.assertIn("https://k8s-staging.corp.internal:6443", content)
+
+    def test_seed_per_installation_changes_tokens(self):
+        first = content_for("aws_key")
+        seed_path = self._manifest_dir / ".seed"
+        self.assertTrue(seed_path.exists())
+        self.assertEqual(oct(seed_path.stat().st_mode & 0o777), oct(0o600))
+        seed_path.write_bytes(b"\x42" * 32)
+        import modules.honeytokens as honey
+
+        honey._SEED_CACHE = None
+        honey._KIND_SEEDS.clear()
+        second = content_for("aws_key")
+        self.assertNotEqual(first, second)
+
 
 from modules.decoy_api import (  # noqa: E402
     api_response,
@@ -208,6 +247,24 @@ class DecoyApiSpec(unittest.TestCase):
     def test_latency_hint_bounds(self):
         self.assertEqual(latency_hint({"decoy_api": {"latency_ms": 999999}}), 60000)
         self.assertEqual(latency_hint({}), 0)
+
+    def test_timestamps_are_valid_iso(self):
+        import re
+
+        from modules.decoy_api import _payload_for
+
+        payload = _payload_for("/api/v1/users")
+        pattern = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
+        for item in payload["items"]:
+            self.assertRegex(item["last_login"], pattern, item["last_login"])
+
+    def test_head_request_has_no_body_but_keeps_length(self):
+        raw = api_response(b"HEAD /api/v1/users HTTP/1.1\r\n\r\n", profile_name="tomcat9")
+        text = raw.decode("utf-8")
+        self.assertTrue(text.startswith("HTTP/1.1 200 OK"))
+        head, _, body = text.partition("\r\n\r\n")
+        self.assertEqual(body, "")
+        self.assertIn("Content-Length", head)
 
 
 from modules.tarpit_maze import (  # noqa: E402
@@ -262,6 +319,24 @@ class TarpitMazeSpec(unittest.TestCase):
         self.assertEqual(links, 64)
         self.assertEqual(delay, 0)
 
+    def test_injection_paths_rejected(self):
+        self.assertFalse(is_maze_path("/intranet/<script>alert(1)</script>"))
+        self.assertFalse(is_maze_path(f"{MAZE_ROOT}/..%2f..%2fetc"))
+        self.assertFalse(is_maze_path(f'{MAZE_ROOT}/x"onmouseover="y'))
+
+    def test_links_unique_beyond_hex_chunk_limit(self):
+        for count in (16, 32, 64):
+            children = child_paths(f"{MAZE_ROOT}/abc", count)
+            self.assertEqual(len(children), count)
+            self.assertEqual(len(set(children)), count, f"non-unique links at count={count}")
+
+    def test_head_maze_has_no_body(self):
+        raw = maze_response(b"HEAD /intranet/abc HTTP/1.1\r\n\r\n", profile_name="tomcat9")
+        text = raw.decode("utf-8")
+        head, _, body = text.partition("\r\n\r\n")
+        self.assertEqual(body, "")
+        self.assertIn("Content-Length", head)
+
 
 class FlaskDecoyMazeSpec(unittest.TestCase):
     def test_maze_mode_serves_endless_pages_and_alerts(self):
@@ -310,6 +385,39 @@ class FlaskDecoyMazeSpec(unittest.TestCase):
                     break
                 time.sleep(0.05)
             self.assertTrue(any(row.get("layer") == "decoy" and row.get("peer") == "9.9.9.9" for row in rows))
+
+    def test_crawler_burst_collapses_into_one_alert(self):
+        from flask import Flask
+
+        import modules.deception_alerts as deception_alerts
+        from lazyc2.extensions.decoy import decoy_response
+
+        tmp = tempfile.mkdtemp(prefix="decoy-flood-")
+        patcher = mock.patch("modules.deception_alerts.ALERTS_PATH", Path(tmp) / "alerts.jsonl")
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        deception_alerts.reset_state()
+        self.addCleanup(deception_alerts.reset_state)
+
+        with mock.patch(
+            "modules.orchestrator_config.decoy_config",
+            return_value={"mode": "maze", "operator_allowlist": "127.0.0.1"},
+        ):
+            app = Flask(__name__)
+
+            @app.route("/anything")
+            def _anything():
+                decoy = decoy_response()
+                if decoy:
+                    return decoy
+                return {"ok": True}
+
+            client = app.test_client()
+            for path in ("/anything?q=a", "/anything?q=b", "/anything?q=c", "/anything?q=d", "/anything?q=e"):
+                client.get(path, environ_base={"REMOTE_ADDR": "9.9.9.9"})
+            rows = [json.loads(line) for line in (Path(tmp) / "alerts.jsonl").read_text().splitlines() if line.strip()]
+            self.assertEqual(len(rows), 1, "cooldown must collapse a same-peer crawl burst")
 
 
 if __name__ == "__main__":

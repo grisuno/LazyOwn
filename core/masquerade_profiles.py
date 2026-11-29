@@ -17,9 +17,13 @@ tokens on vectors that do not exist.
 
 from __future__ import annotations
 
+import logging
+import ssl
 import time
 from dataclasses import dataclass, field
 from typing import Any
+
+log = logging.getLogger("core.masquerade_profiles")
 
 CRLF = "\r\n"
 _PROTOCOL_PREFIX = "HTTP/1.1 "
@@ -56,12 +60,8 @@ _STATUS_TEXT = {
     501: "Not Implemented",
 }
 
-_LEGACY_CIPHERS = (
-    "ECDHE-RSA-AES256-SHA:ECDHE-RSA-AES128-SHA:AES256-SHA:AES128-SHA:DES-CBC3-SHA"
-)
-_MODERN_CIPHERS = (
-    "ECDHE-RSA-AES256-GCM-SHA384:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-RSA-AES256-SHA:ECDHE-RSA-AES128-SHA"
-)
+_LEGACY_CIPHERS = "@SECLEVEL=1:ECDHE-RSA-AES256-SHA:ECDHE-RSA-AES128-SHA:AES256-SHA:AES128-SHA"
+_MODERN_CIPHERS = "ECDHE-RSA-AES256-GCM-SHA384:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-RSA-AES256-SHA:ECDHE-RSA-AES128-SHA"
 _DEFAULT_CIPHERS = "DEFAULT"
 
 _TOMCAT_404_BODY = (
@@ -140,6 +140,7 @@ class MasqueradeProfile:
     error_content_type: str = "text/html"
     tls_ciphers: str = _DEFAULT_CIPHERS
     tls_min_version: str = "TLSv1_2"
+    tls_max_version: str = ""
     alpn: tuple[str, ...] = ("http/1.1",)
     tarpit_ms: int = 0
 
@@ -157,11 +158,12 @@ _GENERIC_HEADERS = ("Date", "Content-Type", "Content-Length", "Connection")
 _TOMCAT_PROFILE = MasqueradeProfile(
     name="tomcat9",
     server_header="Apache-Coyote/1.1",
-    powered_by="Servlet/3.1 JSP/2.3",
+    powered_by="Servlet/4.0 JSP/2.3",
     header_order=_TOMCAT_HEADERS,
     error_pages={400: _TOMCAT_400_BODY, 404: _TOMCAT_404_BODY, 500: _TOMCAT_500_BODY},
     tls_ciphers=_LEGACY_CIPHERS,
     tls_min_version="TLSv1_2",
+    tls_max_version="TLSv1_2",
     alpn=(),
 )
 _IIS_PROFILE = MasqueradeProfile(
@@ -173,6 +175,7 @@ _IIS_PROFILE = MasqueradeProfile(
     error_pages={400: _IIS_400_BODY, 404: _IIS_404_BODY, 500: _IIS_500_BODY},
     tls_ciphers=_LEGACY_CIPHERS,
     tls_min_version="TLSv1_2",
+    tls_max_version="TLSv1_2",
     alpn=("http/1.1",),
 )
 _NGINX_PROFILE = MasqueradeProfile(
@@ -183,7 +186,7 @@ _NGINX_PROFILE = MasqueradeProfile(
     error_pages={404: "", 500: ""},
     tls_ciphers=_MODERN_CIPHERS,
     tls_min_version="TLSv1_2",
-    alpn=("h2", "http/1.1"),
+    alpn=("http/1.1",),
 )
 _GENERIC_PROFILE = MasqueradeProfile(
     name="generic",
@@ -264,6 +267,15 @@ def shape_headers(
     if keep_handled and profile.server_header:
         extras.append(("Server", profile.server_header))
     rest.extend(extras)
+    deduped: list[tuple[str, str]] = []
+    seen: set[str] = set()
+    for name, value in rest:
+        lower = str(name).lower()
+        if lower in seen:
+            continue
+        seen.add(lower)
+        deduped.append((name, value))
+    rest = deduped
     ordered: list[tuple[str, str]] = []
     for wanted in priority:
         names = [str(name).lower() for name, _value in rest]
@@ -321,12 +333,17 @@ def render_raw_response(
     extra_headers: list[tuple[str, str]] | None = None,
     body: str | None = None,
     when: float | None = None,
+    head_only: bool = False,
 ) -> bytes:
     """Render a complete raw HTTP/1.1 response in the profile presentation.
 
     The machine-wide proxy serves this byte blob directly; the exact
     header order, ``Server`` value and error-body style follow the
-    profile so port scans answer with the fake stack.
+    profile so port scans answer with the fake stack. An explicit
+    ``Content-Type`` in ``extra_headers`` replaces the profile default
+    (a duplicated or contradictory Content-Type would fingerprint the
+    disguise). For HEAD requests pass ``head_only``: headers and
+    Content-Length stay, the body is omitted exactly like a real stack.
 
     Args:
         profile: Resolved :class:`MasqueradeProfile`.
@@ -334,31 +351,36 @@ def render_raw_response(
         extra_headers: Additional app-level headers.
         body: Override body; defaults to the profile error body.
         when: POSIX timestamp for the ``Date`` header.
+        head_only: Omit the body while keeping Content-Length (HEAD).
 
     Returns:
         The fully framed response bytes, ready to ``sendall``.
     """
     payload = body if body is not None else render_error_body(profile, status)
     body_bytes = payload.encode("utf-8", errors="replace")
-    base: list[tuple[str, str]] = [
-        ("Date", http_date(when)),
-        ("Content-Type", profile.error_content_type),
-        ("Content-Length", str(len(body_bytes))),
-        ("Connection", "close"),
-    ]
+    extras = list(extra_headers or [])
+    has_content_type = any(str(name).lower() == "content-type" for name, _value in extras)
+    base: list[tuple[str, str]] = [("Date", http_date(when))]
     if profile.server_header:
-        base.insert(1, ("Server", profile.server_header))
-    shaped = shape_headers(profile, base + list(extra_headers or []), keep_handled=True)
+        base.append(("Server", profile.server_header))
+    if not has_content_type:
+        base.append(("Content-Type", profile.error_content_type))
+    base.append(("Content-Length", str(len(body_bytes))))
+    base.append(("Connection", "close"))
+    shaped = shape_headers(profile, base + extras, keep_handled=True)
     lines = [f"{_PROTOCOL_PREFIX}{status} {status_text(status)}"]
     lines.extend(f"{name}: {value}" for name, value in shaped)
-    return (CRLF.join(lines) + CRLF + CRLF).encode("utf-8", errors="replace") + body_bytes
+    header_block = (CRLF.join(lines) + CRLF + CRLF).encode("utf-8", errors="replace")
+    if head_only:
+        return header_block
+    return header_block + body_bytes
 
 
 def server_ssl_context(
     profile: MasqueradeProfile,
     certfile: str,
     keyfile: str,
-) -> "ssl.SSLContext":
+) -> ssl.SSLContext:
     """Build a server TLS context shaped by the profile.
 
     Cipher preference, minimum protocol version and ALPN follow the
@@ -377,8 +399,6 @@ def server_ssl_context(
             fall back to defaults).
         Exception: Certificate loading failures propagate.
     """
-    import ssl
-
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.load_cert_chain(certfile, keyfile)
     try:
@@ -391,11 +411,18 @@ def server_ssl_context(
         "TLSv1_3": ssl.TLSVersion.TLSv1_3,
     }.get(tls_min_version(profile), ssl.TLSVersion.TLSv1_2)
     context.minimum_version = minimum
+    maximum = str(getattr(profile, "tls_max_version", "") or "")
+    if maximum:
+        context.maximum_version = {
+            "TLSv1_1": ssl.TLSVersion.TLSv1_1,
+            "TLSv1_2": ssl.TLSVersion.TLSv1_2,
+            "TLSv1_3": ssl.TLSVersion.TLSv1_3,
+        }.get(maximum, ssl.TLSVersion.TLSv1_3)
     if profile.alpn:
         try:
             context.set_alpn_protocols(list(profile.alpn))
-        except Exception:
-            pass
+        except Exception as exc:
+            log.warning("masquerade ALPN list rejected (%s); keeping server defaults", exc)
     return context
 
 

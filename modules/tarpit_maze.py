@@ -9,12 +9,16 @@ cost of the campaign while the deception-alert backbone reports the
 crawl as a possible live intrusion.
 
 Pages are pure hash-derived content: no real machine data ever leaks
-and the maze is infinite yet stable (same path = same page).
+and the maze is infinite yet stable (same path = same page). Request
+paths are charset-validated and every embedded value is HTML-escaped
+so the maze never becomes an XSS reflector.
 """
 
 from __future__ import annotations
 
 import hashlib
+import html
+import re
 import time
 from typing import Any
 
@@ -22,6 +26,8 @@ from core.masquerade_profiles import render_raw_response, resolve_profile
 
 MAZE_ROOT = "/intranet"
 _PORTAL_PATH = "/"
+
+_SAFE_PATH_RE = re.compile(r"^/[\w./-]*$")
 
 _FILLER_SENTENCES = (
     "The quarterly maintenance window has been moved to the second Tuesday of the month.",
@@ -60,30 +66,47 @@ def is_maze_path(path: str) -> bool:
         path: Request path without query string.
 
     Returns:
-        True for the portal root (the trap entry) and every path under
-        :data:`MAZE_ROOT`.
+        True for the portal root (the trap entry) and every safe-charset
+        path under :data:`MAZE_ROOT`. Paths carrying characters outside
+        the allowlist (injection attempts) are rejected so they fall
+        through to the plain masquerade answer.
     """
     if path == _PORTAL_PATH:
         return True
+    if not _SAFE_PATH_RE.match(str(path or "")):
+        return False
     return path == MAZE_ROOT or path.startswith(MAZE_ROOT + "/")
 
 
 def child_paths(path: str, links_per_page: int) -> list[str]:
-    """Return the deterministic child paths of one maze page.
+    """Return the deterministic unique child paths of one maze page.
+
+    Digest chunks rehash in a chain so every ``links_per_page`` value
+    up to the cap yields unique children (a repeated link would
+    fingerprint the maze for a crawler).
 
     Args:
         path: Current maze path.
         links_per_page: Number of child links per page (>= 1).
 
     Returns:
-        Paths under :data:`MAZE_ROOT`, each deeper in the tree.
+        Unique paths under :data:`MAZE_ROOT`, each deeper in the tree.
     """
     count = max(1, min(64, int(links_per_page)))
-    digest = _digest(path)
+    base = str(path or "").rstrip("/") or MAZE_ROOT
     children: list[str] = []
-    for index in range(count):
-        chunk = digest[index * 4 : index * 4 + 4] or digest[:4]
-        children.append(f"{path.rstrip('/')}/{chunk}")
+    seen: set[str] = set()
+    digest_text = _digest(path)
+    while len(children) < count:
+        for index in range(0, len(digest_text) - 3, 4):
+            candidate = f"{base}/{digest_text[index : index + 4]}"
+            if candidate not in seen:
+                seen.add(candidate)
+                children.append(candidate)
+                if len(children) >= count:
+                    break
+        if len(children) < count:
+            digest_text = _digest(digest_text)
     return children
 
 
@@ -109,16 +132,19 @@ def page_html(path: str, links_per_page: int) -> str:
         title = _PAGE_TITLES[int(digest[0], 16) % len(_PAGE_TITLES)]
         intro = _FILLER_SENTENCES[int(digest[1], 16) % len(_FILLER_SENTENCES)]
         children = child_paths(path, links_per_page)
-    links = "".join(f'<li><a href="{child}">{child.split("/")[-1]} workspace</a></li>' for child in children)
+    links = "".join(
+        f'<li><a href="{html.escape(child, quote=True)}">{html.escape(child.split("/")[-1])} workspace</a></li>'
+        for child in children
+    )
     filler = " ".join(
         _FILLER_SENTENCES[(int(digest[i], 16) + i) % len(_FILLER_SENTENCES)] for i in range(3, 9)
     )
     return (
         "<!doctype html><html><head><title>"
-        f"{title} - Corp Intranet</title>"
+        f"{html.escape(title)} - Corp Intranet</title>"
         "<style>body{font-family:sans-serif;margin:2em;} li{margin:.4em 0;}</style>"
-        f"</head><body><h1>{title}</h1><p>{intro}</p>"
-        f"<p>{filler}</p><ul>{links}</ul>"
+        f"</head><body><h1>{html.escape(title)}</h1><p>{html.escape(intro)}</p>"
+        f"<p>{html.escape(filler)}</p><ul>{links}</ul>"
         f"<hr /><p>Workspace reference {digest[:10]}</p></body></html>"
     )
 
@@ -153,7 +179,14 @@ def maze_response(
         time.sleep(min(60_000, page_delay_ms) / 1000.0)
     body = page_html(path, links_per_page)[:_BODY_CAP_BYTES]
     profile = resolve_profile(profile_name)
-    return render_raw_response(profile, 200, extra_headers=[("Content-Type", "text/html")], body=body)
+    head_only = parts[0].upper() == "HEAD"
+    return render_raw_response(
+        profile,
+        200,
+        extra_headers=[("Content-Type", "text/html")],
+        body=body,
+        head_only=head_only,
+    )
 
 
 def maze_config(config: dict[str, Any]) -> tuple[int, int]:

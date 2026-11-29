@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import QObject, QPointF, QRectF, Qt, Signal
+from PySide6.QtCore import QObject, QPointF, QRectF, Qt, QVariantAnimation, Signal
 from PySide6.QtGui import (
     QBrush,
     QColor,
@@ -27,9 +27,11 @@ from PySide6.QtWidgets import (
     QGraphicsEllipseItem,
     QGraphicsItem,
     QGraphicsLineItem,
+    QGraphicsOpacityEffect,
     QGraphicsScene,
     QGraphicsTextItem,
     QGraphicsView,
+    QLabel,
     QWidget,
 )
 
@@ -112,6 +114,9 @@ _LAYOUT_CENTER_X: float = 400.0
 _LAYOUT_CENTER_Y: float = 300.0
 _LAYOUT_SPREAD: float = 180.0
 _MAX_ITERATIONS: int = 200
+_EMPTY_PULSE_LOW: float = 0.30
+_EMPTY_PULSE_HIGH: float = 0.80
+_EMPTY_FIT_MARGIN: int = 50
 
 _COLOR_MAP: dict[str, QColor] = {
     "c2": QColor("#58a6ff"),
@@ -523,6 +528,37 @@ class GraphView(QGraphicsView):
         self.setMinimumSize(400, 300)
         self._physics_timer: Any = None
         self._install_physics_timer()
+        self._install_empty_state()
+
+    def _install_empty_state(self) -> None:
+        """Create the breathing placeholder shown while the graph is empty."""
+        self._empty_label = QLabel(self)
+        self._empty_label.setObjectName("GraphEmptyState")
+        self._empty_label.setText(
+            "TOPOLOGY\n\nNo nodes yet.\nConnect to a teamserver or run a local session\nto populate the attack graph."
+        )
+        self._empty_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._empty_effect = QGraphicsOpacityEffect(self._empty_label)
+        self._empty_label.setGraphicsEffect(self._empty_effect)
+        self._empty_pulse = QVariantAnimation(self)
+        self._empty_pulse.setDuration(self._constants.timing.empty_state_pulse_ms)
+        self._empty_pulse.setLoopCount(-1)
+        self._empty_pulse.setKeyValueAt(0.0, _EMPTY_PULSE_LOW)
+        self._empty_pulse.setKeyValueAt(0.5, _EMPTY_PULSE_HIGH)
+        self._empty_pulse.setKeyValueAt(1.0, _EMPTY_PULSE_LOW)
+        self._empty_pulse.valueChanged.connect(self._empty_effect.setOpacity)
+        self._empty_pulse.start()
+
+    def resizeEvent(self, event: Any) -> None:
+        """Recenter the empty-state placeholder on resize."""
+        super().resizeEvent(event)
+        self._center_empty_label()
+
+    def _center_empty_label(self) -> None:
+        """Center the empty-state placeholder inside the viewport."""
+        if not hasattr(self, "_empty_label"):
+            return
+        self._empty_label.setGeometry(self.viewport().rect())
 
     def set_theme_colors(self, bg_color: str, edge_color: str) -> None:
         """Update graph background and default edge colour from theme tokens."""
@@ -535,7 +571,13 @@ class GraphView(QGraphicsView):
     def set_topology(self, topology: Topology) -> None:
         """Render a new graph topology."""
         self._scene.set_topology(topology)
-        self.fitInView(self._scene.sceneRect().adjusted(-50, -50, 50, 50), Qt.AspectRatioMode.KeepAspectRatio)
+        if topology.nodes or topology.edges:
+            self.fitInView(
+                self._scene.sceneRect().adjusted(-_EMPTY_FIT_MARGIN, -_EMPTY_FIT_MARGIN, _EMPTY_FIT_MARGIN, _EMPTY_FIT_MARGIN),
+                Qt.AspectRatioMode.KeepAspectRatio,
+            )
+        self._empty_label.setVisible(not (topology.nodes or topology.edges))
+        self._center_empty_label()
 
     def _install_physics_timer(self) -> None:
         from PySide6.QtCore import QTimer

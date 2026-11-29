@@ -1,4 +1,4 @@
-"""Compact label that reflects a :class:`BackendStatus` value."""
+"""Compact pill badge that reflects a :class:`BackendStatus` value."""
 
 from __future__ import annotations
 
@@ -6,28 +6,28 @@ from PySide6.QtWidgets import QLabel, QWidget
 
 from lazygui.services.backend import BackendStatus
 
-_STATUS_TO_OBJECT_NAME: dict[BackendStatus, str] = {
-    BackendStatus.DISCONNECTED: "InfoLabel",
-    BackendStatus.CONNECTING: "WarningLabel",
-    BackendStatus.CONNECTED: "SuccessLabel",
-    BackendStatus.DEGRADED: "WarningLabel",
-    BackendStatus.ERROR: "DangerLabel",
+_SEVERITY_BY_STATUS: dict[BackendStatus, str] = {
+    BackendStatus.DISCONNECTED: "disconnected",
+    BackendStatus.CONNECTING: "connecting",
+    BackendStatus.CONNECTED: "connected",
+    BackendStatus.DEGRADED: "degraded",
+    BackendStatus.ERROR: "error",
 }
 
 
 class StatusBadge(QLabel):
-    """Status label whose ``objectName`` reflects severity for QSS styling."""
+    """Status pill whose ``severity`` property drives QSS colouring."""
 
     def __init__(self, parent: QWidget | None = None) -> None:
         """Create the badge in the disconnected state."""
         super().__init__(parent)
-        self.setObjectName(_STATUS_TO_OBJECT_NAME[BackendStatus.DISCONNECTED])
+        self.setObjectName("StatusBadge")
         self.set_status(BackendStatus.DISCONNECTED)
 
     def set_status(self, status: BackendStatus) -> None:
-        """Update label text and the object name driving QSS colour."""
+        """Update label text and the ``severity`` property driving QSS colour."""
         self.setText(status.value.capitalize())
-        self.setObjectName(_STATUS_TO_OBJECT_NAME[status])
+        self.setProperty("severity", _SEVERITY_BY_STATUS[status])
         style = self.style()
         if style is not None:
             style.unpolish(self)

@@ -34,7 +34,11 @@ _CACHE_TTL_SEC = 5.0
 _CACHE_LOCK = threading.Lock()
 _CACHE: dict[str, Any] = {"at": 0.0, "config": None}
 
-_CERT_FILES = ("cert.pem", "key.pem")
+_REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+_CERT_FILES = (
+    os.path.join(_REPO_ROOT, "cert.pem"),
+    os.path.join(_REPO_ROOT, "key.pem"),
+)
 _WERKZEUG_PAGE_MARKERS = (
     b"<!doctype html>",
     b"<html lang=en>",
@@ -183,8 +187,8 @@ class MasqueradeRequestHandler(WSGIRequestHandler):
         except Exception:
             try:
                 super().send_error(code, message=message, explain=explain)
-            except Exception:
-                pass
+            except Exception as exc:
+                log.debug("masquerade send_error fallback failed for code %s: %s", code, exc)
 
 
 def request_handler_class(profile: MasqueradeProfile) -> type[WSGIRequestHandler]:
@@ -224,7 +228,6 @@ def masquerade_ssl_context(certfile: str, keyfile: str, profile: MasqueradeProfi
         Exception: Certificate loading failures propagate to the
             caller (the listener refuses to start with broken certs).
     """
-    from core.masquerade_profiles import server_ssl_context
 
     try:
         return server_ssl_context(profile, certfile, keyfile)

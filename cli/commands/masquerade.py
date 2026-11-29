@@ -116,7 +116,7 @@ class MasqueradeCommandSet(LazyOwnCommandSet):
 
     def _print_profiles(self) -> None:
         """Print the fake-stack profile catalogue."""
-        from core.masquerade_profiles import MASQUERADE_PROFILES, DEFAULT_PROFILE_NAME
+        from core.masquerade_profiles import DEFAULT_PROFILE_NAME, MASQUERADE_PROFILES
 
         for name, profile in MASQUERADE_PROFILES.items():
             marker = "*" if name == DEFAULT_PROFILE_NAME else " "

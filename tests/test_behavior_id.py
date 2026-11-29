@@ -82,6 +82,21 @@ class AssessClaimSpec(unittest.TestCase):
         self.assertEqual(verdict["verdict"], "confirmed")
         self.assertGreaterEqual(verdict["confidence"], 0.9)
 
+    def test_real_nmap_products_confirm(self):
+        real_pairs = (
+            ("Apache httpd", "2.4.49", "Apache/2.4.49 (Unix)"),
+            ("Microsoft IIS httpd", "10.0", "Microsoft-IIS/10.0"),
+            ("nginx", "1.18.0", "nginx/1.18.0"),
+            ("Apache Tomcat", "", "Apache-Coyote/1.1"),
+        )
+        for product, version, server in real_pairs:
+            verdict = assess_claim(product, version, "http", {"reachable": True, "family": "http", "http": {"server": server}})
+            self.assertEqual(verdict["verdict"], "confirmed", f"{product} vs {server}")
+
+    def test_apache_httpd_claim_is_not_confirmed_by_coyote(self):
+        verdict = assess_claim("Apache httpd", "2.4.49", "http", {"reachable": True, "family": "http", "http": {"server": "Apache-Coyote/1.1"}})
+        self.assertEqual(verdict["verdict"], "contradicted")
+
     def test_confirmed_by_ssh_banner(self):
         report = {"reachable": True, "family": "ssh", "banner": "SSH-2.0-OpenSSH_8.2p1", "http": {}}
         verdict = assess_claim("OpenSSH", "8.2", "ssh", report)
@@ -121,6 +136,18 @@ class ProbeServiceSpec(unittest.TestCase):
             self.assertEqual(report["http"]["server"], "nginx/1.25.4")
             verdict = assess_claim("Apache", "2.4.49", "http", report)
             self.assertEqual(verdict["verdict"], "contradicted")
+        finally:
+            server.shutdown()
+            server.server_close()
+
+    def test_error_status_behavior_is_captured(self):
+        server, port = _start_fake_server()
+        try:
+            report = probe_service("127.0.0.1", port, product="nginx", name="http", probe_tls=False)
+            http = report["http"] or {}
+            self.assertEqual(http["status_root"], 404)
+            self.assertGreater(http["status_bogus"], 0)
+            self.assertGreater(http["status_method"], 0)
         finally:
             server.shutdown()
             server.server_close()

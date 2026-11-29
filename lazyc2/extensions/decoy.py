@@ -77,9 +77,13 @@ def decoy_response() -> str | None:
 def _alert_trigger(mode: str, path: str, client_ip: str) -> None:
     """Escalate one decoy serve through the deception backbone.
 
+    The alert source stays stable (mode only, never the request path)
+    so the per-(layer, source, peer) cooldown can collapse a crawling
+    burst into one row instead of one row per unique path.
+
     Args:
         mode: Active decoy mode.
-        path: Requested path.
+        path: Requested path (goes into the detail, not the source).
         client_ip: Non-operator peer IP.
     """
     try:
@@ -87,13 +91,13 @@ def _alert_trigger(mode: str, path: str, client_ip: str) -> None:
 
         emit_alert(
             "decoy",
-            f"c2 {mode} {path}",
+            f"c2 {mode}",
             peer=client_ip,
-            detail="non-operator IP reached the C2 surface",
+            detail=f"non-operator IP reached the C2 surface at {path}",
             severity="high",
         )
-    except Exception:
-        pass
+    except Exception as exc:
+        logging.getLogger("lazyc2.extensions.decoy").warning("decoy alert escalation failed: %s", exc)
 
 
 def _maze_response() -> str:
@@ -103,10 +107,10 @@ def _maze_response() -> str:
         The maze HTML for the requested path (every page links deeper
         into the maze; the portal root is the entry point).
     """
-    from modules.tarpit_maze import MAZE_ROOT, page_html
+    from modules.tarpit_maze import MAZE_ROOT, is_maze_path, page_html
 
     path = str(request.path or "/")
-    if not (path == "/" or path == MAZE_ROOT or path.startswith(MAZE_ROOT + "/")):
+    if not is_maze_path(path):
         path = MAZE_ROOT
     html = page_html(path, links_per_page=8)
     return Response(html, status=200, mimetype="text/html")

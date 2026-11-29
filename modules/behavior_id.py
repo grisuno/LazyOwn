@@ -18,7 +18,8 @@ from __future__ import annotations
 import logging
 import socket
 import ssl
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 
 from core.hardening import validate_host
 
@@ -46,10 +47,49 @@ _SSH_FAMILY_TOKENS = ("ssh", "openssh", "dropbear")
 _SMTP_FAMILY_TOKENS = ("smtp", "postfix", "exim", "exchange", "sendmail")
 _FTP_FAMILY_TOKENS = ("ftp", "vsftpd", "proftpd", "filezilla")
 
-_SERVER_HEADER_ALIASES = {
-    "tomcat": ("coyote",),
-    "iis": ("microsoft-iis",),
-}
+_PRODUCT_IDENTITIES = (
+    ("tomcat", ("coyote", "tomcat", "servlet", "jsp")),
+    ("iis", ("microsoft-iis", "iis", "asp")),
+    ("nginx", ("nginx",)),
+    ("apache-httpd", ("httpd", "apache")),
+    ("openssh", ("openssh", "ssh")),
+)
+
+
+def _version_tokens(text: str) -> set[str]:
+    """Extract dotted version tokens from free text.
+
+    Args:
+        text: Server header, product claim or banner.
+
+    Returns:
+        Lowercase version tokens (``2.4.49``, ``1.25.4``).
+    """
+    import re
+
+    return set(re.findall(r"\b\d+(?:\.\d+){1,3}\b", str(text or "").lower()))
+
+
+def _product_identity(text: str) -> str:
+    """Classify a product string or Server header into one product identity.
+
+    Order matters: ``coyote`` wins over the ``apache`` substring (an
+    ``Apache-Coyote/1.1`` header is Tomcat, never Apache httpd), and
+    ``microsoft-iis`` wins over generic tokens.
+
+    Args:
+        text: Server header or claimed product string.
+
+    Returns:
+        An identity key (``tomcat``, ``iis``, ``nginx``,
+        ``apache-httpd``, ``openssh``) or an empty string when nothing
+        matches.
+    """
+    lowered = str(text or "").lower()
+    for identity, keywords in _PRODUCT_IDENTITIES:
+        if any(keyword in lowered for keyword in keywords):
+            return identity
+    return ""
 
 log = logging.getLogger("behavior_id")
 
@@ -155,28 +195,7 @@ def _read_banner(sock: socket.socket) -> bytes:
     sock.settimeout(_BANNER_WAIT_SEC)
     try:
         return sock.recv(_HEAD_READ_BYTES)
-    except (OSError, socket.timeout):
-        return b""
-
-
-def _exchange(
-    sock: socket.socket,
-    payload: bytes,
-) -> bytes:
-    """Send one request and read the reply head.
-
-    Args:
-        sock: Connected socket.
-        payload: Request bytes.
-
-    Returns:
-        The reply bytes (possibly empty on timeout).
-    """
-    sock.settimeout(_PROBE_TLS_TIMEOUT_DEFAULT)
-    try:
-        sock.sendall(payload)
-        return sock.recv(_HEAD_READ_BYTES)
-    except (OSError, socket.timeout):
+    except (TimeoutError, OSError):
         return b""
 
 
@@ -234,6 +253,68 @@ def _tls_probe(host: str, port: int, timeout: float) -> tuple[dict[str, Any], An
         return {"handshake_failed": True}, None
 
 
+def _new_plain_connection(host: str, port: int, timeout: float) -> socket.socket | None:
+    """Open one fresh plain connection (caller closes).
+
+    Args:
+        host: Target host.
+        port: Target port.
+        timeout: Connect timeout.
+
+    Returns:
+        The connected socket, or ``None`` on failure.
+    """
+    try:
+        sock = socket.create_connection((host, int(port)), timeout=timeout)
+        sock.settimeout(timeout)
+        return sock
+    except OSError:
+        return None
+
+
+def _http_exchange(host: str, port: int, payload: bytes, timeout: float, tls_context: Any = None) -> bytes:
+    """Run one single-shot HTTP exchange over a fresh connection.
+
+    Every probe gets its own connection so servers that honor
+    ``Connection: close`` still answer all the behavior probes.
+
+    Args:
+        host: Target host.
+        port: Target port.
+        payload: Request bytes.
+        timeout: Per-exchange timeout.
+        tls_context: Optional client TLS context to wrap with.
+
+    Returns:
+        The reply head bytes (empty on failure).
+    """
+    raw = _new_plain_connection(host, port, timeout)
+    if raw is None:
+        return b""
+    sock: socket.socket = raw
+    try:
+        if tls_context is not None:
+            try:
+                sock = tls_context.wrap_socket(raw, server_hostname=host)
+            except (OSError, ssl.SSLError):
+                _close_socket(raw)
+                return b""
+        sock.sendall(payload)
+        return sock.recv(_HEAD_READ_BYTES)
+    except (OSError, ssl.SSLError):
+        return b""
+    finally:
+        _close_socket(sock)
+
+
+def _close_socket(sock: socket.socket) -> None:
+    """Close a socket, swallowing every OS error."""
+    try:
+        sock.close()
+    except OSError:
+        pass
+
+
 def probe_service(
     host: str,
     port: int,
@@ -243,6 +324,12 @@ def probe_service(
     probe_tls: bool = True,
 ) -> dict[str, Any]:
     """Run the bounded behavioral probe battery against one service.
+
+    Plain HTTP is probed first (a ClientHello against a plain port
+    would only write noisy 400s into the target's logs); TLS is tried
+    only when the plain exchange finds nothing and ``probe_tls`` is
+    on. Non-HTTP claims (ssh/smtp/ftp banners) skip the HTTP battery
+    entirely. Every exchange runs over a fresh connection.
 
     Args:
         host: Target host (IP literal or resolvable name).
@@ -274,33 +361,43 @@ def probe_service(
     except OSError:
         return report
     report["reachable"] = True
+    _close_socket(sock)
     try:
-        banner = _read_banner(sock)
+        banner_sock = _new_plain_connection(host, int(port), timeout)
+        if banner_sock is None:
+            report["reachable"] = False
+            return report
+        try:
+            banner = _read_banner(banner_sock)
+        finally:
+            _close_socket(banner_sock)
         if banner:
             report["banner"] = banner.decode("latin-1", errors="replace").strip()[:_BODY_SAMPLE_BYTES]
-        use_tls = probe_tls and bool(_family_tokens(product, name) & {"http"}) and not banner
-        if use_tls:
-            tls_info, tls_sock = _tls_probe(host, int(port), timeout)
-            if tls_sock is None:
-                tls_info = {}
-            if tls_info:
-                report["tls"] = tls_info
-            probe_sock: socket.socket = tls_sock or sock
-        else:
-            probe_sock = sock
-        if not report["family"]:
-            report["family"] = _observed_family(report["banner"])
-        http_report = _probe_http_behavior(probe_sock, host)
+        report["family"] = _observed_family(report["banner"])
+        claim_families = _family_tokens(product, name)
+        if report["family"] in ("ssh", "smtp", "ftp"):
+            return report
+        http_report = _probe_http_behavior(host, int(port), timeout, tls_context=None)
         if http_report:
             report["http"] = http_report
             report["family"] = "http"
+            return report
+        if probe_tls:
+            tls_info, tls_sock = _tls_probe(host, int(port), timeout)
+            if tls_sock is None:
+                return report
+            _close_socket(tls_sock)
+            if tls_info:
+                report["tls"] = tls_info
+            client_ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+            client_ctx.check_hostname = False
+            client_ctx.verify_mode = ssl.CERT_NONE
+            http_report = _probe_http_behavior(host, int(port), timeout, tls_context=client_ctx)
+            if http_report:
+                report["http"] = http_report
+                report["family"] = "http"
     except Exception as exc:
         report["error"] = str(exc)[:120]
-    finally:
-        try:
-            sock.close()
-        except OSError:
-            pass
     return report
 
 
@@ -326,29 +423,38 @@ def _observed_family(banner: str) -> str:
     return ""
 
 
-def _probe_http_behavior(sock: socket.socket, host: str) -> dict[str, Any] | None:
-    """Collect HTTP behavioral traits over one open socket.
+def _probe_http_behavior(
+    host: str,
+    port: int,
+    timeout: float,
+    tls_context: Any = None,
+) -> dict[str, Any] | None:
+    """Collect HTTP behavioral traits using one fresh connection per probe.
 
-    Sends a root GET, a bogus-path GET and an unknown method, parsing
-    status codes, header order and identifying headers.
+    Sends a root GET, a bogus-path GET and an unknown method over
+    separate connections (``Connection: close`` servers would answer
+    only the first otherwise), parsing status codes, header order and
+    identifying headers.
 
     Args:
-        sock: Connected (possibly TLS-wrapped) socket.
-        host: Host header value.
+        host: Target host.
+        port: Target port.
+        timeout: Per-exchange timeout.
+        tls_context: Optional client TLS context.
 
     Returns:
         Mapping with ``status_root``, ``header_order``, ``server``,
         ``powered_by``, ``status_bogus``, ``status_method`` and
         ``body_sample``; ``None`` when the port does not speak HTTP.
     """
-    first = _exchange(sock, _http_request("/", "GET", host))
+    first = _http_exchange(host, port, _http_request("/", "GET", host), timeout, tls_context)
     if not first:
         return None
     root = _parse_response(first)
     if not root["status"]:
         return None
-    bogus = _parse_response(_exchange(sock, _http_request("/%zz%zz", "GET", host)))
-    method = _parse_response(_exchange(sock, _http_request("/", "NOTAMETHOD", host)))
+    bogus = _parse_response(_http_exchange(host, port, _http_request("/%zz%zz", "GET", host), timeout, tls_context))
+    method = _parse_response(_http_exchange(host, port, _http_request("/", "NOTAMETHOD", host), timeout, tls_context))
     headers = root["headers"] or {}
     return {
         "status_root": root["status"],
@@ -413,27 +519,44 @@ def assess_claim(
             "no Server header observed: banner claim unverified (hardened or masqueraded stack)"
         )
         return verdict
-    server_lower = server.lower()
-    if claimed_token and claimed_token in server_lower:
-        if version and version.strip() and version.strip().lower() in server_lower:
-            verdict["verdict"] = "confirmed"
-            verdict["confidence"] = 0.95
-            verdict["reasons"].append(f"Server header matches claimed product and version ({server})")
-        else:
-            verdict["verdict"] = "confirmed"
-            verdict["confidence"] = 0.85
-            verdict["reasons"].append(f"Server header matches claimed product ({server})")
+    claim_identity = _product_identity(claimed_text)
+    server_identity = _product_identity(server)
+    claim_versions = _version_tokens(claimed_text)
+    server_versions = _version_tokens(server)
+    if claim_identity and server_identity:
+        if claim_identity == server_identity:
+            if claim_versions and server_versions and (claim_versions & server_versions):
+                verdict["verdict"] = "confirmed"
+                verdict["confidence"] = 0.95
+                verdict["reasons"].append(f"Server header matches claimed product and version ({server})")
+            elif claim_versions and server_versions and not (claim_versions & server_versions):
+                verdict["verdict"] = "confirmed"
+                verdict["confidence"] = 0.85
+                verdict["reasons"].append(
+                    f"Server header matches claimed product but version differs ({server} vs {claimed_text})"
+                )
+            else:
+                verdict["verdict"] = "confirmed"
+                verdict["confidence"] = 0.85
+                verdict["reasons"].append(f"Server header matches claimed product ({server})")
+            return verdict
+        verdict["verdict"] = "contradicted"
+        verdict["confidence"] = 0.2
+        verdict["reasons"].append(
+            f"claim {claimed_text!r} ({claim_identity}) contradicts Server {server!r} "
+            f"({server_identity}) (possible tarpit)"
+        )
         return verdict
-    if claimed_token in _SERVER_HEADER_ALIASES and any(
-        alias in server_lower for alias in _SERVER_HEADER_ALIASES[claimed_token]
-    ):
-        verdict["verdict"] = "confirmed"
-        verdict["confidence"] = 0.7
-        verdict["reasons"].append(f"Server header alias matches the claimed product ({server})")
+    if claim_identity or server_identity:
+        verdict["verdict"] = "contradicted"
+        verdict["confidence"] = 0.2
+        verdict["reasons"].append(
+            f"claim {claimed_text!r} vs Server {server!r} share no product identity (possible tarpit)"
+        )
         return verdict
     generic_claim = (not product.strip()) or claimed_token in ("http", "https", "ssl", "www")
     if generic_claim:
-        if any(token in server_lower for token in _HTTP_FAMILY_TOKENS):
+        if any(token in server.lower() for token in _HTTP_FAMILY_TOKENS):
             verdict["verdict"] = "confirmed"
             verdict["confidence"] = 0.6
             verdict["reasons"].append(f"HTTP family matches the generic claim ({server})")

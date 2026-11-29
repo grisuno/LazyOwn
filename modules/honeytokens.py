@@ -8,10 +8,22 @@ is by definition a possible live intrusion and escalates through
 :mod:`modules.deception_alerts` (console, JSONL ledger, loop worker
 board and the configured operator C2 channels).
 
-Content is deterministic (stable hashes across replants), never
-overwrites an existing file, and is planted mode 0600. Removal only
-deletes files whose hash still matches the manifest: a mismatch means
-someone modified the token, which is itself reported.
+Content is deterministic per installation (a random 32-byte seed
+persisted mode 0600 under ``sessions/honeytokens/.seed`` mixes into
+every token, so this public repository can never fingerprint a live
+tripwire), never overwrites an existing file, and is planted mode
+0600. Removal only deletes files whose hash still matches the
+manifest: a mismatch means someone modified the token, which is itself
+reported.
+
+Platform note: the watcher reports OPEN and MODIFY events through
+Linux inotify (watchdog). macOS FSEvents and Windows
+ReadDirectoryChangesW do not deliver file-open events, so read-based
+trips there are limited to modifications — document this whenever the
+tripwire promises are quoted.
+
+plant() and remove() pause the shared watcher while they touch the
+token files so the framework never alerts on itself.
 """
 
 from __future__ import annotations
@@ -30,6 +42,7 @@ from modules.deception_alerts import emit_alert
 BASE_DIR = Path(__file__).resolve().parent.parent
 MANIFEST_DIR = BASE_DIR / "sessions" / "honeytokens"
 MANIFEST_PATH = MANIFEST_DIR / "manifest.json"
+SEED_PATH = MANIFEST_DIR / ".seed"
 ALERTS_LEDGER_HINT = "sessions/deception_alerts.jsonl"
 
 TOKEN_KINDS = (
@@ -41,7 +54,80 @@ TOKEN_KINDS = (
     "spn_manifest",
 )
 
-_KIND_SEEDS = {kind: hashlib.sha256(f"lazyown-honeytoken-{kind}".encode()).digest() for kind in TOKEN_KINDS}
+_SEED_CACHE: bytes | None = None
+_SEED_LOCK = threading.Lock()
+
+
+def _install_seed() -> bytes:
+    """Return the per-installation honeytoken secret.
+
+    The seed is a 32-byte random blob persisted mode 0600 at
+    ``sessions/honeytokens/.seed`` and created on first use: every
+    LazyOwn installation plants DIFFERENT tokens, so a framework
+    fingerprint computed from this public repository never matches a
+    live tripwire. Content stays stable across replants within one
+    installation (manifest hashes keep working).
+
+    Returns:
+        32 secret bytes; a repo-public fallback keeps planting working
+        when the seed file cannot be created (degraded realism, logged
+        once).
+    """
+    global _SEED_CACHE
+    with _SEED_LOCK:
+        if _SEED_CACHE is not None:
+            return _SEED_CACHE
+        try:
+            if SEED_PATH.is_file():
+                data = SEED_PATH.read_bytes()
+                if len(data) >= 32:
+                    _SEED_CACHE = data[:32]
+                    return _SEED_CACHE
+        except OSError:
+            pass
+        import secrets
+
+        data = secrets.token_bytes(32)
+        try:
+            SEED_PATH.parent.mkdir(parents=True, exist_ok=True)
+            SEED_PATH.write_bytes(data)
+            SEED_PATH.chmod(0o600)
+        except OSError as exc:
+            print_error(f"[honeytokens] per-install seed unavailable ({exc}); using degraded public seeds")
+            data = hashlib.sha256(b"lazyown-honeytoken-degraded-seed").digest()
+        _SEED_CACHE = data
+        return _SEED_CACHE
+
+
+def _kind_seed(kind: str) -> bytes:
+    """Return the per-install, per-kind digest.
+
+    Args:
+        kind: Token kind.
+
+    Returns:
+        The 32-byte digest mixing the installation secret with the kind.
+    """
+    return hashlib.sha256(_install_seed() + b":" + kind.encode()).digest()
+
+
+_KIND_SEEDS: dict[str, bytes] = {}
+
+
+def _seed_for(kind: str) -> bytes:
+    """Return (and cache) the seed digest for one kind.
+
+    Args:
+        kind: Token kind.
+
+    Returns:
+        The digest bytes.
+    """
+    digest = _KIND_SEEDS.get(kind)
+    if digest is None:
+        digest = _kind_seed(kind)
+        _KIND_SEEDS[kind] = digest
+    return digest
 
 _PATH_CANDIDATES: dict[str, tuple[str, ...]] = {
     "aws_key": ("old_backups/aws_credentials.txt", ".aws/credentials-legacy"),
@@ -63,7 +149,7 @@ def _seed_hex(kind: str, length: int) -> str:
     Returns:
         The first ``length`` hex chars of the kind digest.
     """
-    return _KIND_SEEDS[kind].hex()[:length]
+    return _seed_for(kind).hex()[:length]
 
 
 def _seed_b64(kind: str, length: int) -> str:
@@ -76,7 +162,7 @@ def _seed_b64(kind: str, length: int) -> str:
     Returns:
         Base64 text (URL-safe alphabet) of the kind digest.
     """
-    digest = _KIND_SEEDS[kind]
+    digest = _seed_for(kind)
     extra = hashlib.sha256(digest).digest()
     return base64.urlsafe_b64encode(digest + extra).decode()[:length].rstrip("=")
 
@@ -89,39 +175,6 @@ def _hostname() -> str:
         return socket.gethostname() or "localhost"
     except Exception:
         return "localhost"
-
-
-def _lhost_and_port() -> tuple[str, str]:
-    """Return (lhost, decoy port) for endpoint-bearing tokens.
-
-    The port is the first configured masquerade proxy port when present
-    (fake-API decoys catch kubeconfig usage), otherwise a plausible
-    Kubernetes API port.
-
-    Returns:
-        ``(lhost, port)`` strings; lhost falls back to 127.0.0.1.
-    """
-    lhost = "127.0.0.1"
-    port = "6443"
-    try:
-        from core.config import load_payload
-
-        payload = dict(load_payload() or {})
-        lhost = str(payload.get("lhost") or lhost)
-        try:
-            c2_port = int(payload.get("c2_port", 0) or 0)
-        except (TypeError, ValueError):
-            c2_port = 0
-        if c2_port:
-            port = str(c2_port + 1)
-        from modules.orchestrator_config import masquerade_config
-
-        ports = (masquerade_config().get("proxy") or {}).get("ports") or []
-        if ports:
-            port = str(ports[0])
-    except Exception:
-        pass
-    return lhost, port
 
 
 def _fake_aws_credentials() -> str:
@@ -143,8 +196,13 @@ def _fake_aws_credentials() -> str:
 
 
 def _fake_kubeconfig() -> str:
-    """Build the stale kubeconfig content pointing at our decoy endpoint."""
-    lhost, port = _lhost_and_port()
+    """Build the stale kubeconfig content.
+
+    The server endpoint is a neutral internal hostname (never the real
+    lhost): an intruder who reads this file must not learn where the
+    C2 lives — the file-open tripwire is the detection, the endpoint is
+    bait only.
+    """
     token = f"{_seed_b64('kubeconfig', 24)}.{_seed_b64('kubeconfig', 24)}.{_seed_b64('kubeconfig', 20)}"
     return (
         "apiVersion: v1\n"
@@ -152,7 +210,7 @@ def _fake_kubeconfig() -> str:
         "clusters:\n"
         "- cluster:\n"
         "    insecure-skip-tls-verify: true\n"
-        f"    server: https://{lhost}:{port}\n"
+        "    server: https://k8s-staging.corp.internal:6443\n"
         "  name: staging-prod\n"
         "contexts:\n"
         "- context:\n"
@@ -168,18 +226,30 @@ def _fake_kubeconfig() -> str:
 
 
 def _fake_ssh_key() -> str:
-    """Build the deprecated deploy SSH private key content."""
-    lines = []
-    digest = hashlib.sha256(_KIND_SEEDS["ssh_key"] + _KIND_SEEDS["ssh_key"]).digest()
-    blob = digest * 8
-    for offset in range(0, 220, 64):
-        lines.append(base64.b64encode(blob[offset : offset + 64]).decode())
-    return (
-        "-----BEGIN OPENSSH PRIVATE KEY-----\n"
-        + "\n".join(lines)
-        + "\n-----END OPENSSH PRIVATE KEY-----\n"
-        f"# deploy key created 2023-04-11 by ops@{_hostname()}\n"
-    )
+    """Build a structurally valid OpenSSH ed25519 deploy key.
+
+    The key material is real (``ssh-keygen -y`` parses it) but derived
+    deterministically from the per-installation seed, so the token is
+    stable across replants yet different on every installation.
+
+    Returns:
+        The PEM OpenSSH private key block with a plausible comment.
+
+    Raises:
+        Exception: Cryptography backend failures propagate to the
+            plan builder (the kind is then skipped).
+    """
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+    digest = _seed_for("ssh_key")
+    key = Ed25519PrivateKey.from_private_bytes(digest)
+    pem = key.private_bytes(
+        serialization.Encoding.PEM,
+        serialization.PrivateFormat.OpenSSH,
+        serialization.NoEncryption(),
+    ).decode()
+    return f"{pem}# deploy key created 2023-04-11 by ops@{_hostname()}\n"
 
 
 def _fake_credentials_txt() -> str:
@@ -316,6 +386,9 @@ def _save_manifest(manifest: dict[str, Any]) -> None:
 def plant(config: dict[str, Any] | None = None) -> list[dict[str, Any]]:
     """Plant the configured honeytokens and refresh the manifest.
 
+    The shared watcher pauses while the files are written (the
+    framework must never alert on itself) and resumes afterwards.
+
     Args:
         config: Resolved ``honeytokens`` settings; defaults to the
             live orchestrator config.
@@ -330,6 +403,10 @@ def plant(config: dict[str, Any] | None = None) -> list[dict[str, Any]]:
         cfg = dict(config or honeytokens_config())
     except Exception:
         cfg = dict(config or {})
+    watcher = shared_watcher()
+    watcher_was_running = watcher.running
+    if watcher_was_running:
+        watcher.stop()
     planted: list[dict[str, Any]] = []
     manifest = _manifest()
     entries: dict[str, Any] = manifest.get("tokens") or {}
@@ -358,6 +435,8 @@ def plant(config: dict[str, Any] | None = None) -> list[dict[str, Any]]:
         print_msg(f"[honeytokens] planted {item['kind']} -> {path}")
     manifest["tokens"] = entries
     _save_manifest(manifest)
+    if watcher_was_running:
+        watcher.start()
     return planted
 
 
@@ -381,6 +460,10 @@ def remove(config: dict[str, Any] | None = None) -> list[dict[str, Any]]:
         Rows describing the outcome per token (``removed``,
         ``left_modified`` or ``missing``).
     """
+    watcher = shared_watcher()
+    watcher_was_running = watcher.running
+    if watcher_was_running:
+        watcher.stop()
     manifest = _manifest()
     entries: dict[str, Any] = manifest.get("tokens") or {}
     outcomes: list[dict[str, Any]] = []
@@ -414,6 +497,8 @@ def remove(config: dict[str, Any] | None = None) -> list[dict[str, Any]]:
             )
     manifest["tokens"] = entries
     _save_manifest(manifest)
+    if watcher_was_running:
+        watcher.start()
     return outcomes
 
 

@@ -20,6 +20,8 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")
 from modules import deception_alerts  # noqa: E402
 from modules.masquerade_proxy import _allowed_peers, shared_manager  # noqa: E402
 
+_REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+
 
 def _free_port() -> int:
     """Return a loopback port that is currently free."""
@@ -86,6 +88,22 @@ class AllowedPeersSpec(unittest.TestCase):
         self.assertIn("10.0.0.5", peers)
         self.assertIn("10.0.0.6", peers)
         self.assertNotIn("not-an-ip", peers)
+
+    def test_ipv4_mapped_ipv6_normalizes(self):
+        from modules.masquerade_proxy import _normalize_peer, _peer_allowed
+
+        self.assertEqual(_normalize_peer("::ffff:127.0.0.1"), "127.0.0.1")
+        peers = _allowed_peers({"operator_allowlist": ""}, "")
+        networks = []
+        self.assertTrue(_peer_allowed("::ffff:127.0.0.1", networks, peers))
+
+    def test_cidr_allowlist_matches(self):
+        from modules.masquerade_proxy import _allowed_networks, _normalize_peer, _peer_allowed
+
+        cfg = {"operator_allowlist": "10.20.0.0/16"}
+        networks = _allowed_networks(cfg)
+        self.assertTrue(_peer_allowed("10.20.1.5", networks, _allowed_peers(cfg, "")))
+        self.assertFalse(_peer_allowed("10.21.1.5", networks, _allowed_peers(cfg, "")))
 
 
 class MasqueradeProxySpec(unittest.TestCase):
@@ -169,6 +187,45 @@ class MasqueradeProxySpec(unittest.TestCase):
     def test_disabled_config_reports_inactive(self):
         status = self.manager.start({"enabled": False, "profile": "tomcat9", "proxy": {"enabled": False}})
         self.assertFalse(status["running"])
+
+
+class TlsHandshakeSpec(unittest.TestCase):
+    def setUp(self) -> None:
+        self.manager = shared_manager()
+        self.manager.stop()
+        cert = os.path.join(_REPO_ROOT, "cert.pem")
+        key = os.path.join(_REPO_ROOT, "key.pem")
+        if not (os.path.isfile(cert) and os.path.isfile(key)):
+            self.skipTest("cert.pem/key.pem not present in repository root")
+
+    def tearDown(self) -> None:
+        self.manager.stop()
+
+    def _start_tls(self, port: int) -> None:
+        from modules.orchestrator_config import masquerade_config
+
+        cfg = masquerade_config()
+        cfg["proxy"] = dict(cfg["proxy"])
+        cfg["proxy"].update({"enabled": True, "bind": "127.0.0.1", "ports": [port], "tls_ports": [port], "tarpit_ms": 0, "read_timeout_sec": 0.6})
+        self.manager.start(cfg)
+
+    def test_tls_port_handshakes_and_serves_fake_stack(self):
+        import ssl as ssl_module
+
+        port = _free_port()
+        self._start_tls(port)
+        self.assertTrue(self.manager.running())
+        context = ssl_module.SSLContext(ssl_module.PROTOCOL_TLS_CLIENT)
+        context.check_hostname = False
+        context.verify_mode = ssl_module.CERT_NONE
+        with socket.create_connection(("127.0.0.1", port), timeout=4) as raw:
+            with context.wrap_socket(raw, server_hostname="127.0.0.1") as tls_sock:
+                self.assertIsNotNone(tls_sock.version())
+                self.assertIsNotNone(tls_sock.cipher())
+                tls_sock.sendall(b"GET /admin HTTP/1.0\r\n\r\n")
+                data = tls_sock.recv(4096).decode("utf-8", errors="replace")
+        self.assertTrue(data.startswith("HTTP/1.1 404 Not Found"))
+        self.assertIn("Apache-Coyote/1.1", data)
 
 
 class DeceptionWiringSpec(unittest.TestCase):

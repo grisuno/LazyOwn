@@ -18,7 +18,6 @@ a tarpit crawler cannot flood the operator.
 
 from __future__ import annotations
 
-import json
 import threading
 import time
 from pathlib import Path
@@ -60,18 +59,15 @@ def config() -> dict[str, Any]:
 
 
 def _append_jsonl(path: Path, row: dict[str, Any]) -> None:
-    """Append one alert row to the ledger, capping its size.
+    """Append one alert row through the shared rotating ledger.
 
     Args:
         path: Ledger path.
         row: Alert mapping.
     """
-    try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with path.open("a", encoding="utf-8") as handle:
-            handle.write(json.dumps(row, default=str) + "\n")
-    except OSError:
-        pass
+    from modules.ledger import append_row
+
+    append_row(path, row)
 
 
 def read_alerts(limit: int = 50, layer: str = "") -> list[dict[str, Any]]:
@@ -84,23 +80,12 @@ def read_alerts(limit: int = 50, layer: str = "") -> list[dict[str, Any]]:
     Returns:
         Alert mappings (may be empty when the ledger does not exist).
     """
-    try:
-        rows: list[dict[str, Any]] = []
-        with ALERTS_PATH.open("r", encoding="utf-8", errors="replace") as handle:
-            for line in handle:
-                line = line.strip()
-                if not line:
-                    continue
-                try:
-                    row = json.loads(line)
-                except json.JSONDecodeError:
-                    continue
-                if layer and row.get("layer") != layer:
-                    continue
-                rows.append(row)
-        return rows[-max(1, int(limit)) :][::-1]
-    except OSError:
-        return []
+    from modules.ledger import read_rows
+
+    rows = read_rows(ALERTS_PATH, limit=limit)
+    if layer:
+        rows = [row for row in rows if row.get("layer") == layer]
+    return rows
 
 
 def _board_post(body: str) -> None:

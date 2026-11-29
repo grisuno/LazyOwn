@@ -17,7 +17,6 @@ Configuration lives in :func:`modules.orchestrator_config.masquerade_config`
 from __future__ import annotations
 
 import ipaddress
-import json
 import re
 import select
 import socket
@@ -41,12 +40,18 @@ from modules.listener_manager import (
     _resolve_listener_bind_address,
 )
 
-_BACKLOG = 16
+_BACKLOG = 128
 _HEAD_CAP_BYTES = 65536
 _SPLICE_IDLE_SEC = 120.0
 _SPLICE_CHUNK = 65536
+_MAX_CONCURRENT_CONNECTIONS = 32
 _HTTP_LINE_RE = re.compile(rb"^[A-Za-z]{1,16} \S+ HTTP/[0-9][0-9.]*\r?\n")
-HITS_PATH = Path(__file__).resolve().parent.parent / "sessions" / "masquerade_hits.jsonl"
+_REPO_ROOT = Path(__file__).resolve().parent.parent
+CERT_PATH = _REPO_ROOT / "cert.pem"
+KEY_PATH = _REPO_ROOT / "key.pem"
+HITS_PATH = _REPO_ROOT / "sessions" / "masquerade_hits.jsonl"
+_MAX_HITS_LEDGER_BYTES = 5_000_000
+_CONNECTION_SLOTS = threading.BoundedSemaphore(_MAX_CONCURRENT_CONNECTIONS)
 
 
 def _load_payload() -> dict[str, Any]:
@@ -59,29 +64,103 @@ def _load_payload() -> dict[str, Any]:
         return {}
 
 
+def _normalize_peer(peer: str) -> str:
+    """Normalize one peer address for allowlist matching.
+
+    IPv4-mapped IPv6 addresses (``::ffff:127.0.0.1``) collapse to their
+    IPv4 form so a dual-stack bind never sends the operator to the
+    decoy.
+
+    Args:
+        peer: Raw client IP string.
+
+    Returns:
+        The normalized literal (input unchanged when unparseable).
+    """
+    try:
+        address = ipaddress.ip_address(str(peer))
+    except ValueError:
+        return str(peer)
+    mapped = getattr(address, "ipv4_mapped", None)
+    if mapped is not None:
+        return str(mapped)
+    return str(address)
+
+
+def _peer_allowed(peer: str, networks: list[ipaddress._BaseNetwork], literals: frozenset[str]) -> bool:
+    """Match one peer against literals and CIDR networks.
+
+    The peer is normalized in place (IPv4-mapped IPv6 collapses), so
+    callers cannot accidentally bypass the allowlist with a mapped
+    address.
+
+    Args:
+        peer: Raw or normalized peer IP.
+        networks: Parsed allowlist networks.
+        literals: Exact-match set (normalized literals).
+
+    Returns:
+        True when the peer belongs to the operator set.
+    """
+    peer = _normalize_peer(peer)
+    if peer in literals:
+        return True
+    try:
+        address = ipaddress.ip_address(peer)
+    except ValueError:
+        return False
+    return any(address in network for network in networks)
+
+
 def _allowed_peers(config: dict[str, Any], lhost: str) -> frozenset[str]:
-    """Return the operator IP set served by real backends.
+    """Return the operator IP literal set served by real backends.
 
     Args:
         config: Resolved masquerade ``proxy`` sub-mapping.
         lhost: Payload lhost (attacker IP), always allowed.
 
     Returns:
-        A frozenset of IPv4/IPv6 literals; malformed entries are
-        dropped instead of raising.
+        A frozenset of normalized IPv4/IPv6 literals (CIDR entries live
+        in :func:`_allowed_networks`); malformed entries are dropped
+        instead of raising.
     """
-    peers: set[str] = {str(lhost or ""), _LOOPBACK_BIND_ADDRESS, "::1"}
-    raw = str(config.get("operator_allowlist", "") or "")
-    for entry in raw.split(","):
+    peers: set[str] = {
+        _normalize_peer(str(lhost or "")),
+        _LOOPBACK_BIND_ADDRESS,
+        "::1",
+    }
+    for entry in str(config.get("operator_allowlist", "") or "").split(","):
         candidate = entry.strip()
-        if not candidate:
+        if not candidate or "/" in candidate:
             continue
         try:
             ipaddress.ip_address(candidate)
         except ValueError:
             continue
-        peers.add(candidate)
+        peers.add(_normalize_peer(candidate))
     return frozenset(peers - {""})
+
+
+def _allowed_networks(config: dict[str, Any]) -> list[ipaddress._BaseNetwork]:
+    """Parse the CIDR entries of the operator allowlist.
+
+    Args:
+        config: Resolved masquerade ``proxy`` sub-mapping.
+
+    Returns:
+        Parsed networks (host networks included); malformed entries are
+        dropped silently.
+    """
+    networks: list[ipaddress._BaseNetwork] = []
+    for entry in str(config.get("operator_allowlist", "") or "").split(","):
+        candidate = entry.strip()
+        if not candidate or "/" not in candidate:
+            continue
+        try:
+            networks.append(ipaddress.ip_network(candidate, strict=False))
+        except ValueError:
+            continue
+    return networks
 
 
 class MasqueradeProxyManager:
@@ -200,7 +279,6 @@ class MasqueradeProxyManager:
             self._config = proxy_cfg
             self._profile = profile
             self._started_at = time.time()
-            self._tls_contexts = {}
         if started:
             print_msg(
                 f"[masquerade] shield active on {bind}:{','.join(str(p) for p in sorted(started))} "
@@ -281,7 +359,7 @@ class MasqueradeProxyManager:
             if not cert_ok:
                 print_error("[masquerade] cert.pem/key.pem missing; TLS port served in plain text")
             else:
-                context = server_ssl_context(self._profile, "cert.pem", "key.pem")
+                context = server_ssl_context(self._profile, str(CERT_PATH), str(KEY_PATH))
                 with self._lock:
                     self._tls_contexts[port] = context
         return server
@@ -320,34 +398,44 @@ class MasqueradeProxyManager:
     def _serve_connection(self, conn: socket.socket, port: int) -> None:
         """Serve one connection: backend splice for operators, shell otherwise.
 
+        A global connection semaphore bounds the worker pool so a flood
+        of scanner connections (each potentially tarpit-delayed) can
+        never exhaust the operator's threads.
+
         Args:
             conn: Accepted client socket.
             port: Served port.
         """
-        try:
-            conn.settimeout(30.0)
-            peer = conn.getpeername()[0]
-        except OSError:
+        if not _CONNECTION_SLOTS.acquire(blocking=False):
             _close_quietly(conn)
             return
         try:
-            config = self._snapshot()
-            backend = (config.get("backends") or {}).get(port)
-            peers = _allowed_peers(config, str(_load_payload().get("lhost", "")))
-            if backend and peer in peers:
-                self._splice_to_backend(conn, backend)
+            try:
+                conn.settimeout(30.0)
+                peer = _normalize_peer(conn.getpeername()[0])
+            except OSError:
+                _close_quietly(conn)
                 return
-            if port in self._tls_contexts:
-                try:
-                    conn = self._tls_contexts[port].wrap_socket(conn, server_side=True)
-                except (ssl.SSLError, OSError):
-                    _close_quietly(conn)
+            try:
+                config = self._snapshot()
+                backend = (config.get("backends") or {}).get(port)
+                networks = _allowed_networks(config)
+                peers = _allowed_peers(config, str(_load_payload().get("lhost", "")))
+                if backend and _peer_allowed(peer, networks, peers):
+                    self._splice_to_backend(conn, backend)
                     return
-            self._serve_shell(conn, config, peer=peer, port=port)
-        except Exception:
-            pass
+                if port in self._tls_contexts:
+                    try:
+                        conn = self._tls_contexts[port].wrap_socket(conn, server_side=True)
+                    except (ssl.SSLError, OSError):
+                        _close_quietly(conn)
+                        return
+                self._serve_shell(conn, config, peer=peer, port=port)
+            except Exception:
+                pass
         finally:
             _close_quietly(conn)
+            _CONNECTION_SLOTS.release()
 
     def _snapshot(self) -> dict[str, Any]:
         """Return a copy of the active proxy configuration.
@@ -433,8 +521,7 @@ class MasqueradeProxyManager:
         decoy_api = bool((config.get("decoy_api") or {}).get("enabled", False))
         maze = bool((config.get("tarpit_maze") or {}).get("enabled", False))
         try:
-            conn.settimeout(timeout)
-            head = _recv_head(conn)
+            head = _recv_head(conn, timeout)
         except OSError:
             return
         if not head:
@@ -468,7 +555,16 @@ class MasqueradeProxyManager:
                 return
         if _HTTP_LINE_RE.match(head):
             _tarpit(conn, tarpit_ms)
-            self._send_all(conn, render_raw_response(self._profile, 404), peer, served, first_line, path, port)
+            method = first_line.split(" ", 1)[0].upper()
+            self._send_all(
+                conn,
+                render_raw_response(self._profile, 404, head_only=method == "HEAD"),
+                peer,
+                served,
+                first_line,
+                path,
+                port,
+            )
         else:
             _tarpit(conn, tarpit_ms)
             _record_hit(peer, port, "garbage", "garbage", first_line[:80])
@@ -539,13 +635,10 @@ def _record_hit(peer: str, port: Any, served: str, path: str, first_line: str) -
         path: Request path or garbage label.
         first_line: Request first line (bounded by the caller).
     """
-    row = {"ts": time.time(), "peer": peer, "port": port, "served": served, "path": path, "request": first_line}
-    try:
-        HITS_PATH.parent.mkdir(parents=True, exist_ok=True)
-        with HITS_PATH.open("a", encoding="utf-8") as handle:
-            handle.write(json.dumps(row, default=str) + "\n")
-    except OSError:
-        pass
+    from modules.ledger import append_row, now_row
+
+    row = now_row({"peer": peer, "port": port, "served": served, "path": path, "request": first_line})
+    append_row(HITS_PATH, row)
 
 
 def read_hits(limit: int = 50) -> list[dict[str, Any]]:
@@ -557,35 +650,35 @@ def read_hits(limit: int = 50) -> list[dict[str, Any]]:
     Returns:
         Hit mappings (empty when the ledger is missing).
     """
-    try:
-        rows: list[dict[str, Any]] = []
-        with HITS_PATH.open("r", encoding="utf-8", errors="replace") as handle:
-            for line in handle:
-                line = line.strip()
-                if not line:
-                    continue
-                try:
-                    rows.append(json.loads(line))
-                except json.JSONDecodeError:
-                    continue
-        return rows[-max(1, int(limit)) :][::-1]
-    except OSError:
-        return []
+    from modules.ledger import read_rows
+
+    return read_rows(HITS_PATH, limit=limit)
 
 
-def _recv_head(conn: socket.socket) -> bytes:
-    """Read the request head up to the cap.
+def _recv_head(conn: socket.socket, timeout: float) -> bytes:
+    """Read the request head under a total deadline.
+
+    The deadline applies to the WHOLE head read (not per recv), so a
+    slowloris dribbling one byte per read cannot hold a worker thread
+    forever: once the budget is spent the partial head is returned and
+    the connection gets closed downstream.
 
     Args:
-        conn: Client socket with a timeout set.
+        conn: Client socket.
+        timeout: Total read budget in seconds.
 
     Returns:
         The bytes received (possibly empty); never raises.
     """
     chunks: list[bytes] = []
     received = 0
+    deadline = time.monotonic() + max(0.5, float(timeout))
     while received < _HEAD_CAP_BYTES:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
         try:
+            conn.settimeout(remaining)
             chunk = conn.recv(4096)
         except OSError:
             break
@@ -618,10 +711,12 @@ def _close_quietly(sock: socket.socket) -> None:
 
 
 def _cert_files_present() -> bool:
-    """Return whether the repository certificate pair exists."""
-    import os
+    """Return whether the repository certificate pair exists.
 
-    return os.path.isfile("cert.pem") and os.path.isfile("key.pem")
+    Paths anchor to the repository root (independent of the process
+    working directory).
+    """
+    return CERT_PATH.is_file() and KEY_PATH.is_file()
 
 
 def print_warn_disabled() -> None:

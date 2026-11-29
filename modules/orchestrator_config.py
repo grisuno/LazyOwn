@@ -836,6 +836,28 @@ def decoy_config() -> dict[str, Any]:
     return merged
 
 
+def _split_backend_target(target: str) -> tuple[str, int]:
+    """Split one ``host:port`` backend target, bracket-aware for IPv6.
+
+    Args:
+        target: ``host:port`` or ``[v6-literal]:port`` string.
+
+    Returns:
+        ``(host, port)`` or ``("", 0)`` when unparseable.
+    """
+    text = str(target or "").strip()
+    if text.startswith("["):
+        host, _, port_text = text.partition("]:")
+        host = host.lstrip("[").strip()
+    else:
+        host, _, port_text = text.rpartition(":")
+        host = host.strip()
+    try:
+        return host, int(port_text)
+    except (TypeError, ValueError):
+        return "", 0
+
+
 def _normalize_masquerade_proxy(raw: dict) -> dict[str, Any]:
     """Normalize one raw masquerade ``proxy`` sub-mapping.
 
@@ -879,12 +901,7 @@ def _normalize_masquerade_proxy(raw: dict) -> dict[str, Any]:
             listen_port = int(key)
         except (TypeError, ValueError):
             continue
-        host, _, port_text = str(target or "").rpartition(":")
-        host = host.strip()
-        try:
-            backend_port = int(port_text)
-        except (TypeError, ValueError):
-            continue
+        host, backend_port = _split_backend_target(str(target or ""))
         if host and 1 <= listen_port <= 65535 and 1 <= backend_port <= 65535:
             backends[listen_port] = (host, backend_port)
     proxy["backends"] = {

@@ -1,0 +1,535 @@
+"""Honeytokens: fake credential tripwires that alert on first touch.
+
+Capa 1 of the deception doctrine: files that look like real secrets
+(legacy AWS key files, a stale kubeconfig, an old SSH deploy key, a
+backup credentials sheet, a deprecated .env) are planted where nobody
+legitimate should ever open them. Any access — open, read or modify —
+is by definition a possible live intrusion and escalates through
+:mod:`modules.deception_alerts` (console, JSONL ledger, loop worker
+board and the configured operator C2 channels).
+
+Content is deterministic (stable hashes across replants), never
+overwrites an existing file, and is planted mode 0600. Removal only
+deletes files whose hash still matches the manifest: a mismatch means
+someone modified the token, which is itself reported.
+"""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import json
+import threading
+import time
+from pathlib import Path
+from typing import Any
+
+from core.console import print_error, print_msg
+from modules.deception_alerts import emit_alert
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+MANIFEST_DIR = BASE_DIR / "sessions" / "honeytokens"
+MANIFEST_PATH = MANIFEST_DIR / "manifest.json"
+ALERTS_LEDGER_HINT = "sessions/deception_alerts.jsonl"
+
+TOKEN_KINDS = (
+    "aws_key",
+    "kubeconfig",
+    "ssh_key",
+    "credentials_file",
+    "api_env",
+    "spn_manifest",
+)
+
+_KIND_SEEDS = {kind: hashlib.sha256(f"lazyown-honeytoken-{kind}".encode()).digest() for kind in TOKEN_KINDS}
+
+_PATH_CANDIDATES: dict[str, tuple[str, ...]] = {
+    "aws_key": ("old_backups/aws_credentials.txt", ".aws/credentials-legacy"),
+    "kubeconfig": ("old_backups/kubeconfig-staging.yaml", ".kube/config.bak"),
+    "ssh_key": (".ssh/id_rsa_deploy_2023", "old_backups/id_rsa_deploy"),
+    "credentials_file": ("old_backups/credentials.txt", "Documents/credentials_backup.txt"),
+    "api_env": (".env.deprecated", "old_backups/.env.production"),
+    "spn_manifest": (".honeytokens/spn_trap.md",),
+}
+
+
+def _seed_hex(kind: str, length: int) -> str:
+    """Return a deterministic hex token derived from the kind seed.
+
+    Args:
+        kind: Token kind.
+        length: Desired hex length.
+
+    Returns:
+        The first ``length`` hex chars of the kind digest.
+    """
+    return _KIND_SEEDS[kind].hex()[:length]
+
+
+def _seed_b64(kind: str, length: int) -> str:
+    """Return a deterministic base64 token derived from the kind seed.
+
+    Args:
+        kind: Token kind.
+        length: Desired character count.
+
+    Returns:
+        Base64 text (URL-safe alphabet) of the kind digest.
+    """
+    digest = _KIND_SEEDS[kind]
+    extra = hashlib.sha256(digest).digest()
+    return base64.urlsafe_b64encode(digest + extra).decode()[:length].rstrip("=")
+
+
+def _hostname() -> str:
+    """Return the local hostname for plausible file comments."""
+    import socket
+
+    try:
+        return socket.gethostname() or "localhost"
+    except Exception:
+        return "localhost"
+
+
+def _lhost_and_port() -> tuple[str, str]:
+    """Return (lhost, decoy port) for endpoint-bearing tokens.
+
+    The port is the first configured masquerade proxy port when present
+    (fake-API decoys catch kubeconfig usage), otherwise a plausible
+    Kubernetes API port.
+
+    Returns:
+        ``(lhost, port)`` strings; lhost falls back to 127.0.0.1.
+    """
+    lhost = "127.0.0.1"
+    port = "6443"
+    try:
+        from core.config import load_payload
+
+        payload = dict(load_payload() or {})
+        lhost = str(payload.get("lhost") or lhost)
+        try:
+            c2_port = int(payload.get("c2_port", 0) or 0)
+        except (TypeError, ValueError):
+            c2_port = 0
+        if c2_port:
+            port = str(c2_port + 1)
+        from modules.orchestrator_config import masquerade_config
+
+        ports = (masquerade_config().get("proxy") or {}).get("ports") or []
+        if ports:
+            port = str(ports[0])
+    except Exception:
+        pass
+    return lhost, port
+
+
+def _fake_aws_credentials() -> str:
+    """Build the legacy AWS credentials file content."""
+    key_id = "AKIA" + _seed_b64("aws_key", 16).replace("-", "A").replace("_", "B")[:16].upper()
+    secret = _seed_b64("aws_key", 40).replace("-", "c").replace("_", "d")
+    return (
+        "[deploy-readonly]\n"
+        f"aws_access_key_id = {key_id}\n"
+        f"aws_secret_access_key = {secret}\n"
+        "region = eu-west-1\n"
+        "output = json\n"
+        "\n"
+        "[old-admin]\n"
+        f"aws_access_key_id = AKIA{_seed_hex('aws_key', 12).upper()[:12]}7F2Q\n"
+        f"aws_secret_access_key = {secret[::-1]}\n"
+        "region = us-east-1\n"
+    )
+
+
+def _fake_kubeconfig() -> str:
+    """Build the stale kubeconfig content pointing at our decoy endpoint."""
+    lhost, port = _lhost_and_port()
+    token = f"{_seed_b64('kubeconfig', 24)}.{_seed_b64('kubeconfig', 24)}.{_seed_b64('kubeconfig', 20)}"
+    return (
+        "apiVersion: v1\n"
+        "kind: Config\n"
+        "clusters:\n"
+        "- cluster:\n"
+        "    insecure-skip-tls-verify: true\n"
+        f"    server: https://{lhost}:{port}\n"
+        "  name: staging-prod\n"
+        "contexts:\n"
+        "- context:\n"
+        "    cluster: staging-prod\n"
+        "    user: deploy-admin\n"
+        "  name: staging\n"
+        "current-context: staging\n"
+        "users:\n"
+        "- name: deploy-admin\n"
+        "  user:\n"
+        f"    token: {token}\n"
+    )
+
+
+def _fake_ssh_key() -> str:
+    """Build the deprecated deploy SSH private key content."""
+    lines = []
+    digest = hashlib.sha256(_KIND_SEEDS["ssh_key"] + _KIND_SEEDS["ssh_key"]).digest()
+    blob = digest * 8
+    for offset in range(0, 220, 64):
+        lines.append(base64.b64encode(blob[offset : offset + 64]).decode())
+    return (
+        "-----BEGIN OPENSSH PRIVATE KEY-----\n"
+        + "\n".join(lines)
+        + "\n-----END OPENSSH PRIVATE KEY-----\n"
+        f"# deploy key created 2023-04-11 by ops@{_hostname()}\n"
+    )
+
+
+def _fake_credentials_txt() -> str:
+    """Build the backup credentials sheet content."""
+    host = _hostname()
+    return (
+        "# legacy service passwords (rotate ASAP)\n"
+        f"jenkins-admin:P@ssw0rd-{_seed_hex('credentials_file', 4)}!\n"
+        f"svc_backup:Backup{_seed_hex('credentials_file', 6)}\n"
+        f"root@{host}:{_seed_b64('credentials_file', 12)}\n"
+        "vpn-shared:Summer2019!\n"
+    )
+
+
+def _fake_api_env() -> str:
+    """Build the deprecated .env content."""
+    return (
+        "DATABASE_URL=postgres://appadmin:"
+        f"{_seed_b64('api_env', 16)}@db.internal:5432/prod\n"
+        f"ADMIN_API_KEY=sk-{_seed_b64('api_env', 24)}\n"
+        "GRAFANA_TOKEN=glsa_" + _seed_hex("api_env", 16) + "\n"
+        "SMTP_PASSWORD=" + _seed_hex("api_env", 12) + "\n"
+    )
+
+
+def _fake_spn_manifest() -> str:
+    """Build the fake-SPN engagement manifest content."""
+    return (
+        "# honeytoken SPN account (engagement note)\n"
+        "# Account svc_backup_ro has a deliberately fake SPN\n"
+        "# (MSSQLSvc/db-backup.internal:1433) so any Kerberoasting\n"
+        "# attempt against it is a detection signal, not a real key.\n"
+        "# Deploy in AD manually; harvest attempts surface in 4769\n"
+        "# audit events with this account name.\n"
+        f"# hostname: {_hostname()}\n"
+    )
+
+
+_CONTENT_BUILDERS = {
+    "aws_key": _fake_aws_credentials,
+    "kubeconfig": _fake_kubeconfig,
+    "ssh_key": _fake_ssh_key,
+    "credentials_file": _fake_credentials_txt,
+    "api_env": _fake_api_env,
+    "spn_manifest": _fake_spn_manifest,
+}
+
+
+def token_id(kind: str, path: Path) -> str:
+    """Return the deterministic manifest id for one planted token.
+
+    Args:
+        kind: Token kind.
+        path: Planted file path.
+
+    Returns:
+        ``<kind4>-<hash6>`` id, stable across replants.
+    """
+    digest = hashlib.sha256(f"{kind}:{path}".encode()).hexdigest()[:6]
+    return f"{kind[:4]}-{digest}"
+
+
+def _root(config: dict[str, Any]) -> Path:
+    """Return the planting root (operator home unless overridden)."""
+    root = str(config.get("root", "") or "").strip()
+    if root:
+        return Path(root).expanduser()
+    return Path.home()
+
+
+def content_for(kind: str) -> str:
+    """Return the fake content of one token kind.
+
+    Args:
+        kind: One of :data:`TOKEN_KINDS`.
+
+    Returns:
+        The deterministic fake content (empty string for unknown kinds).
+    """
+    builder = _CONTENT_BUILDERS.get(kind)
+    return builder() if builder else ""
+
+
+def build_tokens(config: dict[str, Any]) -> list[dict[str, Any]]:
+    """Resolve the concrete token plan for the configured kinds.
+
+    Args:
+        config: Resolved ``honeytokens`` settings.
+
+    Returns:
+        Mappings with ``kind``, ``path`` (the first non-occupied
+        candidate path) and ``content``; occupied kinds are skipped
+        with a warning note in ``skipped``.
+    """
+    root = _root(config)
+    plan: list[dict[str, Any]] = []
+    for kind in TOKEN_KINDS:
+        if kind not in (config.get("kinds") or TOKEN_KINDS):
+            continue
+        content = content_for(kind)
+        if not content:
+            continue
+        chosen: Path | None = None
+        for candidate in _PATH_CANDIDATES.get(kind, ()):
+            target = root / candidate
+            if not target.exists():
+                chosen = target
+                break
+        if chosen is None:
+            plan.append({"kind": kind, "path": "", "content": content, "skipped": "all candidate paths exist"})
+            continue
+        plan.append({"kind": kind, "path": str(chosen), "content": content})
+    return plan
+
+
+def _manifest() -> dict[str, Any]:
+    """Load the manifest (empty mapping on failure)."""
+    try:
+        return json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+def _save_manifest(manifest: dict[str, Any]) -> None:
+    """Persist the manifest."""
+    try:
+        MANIFEST_DIR.mkdir(parents=True, exist_ok=True)
+        MANIFEST_PATH.write_text(json.dumps(manifest, indent=2, default=str), encoding="utf-8")
+        MANIFEST_PATH.chmod(0o600)
+    except OSError:
+        pass
+
+
+def plant(config: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+    """Plant the configured honeytokens and refresh the manifest.
+
+    Args:
+        config: Resolved ``honeytokens`` settings; defaults to the
+            live orchestrator config.
+
+    Returns:
+        The planted token rows (id, kind, path, sha256); skipped kinds
+        are reported with ``skipped`` set. Never raises on I/O errors.
+    """
+    try:
+        from modules.orchestrator_config import honeytokens_config
+
+        cfg = dict(config or honeytokens_config())
+    except Exception:
+        cfg = dict(config or {})
+    planted: list[dict[str, Any]] = []
+    manifest = _manifest()
+    entries: dict[str, Any] = manifest.get("tokens") or {}
+    for item in build_tokens(cfg):
+        if item.get("skipped"):
+            print_error(f"[honeytokens] {item['kind']} skipped: {item['skipped']}")
+            continue
+        path = Path(item["path"])
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(item["content"], encoding="utf-8")
+            path.chmod(0o600)
+        except OSError as exc:
+            print_error(f"[honeytokens] plant failed for {item['kind']}: {exc}")
+            continue
+        row = {
+            "id": token_id(item["kind"], path),
+            "kind": item["kind"],
+            "path": str(path),
+            "sha256": hashlib.sha256(item["content"].encode("utf-8")).hexdigest(),
+            "planted_at": time.time(),
+            "active": True,
+        }
+        entries[row["id"]] = row
+        planted.append(row)
+        print_msg(f"[honeytokens] planted {item['kind']} -> {path}")
+    manifest["tokens"] = entries
+    _save_manifest(manifest)
+    return planted
+
+
+def planted_tokens() -> list[dict[str, Any]]:
+    """Return the active planted tokens from the manifest."""
+    manifest = _manifest()
+    return [row for row in (manifest.get("tokens") or {}).values() if row.get("active")]
+
+
+def remove(config: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+    """Remove planted tokens whose content is still untouched.
+
+    A hash mismatch means the file was modified after planting (an
+    intruder artefact): the file is left in place and reported so the
+    operator can investigate.
+
+    Args:
+        config: Unused today; accepted for CLI symmetry.
+
+    Returns:
+        Rows describing the outcome per token (``removed``,
+        ``left_modified`` or ``missing``).
+    """
+    manifest = _manifest()
+    entries: dict[str, Any] = manifest.get("tokens") or {}
+    outcomes: list[dict[str, Any]] = []
+    for row_id, row in list(entries.items()):
+        path = Path(str(row.get("path", "")))
+        expected = str(row.get("sha256", ""))
+        if not path.exists():
+            outcomes.append({**row, "result": "missing"})
+            entries.pop(row_id, None)
+            continue
+        try:
+            actual = hashlib.sha256(path.read_bytes()).hexdigest()
+        except OSError:
+            actual = ""
+        if actual == expected:
+            try:
+                path.unlink()
+                outcomes.append({**row, "result": "removed"})
+            except OSError:
+                outcomes.append({**row, "result": "remove_failed"})
+                continue
+            entries.pop(row_id, None)
+        else:
+            outcomes.append({**row, "result": "left_modified"})
+            emit_alert(
+                "honeytoken",
+                str(path),
+                peer="",
+                detail="token content changed outside the framework during removal",
+                severity="critical",
+            )
+    manifest["tokens"] = entries
+    _save_manifest(manifest)
+    return outcomes
+
+
+class HoneyWatcher:
+    """Watchdog watcher that alerts when a planted token is touched.
+
+    Watching each planted directory for open/modify events; events on
+    planted paths escalate as ``honeytoken`` layer alerts with severity
+    ``critical`` (a live operator process would never open them).
+    """
+
+    def __init__(self) -> None:
+        self._observer: Any = None
+        self._lock = threading.Lock()
+        self._paths: set[str] = set()
+
+    @property
+    def running(self) -> bool:
+        """Return whether the observer thread is alive."""
+        return bool(self._observer and self._observer.is_alive())
+
+    def _paths_now(self) -> set[str]:
+        """Return the currently planted file paths."""
+        return {str(Path(row.get("path", ""))) for row in planted_tokens()}
+
+    def _on_event(self, event: Any) -> None:
+        """Escalate an open/modify event on a planted path."""
+        if getattr(event, "is_directory", False):
+            return
+        src = str(getattr(event, "src_path", "") or "")
+        if src not in self._paths:
+            return
+        event_type = type(event).__name__.replace("File", "").replace("Event", "").lower()
+        emit_alert(
+            "honeytoken",
+            src,
+            peer="local",
+            detail=f"token {event_type or 'accessed'} by a local process: possible intrusion in progress",
+            severity="critical",
+        )
+
+    def start(self) -> bool:
+        """Start watching every planted token.
+
+        Returns:
+            True when the observer is running afterwards.
+        """
+        with self._lock:
+            if self.running:
+                return True
+            paths = self._paths_now()
+            if not paths:
+                print_error("[honeytokens] nothing planted; nothing to watch")
+                return False
+            try:
+                from watchdog.events import FileSystemEventHandler
+                from watchdog.observers import Observer
+
+                watcher = self
+
+                class _TripwireHandler(FileSystemEventHandler):
+                    def on_any_event(self, event: Any) -> None:
+                        """Forward every event to the tripwire filter."""
+                        watcher._on_event(event)
+
+                observer = Observer(timeout=1.0)
+                handler = _TripwireHandler()
+                for directory in sorted({str(Path(path).parent) for path in paths}):
+                    observer.schedule(handler, directory, recursive=False)
+                observer.daemon = True
+                observer.start()
+                self._observer = observer
+                self._paths = paths
+                print_msg(f"[honeytokens] watching {len(paths)} token(s)")
+                return True
+            except Exception as exc:
+                print_error(f"[honeytokens] watcher unavailable: {exc}")
+                return False
+
+    def stop(self) -> None:
+        """Stop the observer."""
+        with self._lock:
+            observer = self._observer
+            self._observer = None
+            self._paths = set()
+        if observer is not None:
+            try:
+                observer.stop()
+                observer.join(timeout=2.0)
+            except Exception:
+                pass
+
+
+_shared_watcher: HoneyWatcher | None = None
+_shared_watcher_lock = threading.Lock()
+
+
+def shared_watcher() -> HoneyWatcher:
+    """Return the process-wide honeytoken watcher singleton."""
+    global _shared_watcher
+    with _shared_watcher_lock:
+        if _shared_watcher is None:
+            _shared_watcher = HoneyWatcher()
+        return _shared_watcher
+
+
+def status() -> dict[str, Any]:
+    """Return a JSON-safe honeytoken status snapshot.
+
+    Returns:
+        Mapping with planted token rows, watcher state and the alert
+        ledger path.
+    """
+    watcher = shared_watcher()
+    return {
+        "planted": planted_tokens(),
+        "watching": watcher.running,
+        "alerts_path": ALERTS_LEDGER_HINT,
+    }

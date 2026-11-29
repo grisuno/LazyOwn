@@ -2606,6 +2606,12 @@ except NameError:
     pass
 app.jinja_env.filters["fromjson"] = fromjson
 app.jinja_env.filters["markdown"] = markdown_to_html
+try:
+    from lazyc2.extensions.masquerade import apply_masquerade as _apply_masquerade
+
+    _apply_masquerade(app)
+except Exception as _masq_err:
+    print(f"[c2] Masquerade shield not applied: {_masq_err}")
 BASE_DIR = os.getcwd()
 TOOLS_DIR = f"{BASE_DIR}/tools"
 LAZYADDONS_DIR = os.path.join(BASE_DIR, "lazyaddons")

@@ -61,9 +61,14 @@ CONFIG_FIELDS = (
     ConfigField("auto_pwn_retry_budget_sec", "auto_pwn retry budget sec", "180"),
     ConfigField("auto_pwn_confidence_floor", "auto_pwn confidence floor (0-1)", "0.65"),
     ConfigField("auto_pwn_port_confidence", "auto_pwn port confidence (0-1)", "0.9"),
-    ConfigField("c2_decoy_mode", "C2 decoy mode (off|page|deny)", "page", kind="enum"),
+    ConfigField("c2_decoy_mode", "C2 decoy mode (off|page|deny|maze)", "page", kind="enum"),
     ConfigField("c2_operator_ip_allowlist", "C2 operator IP allowlist", "127.0.0.1"),
-    ConfigField("orchestrator.decoy.mode", "Loop decoy mode (off|page|deny)", "page", kind="enum"),
+    ConfigField("orchestrator.decoy.mode", "Loop decoy mode (off|page|deny|maze)", "page", kind="enum"),
+    ConfigField("orchestrator.honeytokens.enabled", "Honeytokens planted", "false", kind="bool"),
+    ConfigField("orchestrator.masquerade.enabled", "Masquerade shield (fake stack)", "true", kind="bool"),
+    ConfigField("orchestrator.masquerade.profile", "Masquerade profile", "tomcat9"),
+    ConfigField("orchestrator.masquerade.proxy.enabled", "Machine-wide masquerade proxy", "false", kind="bool"),
+    ConfigField("orchestrator.behavior_check.enabled", "Banner behavior double-check", "true", kind="bool"),
 )
 
 

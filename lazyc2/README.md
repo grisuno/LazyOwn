@@ -18,7 +18,7 @@ server.
 | `phishing/` | Campaign storage layout, short-URL registry store and the campaign REST blueprint (`phishing_bp`). |
 | `terminal/` | Socket.IO terminal glue: `/listener`, `/pty` and `/terminal` namespaces registered via `register_terminal_glue`. |
 | `blueprints/` | Flask blueprints registered from `lazyc2.py` via `register_blueprints(app)` (single registration home: auth, operations, api, gym, lazybox, loops, listeners). |
-| `extensions/` | Shared helpers for blueprints: decoy response, storage, short URLs. |
+| `extensions/` | Shared helpers for blueprints: decoy response, masquerade shield (`masquerade.py`: fake-stack presentation for the C2 HTTP surface), storage, short URLs. |
 
 ## Root modules
 

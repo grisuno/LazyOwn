@@ -311,12 +311,20 @@ class ListenerManager:
                 )
                 return False
 
+            options: dict[str, Any] = {}
+            try:
+                from lazyc2.extensions.masquerade import listener_options as _masquerade_listener_options
+
+                options = _masquerade_listener_options(listener.ssl)
+            except Exception:
+                options = {}
             server = make_server(
                 bind_address,
                 listener.port,
                 self.app,
                 threaded=True,
-                ssl_context=ssl_context,
+                ssl_context=options.get("ssl_context") or ssl_context,
+                request_handler=options.get("request_handler"),
             )
             listener._server = server
             thread = threading.Thread(

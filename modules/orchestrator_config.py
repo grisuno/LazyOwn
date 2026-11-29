@@ -162,11 +162,48 @@ FALLBACK_HEBB: dict[str, Any] = {
     "record_outcomes": True,
 }
 
-DECOY_MODES: tuple[str, ...] = ("off", "page", "deny")
+DECOY_MODES: tuple[str, ...] = ("off", "page", "deny", "maze")
 
 FALLBACK_DECOY: dict[str, Any] = {
     "mode": "page",
     "operator_allowlist": "127.0.0.1",
+}
+
+FALLBACK_MASQUERADE: dict[str, Any] = {
+    "enabled": True,
+    "profile": "tomcat9",
+    "proxy": {
+        "enabled": False,
+        "bind": "",
+        "ports": [],
+        "tls_ports": [],
+        "backends": {},
+        "operator_allowlist": "",
+        "tarpit_ms": 0,
+        "read_timeout_sec": 5.0,
+        "decoy_api": {"enabled": True, "latency_ms": 0},
+        "tarpit_maze": {"enabled": True, "links_per_page": 8, "page_delay_ms": 0},
+    },
+}
+
+FALLBACK_BEHAVIOR_CHECK: dict[str, Any] = {
+    "enabled": True,
+    "timeout_sec": 2.0,
+    "max_services": 5,
+    "probe_tls": True,
+}
+
+FALLBACK_DECEPTION: dict[str, Any] = {
+    "enabled": True,
+    "cooldown_sec": 60.0,
+    "notify_channels": [],
+}
+
+FALLBACK_HONEYTOKENS: dict[str, Any] = {
+    "enabled": False,
+    "kinds": ["aws_key", "kubeconfig", "ssh_key", "credentials_file", "api_env"],
+    "root": "",
+    "watch": True,
 }
 
 FALLBACK_EDR: dict[str, Any] = {
@@ -799,6 +836,198 @@ def decoy_config() -> dict[str, Any]:
     return merged
 
 
+def _normalize_masquerade_proxy(raw: dict) -> dict[str, Any]:
+    """Normalize one raw masquerade ``proxy`` sub-mapping.
+
+    Args:
+        raw: Raw proxy mapping from any precedence source.
+
+    Returns:
+        The normalized proxy mapping (bools, bounded numbers, integer
+        port lists and parsed backends).
+    """
+    proxy = copy.deepcopy(FALLBACK_MASQUERADE["proxy"])
+    if isinstance(raw, dict):
+        proxy.update(raw)
+    proxy["enabled"] = bool(proxy.get("enabled", False))
+    proxy["bind"] = str(proxy.get("bind", "") or "").strip()
+    proxy["operator_allowlist"] = str(proxy.get("operator_allowlist", "") or "").strip()
+    try:
+        proxy["tarpit_ms"] = max(0, int(proxy.get("tarpit_ms", 0) or 0))
+    except (TypeError, ValueError):
+        proxy["tarpit_ms"] = FALLBACK_MASQUERADE["proxy"]["tarpit_ms"]
+    try:
+        proxy["read_timeout_sec"] = min(30.0, max(0.5, float(proxy.get("read_timeout_sec", 0.0) or 0.0)))
+    except (TypeError, ValueError):
+        proxy["read_timeout_sec"] = FALLBACK_MASQUERADE["proxy"]["read_timeout_sec"]
+    for key in ("ports", "tls_ports"):
+        raw_ports = proxy.get(key) or []
+        if isinstance(raw_ports, str):
+            raw_ports = raw_ports.replace(",", " ").split()
+        cleaned: list[int] = []
+        for entry in raw_ports:
+            try:
+                port = int(entry)
+            except (TypeError, ValueError):
+                continue
+            if 1 <= port <= 65535 and port not in cleaned:
+                cleaned.append(port)
+        proxy[key] = sorted(cleaned)
+    backends: dict[int, tuple[str, int]] = {}
+    for key, target in (proxy.get("backends") or {}).items():
+        try:
+            listen_port = int(key)
+        except (TypeError, ValueError):
+            continue
+        host, _, port_text = str(target or "").rpartition(":")
+        host = host.strip()
+        try:
+            backend_port = int(port_text)
+        except (TypeError, ValueError):
+            continue
+        if host and 1 <= listen_port <= 65535 and 1 <= backend_port <= 65535:
+            backends[listen_port] = (host, backend_port)
+    proxy["backends"] = {
+        str(listen_port): [backend_host, backend_port]
+        for listen_port, (backend_host, backend_port) in sorted(backends.items())
+    }
+    for sub_key, numeric_keys in (
+        ("decoy_api", ("latency_ms",)),
+        ("tarpit_maze", ("links_per_page", "page_delay_ms")),
+    ):
+        sub = proxy.get(sub_key)
+        sub = dict(sub) if isinstance(sub, dict) else dict(FALLBACK_MASQUERADE["proxy"][sub_key])
+        sub["enabled"] = bool(sub.get("enabled", False))
+        for numeric in numeric_keys:
+            try:
+                sub[numeric] = max(0, int(sub.get(numeric, 0) or 0))
+            except (TypeError, ValueError):
+                sub[numeric] = FALLBACK_MASQUERADE["proxy"][sub_key][numeric]
+        proxy[sub_key] = sub
+    return proxy
+
+
+def masquerade_config() -> dict[str, Any]:
+    """Return resolved masquerade (fake-stack shield) settings.
+
+    Precedence: module fallback < YAML profile ``masquerade`` < payload
+    ``orchestrator.masquerade``. The ``profile`` key selects one stack
+    disguise from :data:`core.masquerade_profiles.MASQUERADE_PROFILES`;
+    unknown names fall back to the module default so a typo can never
+    strip the shield. The ``proxy`` sub-mapping drives the machine-wide
+    sinkhole/reverse proxy (``modules.masquerade_proxy``).
+
+    Returns:
+        Mapping with ``enabled``, ``profile`` and the normalized
+        ``proxy`` sub-mapping.
+    """
+    from core.masquerade_profiles import MASQUERADE_PROFILES
+
+    known_profiles = tuple(MASQUERADE_PROFILES)
+    default_profile = FALLBACK_MASQUERADE["profile"]
+    merged = copy.deepcopy(FALLBACK_MASQUERADE)
+    profile_section = (profile_config().get("masquerade") or {})
+    merged.update(profile_section)
+    merged.update(_section().get("masquerade") or {})
+    merged["enabled"] = bool(merged.get("enabled", True))
+    wanted = str(merged.get("profile", "") or "").strip().lower()
+    merged["profile"] = wanted if wanted in known_profiles else default_profile
+    proxy_raw: dict[str, Any] = {}
+    for source in (profile_section.get("proxy") or {}, (_section().get("masquerade") or {}).get("proxy") or {}):
+        if isinstance(source, dict):
+            proxy_raw.update(source)
+    merged["proxy"] = _normalize_masquerade_proxy(proxy_raw)
+    return merged
+
+
+def behavior_check_config() -> dict[str, Any]:
+    """Return resolved behavioral service-identification settings.
+
+    The loop must not trust banners alone: when enabled, service rows
+    gain a behavioral double-check verdict (header order, error status
+    behavior, TLS traits) before a banner-to-CVE shortcut is trusted.
+    Precedence: module fallback < YAML profile ``behavior_check`` <
+    payload ``orchestrator.behavior_check``.
+
+    Returns:
+        Mapping with ``enabled``, ``timeout_sec``, ``max_services`` and
+        ``probe_tls``.
+    """
+    merged = dict(FALLBACK_BEHAVIOR_CHECK)
+    merged.update(profile_config().get("behavior_check") or {})
+    merged.update(_section().get("behavior_check") or {})
+    merged["enabled"] = bool(merged.get("enabled", True))
+    merged["probe_tls"] = bool(merged.get("probe_tls", True))
+    for key in ("timeout_sec",):
+        try:
+            merged[key] = min(10.0, max(0.5, float(merged.get(key, 0.0) or 0.0)))
+        except (TypeError, ValueError):
+            merged[key] = FALLBACK_BEHAVIOR_CHECK[key]
+    try:
+        merged["max_services"] = max(1, int(merged.get("max_services", 0) or 0))
+    except (TypeError, ValueError):
+        merged["max_services"] = FALLBACK_BEHAVIOR_CHECK["max_services"]
+    return merged
+
+
+def deception_config() -> dict[str, Any]:
+    """Return resolved deception-alert escalation settings.
+
+    Every honeytoken touch, decoy hit or tarpit entry escalates through
+    :mod:`modules.deception_alerts` as a possible live intrusion. The
+    ``notify_channels`` list selects operator C2 channels
+    (telegram/discord/slack) that also receive the alert.
+
+    Returns:
+        Mapping with ``enabled``, ``cooldown_sec`` and
+        ``notify_channels``.
+    """
+    merged = copy.deepcopy(FALLBACK_DECEPTION)
+    merged.update(profile_config().get("deception") or {})
+    merged.update(_section().get("deception") or {})
+    merged["enabled"] = bool(merged.get("enabled", True))
+    try:
+        merged["cooldown_sec"] = max(1.0, min(600.0, float(merged.get("cooldown_sec", 0.0) or 0.0)))
+    except (TypeError, ValueError):
+        merged["cooldown_sec"] = FALLBACK_DECEPTION["cooldown_sec"]
+    channels = merged.get("notify_channels") or []
+    merged["notify_channels"] = [str(name).strip().lower() for name in channels if str(name).strip()]
+    return merged
+
+
+def honeytokens_config() -> dict[str, Any]:
+    """Return resolved honeytoken (fake-credential tripwire) settings.
+
+    Returns:
+        Mapping with ``enabled`` (default False: planting files is an
+        explicit operator decision), ``kinds`` (which token kinds to
+        plant), ``root`` (planting root override, empty means the
+        operator home) and ``watch`` (live file-access alerting).
+    """
+    merged = copy.deepcopy(FALLBACK_HONEYTOKENS)
+    merged.update(profile_config().get("honeytokens") or {})
+    merged.update(_section().get("honeytokens") or {})
+    merged["enabled"] = bool(merged.get("enabled", False))
+    merged["watch"] = bool(merged.get("watch", True))
+    merged["root"] = str(merged.get("root", "") or "").strip()
+    kinds = merged.get("kinds") or []
+    if isinstance(kinds, str):
+        kinds = kinds.replace(",", " ").split()
+    try:
+        from modules.honeytokens import TOKEN_KINDS
+
+        known = set(TOKEN_KINDS)
+    except Exception:
+        known = None
+    cleaned = []
+    for kind in kinds:
+        text = str(kind).strip().lower()
+        if text and (known is None or text in known) and text not in cleaned:
+            cleaned.append(text)
+    merged["kinds"] = cleaned or list(FALLBACK_HONEYTOKENS["kinds"])
+    return merged
+
+
 def engagement_mode() -> str:
     """Return the active engagement mode (pentest | redteam | ctf).
 
@@ -1193,7 +1422,20 @@ def validate_config(data: Any) -> list[str]:
         for key in ("limits", "budget", "sinks", "findings", "progress", "pacing"):
             if key in profile and not isinstance(profile[key], dict):
                 errors.append(f"profile {name} {key} must be a mapping")
-        for key in ("termination", "leases", "boundary", "evidence", "ss_cve", "worker_comms", "decoy", "edr"):
+        for key in (
+            "termination",
+            "leases",
+            "boundary",
+            "evidence",
+            "ss_cve",
+            "worker_comms",
+            "decoy",
+            "masquerade",
+            "behavior_check",
+            "deception",
+            "honeytokens",
+            "edr",
+        ):
             if key in profile and not isinstance(profile[key], dict):
                 errors.append(f"profile {name} {key} must be a mapping")
         planner = profile.get("planner") or {}
@@ -1385,4 +1627,12 @@ __all__ = [
     "verb_enabled",
     "worker_comms_config",
     "decoy_config",
+    "masquerade_config",
+    "behavior_check_config",
+    "deception_config",
+    "honeytokens_config",
+    "FALLBACK_MASQUERADE",
+    "FALLBACK_BEHAVIOR_CHECK",
+    "FALLBACK_DECEPTION",
+    "FALLBACK_HONEYTOKENS",
 ]

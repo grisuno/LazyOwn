@@ -173,8 +173,6 @@ _PALETTE_COMPLETER = _PaletteCompleter(_PALETTE_RENDER_CONFIG)
 config = _load_payload()
 
 
-
-
 try:
     _result = _load_and_validate()
     _validated = _result["payload"]
@@ -3103,7 +3101,12 @@ class LazyOwnShell(
         with open(file_path, "rb") as f:
             files = {"file": f}
             response = requests.post(
-                f"{self.c2_url}/download_file", auth=self.c2_auth, files=files, data=data, verify=self.c2_tls_verify, timeout=30
+                f"{self.c2_url}/download_file",
+                auth=self.c2_auth,
+                files=files,
+                data=data,
+                verify=self.c2_tls_verify,
+                timeout=30,
             )
             if response.status_code == 200:
                 return f"File {file_path} uploaded successfully."
@@ -3162,7 +3165,9 @@ class LazyOwnShell(
         output = f"{sessions}/{file_name}"
         command = f"upload:{file_name}"
         data = {"client_id": clientid, "command": command}
-        response = requests.post(f"{self.c2_url}/issue_command", auth=self.c2_auth, data=data, verify=self.c2_tls_verify, timeout=10)
+        response = requests.post(
+            f"{self.c2_url}/issue_command", auth=self.c2_auth, data=data, verify=self.c2_tls_verify, timeout=10
+        )
 
         if response.status_code == 200:
             with open(output, "wb") as f:

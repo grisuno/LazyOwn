@@ -39,6 +39,7 @@ from pathlib import Path
 
 import defusedxml.ElementTree as ET
 import yaml
+from defusedxml.common import EntitiesForbidden, ExternalReferenceForbidden
 
 MITRE_PLATFORMS: frozenset[str] = frozenset(
     {
@@ -213,7 +214,7 @@ class NmapXmlReader:
         results: list[DiscoveredService] = []
         try:
             tree = ET.parse(str(xml_path))
-        except (ET.ParseError, OSError, ET.EntitiesForbidden, ET.ExternalReferenceForbidden):
+        except (ET.ParseError, OSError, EntitiesForbidden, ExternalReferenceForbidden):
             return results
         root = tree.getroot()
         for host_el in root.findall("host"):

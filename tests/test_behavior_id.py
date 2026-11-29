@@ -90,11 +90,18 @@ class AssessClaimSpec(unittest.TestCase):
             ("Apache Tomcat", "", "Apache-Coyote/1.1"),
         )
         for product, version, server in real_pairs:
-            verdict = assess_claim(product, version, "http", {"reachable": True, "family": "http", "http": {"server": server}})
+            verdict = assess_claim(
+                product, version, "http", {"reachable": True, "family": "http", "http": {"server": server}}
+            )
             self.assertEqual(verdict["verdict"], "confirmed", f"{product} vs {server}")
 
     def test_apache_httpd_claim_is_not_confirmed_by_coyote(self):
-        verdict = assess_claim("Apache httpd", "2.4.49", "http", {"reachable": True, "family": "http", "http": {"server": "Apache-Coyote/1.1"}})
+        verdict = assess_claim(
+            "Apache httpd",
+            "2.4.49",
+            "http",
+            {"reachable": True, "family": "http", "http": {"server": "Apache-Coyote/1.1"}},
+        )
         self.assertEqual(verdict["verdict"], "contradicted")
 
     def test_confirmed_by_ssh_banner(self):
@@ -191,7 +198,11 @@ class RenderVerdictSpec(unittest.TestCase):
             "product": "Apache",
             "version": "2.4.49",
             "port": 80,
-            "behavior": {"verdict": "contradicted", "confidence": 0.2, "reasons": ["Server header 'IIS' contradicts claim"]},
+            "behavior": {
+                "verdict": "contradicted",
+                "confidence": 0.2,
+                "reasons": ["Server header 'IIS' contradicts claim"],
+            },
         }
         line = render_verdict(entry)
         self.assertIn("[behavior:contradicted]", line)

@@ -89,36 +89,93 @@ def _payload_for(path: str) -> dict[str, Any] | None:
     """
     seed = _digest(path)
     if path == "/health":
-        return {"status": "ok", "version": "1.14.3", "uptime_sec": 100000 + int(_digest(path, 6), 16), "node": f"app-{seed[:4]}"}
+        return {
+            "status": "ok",
+            "version": "1.14.3",
+            "uptime_sec": 100000 + int(_digest(path, 6), 16),
+            "node": f"app-{seed[:4]}",
+        }
     if path == "/metrics":
-        return {"requests_total": int(_digest(path, 6), 16) % 90000, "errors_total": int(_digest(path, 4), 16) % 300, "latency_p95_ms": 20 + int(_digest(path, 3), 16) % 200}
+        return {
+            "requests_total": int(_digest(path, 6), 16) % 90000,
+            "errors_total": int(_digest(path, 4), 16) % 300,
+            "latency_p95_ms": 20 + int(_digest(path, 3), 16) % 200,
+        }
     if path == "/api/v1/users":
         return {"total": 6, "page": 1, "per_page": 6, "items": [_fake_user(index, seed) for index in range(6)]}
     if path == "/api/v1/tokens":
         return {
             "total": 3,
             "items": [
-                {"id": f"tok-{seed[:6]}", "kind": "deploy", "created": "2026-10-02", "expires": "2027-10-02", "scope": "internal"},
-                {"id": f"tok-{seed[:6]}b", "kind": "backup", "created": "2026-08-19", "expires": "2027-08-19", "scope": "readonly"},
-                {"id": f"tok-{seed[:6]}c", "kind": "service", "created": "2026-01-07", "expires": "2027-01-07", "scope": "service"},
+                {
+                    "id": f"tok-{seed[:6]}",
+                    "kind": "deploy",
+                    "created": "2026-10-02",
+                    "expires": "2027-10-02",
+                    "scope": "internal",
+                },
+                {
+                    "id": f"tok-{seed[:6]}b",
+                    "kind": "backup",
+                    "created": "2026-08-19",
+                    "expires": "2027-08-19",
+                    "scope": "readonly",
+                },
+                {
+                    "id": f"tok-{seed[:6]}c",
+                    "kind": "service",
+                    "created": "2026-01-07",
+                    "expires": "2027-01-07",
+                    "scope": "service",
+                },
             ],
         }
     if path == "/api/v1/services":
         return {
             "total": 4,
             "items": [
-                {"name": "deploy-api", "host": f"10.20.{int(_digest(path, 2), 16) % 250}.11", "port": 8443, "status": "healthy"},
-                {"name": "backup-runner", "host": f"10.20.{int(_digest(path, 2), 16) % 250}.12", "port": 9090, "status": "healthy"},
-                {"name": "vault", "host": f"10.20.{int(_digest(path, 2), 16) % 250}.13", "port": 8200, "status": "healthy"},
-                {"name": "artifacts", "host": f"10.20.{int(_digest(path, 2), 16) % 250}.14", "port": 8081, "status": "degraded"},
+                {
+                    "name": "deploy-api",
+                    "host": f"10.20.{int(_digest(path, 2), 16) % 250}.11",
+                    "port": 8443,
+                    "status": "healthy",
+                },
+                {
+                    "name": "backup-runner",
+                    "host": f"10.20.{int(_digest(path, 2), 16) % 250}.12",
+                    "port": 9090,
+                    "status": "healthy",
+                },
+                {
+                    "name": "vault",
+                    "host": f"10.20.{int(_digest(path, 2), 16) % 250}.13",
+                    "port": 8200,
+                    "status": "healthy",
+                },
+                {
+                    "name": "artifacts",
+                    "host": f"10.20.{int(_digest(path, 2), 16) % 250}.14",
+                    "port": 8081,
+                    "status": "degraded",
+                },
             ],
         }
     if path == "/api/v1/internal/deploy-keys":
         return {
             "total": 2,
             "items": [
-                {"id": f"key-{seed[:6]}", "kind": "ssh", "label": "staging deploy", "fingerprint": f"SHA256:{seed.upper()}"},
-                {"id": f"key-{seed[:6]}b", "kind": "aws", "label": "legacy ro key", "hint": "AKIA****" + seed[:4].upper()},
+                {
+                    "id": f"key-{seed[:6]}",
+                    "kind": "ssh",
+                    "label": "staging deploy",
+                    "fingerprint": f"SHA256:{seed.upper()}",
+                },
+                {
+                    "id": f"key-{seed[:6]}b",
+                    "kind": "aws",
+                    "label": "legacy ro key",
+                    "hint": "AKIA****" + seed[:4].upper(),
+                },
             ],
         }
     return None

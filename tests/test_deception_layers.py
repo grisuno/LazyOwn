@@ -15,7 +15,6 @@ from pathlib import Path
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 from modules.deception_alerts import (  # noqa: E402
-    ALERTS_PATH,
     burst_count,
     emit_alert,
     read_alerts,
@@ -58,7 +57,10 @@ class DeceptionAlertsSpec(unittest.TestCase):
         self.assertTrue(emit_alert("decoy", "port 8080", peer="8.8.8.8"))
 
     def test_disabled_config_suppresses(self):
-        with mock.patch("modules.deception_alerts.config", return_value={"enabled": False, "cooldown_sec": 60.0, "notify_channels": []}):
+        with mock.patch(
+            "modules.deception_alerts.config",
+            return_value={"enabled": False, "cooldown_sec": 60.0, "notify_channels": []},
+        ):
             self.assertFalse(emit_alert("honeytoken", "/tmp/token"))
 
     def test_channel_failure_is_swallowed(self):
@@ -96,7 +98,12 @@ from modules.honeytokens import (  # noqa: E402
 class HoneytokensSpec(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.mkdtemp(prefix="honey-")
-        self._cfg = {"enabled": True, "kinds": ["aws_key", "kubeconfig", "ssh_key", "credentials_file", "api_env"], "root": self._tmp, "watch": True}
+        self._cfg = {
+            "enabled": True,
+            "kinds": ["aws_key", "kubeconfig", "ssh_key", "credentials_file", "api_env"],
+            "root": self._tmp,
+            "watch": True,
+        }
         manifest_dir = Path(self._tmp) / "sessions" / "honeytokens"
         self._manifest_dir = manifest_dir
         self._patches = [
@@ -211,7 +218,6 @@ from modules.decoy_api import (  # noqa: E402
     api_response,
     latency_hint,
     match,
-    routes,
 )
 
 

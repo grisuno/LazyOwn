@@ -943,7 +943,7 @@ def masquerade_config() -> dict[str, Any]:
     known_profiles = tuple(MASQUERADE_PROFILES)
     default_profile = FALLBACK_MASQUERADE["profile"]
     merged = copy.deepcopy(FALLBACK_MASQUERADE)
-    profile_section = (profile_config().get("masquerade") or {})
+    profile_section = profile_config().get("masquerade") or {}
     merged.update(profile_section)
     merged.update(_section().get("masquerade") or {})
     merged["enabled"] = bool(merged.get("enabled", True))

@@ -44,6 +44,7 @@ _BACKLOG = 128
 _HEAD_CAP_BYTES = 65536
 _SPLICE_IDLE_SEC = 120.0
 _SPLICE_CHUNK = 65536
+_WILDCARD_BIND_LITERALS = frozenset({"", "0.0.0.0", "::"})  # nosec B104 - the wildcard literals are REJECTED, never bound
 _MAX_CONCURRENT_CONNECTIONS = 32
 _HTTP_LINE_RE = re.compile(rb"^[A-Za-z]{1,16} \S+ HTTP/[0-9][0-9.]*\r?\n")
 _REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -331,7 +332,7 @@ class MasqueradeProxyManager:
             never returned.
         """
         wanted = str(proxy_cfg.get("bind", "") or "").strip()
-        if wanted and wanted not in ("0.0.0.0", "::"):
+        if wanted and wanted not in _WILDCARD_BIND_LITERALS:
             try:
                 ipaddress.ip_address(wanted)
                 return wanted
@@ -533,7 +534,9 @@ class MasqueradeProxyManager:
             from modules import decoy_api
 
             try:
-                response = decoy_api.api_response(head, profile_name=profile_name, latency_ms=decoy_api.latency_hint(config))
+                response = decoy_api.api_response(
+                    head, profile_name=profile_name, latency_ms=decoy_api.latency_hint(config)
+                )
             except Exception:
                 response = None
             if response is not None:
@@ -546,7 +549,9 @@ class MasqueradeProxyManager:
 
             links, delay = tarpit_maze.maze_config(config)
             try:
-                response = tarpit_maze.maze_response(head, profile_name=profile_name, links_per_page=links, page_delay_ms=delay)
+                response = tarpit_maze.maze_response(
+                    head, profile_name=profile_name, links_per_page=links, page_delay_ms=delay
+                )
             except Exception:
                 response = None
             if response is not None:
@@ -604,7 +609,13 @@ class MasqueradeProxyManager:
             detail = f"crawler entered the tarpit maze at {path}"
         else:
             detail = f"scanner served fake stack on port {port} ({path or '/'})"
-        emit_alert("tarpit" if served == "tarpit_maze" else "decoy", f"port {port}", peer=peer, detail=detail, severity=severity)
+        emit_alert(
+            "tarpit" if served == "tarpit_maze" else "decoy",
+            f"port {port}",
+            peer=peer,
+            detail=detail,
+            severity=severity,
+        )
 
 
 def profile_summary_safe(profile: MasqueradeProfile) -> dict[str, Any]:

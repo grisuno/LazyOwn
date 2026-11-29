@@ -123,10 +123,7 @@ def page_html(path: str, links_per_page: int) -> str:
     digest = _digest(path)
     if path == _PORTAL_PATH:
         title = "Corporate Intranet"
-        intro = (
-            "Welcome to the internal portal. Use the navigation below to reach "
-            "the documentation workspace."
-        )
+        intro = "Welcome to the internal portal. Use the navigation below to reach the documentation workspace."
         children = [f"{MAZE_ROOT}/{digest[:8]}"]
     else:
         title = _PAGE_TITLES[int(digest[0], 16) % len(_PAGE_TITLES)]
@@ -136,9 +133,7 @@ def page_html(path: str, links_per_page: int) -> str:
         f'<li><a href="{html.escape(child, quote=True)}">{html.escape(child.split("/")[-1])} workspace</a></li>'
         for child in children
     )
-    filler = " ".join(
-        _FILLER_SENTENCES[(int(digest[i], 16) + i) % len(_FILLER_SENTENCES)] for i in range(3, 9)
-    )
+    filler = " ".join(_FILLER_SENTENCES[(int(digest[i], 16) + i) % len(_FILLER_SENTENCES)] for i in range(3, 9))
     return (
         "<!doctype html><html><head><title>"
         f"{html.escape(title)} - Corp Intranet</title>"

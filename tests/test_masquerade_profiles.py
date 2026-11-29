@@ -175,7 +175,6 @@ class ProfileRealismSpec(unittest.TestCase):
         self.assertIn("Servlet/4.0", profile.powered_by)
 
     def test_no_profile_advertises_unsupported_alpn(self):
-        from core.masquerade_profiles import server_ssl_context
 
         cert, key = _cert_paths()
         if not (os.path.isfile(cert) and os.path.isfile(key)):
@@ -183,7 +182,9 @@ class ProfileRealismSpec(unittest.TestCase):
         for name in profile_names():
             profile = resolve_profile(name)
             for protocol in profile.alpn:
-                self.assertEqual(protocol, "http/1.1", f"profile {name} advertises {protocol} but the stack only speaks HTTP/1.1")
+                self.assertEqual(
+                    protocol, "http/1.1", f"profile {name} advertises {protocol} but the stack only speaks HTTP/1.1"
+                )
 
     def test_no_legacy_des_cipher_survives(self):
         for name in profile_names():

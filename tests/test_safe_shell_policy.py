@@ -90,6 +90,6 @@ class TestRunCommandWiring:
 
         fake = Fake()
         script = "import sys; print('out1'); print('err-boom', file=sys.stderr)"
-        lazyown.LazyOwnShell.run_command(fake, f"python3 -c \"{script}\"")
+        lazyown.LazyOwnShell.run_command(fake, f'python3 -c "{script}"')
         assert "out1" in fake.output
         assert "err-boom" in fake.output

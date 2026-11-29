@@ -1,0 +1,166 @@
+"""EDR catalogue for stealth testing: one YAML per free-tier or trial EDR.
+
+Contract: every ``edrs/<name>.yaml`` describing a deployable EDR is
+discovered by :func:`load_catalog` with zero code changes. A profile
+carries the manager deployment (Docker image for the operator host), the
+guest installer and the service/process fingerprints the stealth layer
+needs to reason about detection surfaces. Pure file reads: nothing here
+executes, downloads or contacts anything.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+EDRS_DIR = Path("edrs")
+_VALID_PLATFORMS = frozenset({"windows", "linux"})
+_REQUIRED_FIELDS = (
+    "name",
+    "agent_url",
+    "agent_installer",
+    "install_cmd",
+    "service",
+    "verify_cmd",
+    "uninstall_cmd",
+)
+
+
+@dataclasses.dataclass(frozen=True)
+class EdrProfile:
+    """One deployable EDR entry from ``edrs/<name>.yaml``.
+
+    Attributes:
+        name: Catalogue key (must match the file stem).
+        description: Operator-facing summary.
+        platform: Guest platform (``windows`` or ``linux``).
+        agent_url: Direct download URL for the guest installer.
+        agent_installer: Local filename for the downloaded installer.
+        install_cmd: Guest-side silent install command (``{manager_host}``
+            placeholder supported).
+        service: Guest service name used by ``verify_cmd``.
+        verify_cmd: Guest-side command proving the EDR is running.
+        uninstall_cmd: Guest-side silent uninstall command.
+        manager_image: Docker image for the manager (empty = hosted SaaS).
+        manager_container: Container name for the manager deployment.
+        manager_ports: Host port mappings for the manager container.
+        processes: Guest process names the EDR runs.
+        free_tier: True when no paid licence is required.
+        notes: Operator notes (detection visibility, rotation hints).
+    """
+
+    name: str
+    description: str
+    platform: str
+    agent_url: str
+    agent_installer: str
+    install_cmd: str
+    service: str
+    verify_cmd: str
+    uninstall_cmd: str
+    manager_image: str = ""
+    manager_container: str = ""
+    manager_ports: tuple[str, ...] = ()
+    processes: tuple[str, ...] = ()
+    free_tier: bool = True
+    notes: str = ""
+
+
+def _parse_entry(name: str, data: Any) -> tuple[str, EdrProfile | None]:
+    """Parse one catalogue entry.
+
+    Args:
+        name: File stem used as the catalogue key.
+        data: Raw YAML document (any type).
+
+    Returns:
+        Tuple of ``(name, profile)`` where profile is ``None`` when the
+        entry is disabled, malformed or missing required fields.
+    """
+    if not isinstance(data, dict):
+        return name, None
+    if not data.get("enabled", True):
+        return name, None
+    missing = [field for field in _REQUIRED_FIELDS if not str(data.get(field, "") or "").strip()]
+    if missing:
+        return name, None
+    platform = str(data.get("platform", "windows") or "windows").strip().lower()
+    if platform not in _VALID_PLATFORMS:
+        return name, None
+    ports = data.get("manager_ports") or []
+    processes = data.get("processes") or []
+    profile = EdrProfile(
+        name=str(data["name"]),
+        description=str(data.get("description", "") or ""),
+        platform=platform,
+        agent_url=str(data["agent_url"]),
+        agent_installer=str(data["agent_installer"]),
+        install_cmd=str(data["install_cmd"]),
+        service=str(data["service"]),
+        verify_cmd=str(data["verify_cmd"]),
+        uninstall_cmd=str(data["uninstall_cmd"]),
+        manager_image=str(data.get("manager", {}).get("image", "") or "") if isinstance(data.get("manager"), dict) else "",
+        manager_container=(
+            str(data.get("manager", {}).get("container_name", "") or "") if isinstance(data.get("manager"), dict) else ""
+        ),
+        manager_ports=tuple(str(port) for port in ports),
+        processes=tuple(str(proc) for proc in processes),
+        free_tier=bool(data.get("free_tier", True)),
+        notes=str(data.get("notes", "") or ""),
+    )
+    return name, profile
+
+
+def load_catalog(directory: Path | None = None) -> dict[str, EdrProfile]:
+    """Load every enabled EDR profile from the catalogue directory.
+
+    Args:
+        directory: Catalogue directory (defaults to ``edrs/``).
+
+    Returns:
+        Mapping of profile name to :class:`EdrProfile`; malformed or
+        disabled entries are skipped silently so one bad file never
+        breaks the catalogue.
+    """
+    root = Path(directory) if directory else EDRS_DIR
+    catalog: dict[str, EdrProfile] = {}
+    if not root.is_dir():
+        return catalog
+    for path in sorted(root.glob("*.yaml")):
+        try:
+            data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        except (OSError, yaml.YAMLError):
+            continue
+        name, profile = _parse_entry(path.stem, data)
+        if profile is not None:
+            catalog[name] = profile
+    return catalog
+
+
+def get(name: str, directory: Path | None = None) -> EdrProfile | None:
+    """Return one EDR profile by catalogue name.
+
+    Args:
+        name: Catalogue key (file stem).
+        directory: Catalogue directory (defaults to ``edrs/``).
+
+    Returns:
+        The profile, or ``None`` when unknown or disabled.
+    """
+    return load_catalog(directory).get(str(name or "").strip().lower())
+
+
+def render_install(profile: EdrProfile, manager_host: str) -> str:
+    """Render the guest install command with the manager host bound.
+
+    Args:
+        profile: Catalogue entry to render.
+        manager_host: IP/hostname the guest agent enrols against.
+
+    Returns:
+        The install command with ``{manager_host}`` substituted.
+    """
+    return profile.install_cmd.replace("{manager_host}", str(manager_host or "").strip())

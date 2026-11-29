@@ -29,6 +29,7 @@ import logging
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 import time
@@ -768,10 +769,15 @@ class LazyOwnShell(
         :type line: str
         :return: None
         """
-        command = self.aliases.get(line.raw, line.raw)
-        parts = command.split(maxsplit=1)
+        parts = line.raw.split(maxsplit=1)
         cmd_name = parts[0].strip()
         cmd_args = parts[1] if len(parts) > 1 else ""
+        command = self.aliases.get(cmd_name, line.raw)
+        parts = command.split(maxsplit=1)
+        expanded_name = parts[0].strip()
+        expanded_args = parts[1] if len(parts) > 1 else ""
+        if expanded_name != cmd_name:
+            cmd_name, cmd_args = expanded_name, expanded_args
         method_name = f"do_{cmd_name}"
 
         method = getattr(self, method_name, None)
@@ -779,6 +785,9 @@ class LazyOwnShell(
 
         if callable(method):
             return method(cmd_args)
+        if shutil.which(cmd_name):
+            self.run_command(line.raw)
+            return
         suggestions = self._did_you_mean(cmd_name)
         if suggestions:
             print_warn(f"unknown command '{cmd_name}'. Did you mean: {', '.join(suggestions)} ?")

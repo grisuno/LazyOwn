@@ -278,6 +278,7 @@ class EdrPacer:
         sleeper_windows: tuple[str, ...] | list[str] = (),
         clock: Callable[[], float] | None = None,
         rng: Callable[[float, float], float] | None = None,
+        initial_score: float = 0.0,
     ) -> None:
         """Configure the pacer.
 
@@ -292,6 +293,8 @@ class EdrPacer:
             sleeper_windows: ``HH:MM-HH:MM`` quiet windows (local time).
             clock: Injectable wall clock (epoch seconds) for tests.
             rng: Injectable ``uniform(low, high)`` sampler for tests.
+            initial_score: Starting EDR-signal score (a detected active
+                EDR starts the campaign at the cautious level).
         """
         self._threshold = max(1.0, float(duration_threshold))
         raw_ranges = dict(pause_ranges) if pause_ranges is not None else dict(_PAUSE_RANGES)
@@ -309,8 +312,8 @@ class EdrPacer:
         self._sleeper_windows = EdrPacer.parse_windows(sleeper_windows)
         self._clock = clock or time.time
         self._rng = rng or random.uniform
-        self._score = 0.0
-        self._last_signal = ""
+        self._score = max(0.0, float(initial_score))
+        self._last_signal = "edr active (catalogue)" if self._score >= _EDR_SIGNAL_WEIGHT else ""
         self._lock = threading.Lock()
 
     @staticmethod
@@ -352,10 +355,16 @@ class EdrPacer:
             from modules import orchestrator_config
 
             config = orchestrator_config.pacing()
+            try:
+                edr_active = bool(orchestrator_config.edr_config().get("active"))
+            except Exception:
+                edr_active = False
         except Exception:
             config: dict[str, Any] = dict(_FALLBACK_PACING_LOCAL)
+            edr_active = False
         if not config.get("enabled", True):
             return cls(pause_ranges={}, sleeper_windows=(), max_delay_sec=0.0, **overrides)
+        overrides.setdefault("initial_score", _EDR_SIGNAL_WEIGHT if edr_active else 0.0)
         return cls(
             pause_ranges=dict(config.get("edr_pause_ranges") or _PAUSE_RANGES),
             jitter_pct=(

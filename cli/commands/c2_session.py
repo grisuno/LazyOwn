@@ -20,6 +20,114 @@ from utils import print_error, print_msg, print_warn
 
 CATEGORY = "10. Command & Control"
 _BASE_DIR = Path(__file__).resolve().parent.parent.parent
+_CHILD_CREDS_POLL_SEC = 10
+
+
+def _creds_from_credentials_file() -> tuple[str, str]:
+    """Parse the USERNAME=/PASSWORD= pair from ``.c2_credentials.txt``.
+
+    Returns:
+        ``(user, password)`` or ``("", "")`` when unreadable.
+    """
+    try:
+        text = (_BASE_DIR / ".c2_credentials.txt").read_text(encoding="utf-8")
+    except OSError:
+        return "", ""
+    user = password = ""
+    for raw_line in text.splitlines():
+        line = raw_line.strip()
+        if line.startswith("USERNAME="):
+            user = line.split("=", 1)[1].strip()
+        elif line.startswith("PASSWORD="):
+            password = line.split("=", 1)[1].strip()
+    return user, password
+
+
+def _creds_from_server_log() -> tuple[str, str]:
+    """Parse the latest live operator pair the C2 child logged at boot.
+
+    The child logs ``Username:``/``Password:`` after any boot rotation
+    (``rotate_c2_creds_on_boot``), which makes the log the only always-
+    correct source of the live pair.
+
+    Returns:
+        ``(user, password)`` or ``("", "")`` when absent.
+    """
+    log_file = _BASE_DIR / "sessions" / "c2_server.log"
+    try:
+        lines = log_file.read_text(encoding="utf-8", errors="replace").splitlines()[-5000:]
+    except OSError:
+        return "", ""
+    user = password = ""
+    for raw_line in lines:
+        clean = raw_line.strip()
+        if "Username:" in clean:
+            user = clean.split("Username:", 1)[1].strip()
+        elif "Password:" in clean:
+            password = clean.split("Password:", 1)[1].strip()
+    return user, password
+
+
+def _credentials_work(srv, user: str, password: str) -> bool:
+    """Check one operator pair against the live C2 API.
+
+    Args:
+        srv: The :class:`modules.c2_agent.C2Server` handle (port reused).
+        user: Candidate username.
+        password: Candidate password.
+
+    Returns:
+        True when the pair authenticates against ``/api/listeners``.
+    """
+    import base64 as _b64
+    import ssl as _ssl
+    import urllib.request as _rq
+    hosts = ["127.0.0.1"]
+    try:
+        lhost = str(json.loads((_BASE_DIR / "payload.json").read_text()).get("lhost", "") or "")
+        if lhost and lhost not in hosts:
+            hosts.append(lhost)
+    except (json.JSONDecodeError, OSError):
+        pass
+    token = _b64.b64encode(f"{user}:{password}".encode()).decode()
+    context = _ssl.create_unverified_context()
+    opener = _rq.build_opener(_rq.ProxyHandler({}))
+    for host in hosts:
+        request = _rq.Request(
+            f"https://{host}:{srv.port}/api/listeners",
+            headers={"Authorization": f"Basic {token}"},
+        )
+        try:
+            with opener.open(request, timeout=5, context=context) as response:
+                if response.status == 200:
+                    return True
+        except Exception:
+            continue
+    return False
+
+
+def _adopt_child_credentials(srv) -> None:
+    """Adopt the boot-rotated operator pair the C2 child persisted.
+
+    When ``rotate_c2_creds_on_boot`` is enabled the child process rotates
+    the pair AFTER boot; parent-side stores (c2_lab.json, listeners) must
+    adopt the live pair or every authenticated call 401s. The candidate
+    from ``.c2_credentials.txt`` is verified against the API first; when
+    it fails the child's boot log (last ``Username:``/``Password:`` pair)
+    wins.
+
+    Args:
+        srv: The :class:`modules.c2_agent.C2Server` handle to update.
+    """
+    deadline = _CHILD_CREDS_POLL_SEC
+    while deadline > 0:
+        candidates = [_creds_from_credentials_file(), _creds_from_server_log()]
+        for user, password in candidates:
+            if user and password and _credentials_work(srv, user, password):
+                srv.user, srv.password = user, password
+                return
+        time.sleep(1)
+        deadline -= 1
 
 
 def _lab_auth() -> tuple[str, str, int, int]:
@@ -157,7 +265,9 @@ def _issue(client_id: str, command: str, auth: tuple[str, str], https_port: int)
         pass
     for host in hosts:
         try:
-            resp = requests.post(
+            session = requests.Session()
+            session.trust_env = False
+            resp = session.post(
                 f"https://{host}:{https_port}/issue_command",
                 auth=auth,
                 data={"client_id": client_id, "command": command},
@@ -207,6 +317,7 @@ class C2SessionCommandSet(LazyOwnCommandSet):
             result = srv.start()
             print_msg(f"C2 server: {result}")
             if result.get("started") or result.get("running"):
+                _adopt_child_credentials(srv)
                 lab = _BASE_DIR / "sessions" / "c2_lab.json"
                 try:
                     stored = json.loads(lab.read_text()) if lab.exists() else {}
@@ -281,6 +392,7 @@ class C2SessionCommandSet(LazyOwnCommandSet):
         if not started.get("started"):
             print_error("C2 reboot failed: server did not come back. See sessions/c2_server.log.")
             return
+        _adopt_child_credentials(srv)
         lab = _BASE_DIR / "sessions" / "c2_lab.json"
         try:
             stored = json.loads(lab.read_text()) if lab.exists() else {}

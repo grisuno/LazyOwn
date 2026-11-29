@@ -1,0 +1,29 @@
+name: wazuh
+description: 'Wazuh agent — free and open source EDR/SIEM. The manager runs as a
+  Docker container on the operator host; the agent MSI installs unattended on
+  the Windows guest and enrols against it. First entry of the LazyOwn EDR
+  catalogue: copy any file in edrs/ and `edr list` picks it up with no code
+  changes.'
+author: LazyOwn RedTeam
+version: '1.0'
+enabled: true
+platform: windows
+free_tier: true
+agent_url: https://packages.wazuh.com/4.x/windows/wazuh-agent-4.7.5-1.msi
+agent_installer: wazuh-agent.msi
+manager:
+  container_name: lazyown-edr-wazuh
+  image: wazuh/wazuh-manager:4.7.5
+  ports:
+  - '1514:1514'
+  - '1515:1515'
+install_cmd: msiexec.exe /i C:\Windows\Temp\wazuh-agent.msi /q WAZUH_MANAGER="{manager_host}"
+  WAZUH_REGISTRATION_SERVER="{manager_host}" WAZUH_AGENT_GROUP="default"
+service: WazSvc
+processes:
+- wazuh-agent.exe
+verify_cmd: sc query WazSvc
+uninstall_cmd: msiexec.exe /x wazuh-agent /q
+notes: 'Detection visibility: eventlog + rootkit + FIM baseline without Sysmon.
+  Rotate EDRs by dropping another edrs/<name>.yaml (Falcon/Heimdal/Elastic
+  Defend trials) and running edr uninstall before the next install.'

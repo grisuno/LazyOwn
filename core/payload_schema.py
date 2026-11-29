@@ -689,6 +689,14 @@ SCHEMA: dict[str, FieldSpec] = {
             category="c2",
         ),
         _spec(
+            "http_port",
+            FieldKind.PORT,
+            8080,
+            "TCP port for the plain-HTTP C2 lab listener (stage file delivery).",
+            example="8080",
+            category="c2",
+        ),
+        _spec(
             "c2_user",
             FieldKind.STRING,
             "LazyOwn",

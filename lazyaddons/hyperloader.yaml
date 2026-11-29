@@ -1,0 +1,35 @@
+name: hyperloader
+description: |
+  HyperLoader — hypervisor-isolated shellcode execution (credit
+  S12cybersecurity). Runs PIC shellcode inside an isolated vCPU on the
+  Windows Hypervisor Platform: host DLL pages map read-only/no-exec and
+  DLL calls proxy to the host, invisible to userland EDR hooks.
+
+  Lab-only: mingw cross-compile, staged into the WinBox VM, executed
+  with winbox exec as SYSTEM. Shipped shellcode: Stardust demo.
+  Setup: sudo apt install mingw-w64; winbox up; nested Hyper-V in the
+  guest. Timeout: assign poc_timeout 120.
+author: S12cybersecurity (loader), LazyOwn packaging
+version: '1.0'
+enabled: true
+update: true
+os: windows
+trigger: []
+category: 04. Evasion & Bypass
+module_type: payload
+tool:
+  name: HyperLoader
+  repo_url: https://github.com/S12cybersecurity/HyperLoader.git
+  install_path: external/.exploit/HyperLoader
+  install_command: >-
+    sed -i 's/#include <Windows.h>/#include <windows.h>/'
+    RunIsolatedShellcode/RunIsolatedShellcode/RunIsolatedShellcode.cpp ;
+    sed -i 's/#include <WinHvPlatform.h>/#include <winhvplatform.h>/'
+    RunIsolatedShellcode/RunIsolatedShellcode/RunIsolatedShellcode.cpp ;
+    x86_64-w64-mingw32-g++ -std=c++17 -O2 -w
+    RunIsolatedShellcode/RunIsolatedShellcode/RunIsolatedShellcode.cpp
+    -o hyperloader.exe -lwinhvplatform -static-libgcc -static-libstdc++
+    && echo "[hyperloader] built hyperloader.exe"
+  execute_command: >-
+    cp hyperloader.exe "$HOME/.winbox/shared/hyperloader.exe" &&
+    LANG=C LC_ALL=C winbox exec --timeout {poc_timeout} Z:\\hyperloader.exe

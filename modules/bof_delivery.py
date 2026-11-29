@@ -1631,7 +1631,8 @@ def _atomic_session(target: str):
     Resolution order: the in-process atomic shell cache, the durable
     ``sessions/atomic_exploit_<target>_*.json`` sweep reports (which
     carry the shell-bearing exploit id across process boundaries),
-    execution-capable specs in confidence order, and finally lab-managed
+    execution-capable specs in confidence order, command webshells
+    (4http2shell-style GET-param PHP shells), and finally lab-managed
     docker containers whose IP matches the target (attacker-side beacon
     hosts spun up by the framework).
 
@@ -1672,6 +1673,14 @@ def _atomic_session(target: str):
                 return session
     except Exception as exc:
         log.debug("atomic session ensure failed: %s", exc)
+    try:
+        from modules.webshell_session import session_for_target as _webshell_session
+
+        webshell = _webshell_session(target)
+        if webshell is not None:
+            return webshell
+    except Exception as exc:
+        log.debug("webshell session probe failed: %s", exc)
     return _docker_session_for(target)
 
 

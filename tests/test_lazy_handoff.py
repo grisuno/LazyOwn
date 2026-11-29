@@ -125,13 +125,13 @@ class TestHandoffStart:
         state = json.loads(lazy_handoff._marker_path("10.0.0.11", tmp_path).read_text(encoding="utf-8"))
         assert state["task_id"] == "t0011"
 
-    def test_windows_target_skipped(self, monkeypatch, tmp_path):
+    def test_windows_target_flows_to_worker(self, monkeypatch, tmp_path):
         self._enable(monkeypatch)
         monkeypatch.setattr("modules.lazy_osinfer.host_os_for_target", lambda target: "windows")
         spawns = []
         monkeypatch.setattr(subprocess, "Popen", lambda *a, **kw: spawns.append(a))
-        assert lazy_handoff.maybe_beacon_handoff("10.0.0.6", sessions_dir=tmp_path) is False
-        assert spawns == []
+        assert lazy_handoff.maybe_beacon_handoff("10.0.0.6", sessions_dir=tmp_path) is True
+        assert spawns and "--target" in spawns[0][0]
 
     def test_noop_without_target(self, monkeypatch, tmp_path):
         self._enable(monkeypatch)

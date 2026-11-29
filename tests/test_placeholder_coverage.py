@@ -22,6 +22,7 @@ from pathlib import Path
 
 import yaml
 
+from core.addon_args import is_arg_name
 from core.payload_schema import SCHEMA
 from lazyc2.addon_creator import AddonCreatorConfig
 
@@ -90,6 +91,8 @@ def test_addon_tokens_resolve() -> None:
             if not isinstance(value, str):
                 continue
             for token in TOKEN_RE.findall(value):
+                if is_arg_name(token):
+                    continue
                 if token not in declared and token not in allowed:
                     offenders.append(f"{path.name}:{field}:{{{token}}}")
     assert offenders == []
@@ -100,7 +103,9 @@ def test_addon_tokens_resolve_at_runtime() -> None:
 
     YAML ``default:`` values never reach the shell: the wrapper substitutes
     exclusively from ``self.params`` (payload.json plus params/*.yaml), so a
-    token missing there renders literally into the executed command.
+    token missing there renders literally into the executed command. Runtime
+    ``argN`` placeholders resolve from the invocation line (``--argN value``)
+    or the addon ``args:`` defaults block instead, so they are exempt.
     """
     live = _live_keys()
     offenders = []
@@ -114,6 +119,8 @@ def test_addon_tokens_resolve_at_runtime() -> None:
             if not isinstance(value, str):
                 continue
             for token in TOKEN_RE.findall(value):
+                if is_arg_name(token):
+                    continue
                 if token not in live:
                     offenders.append(f"{path.name}:{field}:{{{token}}}")
     assert offenders == []

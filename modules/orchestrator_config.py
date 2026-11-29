@@ -169,6 +169,11 @@ FALLBACK_DECOY: dict[str, Any] = {
     "operator_allowlist": "127.0.0.1",
 }
 
+FALLBACK_EDR: dict[str, Any] = {
+    "active": "",
+    "manager_host": "",
+}
+
 FALLBACK_BOUNDARY: dict[str, Any] = {
     "enabled": True,
 }
@@ -726,6 +731,24 @@ def hebb_config() -> dict[str, Any]:
     return merged
 
 
+def edr_config() -> dict[str, Any]:
+    """Return resolved EDR-selection settings for the stealth layer.
+
+    Precedence: module fallback < YAML profile ``edr`` < payload
+    ``orchestrator.edr``.
+
+    Returns:
+        Mapping with ``active`` (catalogue key from ``edrs/``) and
+        ``manager_host`` (default enrolment IP for guest agents).
+    """
+    merged = dict(FALLBACK_EDR)
+    merged.update(profile_config().get("edr") or {})
+    merged.update(_section().get("edr") or {})
+    merged["active"] = str(merged.get("active", "") or "").strip().lower()
+    merged["manager_host"] = str(merged.get("manager_host", "") or "").strip()
+    return merged
+
+
 def worker_comms_config() -> dict[str, Any]:
     """Return resolved worker-communication settings.
 
@@ -1170,7 +1193,7 @@ def validate_config(data: Any) -> list[str]:
         for key in ("limits", "budget", "sinks", "findings", "progress", "pacing"):
             if key in profile and not isinstance(profile[key], dict):
                 errors.append(f"profile {name} {key} must be a mapping")
-        for key in ("termination", "leases", "boundary", "evidence", "ss_cve", "worker_comms", "decoy"):
+        for key in ("termination", "leases", "boundary", "evidence", "ss_cve", "worker_comms", "decoy", "edr"):
             if key in profile and not isinstance(profile[key], dict):
                 errors.append(f"profile {name} {key} must be a mapping")
         planner = profile.get("planner") or {}

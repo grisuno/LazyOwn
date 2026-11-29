@@ -1496,15 +1496,22 @@ class ChainRunner:
         return self._call(lambda: self._run_shell_verb(command, limit), limit)
 
     def _is_verb(self, command: str) -> bool:
-        """Return True when the first token is a live cmd2 verb or alias."""
-        aliases = getattr(self.shell, "aliases", {}) or {}
+        """Return True when the first token is a live cmd2 verb.
+
+        Only an explicit ``do_*`` method counts: bare alias membership is
+        not enough, because the alias target may re-enter ``default()``
+        through another alias hop and silently run nothing (the scan
+        steps died exactly that way — green "ok" with no execution).
+        Tokens without a ``do_`` route to the raw shell, where system
+        binaries (nmap, git, make, cp...) run for real.
+        """
         try:
             token = shlex.split(command)[0]
         except (ValueError, IndexError):
             return False
-        if not token or _SHELL_META.search(command):
-            return False
-        return callable(getattr(self.shell, f"do_{token}", None)) or token in aliases
+        return bool(token) and not _SHELL_META.search(command) and callable(
+            getattr(self.shell, f"do_{token}", None)
+        )
 
     def _run_shell_verb(self, command: str, timeout: float = 0.0) -> str:
         """Run a cmd2 verb on the calling thread and capture its stdout.

@@ -2934,6 +2934,11 @@ IMPLANT_STAGE_FILES = {
     "blacksandbeacon",
     "blacksandbeacon_config",
     "docker_escape.sh",
+    "payload.bin",
+    "loader.exe",
+    "loader2.exe",
+    "loader3.exe",
+    "loader4.exe",
 }
 app.config["ALLOWED_EXTENSIONS"] = ALLOWED_EXTENSIONS
 BINARY_HEADERS = [

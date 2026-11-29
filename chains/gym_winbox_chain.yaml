@@ -34,8 +34,9 @@ steps:
   continue_on_error: true
 - id: scan
   phase: recon
-  description: Scan once and reuse the XML on later runs.
-  run: lazynmap {target}
+  description: 'Quiet TCP-connect scan once (no sudo, no rescan): produces the nmap XML contract.'
+  run: nmap -Pn -sT -sV --open -p 21,22,23,25,80,111,445,139,1433,2121,2375,2376,3306,3389,5432,5900,5985,6000,8009,8080
+    -oA sessions/scan_{target}.nmap {target}
   skip_if_exists: sessions/scan_{target}.nmap.xml
   timeout: 900
 - id: exploit

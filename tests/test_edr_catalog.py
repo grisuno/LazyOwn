@@ -1,0 +1,190 @@
+"""EDR catalogue + staged-beacon chains contract tests.
+
+SDD: ``modules.edr_catalog`` is the single home for the ``edrs/`` YAML
+catalogue (one file per EDR, zero code to add one). The two staged-beacon
+chains must validate against the chain registry schema and the C2 stage
+endpoint must serve the CompressLoader stage-1 artefacts.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+import yaml
+
+from modules.chain_registry import validate_chain
+from modules.edr_catalog import get, load_catalog, render_install
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+
+
+@pytest.fixture()
+def catalog_dir(tmp_path: Path) -> Path:
+    return tmp_path / "edrs"
+
+
+@pytest.fixture()
+def valid_entry() -> dict:
+    return {
+        "name": "testedr",
+        "description": "Lab fixture EDR",
+        "platform": "windows",
+        "agent_url": "https://example.test/agent.msi",
+        "agent_installer": "agent.msi",
+        "install_cmd": 'msiexec.exe /i agent.msi /q WAZUH_MANAGER="{manager_host}"',
+        "service": "TestSvc",
+        "verify_cmd": "sc query TestSvc",
+        "uninstall_cmd": "msiexec.exe /x agent /q",
+        "manager": {"image": "test/manager:1", "container_name": "edr-test", "ports": ["1514:1514"]},
+        "processes": ["agent.exe"],
+        "free_tier": True,
+    }
+
+
+class TestCatalog:
+    def test_repo_catalog_loads_wazuh(self) -> None:
+        catalog = load_catalog(REPO_ROOT / "edrs")
+        assert "wazuh" in catalog
+        wazuh = catalog["wazuh"]
+        assert wazuh.platform == "windows"
+        assert wazuh.service == "WazSvc"
+        assert wazuh.manager_image
+        assert "WAZUH_MANAGER" in wazuh.install_cmd
+
+    def test_get_unknown_is_none(self, catalog_dir: Path) -> None:
+        assert get("ghost", catalog_dir) is None
+
+    def test_disabled_entry_skipped(self, catalog_dir: Path, valid_entry: dict) -> None:
+        catalog_dir.mkdir(parents=True)
+        valid_entry["enabled"] = False
+        (catalog_dir / "testedr.yaml").write_text(yaml.safe_dump(valid_entry), encoding="utf-8")
+        assert load_catalog(catalog_dir) == {}
+
+    def test_missing_required_fields_skipped(self, catalog_dir: Path, valid_entry: dict) -> None:
+        catalog_dir.mkdir(parents=True)
+        del valid_entry["install_cmd"]
+        (catalog_dir / "testedr.yaml").write_text(yaml.safe_dump(valid_entry), encoding="utf-8")
+        assert load_catalog(catalog_dir) == {}
+
+    def test_invalid_yaml_skipped(self, catalog_dir: Path) -> None:
+        catalog_dir.mkdir(parents=True)
+        (catalog_dir / "broken.yaml").write_text("name: [unclosed", encoding="utf-8")
+        assert load_catalog(catalog_dir) == {}
+
+    def test_invalid_platform_skipped(self, catalog_dir: Path, valid_entry: dict) -> None:
+        catalog_dir.mkdir(parents=True)
+        valid_entry["platform"] = "plan9"
+        (catalog_dir / "testedr.yaml").write_text(yaml.safe_dump(valid_entry), encoding="utf-8")
+        assert load_catalog(catalog_dir) == {}
+
+    def test_render_install_binds_manager_host(self, catalog_dir: Path, valid_entry: dict) -> None:
+        catalog_dir.mkdir(parents=True)
+        (catalog_dir / "testedr.yaml").write_text(yaml.safe_dump(valid_entry), encoding="utf-8")
+        profile = get("testedr", catalog_dir)
+        assert profile is not None
+        assert 'WAZUH_MANAGER="10.0.0.1"' in render_install(profile, "10.0.0.1")
+
+
+class TestEdrConfig:
+    def test_fallback_and_payload_precedence(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        from modules import orchestrator_config
+
+        monkeypatch.setattr(orchestrator_config, "_section", lambda: {"edr": {"active": "wazuh"}})
+        config = orchestrator_config.edr_config()
+        assert config["active"] == "wazuh"
+        assert config["manager_host"] == ""
+
+        monkeypatch.setattr(
+            orchestrator_config, "_section", lambda: {"edr": {"active": "crowdsec", "manager_host": "10.1.1.1"}}
+        )
+        config = orchestrator_config.edr_config()
+        assert config["active"] == "crowdsec"
+        assert config["manager_host"] == "10.1.1.1"
+
+
+class TestStagedBeaconChains:
+    @pytest.mark.parametrize(
+        ("chain_file", "name"),
+        [
+            ("apt_compressloader_beacon.yaml", "apt_compressloader_beacon"),
+            ("apt_linux_blacksandbeacon.yaml", "apt_linux_blacksandbeacon"),
+        ],
+    )
+    def test_chain_validates(self, chain_file: str, name: str) -> None:
+        data = yaml.safe_load((REPO_ROOT / "chains" / chain_file).read_text(encoding="utf-8"))
+        assert validate_chain(data, filename=name) == []
+
+    def test_windows_chain_modes_are_exclusive(self) -> None:
+        data = yaml.safe_load((REPO_ROOT / "chains" / "apt_compressloader_beacon.yaml").read_text(encoding="utf-8"))
+        by_id = {step["id"]: step for step in data["steps"]}
+        assert by_id["stage_wrap"]["when"] == "mode == 'two_stage'"
+        assert by_id["deliver_upload"]["when"] == "deliver == 'winbox' and mode == 'two_stage'"
+        assert by_id["deliver_winrm"]["when"] == "deliver == 'winrm'"
+
+    def test_linux_chain_defaults_client(self) -> None:
+        data = yaml.safe_load((REPO_ROOT / "chains" / "apt_linux_blacksandbeacon.yaml").read_text(encoding="utf-8"))
+        assert data["defaults"]["client"] == "blacksandbeacon"
+        ids = [step["id"] for step in data["steps"]]
+        assert "deliver_auto" in ids and "bof_sweep" in ids
+
+
+class TestC2StageEndpoint:
+    def test_compressloader_stage_files_served(self) -> None:
+        import ast
+
+        source = (REPO_ROOT / "lazyc2.py").read_text(encoding="utf-8")
+        tree = ast.parse(source)
+        allowlist: set[str] = set()
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Assign):
+                continue
+            if not any(getattr(target, "id", "") == "IMPLANT_STAGE_FILES" for target in node.targets):
+                continue
+            allowlist = {
+                element.value
+                for element in node.value.elts
+                if isinstance(element, ast.Constant) and isinstance(element.value, str)
+            }
+        for artifact in ("payload.bin", "loader.exe", "loader4.exe", "stub.exe", "beacon.enc"):
+            assert artifact in allowlist
+
+
+class TestDefaultCreds:
+    def test_winbox_fixture_password_present(self) -> None:
+        import json
+
+        creds = json.loads((REPO_ROOT / "modules" / "credentials.json").read_text(encoding="utf-8"))
+        assert "WinboxP@ss123" in creds["passwords"]
+        assert "Administrator" in creds["usernames"]
+
+
+class TestChildCredentialAdoption:
+    def test_log_parse_ignores_stale_file_pair(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+        import cli.commands.c2_session as c2s
+
+        monkeypatch.setattr(c2s, "_BASE_DIR", tmp_path)
+        (tmp_path / ".c2_credentials.txt").write_text("USERNAME=stale_user\nPASSWORD=stale_pass\n", encoding="utf-8")
+        sessions = tmp_path / "sessions"
+        sessions.mkdir()
+        (sessions / "c2_server.log").write_text(
+            "[+] Username: operator_live\n[+]     Password: live_pass\n", encoding="utf-8"
+        )
+
+        class FakeSrv:
+            port = 4444
+            user = ""
+            password = ""
+
+        srv = FakeSrv()
+        monkeypatch.setattr(c2s, "_credentials_work", lambda _srv, user, password: user == "operator_live")
+        c2s._adopt_child_credentials(srv)
+        assert srv.user == "operator_live"
+        assert srv.password == "live_pass"
+
+    def test_log_parse_tolerates_missing_files(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+        import cli.commands.c2_session as c2s
+
+        monkeypatch.setattr(c2s, "_BASE_DIR", tmp_path)
+        assert c2s._creds_from_credentials_file() == ("", "")
+        assert c2s._creds_from_server_log() == ("", "")

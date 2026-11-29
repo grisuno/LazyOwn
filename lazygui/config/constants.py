@@ -42,6 +42,28 @@ class TimingConstants:
     toast_duration_ms: int = 4_000
     fuzzy_debounce_ms: int = 60
     panel_refresh_interval_ms: int = 5_000
+    poll_backoff_max_ms: int = 60_000
+    failure_repeat_log_interval_s: float = 15.0
+    error_status_threshold: int = 3
+    empty_state_pulse_ms: int = 1_600
+    toast_dedupe_window_ms: int = 10_000
+
+
+@dataclass(frozen=True, slots=True)
+class AnimationConstants:
+    """Durations and geometry for UI entrance/exit animations (milliseconds, pixels)."""
+
+    fade_in_ms: int = 180
+    fade_out_ms: int = 120
+    window_fade_ms: int = 220
+    pulse_ms: int = 260
+    rise_offset_px: int = 14
+    toast_fade_ms: int = 160
+    toast_width: int = 360
+    toast_max_height: int = 72
+    toast_visible_max: int = 3
+    toast_margin_px: int = 16
+    toast_spacing_px: int = 8
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,6 +75,7 @@ class NetworkConstants:
     default_teamserver_port: int = 4444
     default_teamserver_username: str = "operator"
     http_connect_timeout_seconds: float = 5.0
+    http_poll_connect_timeout_seconds: float = 2.0
     http_read_timeout_seconds: float = 15.0
     http_user_agent: str = "LazyOwnOperatorConsole/2.0"
     websocket_path: str = "/socket.io/"
@@ -227,6 +250,7 @@ class AppConstants:
 
     window: WindowConstants = field(default_factory=WindowConstants)
     timing: TimingConstants = field(default_factory=TimingConstants)
+    animation: AnimationConstants = field(default_factory=AnimationConstants)
     network: NetworkConstants = field(default_factory=NetworkConstants)
     pty: PtyConstants = field(default_factory=PtyConstants)
     font: FontConstants = field(default_factory=FontConstants)

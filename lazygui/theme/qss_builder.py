@@ -53,7 +53,7 @@ QMainWindow, QDialog, QWidget {{
 
 QToolBar {{
     background-color: {tokens.background_elevated};
-    border: none;
+    border-bottom: 1px solid {tokens.border_subtle};
     padding: {spacing_half}px {spacing}px;
     spacing: {spacing}px;
 }}
@@ -62,6 +62,30 @@ QToolBar::separator {{
     background-color: {tokens.border_subtle};
     width: 1px;
     margin: {spacing_half}px {spacing}px;
+}}
+
+QToolButton {{
+    background-color: transparent;
+    color: {tokens.text_secondary};
+    border: 1px solid transparent;
+    border-radius: {tokens.radius_medium_px}px;
+    padding: {spacing_half}px {spacing}px;
+    font-weight: 500;
+}}
+
+QToolButton:hover {{
+    background-color: {tokens.surface_subtle};
+    color: {tokens.text_primary};
+    border-color: {tokens.border_subtle};
+}}
+
+QToolButton:pressed, QToolButton:checked {{
+    background-color: {tokens.accent_pressed};
+    color: {tokens.text_on_accent};
+}}
+
+QToolButton::menu-indicator {{
+    image: none;
 }}
 
 QStatusBar {{
@@ -92,7 +116,8 @@ QMenuBar::item:selected {{
 
 QMenu {{
     background-color: {tokens.background_elevated};
-    border: 1px solid {tokens.border_subtle};
+    border: 1px solid {tokens.border_strong};
+    border-radius: {tokens.radius_medium_px}px;
     padding: {spacing_half}px;
 }}
 
@@ -106,21 +131,37 @@ QMenu::item:selected {{
     color: {tokens.text_on_accent};
 }}
 
+QMenu::separator {{
+    height: 1px;
+    background-color: {tokens.border_subtle};
+    margin: {spacing_half}px {spacing}px;
+}}
+
 QDockWidget {{
     color: {tokens.text_secondary};
+    background-color: {tokens.background_elevated};
     titlebar-close-icon: none;
     titlebar-normal-icon: none;
 }}
 
 QDockWidget::title {{
     background-color: {tokens.background_elevated};
-    border-bottom: 1px solid {tokens.border_subtle};
-    padding: {spacing_half}px {spacing}px;
+    border-bottom: 2px solid {tokens.border_subtle};
+    border-left: 3px solid {tokens.accent};
+    padding: {spacing}px {spacing_double}px;
     text-transform: uppercase;
     letter-spacing: 1px;
     font-size: {base_pt}pt;
-    font-weight: 600;
+    font-weight: 700;
     color: {tokens.text_secondary};
+}}
+
+QLabel#GraphEmptyState {{
+    background: transparent;
+    color: {tokens.text_muted};
+    font-size: {title_pt}pt;
+    font-weight: 600;
+    letter-spacing: 2px;
 }}
 
 QSplitter::handle {{
@@ -141,6 +182,7 @@ QPushButton {{
     border: 1px solid {tokens.border_subtle};
     border-radius: {tokens.radius_medium_px}px;
     padding: {spacing_half}px {spacing_double}px;
+    font-weight: 600;
 }}
 
 QPushButton:hover {{
@@ -153,14 +195,51 @@ QPushButton:pressed {{
     color: {tokens.text_on_accent};
 }}
 
+QPushButton:focus {{
+    border-color: {tokens.border_focus};
+}}
+
 QPushButton:default {{
-    background-color: {tokens.accent};
+    background-color: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 {tokens.accent_hover}, stop:1 {tokens.accent});
     color: {tokens.text_on_accent};
     border-color: {tokens.accent};
 }}
 
 QPushButton:default:hover {{
     background-color: {tokens.accent_hover};
+}}
+
+QPushButton:default:pressed {{
+    background-color: {tokens.accent_pressed};
+}}
+
+QCheckBox, QRadioButton {{
+    background: transparent;
+    spacing: {spacing_half}px;
+}}
+
+QCheckBox::indicator, QRadioButton::indicator {{
+    width: 14px;
+    height: 14px;
+    border: 1px solid {tokens.border_strong};
+    background-color: {tokens.background_elevated};
+}}
+
+QCheckBox::indicator {{
+    border-radius: {tokens.radius_small_px}px;
+}}
+
+QRadioButton::indicator {{
+    border-radius: 7px;
+}}
+
+QCheckBox::indicator:checked, QRadioButton::indicator:checked {{
+    background-color: {tokens.accent};
+    border-color: {tokens.accent};
+}}
+
+QCheckBox::indicator:hover, QRadioButton::indicator:hover {{
+    border-color: {tokens.border_focus};
 }}
 
 QLineEdit, QPlainTextEdit, QTextEdit, QComboBox, QSpinBox {{
@@ -199,23 +278,25 @@ QTabWidget::pane {{
 }}
 
 QTabBar::tab {{
-    background-color: {tokens.background_elevated};
-    color: {tokens.text_secondary};
+    background-color: transparent;
+    color: {tokens.text_muted};
     padding: {spacing_half}px {spacing_double}px;
-    border: 1px solid transparent;
-    border-bottom: none;
+    border: none;
+    border-bottom: 2px solid transparent;
     margin-right: 2px;
+    min-width: 48px;
 }}
 
 QTabBar::tab:selected {{
-    background-color: {tokens.background_base};
+    background-color: transparent;
     color: {tokens.text_primary};
-    border-color: {tokens.border_subtle};
+    font-weight: 700;
     border-bottom: 2px solid {tokens.accent};
 }}
 
 QTabBar::tab:hover:!selected {{
     background-color: {tokens.surface_subtle};
+    color: {tokens.text_secondary};
 }}
 
 QTreeView, QTreeWidget, QListView, QListWidget, QTableView, QTableWidget {{
@@ -240,14 +321,14 @@ QHeaderView::section {{
 }}
 
 QScrollBar:vertical {{
-    background-color: {tokens.scrollbar_track};
-    width: 10px;
+    background-color: transparent;
+    width: 8px;
     margin: 0px;
 }}
 
 QScrollBar::handle:vertical {{
     background-color: {tokens.scrollbar_thumb};
-    border-radius: {tokens.radius_small_px}px;
+    border-radius: 4px;
     min-height: 24px;
 }}
 
@@ -260,14 +341,14 @@ QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{
 }}
 
 QScrollBar:horizontal {{
-    background-color: {tokens.scrollbar_track};
-    height: 10px;
+    background-color: transparent;
+    height: 8px;
     margin: 0px;
 }}
 
 QScrollBar::handle:horizontal {{
     background-color: {tokens.scrollbar_thumb};
-    border-radius: {tokens.radius_small_px}px;
+    border-radius: 4px;
     min-width: 24px;
 }}
 
@@ -283,6 +364,7 @@ QToolTip {{
     background-color: {tokens.background_overlay};
     color: {tokens.text_primary};
     border: 1px solid {tokens.border_strong};
+    border-radius: {tokens.radius_small_px}px;
     padding: {spacing_half}px {spacing}px;
 }}
 
@@ -370,5 +452,61 @@ QLineEdit#CommandPaletteInput {{
     border-radius: {tokens.radius_medium_px}px;
     padding: {spacing}px {spacing_double}px;
     font-size: {title_pt}pt;
+}}
+
+QLabel#StatusBadge {{
+    border-radius: {tokens.radius_large_px}px;
+    padding: 1px {spacing_double}px;
+    font-weight: 700;
+    letter-spacing: 1px;
+}}
+
+QLabel#StatusBadge[severity="disconnected"] {{
+    background-color: {tokens.surface_subtle};
+    color: {tokens.info};
+}}
+
+QLabel#StatusBadge[severity="connecting"] {{
+    background-color: {tokens.surface_subtle};
+    color: {tokens.warning};
+}}
+
+QLabel#StatusBadge[severity="connected"] {{
+    background-color: {tokens.surface_subtle};
+    color: {tokens.success};
+}}
+
+QLabel#StatusBadge[severity="degraded"] {{
+    background-color: {tokens.surface_subtle};
+    color: {tokens.warning};
+}}
+
+QLabel#StatusBadge[severity="error"] {{
+    background-color: {tokens.surface_subtle};
+    color: {tokens.danger};
+}}
+
+QLabel#ToastInfo, QLabel#ToastDebug {{
+    background-color: {tokens.background_overlay};
+    color: {tokens.text_primary};
+    border: 1px solid {tokens.border_strong};
+    border-left: 4px solid {tokens.info};
+    border-radius: {tokens.radius_medium_px}px;
+}}
+
+QLabel#ToastWarning {{
+    background-color: {tokens.background_overlay};
+    color: {tokens.text_primary};
+    border: 1px solid {tokens.border_strong};
+    border-left: 4px solid {tokens.warning};
+    border-radius: {tokens.radius_medium_px}px;
+}}
+
+QLabel#ToastError {{
+    background-color: {tokens.background_overlay};
+    color: {tokens.text_primary};
+    border: 1px solid {tokens.border_strong};
+    border-left: 4px solid {tokens.danger};
+    border-radius: {tokens.radius_medium_px}px;
 }}
 """

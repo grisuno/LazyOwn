@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 import threading
+import time
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -33,6 +34,11 @@ from lazygui.services.models import (
 )
 
 _logger = logging.getLogger(__name__)
+
+_FAILURE_SIGNATURES_POLL: str = "poll"
+_FAILURE_SIGNATURES_KILLCHAIN: str = "killchain"
+_FAILURE_SIGNATURES_SOCKETIO: str = "socketio"
+_FAILURE_SIGNATURES_LOGIN: str = "login"
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,6 +82,8 @@ class TeamserverBackend(Backend):
         self._campaigns: tuple[CampaignSummary, ...] = ()
         self._last_payload: dict[str, Any] = {}
         self._busy_lock = threading.Lock()
+        self._consecutive_failures: int = 0
+        self._failure_log_state: dict[str, float] = {}
 
     def start(self) -> None:
         """Begin polling and establish Socket.IO connection.
@@ -128,13 +136,79 @@ class TeamserverBackend(Backend):
         except Exception as exc:
             status_code = getattr(exc, "response", None)
             status_text = f"HTTP {status_code.status_code}" if status_code is not None else str(exc)
-            self._emit_event(EventLevel.WARNING, f"Teamserver poll failed: {status_text}")
-            self._set_status(BackendStatus.DEGRADED)
+            self._register_poll_failure(
+                signature=_FAILURE_SIGNATURES_POLL,
+                message=f"Teamserver poll failed: {status_text}",
+            )
             return
+        self._register_poll_success()
         self._last_payload = payload if isinstance(payload, Mapping) else {}
         self._update_from_payload(self._last_payload)
         self._build_topology_from_payload(self._last_payload)
         self._set_status(BackendStatus.CONNECTED)
+
+    def _register_poll_failure(self, signature: str, message: str) -> None:
+        """Record a poll failure with exponential backoff and log throttling.
+
+        Args:
+            signature: Deduplication key for the failure source.
+            message: Human-readable failure description.
+        """
+        self._consecutive_failures += 1
+        self._log_throttled(signature, message)
+        if self._consecutive_failures >= self._constants.timing.error_status_threshold:
+            self._set_status(BackendStatus.ERROR)
+        else:
+            self._set_status(BackendStatus.DEGRADED)
+        self._apply_poll_backoff()
+
+    def _register_poll_success(self) -> None:
+        """Reset failure tracking and restore normal polling intervals."""
+        if self._consecutive_failures > 0:
+            self._emit_event(EventLevel.INFO, "Teamserver reachable again")
+        self._consecutive_failures = 0
+        self._restore_poll_interval()
+        self._set_status(BackendStatus.CONNECTED)
+
+    def _log_throttled(self, signature: str, message: str) -> None:
+        """Emit a warning once per signature window, demoting repeats to debug.
+
+        Args:
+            signature: Deduplication key for the failure source.
+            message: Human-readable failure description.
+        """
+        now = time.monotonic()
+        window = self._constants.timing.failure_repeat_log_interval_s
+        last_seen = self._failure_log_state.get(signature, 0.0)
+        repeated = (now - last_seen) < window
+        self._failure_log_state[signature] = now
+        if repeated:
+            _logger.debug("%s", message)
+            self._emit_event(EventLevel.DEBUG, message)
+            return
+        _logger.warning("%s", message)
+        self._emit_event(EventLevel.WARNING, message)
+
+    def _apply_poll_backoff(self) -> None:
+        """Double poll intervals for every consecutive failure, capped."""
+        if self._consecutive_failures <= 0:
+            return
+        interval = min(
+            self._constants.timing.teamserver_poll_interval_ms * (2 ** self._consecutive_failures),
+            self._constants.timing.poll_backoff_max_ms,
+        )
+        self._set_poll_interval(interval)
+
+    def _restore_poll_interval(self) -> None:
+        """Restore the configured base polling interval."""
+        self._set_poll_interval(self._constants.timing.teamserver_poll_interval_ms)
+
+    def _set_poll_interval(self, interval_ms: int) -> None:
+        """Update both polling timers to ``interval_ms`` if present."""
+        for attr in ("_poll_timer", "_graph_timer"):
+            timer: QTimer | None = getattr(self, attr, None)
+            if timer is not None:
+                timer.setInterval(interval_ms)
 
     def resize_terminal(self, columns: int, rows: int) -> None:
         """Forward resize to Socket.IO PTY namespace when connected."""
@@ -218,7 +292,10 @@ class TeamserverBackend(Backend):
             if isinstance(payload, Mapping):
                 return payload
         except Exception as exc:
-            self._emit_event(EventLevel.WARNING, f"killchain fetch failed: {exc}")
+            self._log_throttled(
+                _FAILURE_SIGNATURES_KILLCHAIN,
+                f"killchain fetch failed: {exc}",
+            )
         return {}
 
     def request_beacon_history(self, client_id: str) -> list[dict]:
@@ -297,7 +374,10 @@ class TeamserverBackend(Backend):
             )
             self._emit_event(EventLevel.DEBUG, "Flask session established via /login")
         except Exception as exc:
-            self._emit_event(EventLevel.WARNING, f"Flask session login failed: {exc}; Socket.IO may not connect")
+            self._log_throttled(
+                _FAILURE_SIGNATURES_LOGIN,
+                f"Flask session login failed: {exc}; Socket.IO may not connect",
+            )
 
     def _build_http_session(self) -> Any:
         import requests
@@ -319,7 +399,7 @@ class TeamserverBackend(Backend):
         response = self._http.get(
             self._build_url(path),
             timeout=(
-                self._constants.network.http_connect_timeout_seconds,
+                self._constants.network.http_poll_connect_timeout_seconds,
                 self._constants.network.http_read_timeout_seconds,
             ),
         )
@@ -379,7 +459,10 @@ class TeamserverBackend(Backend):
             except Exception as exc:
                 self._emit_event(EventLevel.ERROR, f"PTY command failed: {exc}")
                 return
-        self._emit_event(EventLevel.WARNING, f"Socket.IO not connected; cannot run: {command}")
+        self._log_throttled(
+            _FAILURE_SIGNATURES_SOCKETIO,
+            f"Socket.IO not connected; cannot run: {command}",
+        )
 
     def _dispatch_terminal_lines(self, data: str) -> None:
         if "\n" not in data:

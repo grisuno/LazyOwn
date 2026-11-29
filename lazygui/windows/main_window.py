@@ -23,14 +23,16 @@ from PySide6.QtWidgets import (
 from lazygui.config.constants import AppConstants
 from lazygui.config.settings import AppSettings
 from lazygui.panels.registry import PanelRegistry
-from lazygui.services.backend import Backend
+from lazygui.services.backend import Backend, BackendStatus
 from lazygui.services.event_log import EventLog
 from lazygui.services.models import EventLevel, EventRecord, Operator
+from lazygui.theme.animations import fade_rise_in, fade_window_in, pulse
 from lazygui.theme.manager import ThemeManager
 from lazygui.theme.tokens import ThemeTokens
 from lazygui.widgets.beacon_command_modal import BeaconCommandModal
 from lazygui.widgets.command_palette_list import CommandPaletteAction
 from lazygui.widgets.status_badge import StatusBadge
+from lazygui.widgets.toast import ToastManager
 from lazygui.windows.command_palette_window import CommandPaletteWindow
 
 
@@ -83,8 +85,10 @@ class MainWindow(QMainWindow):
             backend=backend,
             parent=self,
         )
+        self._toast_manager = ToastManager(self, constants)
+        self._first_show_done = False
 
-        backend.status_changed.connect(self._status_badge.set_status)
+        backend.status_changed.connect(self._on_backend_status)
         backend.operator_changed.connect(self._on_operator_changed)
         backend.event_logged.connect(self._on_event_logged)
         theme_manager.theme_changed.connect(self._on_theme_changed)
@@ -104,6 +108,18 @@ class MainWindow(QMainWindow):
         except Exception:
             pass
         super().closeEvent(event)
+
+    def showEvent(self, event) -> None:
+        """Fade the window in the first time it is shown."""
+        super().showEvent(event)
+        if not self._first_show_done:
+            self._first_show_done = True
+            fade_window_in(self, self._constants)
+
+    def _on_backend_status(self, status: BackendStatus) -> None:
+        """Update the badge and pulse it for attention on every transition."""
+        self._status_badge.set_status(status)
+        pulse(self._status_badge, self._constants)
 
     def _install_layout(self) -> None:
         """Build Cobalt Strike-style layout: graph center, tabs left, terminal right, log bottom."""
@@ -323,8 +339,10 @@ class MainWindow(QMainWindow):
         else:
             self._operator_label.setText(f"operator: {operator.name}")
 
-    def _on_event_logged(self, _record: EventRecord) -> None:
-        """Surface the most recent event as a transient status bar message."""
+    def _on_event_logged(self, record: EventRecord) -> None:
+        """Surface warnings and errors as transient toast notifications."""
+        if record.level in (EventLevel.WARNING, EventLevel.ERROR, EventLevel.CRITICAL):
+            self._toast_manager.show_toast(level=record.level, message=record.message)
 
     def _on_theme_changed(self, tokens: ThemeTokens) -> None:
         """Update the theme label and graph colours when a new palette is applied."""
@@ -352,14 +370,15 @@ class MainWindow(QMainWindow):
         self._beacon_count_label.setText(f"beacons: {dashboard.beacon_count}")
 
     def _show_beacon_command_modal(self) -> None:
-        """Open the beacon command dialog."""
+        """Open the beacon command dialog with an entrance animation."""
         self._beacon_modal.show()
         self._beacon_modal.raise_()
         self._beacon_modal.activateWindow()
         self._beacon_modal.focus_input()
+        fade_rise_in(self._beacon_modal, self._constants)
 
     def _show_command_palette(self) -> None:
-        """Show and centre the command palette."""
+        """Show, centre and animate the command palette."""
         geometry = self.frameGeometry()
         self._command_palette.set_actions(self._build_palette_actions())
         target_x = geometry.center().x() - self._command_palette.width() // 2
@@ -368,6 +387,7 @@ class MainWindow(QMainWindow):
         self._command_palette.show()
         self._command_palette.raise_()
         self._command_palette.activateWindow()
+        fade_rise_in(self._command_palette, self._constants)
 
     def _emit_request_connect(self) -> None:
         """Surface a request to open the connect dialog (handled by Application)."""

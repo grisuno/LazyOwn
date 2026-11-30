@@ -413,6 +413,16 @@ def find_client_artifact(
             return resolved
     except Exception as exc:
         log.debug("compat BOF resolution failed for '%s': %s", entry.name, exc)
+    if entry.client in BOF_CLIENTS:
+        addon_path = client_addon_install_path(entry.client) or ""
+        if addon_path:
+            checkout_root = Path(external_root) / addon_path
+            if checkout_root.is_dir():
+                for root, _dirs, files in os.walk(checkout_root):
+                    for name in files:
+                        if name in (f"{entry.name}.o", f"{entry.name}.x64.o"):
+                            return os.path.join(root, name)
+        return None
     for root, _dirs, files in os.walk(external_root):
         for name in files:
             if name in (f"{entry.name}.o", f"{entry.name}.x64.o"):

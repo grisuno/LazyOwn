@@ -1015,22 +1015,33 @@ class ReconMigratedCommandSet(LazyOwnCommandSet):
             if result.returncode == 0:
                 _set_exit(0)
                 try:
-                    ttl_index = result.stdout.find("ttl=")
-                    if ttl_index != -1:
-                        ttl_value = int(result.stdout[ttl_index + 4 : ttl_index + 7])
+                    from modules.lazy_osinfer import infer_from_ping_output, remember_host_os
+
+                    inferred = infer_from_ping_output(result.stdout or "")
+                    ttl_value = inferred.get("ttl")
+                    os_family = str(inferred.get("os") or "")
+                    if ttl_value is not None:
                         print_msg(f"TTL:{ttl_value}")
-                        if ttl_value <= 64:
-                            print_msg(f"{GREEN}Host alive {CYAN}likely {BLUE}Linux{RESET}")
-                            os_json.append({"id": "1", "os": "Linux", "ttl": ttl_value, "state": "active"})
-                        elif ttl_value <= 128:
-                            print_msg(f"{GREEN}Host alive {CYAN}likely {RED}Windows{RESET}")
-                            os_json.append({"id": "2", "os": "Windows", "ttl": ttl_value, "state": "active"})
-                        else:
-                            print_error("Cannot determine operating system with certainty")
-                            os_json.append({"id": "4", "os": "Unknown", "ttl": ttl_value, "state": "active"})
+                    if os_family == "linux":
+                        print_msg(f"{GREEN}Host alive {CYAN}likely {BLUE}Linux{RESET}")
+                        os_json.append({"id": "1", "os": "Linux", "ttl": ttl_value, "state": "active"})
+                    elif os_family == "windows":
+                        print_msg(f"{GREEN}Host alive {CYAN}likely {RED}Windows{RESET}")
+                        os_json.append({"id": "2", "os": "Windows", "ttl": ttl_value, "state": "active"})
                     else:
-                        print_error("TTL not found in ping output")
-                        os_json.append({"id": "4", "os": "Unknown", "ttl": "NULL", "state": "inactive"})
+                        print_error("Cannot determine operating system with certainty")
+                        os_json.append(
+                            {
+                                "id": "4",
+                                "os": "Unknown",
+                                "ttl": ttl_value if ttl_value is not None else "NULL",
+                                "state": "active" if ttl_value is not None else "inactive",
+                            }
+                        )
+                    if os_family:
+                        remember_host_os(
+                            self.params["rhost"], os_family, str(inferred.get("reason") or "ping ttl")
+                        )
                 except ValueError:
                     print_error("Could not convert TTL to an integer")
             else:

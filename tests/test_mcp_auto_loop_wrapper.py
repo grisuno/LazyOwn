@@ -9,17 +9,18 @@ honestly instead of falling back into a second loop.
 
 from __future__ import annotations
 
+from modules.loop import paths as loop_paths  # noqa: E402
+
 
 def _patched(monkeypatch, tmp_path, *, run_result=None, raising=False, refused=False):
     """Patch the shared runner path plus payload loader; return captured calls."""
-    import modules.lazy_loop as loop
     import modules.lazy_runner as runner
     import skills.lazyown_mcp as mcp
 
     store = tmp_path / "lazy"
     store.mkdir(parents=True, exist_ok=True)
-    monkeypatch.setattr(loop, "STORE_DIR", store, raising=False)
-    monkeypatch.setattr(loop, "_store_path", lambda name: store / name, raising=False)
+    monkeypatch.setattr(loop_paths, "STORE_DIR", store, raising=False)
+    monkeypatch.setattr(loop_paths, "store_path", lambda name: store / name, raising=False)
     import json as _json
 
     payload_file = tmp_path / "payload.json"

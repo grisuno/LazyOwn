@@ -320,7 +320,6 @@ class HashCracker:
                     grouped.setdefault(ident.hash_type, []).append(ident)
         return grouped
 
-
     def crack_file(
         self,
         filepath: str | Path,
@@ -454,7 +453,6 @@ class HashCracker:
             log.info("World model: cracked %s password imported (source %s)", username or "userless", host)
         return imported
 
-
     def _crack_batch_hashcat(
         self,
         idents: list[HashIdentifier],
@@ -524,7 +522,6 @@ class HashCracker:
                 Path(tmp.name).unlink()
             except OSError:
                 pass
-
 
     def _crack_batch_john(
         self,

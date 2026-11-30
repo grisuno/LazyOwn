@@ -182,29 +182,30 @@
 cli/command_index.json.</p>
 <h2 id="table-of-contents">Table of Contents</h2>
 <ul>
-<li><a href="#01-reconnaissance">01. Reconnaissance</a> (39
+<li><a href="#01-reconnaissance">01. Reconnaissance</a> (48
 commands)</li>
 <li><a href="#02-scanning-&amp;-enumeration">02. Scanning &amp;
-Enumeration</a> (75 commands)</li>
-<li><a href="#03-exploitation">03. Exploitation</a> (87 commands)</li>
-<li><a href="#04-post-exploitation">04. Post-Exploitation</a> (45
+Enumeration</a> (100 commands)</li>
+<li><a href="#03-exploitation">03. Exploitation</a> (128 commands)</li>
+<li><a href="#04-post-exploitation">04. Post-Exploitation</a> (65
 commands)</li>
 <li><a href="#05-persistence">05. Persistence</a> (33 commands)</li>
-<li><a href="#06-privilege-escalation">06. Privilege Escalation</a> (16
+<li><a href="#06-privilege-escalation">06. Privilege Escalation</a> (25
 commands)</li>
-<li><a href="#07-credential-access">07. Credential Access</a> (31
+<li><a href="#07-credential-access">07. Credential Access</a> (33
 commands)</li>
-<li><a href="#08-lateral-movement">08. Lateral Movement</a> (30
+<li><a href="#08-lateral-movement">08. Lateral Movement</a> (34
 commands)</li>
-<li><a href="#09-data-exfiltration">09. Data Exfiltration</a> (35
+<li><a href="#09-data-exfiltration">09. Data Exfiltration</a> (37
 commands)</li>
 <li><a href="#10-command-&amp;-control">10. Command &amp; Control</a>
-(48 commands)</li>
-<li><a href="#11-reporting">11. Reporting</a> (27 commands)</li>
-<li><a href="#12-miscellaneous">12. Miscellaneous</a> (206
+(69 commands)</li>
+<li><a href="#11-reporting">11. Reporting</a> (30 commands)</li>
+<li><a href="#12-miscellaneous">12. Miscellaneous</a> (233
 commands)</li>
 <li><a href="#13-diagnostics">13. Diagnostics</a> (3 commands)</li>
-<li><a href="#uncategorized">Uncategorized</a> (212 commands)</li>
+<li><a href="#uncategorized">Uncategorized</a> (240 commands)</li>
+<li><a href="#ai">Ai</a> (21 commands)</li>
 </ul>
 <hr />
 <h2 id="reconnaissance">01. Reconnaissance</h2>
@@ -213,11 +214,23 @@ commands)</li>
 <code>cli/commands/recon.py</code></p>
 <p>Executes the ‘alterx’ command for subdomain enumeration on the
 provided self.params[‘domain’]. If ‘alterx’</p>
+<h3 id="amass"><code>amass</code></h3>
+<p><strong>Phase:</strong> recon | <strong>Source:</strong>
+<code>lazyaddons/amass.yaml</code></p>
+<p>OWASP Amass passive and active sub-domain enumeration against the
+assigned domain. Operator flow: assign domain <target-domain>, then run
+<code>amass</code>. Examples:</p>
 <h3 id="apache_users"><code>apache_users</code></h3>
 <p><strong>Phase:</strong> recon | <strong>Source:</strong>
 <code>cli/commands/recon.py</code></p>
 <p>Performs enumeration of users from a target system using
 <code>apache-users</code>.</p>
+<h3 id="bbr"><code>bbr</code></h3>
+<p><strong>Phase:</strong> recon | <strong>Source:</strong>
+<code>lazyaddons/bbr.yaml</code></p>
+<p>An open source tool to aid in command line driven generation of bug
+bounty reports based on user provided templates. Useful for piping
+reporting from one applic</p>
 <h3 id="binarycheck"><code>binarycheck</code></h3>
 <p><strong>Phase:</strong> recon | <strong>Source:</strong>
 <code>cli/commands/recon.py</code></p>
@@ -251,6 +264,12 @@ subdomains for a specified domain.</p>
 <code>cli/commands/recon.py</code></p>
 <p>Executes the dnstool.py tool to modify Active Directory-integrated
 DNS records.</p>
+<h3 id="estorides"><code>estorides</code></h3>
+<p><strong>Phase:</strong> recon | <strong>Source:</strong>
+<code>lazyaddons/estorides.yaml</code></p>
+<p>Passive OSINT aggregator and LAN device inventory. 99+ sources,
+knowledge graph, STIX/MISP export, plus passive-first LAN discovery with
+blocking consent gate a</p>
 <h3 id="estorides_import"><code>estorides_import</code></h3>
 <p><strong>Phase:</strong> recon | <strong>Source:</strong>
 <code>cli/commands/estorides.py</code></p>
@@ -282,6 +301,23 @@ vulnerability scan against the specified target host.</p>
 <p><strong>Phase:</strong> recon | <strong>Source:</strong>
 <code>cli/commands/recon.py</code></p>
 <p>Retrieve and display file capabilities on the system.</p>
+<h3 id="gitleaks"><code>gitleaks</code></h3>
+<p><strong>Phase:</strong> recon | <strong>Source:</strong>
+<code>lazyaddons/gitleaks.yaml</code></p>
+<p>An open source tool to aid in command line driven generation of bug
+bounty reports based on user provided templates. Useful for piping
+reporting from one applic</p>
+<h3 id="gods_eye_view"><code>gods_eye_view</code></h3>
+<p><strong>Phase:</strong> recon | <strong>Source:</strong>
+<code>lazyaddons/gods_eye_view.yaml</code></p>
+<p>God’s Eye View by Bilawal Sidhu. Live open-source spatial intel on a
+3D globe (aircraft, satellites, vessels, CCTV, traffic). Starts keyless
+on localhost:4173 w</p>
+<h3 id="gosearch"><code>gosearch</code></h3>
+<p><strong>Phase:</strong> recon | <strong>Source:</strong>
+<code>lazyaddons/gosearch.yaml</code></p>
+<p>gosearch is a Search anyone’s digital footprint across 300+
+websites</p>
 <h3 id="gospider"><code>gospider</code></h3>
 <p><strong>Phase:</strong> recon | <strong>Source:</strong>
 <code>cli/commands/recon.py</code></p>
@@ -291,6 +327,10 @@ vulnerability scan against the specified target host.</p>
 <code>cli/commands/recon.py</code></p>
 <p>Executes the graudit command to perform a static code analysis with
 the specified options.</p>
+<h3 id="hostdiscover"><code>hostdiscover</code></h3>
+<p><strong>Phase:</strong> recon | <strong>Source:</strong>
+<code>lazyaddons/hostdiscover.yaml</code></p>
+<p>Discover active hosts in a subnet by performing a ping sweep.</p>
 <h3 id="httprobe"><code>httprobe</code></h3>
 <p><strong>Phase:</strong> recon | <strong>Source:</strong>
 <code>cli/commands/recon.py</code></p>
@@ -379,6 +419,17 @@ URL.</p>
 <code>cli/commands/recon.py</code></p>
 <p>Analyzes a packet capture file using <code>tshark</code> based on the
 provided remote host IP.</p>
+<h3 id="ttpscope"><code>ttpscope</code></h3>
+<p><strong>Phase:</strong> recon | <strong>Source:</strong>
+<code>lazyaddons/ttpscope.yaml</code></p>
+<p>TTPScope — offline-first terminal research client for MITRE
+ATT&amp;CK (Enterprise STIX bundle). Search IDs/names/aliases, show
+technique/group/ software objects wi</p>
+<h3 id="watchguard"><code>watchguard</code></h3>
+<p><strong>Phase:</strong> recon | <strong>Source:</strong>
+<code>lazyaddons/watchguard.yaml</code></p>
+<p>Client Implementation for the WatchGuard SSO Agent Protocol used for
+Security Research (CVE-2024-6592, CVE-2024-6593, CVE-2024-6594)</p>
 <h3 id="waybackmachine"><code>waybackmachine</code></h3>
 <p><strong>Phase:</strong> recon | <strong>Source:</strong>
 <code>cli/commands/recon.py</code></p>
@@ -395,6 +446,17 @@ id="windapsearchscrapeusers"><code>windapsearchscrapeusers</code></h3>
 <p>Extracts usernames from a JSON output generated by go-windapsearch
 and appends them</p>
 <h2 id="scanning-enumeration">02. Scanning &amp; Enumeration</h2>
+<h3 id="aurorapatch"><code>AuroraPatch</code></h3>
+<p><strong>Phase:</strong> enum | <strong>Source:</strong>
+<code>lazyaddons/AuroraPatch.yaml</code></p>
+<p>AuroraPatch is a lightweight, offensive Go tool that bypasses Windows
+AMSI (Anti-Malware Scan Interface) by patching the AmsiScanBuffer
+function in memory. Desi</p>
+<h3 id="ptmultitools_scan"><code>PTMultiTools_scan</code></h3>
+<p><strong>Phase:</strong> enum | <strong>Source:</strong>
+<code>lazyaddons/PTMultiTools_scan.yaml</code></p>
+<p>This repository my public tools that I use in CTF’s and real world
+engagements.</p>
 <h3 id="ad_ldap_enum"><code>ad_ldap_enum</code></h3>
 <p><strong>Phase:</strong> enum | <strong>Source:</strong>
 <code>cli/commands/scan.py</code></p>
@@ -404,20 +466,22 @@ groups, computers)</p>
 <p><strong>Phase:</strong> enum | <strong>Source:</strong>
 <code>cli/commands/scan.py</code></p>
 <p>Execute the AlliN.py tool with various scan modes and parameters.</p>
-<h3 id="amass"><code>amass</code></h3>
-<p><strong>Phase:</strong> enum | <strong>Source:</strong>
-<code>cli/commands/scan.py</code></p>
-<p>Executes Amass to perform a passive enumeration on a given
-domain.</p>
 <h3 id="arjun"><code>arjun</code></h3>
 <p><strong>Phase:</strong> enum | <strong>Source:</strong>
-<code>cli/commands/scan.py</code></p>
-<p>Executes an Arjun scan on the specified URL for parameter
-discovery.</p>
+<code>lazyaddons/arjun.yaml</code></p>
+<p>arjun HTTP parameter discovery against the assigned URL, saving the
+text report to sessions/. The canonical run is the headless fast mode
+(20 threads); extra kn</p>
 <h3 id="arpscan"><code>arpscan</code></h3>
 <p><strong>Phase:</strong> enum | <strong>Source:</strong>
+<code>lazyaddons/arpscan.yaml</code></p>
+<p>arp-scan of the local network segment through the assigned device.
+Operator flow: assign device <network_device>; then run
+<code>arpscan</code>. Examples: arpscan Req</p>
+<h3 id="auto_nuclei"><code>auto_nuclei</code></h3>
+<p><strong>Phase:</strong> enum | <strong>Source:</strong>
 <code>cli/commands/scan.py</code></p>
-<p>Executes an ARP scan using <code>arp-scan</code>.</p>
+<p>Context-ranked deterministic Nuclei sweep for the bound target.</p>
 <h3 id="batchnmap"><code>batchnmap</code></h3>
 <p><strong>Phase:</strong> enum | <strong>Source:</strong>
 <code>cli/commands/recon.py</code></p>
@@ -429,9 +493,10 @@ multiple Nmap scans.</p>
 <p>Executes a BBOT scan to perform various reconnaissance tasks.</p>
 <h3 id="blazy"><code>blazy</code></h3>
 <p><strong>Phase:</strong> enum | <strong>Source:</strong>
-<code>cli/commands/scan.py</code></p>
-<p>Command blazy: Installs and runs blazy for multi-vulnerability web
-application scanning.</p>
+<code>lazyaddons/blazy.yaml</code></p>
+<p>Blazy login bruteforcer: multi-vulnerability web brute force driven
+from its own console against the assigned URL. Operator flow: assign url
+http://target/; th</p>
 <h3 id="bloodhound"><code>bloodhound</code></h3>
 <p><strong>Phase:</strong> enum | <strong>Source:</strong>
 <code>cli/commands/scan.py</code></p>
@@ -442,6 +507,24 @@ from a file.</p>
 <code>cli/commands/scan.py</code></p>
 <p>Command breacher: Installs and runs Breacher for finding admin login
 pages and EAR vulnerabilities.</p>
+<h3 id="broadcom_wps"><code>broadcom_wps</code></h3>
+<p><strong>Phase:</strong> enum | <strong>Source:</strong>
+<code>lazyaddons/broadcom_wps.yaml</code></p>
+<p>Broadcom 802.11 SDK detector by qkaiser. Fingerprints a live access
+point (Broadcom WPS Monitor vs patched hostapd) from a monitor-mode
+adapter, or triages extr</p>
+<h3 id="cpanelscanner"><code>cPanelScanner</code></h3>
+<p><strong>Phase:</strong> enum | <strong>Source:</strong>
+<code>lazyaddons/cPanelScanner.yaml</code></p>
+<p>A fast, multi-threaded cPanel detection tool written in Go. It scans
+IP addresses, CIDR ranges, or target lists from a file to identify
+cPanel services running</p>
+<h3 id="cairn_talos"><code>cairn_talos</code></h3>
+<p><strong>Phase:</strong> enum | <strong>Source:</strong>
+<code>lazyaddons/cairn_talos.yaml</code></p>
+<p>CAIRN by Cisco-Talos. Metadata-only hunt for AI-backed malware via
+VirusTotal (prompt templates, provider endpoints, key prefixes,
+jailbreaks). Install builds a</p>
 <h3 id="certipy"><code>certipy</code></h3>
 <p><strong>Phase:</strong> enum | <strong>Source:</strong>
 <code>cli/commands/scan.py</code></p>
@@ -453,27 +536,62 @@ Certificate Services.</p>
 <p>Run certipy-ad against Active Directory Certificate Services.</p>
 <h3 id="changeme"><code>changeme</code></h3>
 <p><strong>Phase:</strong> enum | <strong>Source:</strong>
-<code>cli/commands/scan.py</code></p>
-<p>Executes a changeme scan on a specified target URL or host.</p>
+<code>lazyaddons/changeme.yaml</code></p>
+<p>changeme default-credential scan against the bound rhost, saving the
+output to sessions/. Operator flow: assign rhost <ip>; then run
+<code>changeme</code>. Examples: c</p>
+<h3 id="cloud_enum"><code>cloud_enum</code></h3>
+<p><strong>Phase:</strong> enum | <strong>Source:</strong>
+<code>lazyaddons/cloud_enum.yaml</code></p>
+<p>Enumerate cloud provider metadata, storage, and IAM.</p>
+<h3 id="cloudsploit"><code>cloudsploit</code></h3>
+<p><strong>Phase:</strong> enum | <strong>Source:</strong>
+<code>lazyaddons/cloudsploit.yaml</code></p>
+<p>Cloud security configuration scanner for AWS, Azure, GCP, and Oracle
+Cloud. CloudSploit (aka aqua64/scans) detects misconfigured cloud
+resources: publicly expos</p>
 <h3 id="cme"><code>cme</code></h3>
 <p><strong>Phase:</strong> enum | <strong>Source:</strong>
 <code>cli/commands/scan.py</code></p>
 <p>Execute CrackMapExec (CME) for SMB enumeration and authentication
 attempts against a target.</p>
+<h3 id="curlfree"><code>curlfree</code></h3>
+<p><strong>Phase:</strong> enum | <strong>Source:</strong>
+<code>lazyaddons/curlfree.yaml</code></p>
+<p>curlfree provides a minimal HTTP/1.1 client implementation that
+supports both HTTP and HTTPS (via OpenSSL). The library is designed to
+be portable, easy to inte</p>
 <h3 id="davtest"><code>davtest</code></h3>
 <p><strong>Phase:</strong> enum | <strong>Source:</strong>
-<code>cli/commands/scan.py</code></p>
-<p>Tests WebDAV server configurations using <code>davtest</code>.</p>
+<code>lazyaddons/davtest.yaml</code></p>
+<p>davtest WebDAV server probe against the assigned URL: uploads test
+files and reports executable extensions. Operator flow: assign url
+http://target/webdav/; th</p>
 <h3 id="dirsearch"><code>dirsearch</code></h3>
 <p><strong>Phase:</strong> enum | <strong>Source:</strong>
-<code>cli/commands/scan.py</code></p>
-<p>Runs the <code>dirsearch</code> tool to perform directory and file
-enumeration on a specified URL.</p>
+<code>lazyaddons/dirsearch.yaml</code></p>
+<p>dirsearch web path enumeration against the assigned URL, excluding
+403/404/400 responses. Operator flow: assign url http://target/; then
+run <code>dirsearch</code>. Extra</p>
 <h3 id="dmitry"><code>dmitry</code></h3>
 <p><strong>Phase:</strong> enum | <strong>Source:</strong>
-<code>cli/commands/scan.py</code></p>
-<p>This function constructs and executes a command for the ‘dmitry’
-tool.</p>
+<code>lazyaddons/dmitry.yaml</code></p>
+<p>dmitry deepwhois recon against the assigned domain: whois, Netcraft,
+subdomains, emails and a TCP port scan, saved to sessions/. Operator
+flow: assign domain e</p>
+<h3
+id="download_nuclei_templates"><code>download_nuclei_templates</code></h3>
+<p><strong>Phase:</strong> enum | <strong>Source:</strong>
+<code>lazyaddons/download_nuclei_templates.yaml</code></p>
+<p>Downloads the community Nuclei template library into
+external/.exploit/nuclei-templates (stages clone in tmp, strips every
+.git trace, replaces destination). Ne</p>
+<h3 id="edr_detector"><code>edr_detector</code></h3>
+<p><strong>Phase:</strong> enum | <strong>Source:</strong>
+<code>lazyaddons/edr_detector.yaml</code></p>
+<p>Comprehensive EDR/AV detection module. Fingerprints 17 security
+products including CrowdStrike, Defender, SentinelOne, Carbon Black,
+Cylance, McAfee, Symantec,</p>
 <h3 id="enum4linux"><code>enum4linux</code></h3>
 <p><strong>Phase:</strong> enum | <strong>Source:</strong>
 <code>cli/commands/enum.py</code></p>
@@ -481,18 +599,20 @@ tool.</p>
 using <code>enum4linux</code>.</p>
 <h3 id="enum4linux_ng"><code>enum4linux_ng</code></h3>
 <p><strong>Phase:</strong> enum | <strong>Source:</strong>
-<code>cli/commands/scan.py</code></p>
-<p>Performs enumeration of information from a target system using
-<code>enum4linux-ng</code>.</p>
+<code>lazyaddons/enum4linux_ng.yaml</code></p>
+<p>enum4linux-ng Windows/SMB enumeration against the bound target;
+users, groups, password policy, null sessions, and share listing from
+one pass. Operator flow:</p>
 <h3 id="evil_ssdp"><code>evil_ssdp</code></h3>
 <p><strong>Phase:</strong> enum | <strong>Source:</strong>
 <code>cli/commands/scan.py</code></p>
 <p>Runs evil-ssdp with various options and user-selected templates.</p>
 <h3 id="feroxbuster"><code>feroxbuster</code></h3>
 <p><strong>Phase:</strong> enum | <strong>Source:</strong>
-<code>cli/commands/scan.py</code></p>
-<p>Command feroxbuster: Installs and runs Feroxbuster for performing
-forced browsing and directory brute-forcing.</p>
+<code>lazyaddons/feroxbuster.yaml</code></p>
+<p>Feroxbuster recursive content discovery over HTTP(S) against the
+bound target. Operator flow: assign rhost <ip>; assign rport <port>;
+assign wordlist /usr/share</p>
 <h3 id="finger_user_enum"><code>finger_user_enum</code></h3>
 <p><strong>Phase:</strong> enum | <strong>Source:</strong>
 <code>cli/commands/scan.py</code></p>
@@ -514,25 +634,57 @@ sessions/users.txt</p>
 <p>Uses <code>gobuster</code> for directory and virtual host fuzzing
 based on provided parameters. Supports directory enumeration and virtual
 host discovery.</p>
-<h3 id="hostdiscover"><code>hostdiscover</code></h3>
+<h3 id="grype"><code>grype</code></h3>
 <p><strong>Phase:</strong> enum | <strong>Source:</strong>
-<code>cli/commands/scan.py</code></p>
-<p>Discover active hosts in a subnet by performing a ping sweep.</p>
+<code>lazyaddons/grype.yaml</code></p>
+<p>Grype by Anchore. Vulnerability scanner for container images,
+filesystems and SBOMs. Matches packages against the CVE DB with
+severity, fix versions and CVSS. U</p>
 <h3 id="hound"><code>hound</code></h3>
 <p><strong>Phase:</strong> enum | <strong>Source:</strong>
-<code>cli/commands/scan.py</code></p>
-<p>Executes the hound tool for Hound is a simple and light tool for
-information gathering and capture exact GPS coordinates</p>
+<code>lazyaddons/hound.yaml</code></p>
+<p>hound lightweight OSINT geolocation tracer: resolves the target to
+exact GPS coordinates from public traces. Operator flow: run
+<code>hound</code> and follow the tool men</p>
 <h3 id="kerbrute"><code>kerbrute</code></h3>
 <p><strong>Phase:</strong> enum | <strong>Source:</strong>
 <code>cli/commands/scan.py</code></p>
 <p>Executes the Kerbrute tool to enumerate user accounts against a
 specified target self.params[‘domain’] controller.</p>
+<h3 id="lazymapd"><code>lazymapd</code></h3>
+<p><strong>Phase:</strong> enum | <strong>Source:</strong>
+<code>lazyaddons/lazymapd.yaml</code></p>
+<p>LAzyOwn RedTeam Framework, Detecta puertos abiertos y es capaz de
+guardar en un archivo lo encontrado.</p>
+<h3 id="lazymssql"><code>lazymssql</code></h3>
+<p><strong>Phase:</strong> enum | <strong>Source:</strong>
+<code>lazyaddons/lazymssql.yaml</code></p>
+<p>MSSQL surface probe: nmap ms-sql-info and ms-sql-empty-password
+scripts over the default MSSQL ports, reporting version, instance name
+and the sa empty-password</p>
 <h3 id="lazynmap"><code>lazynmap</code></h3>
 <p><strong>Phase:</strong> enum | <strong>Source:</strong>
 <code>cli/commands/recon.py</code></p>
 <p>Runs the internal module <code>modules/lazynmap.sh</code> with target
 mode.</p>
+<h3 id="lazyrdp"><code>lazyrdp</code></h3>
+<p><strong>Phase:</strong> enum | <strong>Source:</strong>
+<code>lazyaddons/lazyrdp.yaml</code></p>
+<p>Remote Desktop surface probe: nmap RDP scripts (rdp-ntlm-info,
+rdp-enum-encryption) over 3389, reporting NTLM info and encryption
+posture. Auto-suggested when a</p>
+<h3 id="lazyredis"><code>lazyredis</code></h3>
+<p><strong>Phase:</strong> enum | <strong>Source:</strong>
+<code>lazyaddons/lazyredis.yaml</code></p>
+<p>Redis surface probe: unauthenticated INFO, keyspace scan and ACL
+check with redis-cli, plus dangerous-config detection (CONFIG GET
+dir/dbfilename). Auto-suggest</p>
+<h3 id="lazyvnc"><code>lazyvnc</code></h3>
+<p><strong>Phase:</strong> enum | <strong>Source:</strong>
+<code>lazyaddons/lazyvnc.yaml</code></p>
+<p>VNC surface probe: nmap VNC scripts (vnc-info, realvnc-auth-bypass,
+vnc-brute against the assigned wordlist) over the common VNC ports.
+Auto-suggested when a sc</p>
 <h3 id="ldapdomaindump"><code>ldapdomaindump</code></h3>
 <p><strong>Phase:</strong> enum | <strong>Source:</strong>
 <code>cli/commands/scan.py</code></p>
@@ -543,6 +695,12 @@ credentials from a file.</p>
 <code>cli/commands/scan.py</code></p>
 <p>Executes an LDAP search against a target remote host
 (self.params[‘rhost’]) and saves the results.</p>
+<h3 id="llm"><code>llm</code></h3>
+<p><strong>Phase:</strong> enum | <strong>Source:</strong>
+<code>lazyaddons/llm.yaml</code></p>
+<p>LazyOwn LLM Chat Assistant. Activates an interactive AI chatbot
+inside LazyOwn that analyzes command outputs, reads session context, and
+suggests next steps. Us</p>
 <h3 id="lookupsid"><code>lookupsid</code></h3>
 <p><strong>Phase:</strong> enum | <strong>Source:</strong>
 <code>cli/commands/scan.py</code></p>
@@ -555,13 +713,16 @@ system.</p>
 system.</p>
 <h3 id="loxs"><code>loxs</code></h3>
 <p><strong>Phase:</strong> enum | <strong>Source:</strong>
-<code>cli/commands/scan.py</code></p>
-<p>Command loxs: Installs and runs Loxs for multi-vulnerability web
-application scanning.</p>
+<code>lazyaddons/loxs.yaml</code></p>
+<p>loxs multi-vulnerability scanner (LFI, RCE, XSS, SQLi) driven from
+its interactive console. Operator flow: run <code>loxs</code> and follow
+the tool menu. Examples: lo</p>
 <h3 id="lynis"><code>lynis</code></h3>
 <p><strong>Phase:</strong> enum | <strong>Source:</strong>
-<code>cli/commands/scan.py</code></p>
-<p>Performs a Lynis audit on the specified remote system.</p>
+<code>lazyaddons/lynis.yaml</code></p>
+<p>Lynis security audit of the bound rhost through the bundled
+modules/lazylynis.sh wrapper. Operator flow: assign rhost <ip>; then run
+<code>lynis</code>. Examples: lyni</p>
 <h3 id="magicrecon"><code>magicrecon</code></h3>
 <p><strong>Phase:</strong> enum | <strong>Source:</strong>
 <code>cli/commands/scan.py</code></p>
@@ -600,12 +761,20 @@ specified target.</p>
 vulnerability scan against the specified target host.</p>
 <h3 id="nmapscript"><code>nmapscript</code></h3>
 <p><strong>Phase:</strong> enum | <strong>Source:</strong>
-<code>cli/commands/scan.py</code></p>
-<p>Perform an Nmap scan using a specified script and port.</p>
+<code>lazyaddons/nmapscript.yaml</code></p>
+<p>Targeted nmap NSE sweep: runs one script against one port on the
+bound rhost and saves the report to sessions/. Operator flow: assign
+rhost <ip>; then run `nma</p>
 <h3 id="nuclei"><code>nuclei</code></h3>
 <p><strong>Phase:</strong> enum | <strong>Source:</strong>
 <code>cli/commands/scan.py</code></p>
 <p>Executes a Nuclei scan on a specified target URL or host.</p>
+<h3 id="nuclei_templates"><code>nuclei_templates</code></h3>
+<p><strong>Phase:</strong> enum | <strong>Source:</strong>
+<code>lazyaddons/nuclei_templates.yaml</code></p>
+<p>Nuclei template collection by ProjectDiscovery. Community curated
+templates for the nuclei engine (cves, exposures, misconfigs). Runs
+nuclei against target with</p>
 <h3 id="odat"><code>odat</code></h3>
 <p><strong>Phase:</strong> enum | <strong>Source:</strong>
 <code>cli/commands/scan.py</code></p>
@@ -630,6 +799,18 @@ scenarios.</p>
 <code>cli/commands/scan.py</code></p>
 <p>Command parth: Installs and runs Parth for discovering vulnerable
 URLs and parameters.</p>
+<h3 id="peeko"><code>peeko</code></h3>
+<p><strong>Phase:</strong> enum | <strong>Source:</strong>
+<code>lazyaddons/peeko.yaml</code></p>
+<p>Browser-based XSS C2 tool that turns compromised browsers into
+internal network proxies. Features: - WebSocket-based C2 communication -
+Internal network sc</p>
+<h3 id="php2shell_scan"><code>php2shell_scan</code></h3>
+<p><strong>Phase:</strong> enum | <strong>Source:</strong>
+<code>lazyaddons/php2shell_scan.yaml</code></p>
+<p>php2shell Scanner for CVE-2026-109618 / CVE-2026-109619 (pre-auth PHP
+RCE via session.upload_progress, PHP 5.4.0-8.5.11). 4-tier detection:
+fingerprint, reachab</p>
 <h3 id="portdiscover"><code>portdiscover</code></h3>
 <p><strong>Phase:</strong> enum | <strong>Source:</strong>
 <code>cli/commands/scan.py</code></p>
@@ -645,12 +826,24 @@ associated services.</p>
 <p>Executes the pre2k tool to query the self.params[‘domain’] for
 pre-Windows 2000 machine accounts or to pass a list of hostnames to test
 authentication.</p>
+<h3 id="prowler"><code>prowler</code></h3>
+<p><strong>Phase:</strong> enum | <strong>Source:</strong>
+<code>lazyaddons/prowler.yaml</code></p>
+<p>Multi-cloud security assessment tool for AWS, Azure, and GCP. Prowler
+executes hundreds of checks against cloud provider APIs following CIS
+benchmarks, PCI-DSS</p>
 <h3 id="pykerbrute"><code>pykerbrute</code></h3>
 <p><strong>Phase:</strong> enum | <strong>Source:</strong>
 <code>cli/commands/scan.py</code></p>
 <p>Command pykerbrute: Automates the installation and execution of
 PyKerbrute for bruteforcing Active Directory accounts using Kerberos
 pre-authentication.</p>
+<h3 id="pyrit"><code>pyrit</code></h3>
+<p><strong>Phase:</strong> enum | <strong>Source:</strong>
+<code>lazyaddons/pyrit.yaml</code></p>
+<p>Python Risk Identification Tool for generative AI (PyRIT) by
+Microsoft/Azure. Empowers red teamers to proactively identify risks in
+generative AI systems. Launc</p>
 <h3 id="rdp_check_py"><code>rdp_check_py</code></h3>
 <p><strong>Phase:</strong> enum | <strong>Source:</strong>
 <code>cli/commands/scan.py</code></p>
@@ -669,9 +862,10 @@ credentials.</p>
 a target host.</p>
 <h3 id="rpcmap_py"><code>rpcmap_py</code></h3>
 <p><strong>Phase:</strong> enum | <strong>Source:</strong>
-<code>cli/commands/scan.py</code></p>
-<p>Command rpcmap_py: Executes rpcmap.py commands to enumerate MSRPC
-interfaces.</p>
+<code>lazyaddons/rpcmap_py.yaml</code></p>
+<p>rpcmap.py MSRPC interface enumeration over the bound rhost. Free args
+reproduce the brute-force variant. Operator flow: assign rhost <ip>;
+then run <code>rpcmap_py</code></p>
 <h3 id="samrdump"><code>samrdump</code></h3>
 <p><strong>Phase:</strong> enum | <strong>Source:</strong>
 <code>cli/commands/scan.py</code></p>
@@ -679,21 +873,30 @@ interfaces.</p>
 ports.</p>
 <h3 id="sawks"><code>sawks</code></h3>
 <p><strong>Phase:</strong> enum | <strong>Source:</strong>
-<code>cli/commands/scan.py</code></p>
-<p>Executes the Swaks (Swiss Army Knife for SMTP) tool to send test
-emails for phishing simulations.</p>
+<code>lazyaddons/sawks.yaml</code></p>
+<p>swaks SMTP probe that sends a phishing-simulation test mail with the
+assigned phishing profile. Operator flow: assign domain, email_from,
+email_to and lhost; t</p>
 <h3 id="scandiscovery"><code>scandiscovery</code></h3>
 <p><strong>Phase:</strong> enum | <strong>Source:</strong>
 <code>cli/commands/surface.py</code></p>
 <p>Scan every discovery IP with operator confirmation.</p>
+<h3 id="scoutsuite"><code>scoutsuite</code></h3>
+<p><strong>Phase:</strong> enum | <strong>Source:</strong>
+<code>lazyaddons/scoutsuite.yaml</code></p>
+<p>Multi-cloud security auditing tool for AWS, Azure, and GCP.
+ScoutSuite probes cloud provider APIs to identify misconfigurations,
+overly-permissive IAM policies,</p>
 <h3 id="sessionssh"><code>sessionssh</code></h3>
 <p><strong>Phase:</strong> enum | <strong>Source:</strong>
 <code>cli/commands/scan.py</code></p>
 <p>Execute a command to list active SSH connections.</p>
 <h3 id="skipfish"><code>skipfish</code></h3>
 <p><strong>Phase:</strong> enum | <strong>Source:</strong>
-<code>cli/commands/scan.py</code></p>
-<p>This function executes the web security scanning tool Skipfish</p>
+<code>lazyaddons/skipfish.yaml</code></p>
+<p>skipfish recursive web crawl and active security scan against the
+bound rhost, saving the report under sessions/{rhost}/skipfish/.
+Operator flow: assign rhost</p>
 <h3 id="smbattack"><code>smbattack</code></h3>
 <p><strong>Phase:</strong> enum | <strong>Source:</strong>
 <code>cli/commands/scan.py</code></p>
@@ -714,28 +917,50 @@ perform the following operations:</p>
 <code>cli/commands/enum.py</code></p>
 <p>Interacts with SMB shares using the <code>smbclient.py</code> command
 to perform the following operations:</p>
+<h3 id="smbclientng"><code>smbclientng</code></h3>
+<p><strong>Phase:</strong> enum | <strong>Source:</strong>
+<code>lazyaddons/smbclientng.yaml</code></p>
+<p>smbclient-ng - fast, user-friendly SMB share interaction shell
+(Python). Lists shares, browses directories, downloads/uploads files and
+queries ACLs on SMB ser</p>
 <h3 id="smbmap"><code>smbmap</code></h3>
 <p><strong>Phase:</strong> enum | <strong>Source:</strong>
 <code>cli/commands/enum.py</code></p>
 <p>smbmap -H 10.10.10.3 [OPTIONS]</p>
 <h3 id="smtpuserenum"><code>smtpuserenum</code></h3>
 <p><strong>Phase:</strong> enum | <strong>Source:</strong>
-<code>cli/commands/scan.py</code></p>
-<p>Enumerates SMTP users using the <code>smtp-user-enum</code> tool with
-the VRFY method.</p>
+<code>lazyaddons/smtpuserenum.yaml</code></p>
+<p>smtp-user-enum VRFY sweep against the bound rhost using the assigned
+username wordlist. Operator flow: assign rhost <ip>; assign usrwordlist
+<path>; then run `</p>
 <h3 id="snmpcheck"><code>snmpcheck</code></h3>
 <p><strong>Phase:</strong> enum | <strong>Source:</strong>
-<code>cli/commands/scan.py</code></p>
-<p>Performs an SNMP check on the specified target host.</p>
+<code>lazyaddons/snmpcheck.yaml</code></p>
+<p>snmp-check enumeration of the bound rhost with default community
+strings. Operator flow: assign rhost <ip>; then run
+<code>snmpcheck</code>. Examples: snmpcheck Requi</p>
 <h3 id="snmpwalk"><code>snmpwalk</code></h3>
 <p><strong>Phase:</strong> enum | <strong>Source:</strong>
-<code>cli/commands/scan.py</code></p>
-<p>Performs an SNMP check on the specified target host.</p>
+<code>lazyaddons/snmpwalk.yaml</code></p>
+<p>snmpwalk of the bound rhost using the public v2c community. Operator
+flow: assign rhost <ip>; then run <code>snmpwalk</code>. Free args let
+the operator change community</p>
+<h3 id="spoonmap"><code>spoonmap</code></h3>
+<p><strong>Phase:</strong> enum | <strong>Source:</strong>
+<code>lazyaddons/spoonmap.yaml</code></p>
+<p>This script is simply a wrapper for NMAP and Masscan. Install them
+from your favorite package manager, or install from source.</p>
 <h3 id="swaks"><code>swaks</code></h3>
 <p><strong>Phase:</strong> enum | <strong>Source:</strong>
 <code>cli/commands/scan.py</code></p>
 <p>Sends an email using <code>swaks</code> (Swiss Army Knife for
 SMTP).</p>
+<h3 id="trivy"><code>trivy</code></h3>
+<p><strong>Phase:</strong> enum | <strong>Source:</strong>
+<code>lazyaddons/trivy.yaml</code></p>
+<p>Trivy by Aqua. Scanner for containers, filesystems, repos, K8s, IaC
+and secrets. Set type and target via assign trivy_scan_type image and
+assign trivy_target ng</p>
 <h3 id="vscan"><code>vscan</code></h3>
 <p><strong>Phase:</strong> enum | <strong>Source:</strong>
 <code>cli/commands/scan.py</code></p>
@@ -757,6 +982,57 @@ enumeration through LDAP queries.</p>
 <p>Command wpscan: Installs and runs WPScan to perform WordPress
 vulnerability scanning.</p>
 <h2 id="exploitation">03. Exploitation</h2>
+<h3 id="cve-2022-22077"><code>CVE-2022-22077</code></h3>
+<p><strong>Phase:</strong> exploit | <strong>Source:</strong>
+<code>lazyaddons/CVE-2022-22077.yaml</code></p>
+<p>CVE-2022-22077 is a high-severity vulnerability (CVSS score 7.8)
+affecting the RTCore64.sys driver distributed with MSI Center and Dragon
+Center applications. T</p>
+<h3 id="cve-2026-25089"><code>CVE-2026-25089</code></h3>
+<p><strong>Phase:</strong> exploit | <strong>Source:</strong>
+<code>lazyaddons/CVE-2026-25089.yaml</code></p>
+<p>CVE-2026-25089 is a critical OS Command Injection (CWE-78)
+vulnerability affecting multiple Fortinet FortiSandbox deployments. An
+unauthenticated remote attacke</p>
+<h3 id="cve_2025_24071_poc"><code>CVE_2025_24071_PoC</code></h3>
+<p><strong>Phase:</strong> exploit | <strong>Source:</strong>
+<code>lazyaddons/CVE_2025_24071_PoC.yaml</code></p>
+<p>CVE-2025-24071: NTLM Hash Leak via RAR/ZIP Extraction and .library-ms
+File. Windows Explorer automatically initiates an SMB authentication
+request when a .libra</p>
+<h3 id="clematis"><code>Clematis</code></h3>
+<p><strong>Phase:</strong> exploit | <strong>Source:</strong>
+<code>lazyaddons/Clematis.yaml</code></p>
+<p>🛠️ A powerful tool for converting PE files (EXE/DLL) into
+position-independent shellcode.</p>
+<h3 id="gopeinjection"><code>GoPEInjection</code></h3>
+<p><strong>Phase:</strong> exploit | <strong>Source:</strong>
+<code>lazyaddons/GoPEInjection.yaml</code></p>
+<p>Golang PE injection on windows</p>
+<h3 id="januscape"><code>Januscape</code></h3>
+<p><strong>Phase:</strong> exploit | <strong>Source:</strong>
+<code>lazyaddons/Januscape.yaml</code></p>
+<p>Januscape is a use-after-free vulnerability in the shadow MMU
+emulation of KVM/x86. It can trigger the bug with guest-side actions
+alone to corrupt the host ker</p>
+<h3 id="ovswrap"><code>OVSwrap</code></h3>
+<p><strong>Phase:</strong> exploit | <strong>Source:</strong>
+<code>lazyaddons/OVSwrap.yaml</code></p>
+<p>OVSwrap (CVE-2026-64531) is a non-universal (but broad) Linux LPE
+found by giving LLMs the tools to reason through memory safety issues’
+geometry (coupled with</p>
+<h3 id="override"><code>OverRide</code></h3>
+<p><strong>Phase:</strong> exploit | <strong>Source:</strong>
+<code>lazyaddons/OverRide.yaml</code></p>
+<p>This project provides a proof-of-concept implementation of the
+“Process Overwriting” (a form of Process Hollowing) technique in plain
+C. The injector launches a</p>
+<h3 id="sigploit"><code>SigPloit</code></h3>
+<p><strong>Phase:</strong> exploit | <strong>Source:</strong>
+<code>lazyaddons/SigPloit.yaml</code></p>
+<p>SigPloit a signaling security testing framework dedicated to Telecom
+Security professionals and reasearchers to pentest and exploit
+vulnerabilites in the signal</p>
 <h3 id="aclpwn_py"><code>aclpwn_py</code></h3>
 <p><strong>Phase:</strong> exploit | <strong>Source:</strong>
 <code>cli/commands/exploit.py</code></p>
@@ -772,6 +1048,12 @@ vulnerabilities.</p>
 <code>cli/commands/exploit.py</code></p>
 <p>Executes the addspn.py tool to manage Service Principal Names (SPNs)
 on Active Directory accounts via LDAP.</p>
+<h3 id="atomic_exploit"><code>atomic_exploit</code></h3>
+<p><strong>Phase:</strong> exploit | <strong>Source:</strong>
+<code>lazyaddons/atomic_exploit.yaml</code></p>
+<p>AtomicExploit — YAML-driven exploit sweeps wired to MITRE ATT&amp;CK.
+Reads triggers from every open service in
+sessions/scan_{target}.nmap.xml (the lazynmap output</p>
 <h3 id="auto_pwn"><code>auto_pwn</code></h3>
 <p><strong>Phase:</strong> exploit | <strong>Source:</strong>
 <code>cli/commands/pwn.py</code></p>
@@ -786,6 +1068,12 @@ privilege escalation paths.</p>
 <code>cli/commands/exploit.py</code></p>
 <p>Automates the exploitation of the Cacti version 1.2.26
 vulnerability</p>
+<h3 id="cacti_http2shell"><code>cacti_http2shell</code></h3>
+<p><strong>Phase:</strong> exploit | <strong>Source:</strong>
+<code>lazyaddons/cacti_http2shell.yaml</code></p>
+<p>4HTTP2SHELL — Cacti 1.2.31 guest-to-RCE zero day (credit ek0ms
+savi0r). Four unauthenticated requests (guest session, unvalidated
+settings write, stored LIMIT i</p>
 <h3 id="chain"><code>chain</code></h3>
 <p><strong>Phase:</strong> exploit | <strong>Source:</strong>
 <code>cli/commands/exploit.py</code></p>
@@ -795,6 +1083,15 @@ vulnerability</p>
 <p><strong>Phase:</strong> exploit | <strong>Source:</strong>
 <code>cli/commands/exploit.py</code></p>
 <p>Runs commix for command injection testing.</p>
+<h3 id="commix2"><code>commix2</code></h3>
+<p><strong>Phase:</strong> exploit | <strong>Source:</strong>
+<code>lazyaddons/commix2.yaml</code></p>
+<p>Detecta y explota vulnerabilidades de inyección de comandos.</p>
+<h3
+id="copy-fail-cve-2026-31431"><code>copy-fail-CVE-2026-31431</code></h3>
+<p><strong>Phase:</strong> exploit | <strong>Source:</strong>
+<code>lazyaddons/copy-fail-CVE-2026-31431.yaml</code></p>
+<p>copy-fail-CVE-2026-31431 is a next-generation dirty pipe.</p>
 <h3 id="cp"><code>cp</code></h3>
 <p><strong>Phase:</strong> exploit | <strong>Source:</strong>
 <code>cli/commands/exploit.py</code></p>
@@ -815,6 +1112,18 @@ Linux.</p>
 <code>cli/commands/exploit.py</code></p>
 <p>Executes Dig Dug to inflate the size of an executable file,
 leveraging pre-configured settings</p>
+<h3 id="dirtyfrag"><code>dirtyfrag</code></h3>
+<p><strong>Phase:</strong> exploit | <strong>Source:</strong>
+<code>lazyaddons/dirtyfrag.yaml</code></p>
+<p>Dirty Frag is a case that extends the bug class to which Dirty Pipe
+and Copy Fail belong. Because it is a deterministic logic bug that does
+not depend on a timi</p>
+<h3 id="dirtyinit"><code>dirtyinit</code></h3>
+<p><strong>Phase:</strong> exploit | <strong>Source:</strong>
+<code>lazyaddons/dirtyinit.yaml</code></p>
+<p>DirtyInit - one-touch root for Samsung devices as u:r:init:s0
+(DirtyFrag). Clones upstream, cross-compiles the init client and the
+exploit APK with the Android</p>
 <h3 id="download_exploit"><code>download_exploit</code></h3>
 <p><strong>Phase:</strong> exploit | <strong>Source:</strong>
 <code>cli/commands/exploit.py</code></p>
@@ -824,6 +1133,46 @@ leveraging pre-configured settings</p>
 <code>cli/commands/exploit.py</code></p>
 <p>Generate a downloader command for files in the sessions
 directory.</p>
+<h3 id="ebird3"><code>ebird3</code></h3>
+<p><strong>Phase:</strong> exploit | <strong>Source:</strong>
+<code>lazyaddons/ebird3.yaml</code></p>
+<p>ebird3 is a next-generation, automated framework for generating,
+obfuscating, and delivering shellcode through in-memory loaders.
+Designed for red team operatio</p>
+<h3 id="edr"><code>edr</code></h3>
+<p><strong>Phase:</strong> exploit | <strong>Source:</strong>
+<code>cli/commands/edr.py</code></p>
+<p>Manage free-tier EDRs on the lab guest (edrs/ YAML catalogue).</p>
+<h3 id="entropia"><code>entropia</code></h3>
+<p><strong>Phase:</strong> exploit | <strong>Source:</strong>
+<code>lazyaddons/entropia.yaml</code></p>
+<p>Entropia compiler driver. Writes .etpy sources to Windows x86-64
+position-independent shellcode (.bin) or Beacon Object Files (.x64.o)
+with the full OPSEC stack</p>
+<h3 id="entropia_debug"><code>entropia_debug</code></h3>
+<p><strong>Phase:</strong> exploit | <strong>Source:</strong>
+<code>lazyaddons/entropia_debug.yaml</code></p>
+<p>Runs a staged shellcode .bin under the local entc-debug loader and
+serves as the Debug Adapter Protocol backend for VS Code F5 and F9,
+including breakpoints ins</p>
+<h3 id="entropia_examples"><code>entropia_examples</code></h3>
+<p><strong>Phase:</strong> exploit | <strong>Source:</strong>
+<code>lazyaddons/entropia_examples.yaml</code></p>
+<p>Batch-builds the curated reference BOF set (pslist, lsass dump,
+inject) with the OPSEC stack enabled and stages every artefact under
+sessions/entropia/ (LazyOwn</p>
+<h3 id="entropia_opsec"><code>entropia_opsec</code></h3>
+<p><strong>Phase:</strong> exploit | <strong>Source:</strong>
+<code>lazyaddons/entropia_opsec.yaml</code></p>
+<p>Hardened double build proving polymorphic diversity. Compiles one
+source twice with different seeds, hashes both artefacts and stages them
+under sessions/entrop</p>
+<h3 id="entropia_test"><code>entropia_test</code></h3>
+<p><strong>Phase:</strong> exploit | <strong>Source:</strong>
+<code>lazyaddons/entropia_test.yaml</code></p>
+<p>Runs a staged BOF under the local bof-runner harness, which applies
+relocations, fills the Beacon API stubs and calls go with packed args.
+Packed-arg forms are</p>
 <h3 id="eternal"><code>eternal</code></h3>
 <p><strong>Phase:</strong> exploit | <strong>Source:</strong>
 <code>cli/commands/exploit.py</code></p>
@@ -867,11 +1216,22 @@ CVEs.</p>
 <p><strong>Phase:</strong> exploit | <strong>Source:</strong>
 <code>cli/commands/exploitdb.py</code></p>
 <p>Sync Tier0 script exploits from ExploitDB into the local feed.</p>
+<h3 id="exploitgym"><code>exploitgym</code></h3>
+<p><strong>Phase:</strong> exploit | <strong>Source:</strong>
+<code>lazyaddons/exploitgym.yaml</code></p>
+<p>ExploitGym — real-world exploit benchmark via containerised
+tasks.</p>
 <h3 id="filtering"><code>filtering</code></h3>
 <p><strong>Phase:</strong> exploit | <strong>Source:</strong>
 <code>cli/commands/exploit.py</code></p>
 <p>Applies various filtering techniques to the given command line by
 modifying each character or word appropriately.</p>
+<h3 id="fragnesia"><code>fragnesia</code></h3>
+<p><strong>Phase:</strong> exploit | <strong>Source:</strong>
+<code>lazyaddons/fragnesia.yaml</code></p>
+<p>fragnesia (CVE-2026-46300) is a universal Linux local privilege
+escalation exploit, discovered with V12 by William Bowling with the V12
+team. fragnesia is a mem</p>
 <h3 id="gets4uticket_py"><code>gets4uticket_py</code></h3>
 <p><strong>Phase:</strong> exploit | <strong>Source:</strong>
 <code>cli/commands/exploit.py</code></p>
@@ -882,6 +1242,18 @@ S4U2Self service ticket using Kerberos.</p>
 <code>cli/commands/exploit.py</code></p>
 <p>Executes the gettgtpkinit.py tool from PKINITtools to request a TGT
 using Kerberos PKINIT with a PFX or PEM certificate.</p>
+<h3 id="ghidra_mcp_server"><code>ghidra_mcp_server</code></h3>
+<p><strong>Phase:</strong> exploit | <strong>Source:</strong>
+<code>lazyaddons/ghidra_mcp_server.yaml</code></p>
+<p>Ghidra MCP Server by bethington: production-grade bridge exposing
+200+ Ghidra RE tools (decompile, rename, typing, structs, batch ops,
+P-code emulation, live de</p>
+<h3 id="ghidramcp"><code>ghidramcp</code></h3>
+<p><strong>Phase:</strong> exploit | <strong>Source:</strong>
+<code>lazyaddons/ghidramcp.yaml</code></p>
+<p>GhidraMCP - MCP server exposing Ghidra RE tools (decompile, rename,
+list methods) to LLMs. First clone auto-installs the Python bridge deps.
+Then in Ghidra: ins</p>
 <h3 id="greatsct"><code>greatSCT</code></h3>
 <p><strong>Phase:</strong> exploit | <strong>Source:</strong>
 <code>cli/commands/exploit.py</code></p>
@@ -955,6 +1327,19 @@ Cross-task fleet: list | graph
 <p><strong>Phase:</strong> exploit | <strong>Source:</strong>
 <code>cli/commands/lazyloop.py</code></p>
 <p>Attach the live worker monitor to a task (or the newest task).</p>
+<h3 id="lazyexploit"><code>lazyexploit</code></h3>
+<p><strong>Phase:</strong> exploit | <strong>Source:</strong>
+<code>lazyaddons/lazyexploit.yaml</code></p>
+<p>LazyExploit — TopoExploit local exploit-development model driving the
+LazyOwn ExploitGym harness. Clones grisuno/TopoExploit (a 122M
+complex-valued autoregressi</p>
+<h3 id="lazykerninc"><code>lazykerninc</code></h3>
+<p><strong>Phase:</strong> exploit | <strong>Source:</strong>
+<code>lazyaddons/lazykerninc.yaml</code></p>
+<p>LazyKernelInc — Windows kernel arbitrary-address increment probe
+(CVE-2026-40369, credit Ori Nimron / <span class="citation"
+data-cites="orinimron123">@orinimron123</span>). Packages the public PoC
+for NtQuerySystem</p>
 <h3 id="lazymode_pb"><code>lazymode_pb</code></h3>
 <p><strong>Phase:</strong> exploit | <strong>Source:</strong>
 <code>cli/commands/lazymode.py</code></p>
@@ -987,6 +1372,19 @@ executed.</p>
 <code>cli/commands/exploit.py</code></p>
 <p>SMB CVE-2008-4250. Vulnerable using the module ms08_067_netapi of
 metasploit</p>
+<h3
+id="mysql_install_component_scheme"><code>mysql_install_component_scheme</code></h3>
+<p><strong>Phase:</strong> exploit | <strong>Source:</strong>
+<code>lazyaddons/mysql_install_component_scheme.yaml</code></p>
+<p>MySQL 26.7.0 INSTALL COMPONENT qualified-scheme RCE lab (Abraxas
+Labs, CVSS 7.2 High, CWE-427). Spins a loopback docker lab (mysql:26.7.0
+on 127.0.0.1:18650) an</p>
+<h3 id="mysql_jdv_definer_sqli"><code>mysql_jdv_definer_sqli</code></h3>
+<p><strong>Phase:</strong> exploit | <strong>Source:</strong>
+<code>lazyaddons/mysql_jdv_definer_sqli.yaml</code></p>
+<p>MySQL 26.7.0 JSON Duality DEFINER SQLi lab (Abraxas Labs, CVSS 8.1
+High, CWE-89). Loopback docker lab (mysql:26.7.0, 127.0.0.1:18640)
+proving a DEFINER subquery</p>
 <h3 id="ntpdate"><code>ntpdate</code></h3>
 <p><strong>Phase:</strong> exploit | <strong>Source:</strong>
 <code>cli/commands/exploit.py</code></p>
@@ -996,10 +1394,40 @@ metasploit</p>
 <code>cli/commands/exploit.py</code></p>
 <p>Executes the Impacket owneredit tool for manipulating ownership of
 Active Directory objects.</p>
+<h3 id="packet_edit_meme"><code>packet_edit_meme</code></h3>
+<p><strong>Phase:</strong> exploit | <strong>Source:</strong>
+<code>lazyaddons/packet_edit_meme.yaml</code></p>
+<p>net/sched act_pedit partial-COW page-cache corruption (culprit
+899ee91156e5, present v5.18 .. fixed v7.1-rc7). packet_edit_meme.c turns
+it into unprivileged loc</p>
 <h3 id="padbuster"><code>padbuster</code></h3>
 <p><strong>Phase:</strong> exploit | <strong>Source:</strong>
 <code>cli/commands/exploit.py</code></p>
 <p>Execute the PadBuster command for padding oracle attacks.</p>
+<h3 id="php2shell"><code>php2shell</code></h3>
+<p><strong>Phase:</strong> exploit | <strong>Source:</strong>
+<code>lazyaddons/php2shell.yaml</code></p>
+<p>PHP 8.4.26 mod_php exploit: session upload progress heap leak plus a
+fake zend_string chain for code execution (bypass ASLR). First use:
+assign url http://ta</p>
+<h3 id="php2shell_a"><code>php2shell_a</code></h3>
+<p><strong>Phase:</strong> exploit | <strong>Source:</strong>
+<code>lazyaddons/php2shell_a.yaml</code></p>
+<p>php2shell Chain A (CVE-2026-109618/109619): pre-auth RCE by injecting
+PHP code through the session.upload_progress multipart filename, then
+including the poison</p>
+<h3 id="php2shell_b"><code>php2shell_b</code></h3>
+<p><strong>Phase:</strong> exploit | <strong>Source:</strong>
+<code>lazyaddons/php2shell_b.yaml</code></p>
+<p>php2shell Chain B (CVE-2026-109618): var_destroy UAF to RCE. Resolves
+zif_system through EG(symbol_table) and overwrites the var_dump handler
+pointer via /proc/</p>
+<h3 id="php2shell_c"><code>php2shell_c</code></h3>
+<p><strong>Phase:</strong> exploit | <strong>Source:</strong>
+<code>lazyaddons/php2shell_c.yaml</code></p>
+<p>php2shell Chain C (CVE-2026-109618/109619): FPM session-handler
+mismatch to __destruct RCE. Pollutes a php-fpm worker with
+php_serialize, injects a serialized P</p>
 <h3 id="powerserver"><code>powerserver</code></h3>
 <p><strong>Phase:</strong> exploit | <strong>Source:</strong>
 <code>cli/commands/exploit.py</code></p>
@@ -1039,6 +1467,12 @@ attacks.</p>
 <code>cli/commands/exploit.py</code></p>
 <p>Executes the pyWhisker tool for manipulating the
 msDS-KeyCredentialLink attribute of a target user or computer.</p>
+<h3 id="rea"><code>rea</code></h3>
+<p><strong>Phase:</strong> exploit | <strong>Source:</strong>
+<code>lazyaddons/rea.yaml</code></p>
+<p>REA - Reverse Engineer Anything with agents, from app behavior down
+to native binaries. Agent-driven reverse engineering CLI + MCP server.
+Inspects native bina</p>
 <h3 id="rejetto_hfs_exec"><code>rejetto_hfs_exec</code></h3>
 <p><strong>Phase:</strong> exploit | <strong>Source:</strong>
 <code>cli/commands/exploit.py</code></p>
@@ -1053,6 +1487,10 @@ rejetto_hfs_exec of metasploit</p>
 <code>cli/commands/exploit.py</code></p>
 <p>Performs a web seo fingerprinting scan using
 <code>lazyseo.py</code>.</p>
+<h3 id="shad0w"><code>shad0w</code></h3>
+<p><strong>Phase:</strong> exploit | <strong>Source:</strong>
+<code>lazyaddons/shad0w.yaml</code></p>
+<p>read shadow without trace</p>
 <h3 id="sharpshooter"><code>sharpshooter</code></h3>
 <p><strong>Phase:</strong> exploit | <strong>Source:</strong>
 <code>cli/commands/exploit.py</code></p>
@@ -1067,6 +1505,12 @@ payloads.</p>
 <p><strong>Phase:</strong> exploit | <strong>Source:</strong>
 <code>cli/commands/exploit.py</code></p>
 <p>Executes a Shellshock attack against a target.</p>
+<h3 id="sigdropc"><code>sigdropc</code></h3>
+<p><strong>Phase:</strong> exploit | <strong>Source:</strong>
+<code>lazyaddons/sigdropc.yaml</code></p>
+<p>SignDrop — Windows Common Log File System (CLFS) authentication 0day
+local privilege escalation (credit MSNightmare/SignDrop, MIT license).
+The C port of the p</p>
 <h3 id="sireprat"><code>sireprat</code></h3>
 <p><strong>Phase:</strong> exploit | <strong>Source:</strong>
 <code>cli/commands/exploit.py</code></p>
@@ -1082,6 +1526,12 @@ executes the Python script</p>
 <code>cli/commands/exploit.py</code></p>
 <p>Initiates a reverse MSSQL shell by starting an HTTP server to handle
 incoming connections and exfiltrate data.</p>
+<h3 id="sqlite_cli_go"><code>sqlite_cli_go</code></h3>
+<p><strong>Phase:</strong> exploit | <strong>Source:</strong>
+<code>lazyaddons/sqlite_cli_go.yaml</code></p>
+<p>SQLite 3.53.4 sqlite3 CLI command injection lab (Abraxas Labs, CVSS
+7.8 High, CWE-78). Default sqlite3 CLI treats SQL Server <code>go</code>
+and Oracle <code>/</code> as statement te</p>
 <h3 id="sqlmap"><code>sqlmap</code></h3>
 <p><strong>Phase:</strong> exploit | <strong>Source:</strong>
 <code>cli/commands/exploit.py</code></p>
@@ -1128,6 +1578,13 @@ Upload_Bypass for performing file upload bypass tests.</p>
 <p><strong>Phase:</strong> exploit | <strong>Source:</strong>
 <code>cli/commands/exploit.py</code></p>
 <p>Encode a given payload into UTF-16 escape sequences.</p>
+<h3
+id="vulns-2026-fatfs-chance"><code>vulns-2026-fatfs-chance</code></h3>
+<p><strong>Phase:</strong> exploit | <strong>Source:</strong>
+<code>lazyaddons/vulns-2026-fatfs-chance.yaml</code></p>
+<p>FatFs is a portable, royalty-free FAT/exFAT filesystem library
+written in C by ChaN (elm-chan.org). It is designed for
+resource-constrained embedded systems wit</p>
 <h3 id="winbase64payload"><code>winbase64payload</code></h3>
 <p><strong>Phase:</strong> exploit | <strong>Source:</strong>
 <code>cli/commands/exploit.py</code></p>
@@ -1136,7 +1593,7 @@ a PowerShell command or download a file using
 <code>self.params['lhost']</code>.</p>
 <h3 id="winbox"><code>winbox</code></h3>
 <p><strong>Phase:</strong> exploit | <strong>Source:</strong>
-<code>cli/commands/winbox_gym.py</code></p>
+<code>lazyaddons/winbox.yaml</code></p>
 <p>Control the WinBox isolated Windows lab from the LazyOwn shell.</p>
 <h3 id="wrapper"><code>wrapper</code></h3>
 <p><strong>Phase:</strong> exploit | <strong>Source:</strong>
@@ -1157,7 +1614,47 @@ procedure</p>
 <code>cli/commands/exploit.py</code></p>
 <p>Command xsstrike: Installs and runs XSStrike for finding XSS
 vulnerabilities.</p>
+<h3 id="yara_scanner"><code>yara_scanner</code></h3>
+<p><strong>Phase:</strong> exploit | <strong>Source:</strong>
+<code>lazyaddons/yara_scanner.yaml</code></p>
+<p>YARA integration for malware/IOC scanning. Scan files, directories,
+and memory with YARA rules.</p>
 <h2 id="post-exploitation">04. Post-Exploitation</h2>
+<h3 id="compressloader"><code>CompressLoader</code></h3>
+<p><strong>Phase:</strong> postexp | <strong>Source:</strong>
+<code>lazyaddons/CompressLoader.yaml</code></p>
+<p>CompressLoader is a specialized Windows PE payload delivery framework
+designed to bypass security controls by minimizing the on-disk footprint
+and obfuscating e</p>
+<h3 id="get_reverseshell"><code>Get_ReverseShell</code></h3>
+<p><strong>Phase:</strong> postexp | <strong>Source:</strong>
+<code>lazyaddons/Get_ReverseShell.yaml</code></p>
+<p>Get-ReverseShell is a project that stems from the
+Invoke-PSObfuscation framework, with the sole purpose of producing
+obfuscated reverse shells for PowerShell.</p>
+<h3 id="lazyloader"><code>LazyLoader</code></h3>
+<p><strong>Phase:</strong> postexp | <strong>Source:</strong>
+<code>lazyaddons/LazyLoader.yaml</code></p>
+<p>LazyLoader is A stealthy LazyLoader Windows PE loader designed to
+fetch, decrypt, and execute payloads remotely while evading detection.
+usage like this .</p>
+<h3 id="prettyprague"><code>PrettyPrague</code></h3>
+<p><strong>Phase:</strong> postexp | <strong>Source:</strong>
+<code>lazyaddons/PrettyPrague.yaml</code></p>
+<p>GenDigital Avast Antivirus ZeroDay Elevation of Privileges
+Vulnerability</p>
+<h3 id="shadowlink"><code>ShadowLink</code></h3>
+<p><strong>Phase:</strong> postexp | <strong>Source:</strong>
+<code>lazyaddons/ShadowLink.yaml</code></p>
+<p>ShadowLink is a next-generation, automated framework for generating,
+obfuscating, and delivering shellcode through in-memory loaders.
+Designed for red team oper</p>
+<h3 id="shieldcrash"><code>ShieldCrash</code></h3>
+<p><strong>Phase:</strong> postexp | <strong>Source:</strong>
+<code>lazyaddons/ShieldCrash.yaml</code></p>
+<p>Microsoft has failed to properly patch ShieldBreak CVE-2026-69414,
+under specific conditions it is still possible to trigger the exact same
+problem that was cau</p>
 <h3 id="add2find"><code>add2find</code></h3>
 <p><strong>Phase:</strong> postexp | <strong>Source:</strong>
 <code>cli/commands/postexp.py</code></p>
@@ -1187,6 +1684,12 @@ proxy for a machine without internet access.</p>
 <code>cli/commands/postexp.py</code></p>
 <p>Creates a comprehensive local APT repository with enhanced dependency
 resolution.</p>
+<h3 id="argfuscator"><code>argfuscator</code></h3>
+<p><strong>Phase:</strong> postexp | <strong>Source:</strong>
+<code>lazyaddons/argfuscator.yaml</code></p>
+<p>ArgFuscator is an open-source, stand-alone web application that helps
+generate obfuscated command lines for common system-native executables.
+👉 Use the interact</p>
 <h3 id="atomic_lazyown"><code>atomic_lazyown</code></h3>
 <p><strong>Phase:</strong> postexp | <strong>Source:</strong>
 <code>cli/commands/postexp.py</code></p>
@@ -1195,6 +1698,10 @@ resolution.</p>
 <p><strong>Phase:</strong> postexp | <strong>Source:</strong>
 <code>cli/commands/postexp.py</code></p>
 <p>Converts a binary file to a shellcode string in C or Nim format.</p>
+<h3 id="cgoblin_windows"><code>cgoblin_windows</code></h3>
+<p><strong>Phase:</strong> postexp | <strong>Source:</strong>
+<code>lazyaddons/cgoblin_windows.yaml</code></p>
+<p>cgoblin shellcode in windows and windows from an url</p>
 <h3
 id="convert_remcomsvc_from_file"><code>convert_remcomsvc_from_file</code></h3>
 <p><strong>Phase:</strong> postexp | <strong>Source:</strong>
@@ -1220,6 +1727,10 @@ payloadGenerator tool. thanks to smokeme</p>
 <p><strong>Phase:</strong> postexp | <strong>Source:</strong>
 <code>cli/commands/postexp.py</code></p>
 <p>Executes the D3m0n1z3dShell tool for persistence in Linux.</p>
+<h3 id="demiguise"><code>demiguise</code></h3>
+<p><strong>Phase:</strong> postexp | <strong>Source:</strong>
+<code>lazyaddons/demiguise.yaml</code></p>
+<p>HTA encryption tool for RedTeams</p>
 <h3 id="disableav"><code>disableav</code></h3>
 <p><strong>Phase:</strong> postexp | <strong>Source:</strong>
 <code>cli/commands/postexp.py</code></p>
@@ -1246,6 +1757,25 @@ commands.</p>
 <p><strong>Phase:</strong> postexp | <strong>Source:</strong>
 <code>cli/commands/postexp.py</code></p>
 <p>Run the Follina (CVE-2022-30190) exploit setup.</p>
+<h3 id="gcr"><code>gcr</code></h3>
+<p><strong>Phase:</strong> postexp | <strong>Source:</strong>
+<code>lazyaddons/gcr.yaml</code></p>
+<p>Google Calendar RAT is a PoC of Command&amp;Control over Google
+Calendar Events</p>
+<h3 id="gen_dll_rev"><code>gen_dll_rev</code></h3>
+<p><strong>Phase:</strong> postexp | <strong>Source:</strong>
+<code>lazyaddons/gen_dll_rev.yaml</code></p>
+<p>gen_dll_rev is a next-generation, automated framework for generating,
+obfuscating, and delivering gen_dll_rev in pure C to windows machines.
+Designed for red te</p>
+<h3 id="gomulti_loader_linux"><code>gomulti_loader_linux</code></h3>
+<p><strong>Phase:</strong> postexp | <strong>Source:</strong>
+<code>lazyaddons/gomulti_loader_linux.yaml</code></p>
+<p>gomulti_loader shellcode in windows and linux</p>
+<h3 id="gomulti_loader_windows"><code>gomulti_loader_windows</code></h3>
+<p><strong>Phase:</strong> postexp | <strong>Source:</strong>
+<code>lazyaddons/gomulti_loader_windows.yaml</code></p>
+<p>gomulti_loader shellcode in windows and windows</p>
 <h3 id="hex2shellcode"><code>hex2shellcode</code></h3>
 <p><strong>Phase:</strong> postexp | <strong>Source:</strong>
 <code>cli/commands/postexp.py</code></p>
@@ -1261,6 +1791,17 @@ for a machine without internet access.</p>
 <code>cli/commands/postexp.py</code></p>
 <p>Exec command in the client using the C2. download: command you must
 put the file in sessions/temp_upload or use download_c2 command</p>
+<h3 id="keylogger"><code>keylogger</code></h3>
+<p><strong>Phase:</strong> postexp | <strong>Source:</strong>
+<code>lazyaddons/keylogger.yaml</code></p>
+<p>From the creators of LazyOwn Redteam Framework comes a free and
+open-source minimal production‑grade, low‑level keylogger for Linux
+systems that captures keystr</p>
+<h3 id="kivi_revshell"><code>kivi_revshell</code></h3>
+<p><strong>Phase:</strong> postexp | <strong>Source:</strong>
+<code>lazyaddons/kivi_revshell.yaml</code></p>
+<p>Ejecuta el script kivi.py que se encuentra en la carpeta modules.
+para Reverse shell con kivi</p>
 <h3 id="lazywebshell"><code>lazywebshell</code></h3>
 <p><strong>Phase:</strong> postexp | <strong>Source:</strong>
 <code>cli/commands/postexp.py</code></p>
@@ -1287,6 +1828,12 @@ command to decode and execute it.</p>
 <p><strong>Phase:</strong> postexp | <strong>Source:</strong>
 <code>cli/commands/postexp.py</code></p>
 <p>Obfuscate a PowerShell script.</p>
+<h3 id="opencode_adapter"><code>opencode_adapter</code></h3>
+<p><strong>Phase:</strong> postexp | <strong>Source:</strong>
+<code>lazyaddons/opencode_adapter.yaml</code></p>
+<p>LazyOwn OpenCode Adapter — OpenAI-compatible function calling bridge
+for the LazyOwn pentesting framework. Exposes all 95+ LazyOwn MCP tools
+as REST endpoints t</p>
 <h3 id="path2hex"><code>path2hex</code></h3>
 <p><strong>Phase:</strong> postexp | <strong>Source:</strong>
 <code>cli/commands/postexp.py</code></p>
@@ -1312,6 +1859,12 @@ installation on a compromised machine without internet access.</p>
 <code>cli/commands/postexp.py</code></p>
 <p>Generate and execute a PowerShell command stager to run a .ps1
 script.</p>
+<h3 id="raven"><code>raven</code></h3>
+<p><strong>Phase:</strong> postexp | <strong>Source:</strong>
+<code>lazyaddons/raven.yaml</code></p>
+<p>raven is a project that stems from the Invoke-PSObfuscation
+framework, with the sole purpose of producing obfuscated reverse shells
+for PowerShell.</p>
 <h3 id="rmfromfind"><code>rmfromfind</code></h3>
 <p><strong>Phase:</strong> postexp | <strong>Source:</strong>
 <code>cli/commands/postexp.py</code></p>
@@ -1351,6 +1904,11 @@ script to enable and start the service.</p>
 <p><strong>Phase:</strong> postexp | <strong>Source:</strong>
 <code>cli/commands/postexp.py</code></p>
 <p>Converts shellcode to SYLK format and saves the result to a file.</p>
+<h3
+id="shellcode_custom_win_rev_tcp_xored"><code>shellcode_custom_win_rev_tcp_xored</code></h3>
+<p><strong>Phase:</strong> postexp | <strong>Source:</strong>
+<code>lazyaddons/shellcode_custom_win_rev_tcp_xored.yaml</code></p>
+<p>win_shellcode shellcode in windows custom (no msfvenom) and xored</p>
 <h3 id="shellcode_search"><code>shellcode_search</code></h3>
 <p><strong>Phase:</strong> postexp | <strong>Source:</strong>
 <code>cli/commands/postexp.py</code></p>
@@ -1361,6 +1919,18 @@ keywords.</p>
 <code>cli/commands/postexp.py</code></p>
 <p>Perform Remote Execution Command through SSH using configured
 start_user. See help grisun0 for backdoor user configuration.</p>
+<h3 id="unicorn"><code>unicorn</code></h3>
+<p><strong>Phase:</strong> postexp | <strong>Source:</strong>
+<code>lazyaddons/unicorn.yaml</code></p>
+<p>Unicorn is a simple tool for using a PowerShell downgrade attack and
+inject shellcode straight into memory. Based on Matthew Graeber’s
+powershell attacks and th</p>
+<h3 id="upxdump"><code>upxdump</code></h3>
+<p><strong>Phase:</strong> postexp | <strong>Source:</strong>
+<code>lazyaddons/upxdump.yaml</code></p>
+<p>Some C code to repair corrupt p_info header on UPX! packed malware.
+It fixes two variants I found that were pretty common. There are many
+other variants that ha</p>
 <h3 id="yara_scan"><code>yara_scan</code></h3>
 <p><strong>Phase:</strong> postexp | <strong>Source:</strong>
 <code>cli/commands/postexp.py</code></p>
@@ -1521,6 +2091,11 @@ write).</p>
 <code>cli/commands/persist.py</code></p>
 <p>Create a scheduled task for persistence via WMI.</p>
 <h2 id="privilege-escalation">06. Privilege Escalation</h2>
+<h3 id="adcs_attacks"><code>adcs_attacks</code></h3>
+<p><strong>Phase:</strong> privesc | <strong>Source:</strong>
+<code>lazyaddons/adcs_attacks.yaml</code></p>
+<p>Active Directory Certificate Services ESC1-ESC8 attacks via Certipy.
+Enumerate vulnerable templates and exploit misconfigurations.</p>
 <h3 id="crystal_ball"><code>crystal_ball</code></h3>
 <p><strong>Phase:</strong> privesc | <strong>Source:</strong>
 <code>cli/commands/crystal_ball.py</code></p>
@@ -1530,6 +2105,48 @@ commands.</p>
 <p><strong>Phase:</strong> privesc | <strong>Source:</strong>
 <code>cli/commands/privilege_escalation.py</code></p>
 <p>Look up a binary in GTFOBins and LOLBas parquet knowledge bases.</p>
+<h3 id="infinitycore"><code>infinitycore</code></h3>
+<p><strong>Phase:</strong> privesc | <strong>Source:</strong>
+<code>lazyaddons/infinitycore.yaml</code></p>
+<p>InfinityCore suite by V4bel. Six Linux kernel-core LPE PoCs (timer
+signal mm futex sched slab). Builds all exploits with gcc and stages
+binaries to sessions/. R</p>
+<h3 id="infinitycore_futex"><code>infinitycore_futex</code></h3>
+<p><strong>Phase:</strong> privesc | <strong>Source:</strong>
+<code>lazyaddons/infinitycore_futex.yaml</code></p>
+<p>CVE-2026-80775 futex LPE by V4bel. Private hash UAF in prctl
+reclaimed with pipe ring overwriting passwd page cache. Target Ubuntu
+26.04 7.0.0-30-generic. Stage</p>
+<h3 id="infinitycore_mm"><code>infinitycore_mm</code></h3>
+<p><strong>Phase:</strong> privesc | <strong>Source:</strong>
+<code>lazyaddons/infinitycore_mm.yaml</code></p>
+<p>CVE-2026-89754 mm LPE by V4bel. OOB write in page table walk via
+mincore plus madvise race. Target Ubuntu 26.04 7.0.0-30-generic. Builds
+with gcc and stages to</p>
+<h3 id="infinitycore_sched"><code>infinitycore_sched</code></h3>
+<p><strong>Phase:</strong> privesc | <strong>Source:</strong>
+<code>lazyaddons/infinitycore_sched.yaml</code></p>
+<p>CVE-2026-98385 scheduler LPE by V4bel. mm_struct UAF in scheduler
+cache accounting. Target Arch 7.2.4-arch1-2 with CONFIG_SCHED_CACHE and
+4 vCPUs two LLC pairs.</p>
+<h3 id="infinitycore_signal"><code>infinitycore_signal</code></h3>
+<p><strong>Phase:</strong> privesc | <strong>Source:</strong>
+<code>lazyaddons/infinitycore_signal.yaml</code></p>
+<p>CVE-2026-98256 signal LPE by V4bel. sigqueue UAF race in exec. Target
+Ubuntu 26.04 7.0.0-30-generic. Builds with gcc and stages to
+sessions/infinitycore_signal.</p>
+<h3 id="infinitycore_slab"><code>infinitycore_slab</code></h3>
+<p><strong>Phase:</strong> privesc | <strong>Source:</strong>
+<code>lazyaddons/infinitycore_slab.yaml</code></p>
+<p>CVE-2026-97941 slab PoC by V4bel. SLUB partial list corruption via
+refill race. Panic-only DoS no LPE chain. Target Arch 7.2.4-arch1-2 4
+vCPUs NUMA. Stages to s</p>
+<h3 id="infinitycore_timer"><code>infinitycore_timer</code></h3>
+<p><strong>Phase:</strong> privesc | <strong>Source:</strong>
+<code>lazyaddons/infinitycore_timer.yaml</code></p>
+<p>CVE-2026-98260 timer LPE by V4bel. POSIX CPU timer UAF in exec.
+Target Ubuntu 26.04 7.0.0-30-generic. Builds with gcc and stages to
+sessions/infinitycore_timer.</p>
 <h3 id="juicypotato"><code>juicypotato</code></h3>
 <p><strong>Phase:</strong> privesc | <strong>Source:</strong>
 <code>cli/commands/privilege_escalation.py</code></p>
@@ -1543,6 +2160,13 @@ commands.</p>
 <code>cli/commands/privilege_escalation.py</code></p>
 <p>Serve <code>linpeas.sh</code> over HTTP and print the target
 one-liner.</p>
+<h3
+id="mysql_set_role_leftover"><code>mysql_set_role_leftover</code></h3>
+<p><strong>Phase:</strong> privesc | <strong>Source:</strong>
+<code>lazyaddons/mysql_set_role_leftover.yaml</code></p>
+<p>MySQL 26.7.0 SET ROLE leftover lab (Abraxas Labs, CVSS 8.1 High,
+CWE-269). Loopback docker lab (mysql:26.7.0, 127.0.0.1:18630) proving
+leftover FILE (INTO OUTFI</p>
 <h3 id="printspoofer"><code>printspoofer</code></h3>
 <p><strong>Phase:</strong> privesc | <strong>Source:</strong>
 <code>cli/commands/privilege_escalation.py</code></p>
@@ -1658,6 +2282,11 @@ listed in the users.txt file.</p>
 <code>cli/commands/cred.py</code></p>
 <p>Generates a wordlist based on a target name and a list of characters,
 with various combinations.</p>
+<h3 id="hack_browser_data"><code>hack_browser_data</code></h3>
+<p><strong>Phase:</strong> cred | <strong>Source:</strong>
+<code>lazyaddons/hack_browser_data.yaml</code></p>
+<p>Extract and decrypt browser data, supporting multiple data types,
+runnable on various operating systems (macOS, Windows, Linux).</p>
 <h3 id="hashcat"><code>hashcat</code></h3>
 <p><strong>Phase:</strong> cred | <strong>Source:</strong>
 <code>cli/commands/cred.py</code></p>
@@ -1685,6 +2314,10 @@ one, and run the command</p>
 <code>cli/commands/cred.py</code></p>
 <p>Open a .kdbx file and print the titles and contents of all entries.
 The password can be provided through</p>
+<h3 id="laps"><code>laps</code></h3>
+<p><strong>Phase:</strong> cred | <strong>Source:</strong>
+<code>lazyaddons/laps.yaml</code></p>
+<p>Dumping LAPS from Python</p>
 <h3 id="medusa"><code>medusa</code></h3>
 <p><strong>Phase:</strong> cred | <strong>Source:</strong>
 <code>cli/commands/cred.py</code></p>
@@ -1735,6 +2368,12 @@ on a small dictionary.</p>
 <p>Generate usernames using the username-anarchy tool based on user
 input.</p>
 <h2 id="lateral-movement">08. Lateral Movement</h2>
+<h3 id="attpwn"><code>ATTPwn</code></h3>
+<p><strong>Phase:</strong> lateral | <strong>Source:</strong>
+<code>lazyaddons/ATTPwn.yaml</code></p>
+<p>ATTPwn is a computer security tool designed to emulate adversaries.
+The tool aims to bring emulation of a real threat into closer contact
+with implementations b</p>
 <h3 id="addcli"><code>addcli</code></h3>
 <p><strong>Phase:</strong> lateral | <strong>Source:</strong>
 <code>cli/commands/lateral.py</code></p>
@@ -1761,6 +2400,12 @@ system using DCOM.</p>
 <p><strong>Phase:</strong> lateral | <strong>Source:</strong>
 <code>cli/commands/lateral.py</code></p>
 <p>Execute a fully automated Active Directory domain takeover.</p>
+<h3 id="evilginx2"><code>evilginx2</code></h3>
+<p><strong>Phase:</strong> lateral | <strong>Source:</strong>
+<code>lazyaddons/evilginx2.yaml</code></p>
+<p>Standalone man-in-the-middle attack framework used for phishing login
+credentials along with session cookies, allowing for the bypass of
+2-factor authentication</p>
 <h3 id="gettgt"><code>getTGT</code></h3>
 <p><strong>Phase:</strong> lateral | <strong>Source:</strong>
 <code>cli/commands/lateral.py</code></p>
@@ -1808,6 +2453,11 @@ bind shells.</p>
 <code>cli/commands/lateral.py</code></p>
 <p>Executes the reGeorg tool for HTTP(s) tunneling through a SOCKS
 proxy.</p>
+<h3 id="ridenum"><code>ridenum</code></h3>
+<p><strong>Phase:</strong> lateral | <strong>Source:</strong>
+<code>lazyaddons/ridenum.yaml</code></p>
+<p>Bypassing Kerberoast Detections with Modified KDC Options and
+Encryption Types</p>
 <h3 id="rnc"><code>rnc</code></h3>
 <p><strong>Phase:</strong> lateral | <strong>Source:</strong>
 <code>cli/commands/lateral.py</code></p>
@@ -1870,20 +2520,25 @@ Wi-Fi passwords on a Windows system.</p>
 <p><strong>Phase:</strong> lateral | <strong>Source:</strong>
 <code>cli/commands/lateral.py</code></p>
 <p>Executes wmiexec-pro with various options for WMI operations.</p>
+<h3 id="wspcoerce"><code>wspcoerce</code></h3>
+<p><strong>Phase:</strong> lateral | <strong>Source:</strong>
+<code>lazyaddons/wspcoerce.yaml</code></p>
+<p>wspcoerce coerces a Windows computer account via SMB to an arbitrary
+target using MS-WSP</p>
 <h2 id="data-exfiltration">09. Data Exfiltration</h2>
 <h3 id="adgetpass"><code>adgetpass</code></h3>
 <p><strong>Phase:</strong> exfil | <strong>Source:</strong>
 <code>cli/commands/exfiltration.py</code></p>
 <p>Generate a PowerShell script to extract Azure AD Connect
 credentials.</p>
+<h3 id="cloud_exfil"><code>cloud_exfil</code></h3>
+<p><strong>Phase:</strong> exfil | <strong>Source:</strong>
+<code>cli/commands/dns_exfil.py</code></p>
+<p>Exfiltrate a file to operator-controlled cloud storage.</p>
 <h3 id="decrypt"><code>decrypt</code></h3>
 <p><strong>Phase:</strong> exfil | <strong>Source:</strong>
 <code>cli/commands/exfiltration.py</code></p>
 <p>Decrypt an XOR-encrypted file using the matching key.</p>
-<h3 id="dns_beacon"><code>dns_beacon</code></h3>
-<p><strong>Phase:</strong> exfil | <strong>Source:</strong>
-<code>cli/commands/dns_exfil.py</code></p>
-<p>Start a DNS tunneling beacon.</p>
 <h3 id="dns_beacon_status"><code>dns_beacon_status</code></h3>
 <p><strong>Phase:</strong> exfil | <strong>Source:</strong>
 <code>cli/commands/dns_exfil.py</code></p>
@@ -1892,6 +2547,12 @@ credentials.</p>
 <p><strong>Phase:</strong> exfil | <strong>Source:</strong>
 <code>cli/commands/dns_exfil.py</code></p>
 <p>Start a DNS exfiltration listener on UDP port 53.</p>
+<h3 id="dns_exfil_server"><code>dns_exfil_server</code></h3>
+<p><strong>Phase:</strong> exfil | <strong>Source:</strong>
+<code>lazyaddons/dns_exfil_server.yaml</code></p>
+<p>DNS exfiltration listener that receives encoded data via DNS
+subdomain queries. Listens on UDP port 53, decodes incoming queries, and
+reconstructs exfiltrated f</p>
 <h3 id="download_c2"><code>download_c2</code></h3>
 <p><strong>Phase:</strong> exfil | <strong>Source:</strong>
 <code>cli/commands/exfiltration.py</code></p>
@@ -1904,6 +2565,12 @@ credentials.</p>
 <p><strong>Phase:</strong> exfil | <strong>Source:</strong>
 <code>cli/commands/dpapi.py</code></p>
 <p>Harvest all DPAPI-protected credentials from the local machine.</p>
+<h3 id="dpapi_harvester"><code>dpapi_harvester</code></h3>
+<p><strong>Phase:</strong> exfil | <strong>Source:</strong>
+<code>lazyaddons/dpapi_harvester.yaml</code></p>
+<p>DPAPI credential harvester and decryption engine. Extracts master
+keys, decrypts Credential Manager entries, harvests Chrome/Edge saved
+passwords and cookies, r</p>
 <h3 id="dpapi_masterkeys"><code>dpapi_masterkeys</code></h3>
 <p><strong>Phase:</strong> exfil | <strong>Source:</strong>
 <code>cli/commands/dpapi.py</code></p>
@@ -2018,6 +2685,42 @@ with sshpass.</p>
 <p>Upload a file from <code>sessions/</code> to Gofile via its HTTP
 API.</p>
 <h2 id="command-control">10. Command &amp; Control</h2>
+<h3 id="adaptixc2"><code>AdaptixC2</code></h3>
+<p><strong>Phase:</strong> c2 | <strong>Source:</strong>
+<code>lazyaddons/AdaptixC2.yaml</code></p>
+<p>Adaptix is an extensible post-exploitation and adversarial emulation
+framework made for penetration testers. The Adaptix server is written in
+Golang and to allo</p>
+<h3 id="blackobsidianc2"><code>BlackObsidianC2</code></h3>
+<p><strong>Phase:</strong> c2 | <strong>Source:</strong>
+<code>lazyaddons/BlackObsidianC2.yaml</code></p>
+<p>Black Obsidian is a next-generation C2 (Command &amp; Control) server
+designed for professional Red Team operations. Built with Go and
+PocketBase, it offers a moder</p>
+<h3 id="lazyownopencodeadapter"><code>LazyOwnOpenCodeAdapter</code></h3>
+<p><strong>Phase:</strong> c2 | <strong>Source:</strong>
+<code>lazyaddons/LazyOwnOpenCodeAdapter.yaml</code></p>
+<p>From the creators of LazyOwn Redteam Framework comes a free and
+open-source minimal production‑grade, low‑level LazyOwnOpenCodeAdapter
+for Linux systems that ca</p>
+<h3 id="quantumvault"><code>QuantumVault</code></h3>
+<p><strong>Phase:</strong> c2 | <strong>Source:</strong>
+<code>lazyaddons/QuantumVault.yaml</code></p>
+<p>LazyOwn RedTeam released QuantumVault as free software so that
+journalists, activists, and ordinary people can communicate with hybrid
+post-quantum end-to-end e</p>
+<h3 id="zapscape"><code>Zapscape</code></h3>
+<p><strong>Phase:</strong> c2 | <strong>Source:</strong>
+<code>lazyaddons/Zapscape.yaml</code></p>
+<p>Zapscape is a use-after-free vulnerability in the shadow MMU
+emulation of KVM/x86, specifically in the recursive zap path that runs
+when shadow pages are reclai</p>
+<h3 id="agentzero"><code>agentzero</code></h3>
+<p><strong>Phase:</strong> c2 | <strong>Source:</strong>
+<code>lazyaddons/agentzero.yaml</code></p>
+<p>A personal, organic agentic framework that grows and learns with you
+Agent Zero is not a predefined agentic framework. It is designed to be
+dynamic, organically</p>
 <h3 id="apt_chain"><code>apt_chain</code></h3>
 <p><strong>Phase:</strong> c2 | <strong>Source:</strong>
 <code>cli/commands/command_and_control.py</code></p>
@@ -2061,10 +2764,28 @@ reports.</p>
 <p>Try to check if Vulnerable using the module passed by argument of
 lazyown example automsf exploit/windows/iis/iis_webdav_upload_asp to use
 in metasploit</p>
+<h3 id="beacon"><code>beacon</code></h3>
+<p><strong>Phase:</strong> c2 | <strong>Source:</strong>
+<code>lazyaddons/beacon.yaml</code></p>
+<p>beacon is a next-generation, automated framework for generating,
+obfuscating, and delivering beacon in pure C to windows machines.
+Designed for red team operati</p>
 <h3 id="beacon_loop"><code>beacon_loop</code></h3>
 <p><strong>Phase:</strong> c2 | <strong>Source:</strong>
 <code>cli/commands/command_and_control.py</code></p>
 <p>Run the autonomous beacon loop against one connected implant.</p>
+<h3 id="blacksandbeacon"><code>blacksandbeacon</code></h3>
+<p><strong>Phase:</strong> c2 | <strong>Source:</strong>
+<code>lazyaddons/blacksandbeacon.yaml</code></p>
+<p>BlackSandBeacon is a Linux-native, memory-resident C2 beacon with
+native in-memory ELF BOF loading: position-independent objects are
+fetched from the C2 and exe</p>
+<h3 id="blacksandbeacon_bof"><code>blacksandbeacon_bof</code></h3>
+<p><strong>Phase:</strong> c2 | <strong>Source:</strong>
+<code>lazyaddons/blacksandbeacon_bof.yaml</code></p>
+<p>Linux BOF (Beacon Object File) loader for BlackSandBeacon. Compiles
+the position-independent ELF objects and stages them where the C2 serves
+them, so a live bea</p>
 <h3 id="bof_beacons"><code>bof_beacons</code></h3>
 <p><strong>Phase:</strong> c2 | <strong>Source:</strong>
 <code>cli/commands/bof_registry.py</code></p>
@@ -2164,6 +2885,14 @@ sessions.</p>
 <p><strong>Phase:</strong> c2 | <strong>Source:</strong>
 <code>cli/commands/command_and_control.py</code></p>
 <p>Turn one autonomous-loop trace into a reusable chain YAML.</p>
+<h3 id="dns_beacon"><code>dns_beacon</code></h3>
+<p><strong>Phase:</strong> c2 | <strong>Source:</strong>
+<code>lazyaddons/dns_beacon.yaml</code></p>
+<p>Start a DNS tunneling beacon.</p>
+<h3 id="doh_beacon"><code>doh_beacon</code></h3>
+<p><strong>Phase:</strong> c2 | <strong>Source:</strong>
+<code>lazyaddons/doh_beacon.yaml</code></p>
+<p>Start a DNS-over-HTTPS (DoH) tunneling beacon.</p>
 <h3 id="duckyspark"><code>duckyspark</code></h3>
 <p><strong>Phase:</strong> c2 | <strong>Source:</strong>
 <code>cli/commands/command_and_control.py</code></p>
@@ -2183,6 +2912,22 @@ exploitation.</p>
 <code>cli/commands/command_and_control.py</code></p>
 <p>Generates a playbook that integrates Atomic Red Team tests and MITRE
 ATT&amp;CK techniques.</p>
+<h3 id="hellbird"><code>hellbird</code></h3>
+<p><strong>Phase:</strong> c2 | <strong>Source:</strong>
+<code>lazyaddons/hellbird.yaml</code></p>
+<p>hellbird is a next-generation, automated framework for generating,
+obfuscating, and delivering shellcode through in-memory loaders.
+Designed for red team operat</p>
+<h3 id="hive"><code>hive</code></h3>
+<p><strong>Phase:</strong> c2 | <strong>Source:</strong>
+<code>lazyaddons/hive.yaml</code></p>
+<p>Invokes Claude Code CLI with the LazyOwn MCP server and executes an
+autonomous or hive-mind operation based on the given prompt. Claude Code
+receives the prompt</p>
+<h3 id="hooka_linux_amd64"><code>hooka_linux_amd64</code></h3>
+<p><strong>Phase:</strong> c2 | <strong>Source:</strong>
+<code>lazyaddons/hooka_linux_amd64.yaml</code></p>
+<p>Shellcode loader generator with multiples features</p>
 <h3 id="iis_webdav_upload_asp"><code>iis_webdav_upload_asp</code></h3>
 <p><strong>Phase:</strong> c2 | <strong>Source:</strong>
 <code>cli/commands/command_and_control.py</code></p>
@@ -2215,15 +2960,54 @@ Metasploit.</p>
 <p><strong>Phase:</strong> c2 | <strong>Source:</strong>
 <code>cli/commands/command_and_control.py</code></p>
 <p>Generates a playbook from your custom technique database.</p>
+<h3 id="opencode_agent"><code>opencode_agent</code></h3>
+<p><strong>Phase:</strong> c2 | <strong>Source:</strong>
+<code>lazyaddons/opencode_agent.yaml</code></p>
+<p>Launch the opencode autonomous agent with the local
+ollama/qwen3.8:27b-c16k model, driving the LazyOwn MCP server (148
+lazyown_* tools) to execute a red-team ta</p>
+<h3 id="opencode_c2"><code>opencode_c2</code></h3>
+<p><strong>Phase:</strong> c2 | <strong>Source:</strong>
+<code>lazyaddons/opencode_c2.yaml</code></p>
+<p>Autonomous C2 operations agent. Launches opencode with the local
+ollama/qwen3.8:27b-c16k model and drives the LazyOwn MCP plus lazyc2 to
+manage beacon lifecycle</p>
+<h3 id="phantom2"><code>phantom2</code></h3>
+<p><strong>Phase:</strong> c2 | <strong>Source:</strong>
+<code>lazyaddons/phantom2.yaml</code></p>
+<p>Phantom2 is a stealthy implant written in C that utilizes io_uring
+for asynchronous I/O, encrypted command and control (C2) communication,
+persistence mechanism</p>
+<h3 id="pytbackdoorch"><code>pytbackdoorch</code></h3>
+<p><strong>Phase:</strong> c2 | <strong>Source:</strong>
+<code>lazyaddons/pytbackdoorch.yaml</code></p>
+<p>a Simpliest pythorch backdoor loader framework</p>
+<h3 id="ringreaper"><code>ringreaper</code></h3>
+<p><strong>Phase:</strong> c2 | <strong>Source:</strong>
+<code>lazyaddons/ringreaper.yaml</code></p>
+<p>RingReaper by MatheuZSecurity. Linux post-exploitation agent evading
+EDR via io_uring (get/put/ss/ps/privesc/kick/selfdestruct). Install
+builds the static agent</p>
 <h3 id="sandbox"><code>sandbox</code></h3>
 <p><strong>Phase:</strong> c2 | <strong>Source:</strong>
 <code>cli/commands/command_and_control.py</code></p>
 <p>Toggle or query Docker sandbox mode.</p>
+<h3 id="shadow"><code>shadow</code></h3>
+<p><strong>Phase:</strong> c2 | <strong>Source:</strong>
+<code>lazyaddons/shadow.yaml</code></p>
+<p>Shadow is a remote administration tool consisting of a C-based client
+and a Python-based server component. The project includes the shadow
+executable (compiled</p>
 <h3 id="sliver_server"><code>sliver_server</code></h3>
 <p><strong>Phase:</strong> c2 | <strong>Source:</strong>
 <code>cli/commands/command_and_control.py</code></p>
 <p>Starts the Sliver server and generates a client configuration file
 for connecting clients.</p>
+<h3 id="websocket_beacon"><code>websocket_beacon</code></h3>
+<p><strong>Phase:</strong> c2 | <strong>Source:</strong>
+<code>lazyaddons/websocket_beacon.yaml</code></p>
+<p>WebSocket beacon transport for modern C2 channels. Client + server
+handler with AES encryption and TLS support.</p>
 <h2 id="reporting">11. Reporting</h2>
 <h3 id="apropos"><code>apropos</code></h3>
 <p><strong>Phase:</strong> report | <strong>Source:</strong>
@@ -2307,6 +3091,12 @@ user input.</p>
 <code>cli/commands/report.py</code></p>
 <p>Generates an MP4 video from PNG images found in the
 sessions/captured_images directory.</p>
+<h3 id="lazyaddon_creator"><code>lazyaddon_creator</code></h3>
+<p><strong>Phase:</strong> report | <strong>Source:</strong>
+<code>lazyaddons/lazyaddon_creator.yaml</code></p>
+<p>Genera automáticamente un addon YAML de LazyOwn a partir de una URL
+de GitHub. Obtiene metadata del repo via GitHub API, parsea el README y
+la estructura de arc</p>
 <h3 id="lazyreport"><code>lazyreport</code></h3>
 <p><strong>Phase:</strong> report | <strong>Source:</strong>
 <code>cli/commands/report.py</code></p>
@@ -2327,6 +3117,12 @@ sessions/captured_images directory.</p>
 <p><strong>Phase:</strong> report | <strong>Source:</strong>
 <code>cli/commands/report.py</code></p>
 <p>Provides help to find and display information about Nmap scripts.</p>
+<h3 id="opencode_report"><code>opencode_report</code></h3>
+<p><strong>Phase:</strong> report | <strong>Source:</strong>
+<code>lazyaddons/opencode_report.yaml</code></p>
+<p>Autonomous reporting agent. Launches opencode with the local
+ollama/qwen3.8:27b-c16k model and drives the LazyOwn MCP to produce a
+professional engagement repor</p>
 <h3 id="process_scans"><code>process_scans</code></h3>
 <p><strong>Phase:</strong> report | <strong>Source:</strong>
 <code>cli/commands/report.py</code></p>
@@ -2342,6 +3138,12 @@ an Active Directory account.</p>
 <code>cli/commands/report.py</code></p>
 <p>Processes HTML content from a specified URL using the pup utility and
 a default CSS selector.</p>
+<h3 id="report_full"><code>report_full</code></h3>
+<p><strong>Phase:</strong> report | <strong>Source:</strong>
+<code>lazyaddons/report_full.yaml</code></p>
+<p>Generates a comprehensive engagement report from all session data.
+Produces Markdown and DOCX reports in sessions/reports/ with findings
+from network scans, clo</p>
 <h3 id="vulns"><code>vulns</code></h3>
 <p><strong>Phase:</strong> report | <strong>Source:</strong>
 <code>cli/commands/report.py</code></p>
@@ -2351,6 +3153,32 @@ a default CSS selector.</p>
 <p><strong>Phase:</strong> misc | <strong>Source:</strong>
 <code>cli/commands/misc.py</code></p>
 <p>Handle the end-of-file (EOF) condition.</p>
+<h3 id="freedom"><code>FreeDom</code></h3>
+<p><strong>Phase:</strong> misc | <strong>Source:</strong>
+<code>lazyaddons/FreeDom.yaml</code></p>
+<p>From the creators of LazyOwn Redteam Framework comes a free and
+open-source minimal web browser written in C, focused on Zero Trust and
+Zero Knowledge principle</p>
+<h3 id="lazyownexplorer"><code>LazyOwnExplorer</code></h3>
+<p><strong>Phase:</strong> misc | <strong>Source:</strong>
+<code>lazyaddons/LazyOwnExplorer.yaml</code></p>
+<p>Ejecuta el script LazyOwnExplorer.py que se encuentra en la carpeta
+modules.</p>
+<h3 id="nullgate"><code>NullGate</code></h3>
+<p><strong>Phase:</strong> misc | <strong>Source:</strong>
+<code>lazyaddons/NullGate.yaml</code></p>
+<p>Library that eases the use of indirect syscalls. Quite interesting
+AV/EDR bypass as PoC.</p>
+<h3 id="ptmultitools"><code>PTMultiTools</code></h3>
+<p><strong>Phase:</strong> misc | <strong>Source:</strong>
+<code>lazyaddons/PTMultiTools.yaml</code></p>
+<p>This repository my public tools that I use in CTF’s and real world
+engagements.</p>
+<h3 id="pyinmemorype"><code>PyinMemoryPE</code></h3>
+<p><strong>Phase:</strong> misc | <strong>Source:</strong>
+<code>lazyaddons/PyinMemoryPE.yaml</code></p>
+<p>🛠️ Execute any PE (dll,exe) in memory filelessly usage pymemory.py
+&lt; url&gt; &lt; TYPe &gt;</p>
 <h3 id="acknowledgearp"><code>acknowledgearp</code></h3>
 <p><strong>Phase:</strong> misc | <strong>Source:</strong>
 <code>cli/commands/nethelpers.py</code></p>
@@ -2388,6 +3216,11 @@ aliases.</p>
 <p><strong>Phase:</strong> misc | <strong>Source:</strong>
 <code>cli/commands/misc.py</code></p>
 <p>Show the banner</p>
+<h3 id="banner_tool"><code>banner_tool</code></h3>
+<p><strong>Phase:</strong> misc | <strong>Source:</strong>
+<code>lazyaddons/banner_tool.yaml</code></p>
+<p>Ejecuta el script banner.py que se encuentra en la carpeta
+modules.</p>
 <h3 id="base64decode"><code>base64decode</code></h3>
 <p><strong>Phase:</strong> misc | <strong>Source:</strong>
 <code>cli/commands/encoding.py</code></p>
@@ -2430,6 +3263,11 @@ version.</p>
 <code>cli/commands/shellsys.py</code></p>
 <p>Audit and reclaim the <code>sessions</code> directory, dry-run by
 default.</p>
+<h3 id="clean_local_history"><code>clean_local_history</code></h3>
+<p><strong>Phase:</strong> misc | <strong>Source:</strong>
+<code>lazyaddons/clean_local_history.yaml</code></p>
+<p>Clean all history files a cross the shells Bash, Zsh, Tcsh, Fish,
+Ksh, Ash, Crosh.</p>
 <h3 id="clock"><code>clock</code></h3>
 <p><strong>Phase:</strong> misc | <strong>Source:</strong>
 <code>cli/commands/session_ops.py</code></p>
@@ -2556,6 +3394,10 @@ daemon.</p>
 <p><strong>Phase:</strong> misc | <strong>Source:</strong>
 <code>cli/commands/database.py</code></p>
 <p>Manage workspaces (list, create, switch, delete).</p>
+<h3 id="deception"><code>deception</code></h3>
+<p><strong>Phase:</strong> misc | <strong>Source:</strong>
+<code>cli/commands/deception.py</code></p>
+<p>Intrusion alerts raised by the deception layers.</p>
 <h3 id="decode"><code>decode</code></h3>
 <p><strong>Phase:</strong> misc | <strong>Source:</strong>
 <code>cli/commands/encoding.py</code></p>
@@ -2597,19 +3439,26 @@ Windows PowerShell execution.</p>
 <p><strong>Phase:</strong> misc | <strong>Source:</strong>
 <code>cli/commands/session_ops.py</code></p>
 <p>Drive a single target through the full kill-chain in one command.</p>
+<h3 id="entropia_new"><code>entropia_new</code></h3>
+<p><strong>Phase:</strong> misc | <strong>Source:</strong>
+<code>lazyaddons/entropia_new.yaml</code></p>
+<p>Scaffolds a first-program .etpy source under sessions/entropia/src/
+(LazyOwn source of truth). Kind bof emits fn go with the Beacon API;
+kind shellcode emits fn</p>
 <h3 id="exit"><code>exit</code></h3>
 <p><strong>Phase:</strong> misc | <strong>Source:</strong>
 <code>cli/commands/misc.py</code></p>
 <p>Exit the command line interface.</p>
-<h3 id="exploitgym"><code>exploitgym</code></h3>
-<p><strong>Phase:</strong> misc | <strong>Source:</strong>
-<code>cli/commands/exploitgym.py</code></p>
-<p>ExploitGym — real-world exploit benchmark via containerised
-tasks.</p>
 <h3 id="explore"><code>explore</code></h3>
 <p><strong>Phase:</strong> misc | <strong>Source:</strong>
 <code>cli/commands/misc.py</code></p>
 <p>Show exploration coverage and addon/tool suggestions per service.</p>
+<h3 id="fakesystemd"><code>fakesystemD</code></h3>
+<p><strong>Phase:</strong> misc | <strong>Source:</strong>
+<code>lazyaddons/fakesystemD.yaml</code></p>
+<p>This project provides a complete, self-contained emulation of
+systemd’s D-Bus interface (org.freedesktop.systemd1) and sd_notify
+socket. It allows modern servic</p>
 <h3 id="fixel"><code>fixel</code></h3>
 <p><strong>Phase:</strong> misc | <strong>Source:</strong>
 <code>cli/commands/shellsys.py</code></p>
@@ -2640,6 +3489,12 @@ client key.</p>
 <p><strong>Phase:</strong> misc | <strong>Source:</strong>
 <code>cli/commands/session_ops.py</code></p>
 <p>Get the SecLists wordlist from GitHub.</p>
+<h3 id="githubot"><code>githubot</code></h3>
+<p><strong>Phase:</strong> misc | <strong>Source:</strong>
+<code>lazyaddons/githubot.yaml</code></p>
+<p>Ejecuta el script bot.py que se encuentra en la carpeta modules.
+creando un reporte de 100 repositorios creados en e ldía por elnguaje si
+no pasas argumetnos us</p>
 <h3 id="god_nodes"><code>god_nodes</code></h3>
 <p><strong>Phase:</strong> misc | <strong>Source:</strong>
 <code>cli/commands/misc.py</code></p>
@@ -2657,6 +3512,18 @@ RPORT.</p>
 <p><strong>Phase:</strong> misc | <strong>Source:</strong>
 <code>cli/commands/misc.py</code></p>
 <p>Fuzzy search the graphify knowledge graph for nodes by label.</p>
+<h3 id="gui"><code>gui</code></h3>
+<p><strong>Phase:</strong> misc | <strong>Source:</strong>
+<code>lazyaddons/gui.yaml</code></p>
+<p>Start the PySide6 Operator Console for LazyOwn. Boots the modular
+<code>lazygui</code> package (SOLID architecture, six built-in themes,
+local PTY backend or remote teamse</p>
+<h3 id="gui2"><code>gui2</code></h3>
+<p><strong>Phase:</strong> misc | <strong>Source:</strong>
+<code>lazyaddons/gui2.yaml</code></p>
+<p>Start the next-generation PySide6 Operator Console for LazyOwn. Boots
+the modular <code>lazygui</code> package (SOLID architecture, six
+built-in themes, local PTY backend</p>
 <h3 id="gym"><code>gym</code></h3>
 <p><strong>Phase:</strong> misc | <strong>Source:</strong>
 <code>cli/commands/redteam_gym.py</code></p>
@@ -2684,6 +3551,10 @@ OS).</p>
 <p><strong>Phase:</strong> misc | <strong>Source:</strong>
 <code>cli/commands/encoding.py</code></p>
 <p>Converts hexadecimal data from a file to plain text.</p>
+<h3 id="honeytokens"><code>honeytokens</code></h3>
+<p><strong>Phase:</strong> misc | <strong>Source:</strong>
+<code>cli/commands/deception.py</code></p>
+<p>Honeytoken tripwires: fake secrets that alert on first touch.</p>
 <h3 id="hooks"><code>hooks</code></h3>
 <p><strong>Phase:</strong> misc | <strong>Source:</strong>
 <code>cli/commands/automation.py</code></p>
@@ -2767,6 +3638,10 @@ address with a given MAC address.</p>
 <p><strong>Phase:</strong> misc | <strong>Source:</strong>
 <code>cli/commands/lab.py</code></p>
 <p>Manage local CTF practice labs.</p>
+<h3 id="lazy_adaptive"><code>lazy_adaptive</code></h3>
+<p><strong>Phase:</strong> misc | <strong>Source:</strong>
+<code>lazyaddons/lazy_adaptive.yaml</code></p>
+<p>LazyAdaptive policy inspector.</p>
 <h3 id="lazyautofire"><code>lazyautofire</code></h3>
 <p><strong>Phase:</strong> misc | <strong>Source:</strong>
 <code>cli/commands/exposure_autofire.py</code></p>
@@ -2779,6 +3654,19 @@ address with a given MAC address.</p>
 <p><strong>Phase:</strong> misc | <strong>Source:</strong>
 <code>cli/commands/lazy_dorks.py</code></p>
 <p>Search the dork grammar for one target.</p>
+<h3 id="lazyftpsniff"><code>lazyftpsniff</code></h3>
+<p><strong>Phase:</strong> misc | <strong>Source:</strong>
+<code>lazyaddons/lazyftpsniff.yaml</code></p>
+<p>Ejecuta el script lazyftpsniff.py que se encuentra en la carpeta
+modules.</p>
+<h3 id="lazygui"><code>lazygui</code></h3>
+<p><strong>Phase:</strong> misc | <strong>Source:</strong>
+<code>cli/commands/misc.py</code></p>
+<p>Launch the LazyOwn operator console (PySide6 desktop GUI).</p>
+<h3 id="lazyhebb"><code>lazyhebb</code></h3>
+<p><strong>Phase:</strong> misc | <strong>Source:</strong>
+<code>cli/commands/lazy_hebb.py</code></p>
+<p>Zero-inference synaptic memory (SQLite FTS5 + hebbian edges).</p>
 <h3 id="lazyintel"><code>lazyintel</code></h3>
 <p><strong>Phase:</strong> misc | <strong>Source:</strong>
 <code>cli/commands/exposure_intel.py</code></p>
@@ -2791,6 +3679,11 @@ address with a given MAC address.</p>
 <p><strong>Phase:</strong> misc | <strong>Source:</strong>
 <code>cli/commands/lazy_oob.py</code></p>
 <p>Run a local HTTP callback canary.</p>
+<h3 id="lazyownbt"><code>lazyownbt</code></h3>
+<p><strong>Phase:</strong> misc | <strong>Source:</strong>
+<code>lazyaddons/lazyownbt.yaml</code></p>
+<p>LAzyOwn BlueTeam Framework, Detecta y reacciona a ataques,
+haredenización, integridad, etc.</p>
 <h3 id="lazypassgen"><code>lazypassgen</code></h3>
 <p><strong>Phase:</strong> misc | <strong>Source:</strong>
 <code>cli/commands/lazy_passgen.py</code></p>
@@ -2875,6 +3768,16 @@ plugins.</p>
 <p><strong>Phase:</strong> misc | <strong>Source:</strong>
 <code>cli/commands/marketplace.py</code></p>
 <p>Interactive marketplace manager (Textual TUI).</p>
+<h3 id="masquerade"><code>masquerade</code></h3>
+<p><strong>Phase:</strong> misc | <strong>Source:</strong>
+<code>cli/commands/masquerade.py</code></p>
+<p>Present a fake technology stack against protocol fingerprinting.</p>
+<h3 id="minios"><code>minios</code></h3>
+<p><strong>Phase:</strong> misc | <strong>Source:</strong>
+<code>lazyaddons/minios.yaml</code></p>
+<p>MiniOS 64-bit teaching OS by grisuno. Type minios to pull latest
+code, rebuild if changed, and boot with KVM (make run-kvm). First time:
+clone plus make runs on</p>
 <h3 id="mkrc"><code>mkrc</code></h3>
 <p><strong>Phase:</strong> misc | <strong>Source:</strong>
 <code>cli/commands/resource_scripting.py</code></p>
@@ -2911,6 +3814,12 @@ phase.</p>
 <p><strong>Phase:</strong> misc | <strong>Source:</strong>
 <code>cli/commands/misc.py</code></p>
 <p>Command to trigger a toastr-like notification.</p>
+<h3 id="oniux"><code>oniux</code></h3>
+<p><strong>Phase:</strong> misc | <strong>Source:</strong>
+<code>lazyaddons/oniux.yaml</code></p>
+<p>oniux is a tool that utilizes various Linux namespaces(7) in order to
+isolate an arbitrary application over the Tor network. To achieve this,
+it makes heavy us</p>
 <h3 id="op_create"><code>op_create</code></h3>
 <p><strong>Phase:</strong> misc | <strong>Source:</strong>
 <code>cli/commands/caldera.py</code></p>
@@ -2969,6 +3878,11 @@ overrides).</p>
 <p><strong>Phase:</strong> misc | <strong>Source:</strong>
 <code>cli/commands/automation.py</code></p>
 <p>List all operator profiles.</p>
+<h3 id="orpheus"><code>orpheus</code></h3>
+<p><strong>Phase:</strong> misc | <strong>Source:</strong>
+<code>lazyaddons/orpheus.yaml</code></p>
+<p>Bypassing Kerberoast Detections with Modified KDC Options and
+Encryption Types</p>
 <h3 id="palette"><code>palette</code></h3>
 <p><strong>Phase:</strong> misc | <strong>Source:</strong>
 <code>cli/commands/misc.py</code></p>
@@ -3091,6 +4005,11 @@ posture.</p>
 <p><strong>Phase:</strong> misc | <strong>Source:</strong>
 <code>cli/commands/module_manager.py</code></p>
 <p>Search for modules by name, description, or author.</p>
+<h3 id="setoolkit"><code>setoolkit</code></h3>
+<p><strong>Phase:</strong> misc | <strong>Source:</strong>
+<code>lazyaddons/setoolkit.yaml</code></p>
+<p>The Social-Engineer Toolkit (SET) repository from TrustedSec - All
+new versions of SET will be deployed here.</p>
 <h3 id="sh"><code>sh</code></h3>
 <p><strong>Phase:</strong> misc | <strong>Source:</strong>
 <code>cli/commands/shellsys.py</code></p>
@@ -3115,6 +4034,16 @@ posture.</p>
 <p><strong>Phase:</strong> misc | <strong>Source:</strong>
 <code>cli/commands/pwn.py</code></p>
 <p>Disable stealth mode.</p>
+<h3 id="stego_video"><code>stego_video</code></h3>
+<p><strong>Phase:</strong> misc | <strong>Source:</strong>
+<code>lazyaddons/stego_video.yaml</code></p>
+<p>Hides a ZIP archive inside a video file (encode) and extracts it back
+(decode). Inspired by https://github.com/grisuno/LazyOwnInfiniteStorage.
+A carrier video i</p>
+<h3 id="stratus_list"><code>stratus_list</code></h3>
+<p><strong>Phase:</strong> misc | <strong>Source:</strong>
+<code>lazyaddons/stratus_list.yaml</code></p>
+<p>☁️ ⚡ Granular, Actionable Adversary Emulation for the Cloud</p>
 <h3 id="suggest"><code>suggest</code></h3>
 <p><strong>Phase:</strong> misc | <strong>Source:</strong>
 <code>cli/commands/ux.py</code></p>
@@ -3218,6 +4147,16 @@ Framework.</p>
 <p><strong>Phase:</strong> misc | <strong>Source:</strong>
 <code>cli/commands/verb_admin.py</code></p>
 <p>Manage the autonomous-loop verb catalog.</p>
+<h3 id="vulnbot"><code>vulnbot</code></h3>
+<p><strong>Phase:</strong> misc | <strong>Source:</strong>
+<code>lazyaddons/vulnbot.yaml</code></p>
+<p>Ejecuta el script vuln_bot_cli.py que se encuentra en la carpeta
+modules.</p>
+<h3 id="vulnbot_groq"><code>vulnbot_groq</code></h3>
+<p><strong>Phase:</strong> misc | <strong>Source:</strong>
+<code>lazyaddons/vulnbot_groq.yaml</code></p>
+<p>Ejecuta el script vuln_bot_cli.py que se encuentra en la carpeta
+modules.</p>
 <h3 id="whoami"><code>whoami</code></h3>
 <p><strong>Phase:</strong> misc | <strong>Source:</strong>
 <code>cli/commands/cli_auth.py</code></p>
@@ -3241,11 +4180,22 @@ wordlists and more.</p>
 <code>cli/commands/diagnostics.py</code></p>
 <p>Print interpreter, platform and core LazyOwn paths.</p>
 <h2 id="uncategorized">Uncategorized</h2>
+<h3 id="lazyowntui"><code>LazyOwnTUI</code></h3>
+<p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
+<code>lazyaddons/LazyOwnTUI.yaml</code></p>
+<p>Launch the native Textual TUI shell — a full-screen interactive
+interface with live dashboard sidebar, accumulated output log, command
+browser, and tab completi</p>
 <h3 id="adcs_esc"><code>adcs_esc</code></h3>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
 <code>cli/commands/active_directory.py</code></p>
 <p>Check Active Directory Certificate Services for ESC1-ESC13
 vulnerabilities.</p>
+<h3 id="adcs_request"><code>adcs_request</code></h3>
+<p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
+<code>cli/commands/active_directory.py</code></p>
+<p>Request a certificate abusing ESC1 or ESC8 template
+misconfigurations.</p>
 <h3 id="ai_playbook"><code>ai_playbook</code></h3>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
 <code>cli/commands/ai.py</code></p>
@@ -3262,6 +4212,53 @@ vulnerabilities.</p>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
 <code>cli/commands/mobile_macos.py</code></p>
 <p>Enumerate an Android device connected via ADB.</p>
+<h3 id="applocker_bypass_csc"><code>applocker_bypass_csc</code></h3>
+<p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
+<code>lazyaddons/applocker_bypass_csc.yaml</code></p>
+<p>Bypass AppLocker/WDAC using csc.exe (C# compiler, signed Microsoft
+binary). Compile C# payload from a file or URL and execute. csc.exe is
+allowed by default in</p>
+<h3
+id="applocker_bypass_installutil"><code>applocker_bypass_installutil</code></h3>
+<p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
+<code>lazyaddons/applocker_bypass_installutil.yaml</code></p>
+<p>Bypass AppLocker/Device Guard by abusing InstallUtil.exe (signed
+Microsoft binary) to execute unsigned .NET assemblies. InstallUtil is in
+the default AppLocker</p>
+<h3
+id="applocker_bypass_msbuild"><code>applocker_bypass_msbuild</code></h3>
+<p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
+<code>lazyaddons/applocker_bypass_msbuild.yaml</code></p>
+<p>Bypass AppLocker/WDAC by abusing MSBuild.exe (signed Microsoft
+binary) to compile and execute inline C# code. MSBuild is in the default
+WDAC allowlist on most W</p>
+<h3 id="applocker_bypass_mshta"><code>applocker_bypass_mshta</code></h3>
+<p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
+<code>lazyaddons/applocker_bypass_mshta.yaml</code></p>
+<p>Bypass AppLocker/WDAC using mshta.exe (Microsoft HTML Application
+Host). Executes HTA/JavaScript payloads from local files or remote URLs.
+mshta.exe is signed b</p>
+<h3
+id="applocker_bypass_presentationhost"><code>applocker_bypass_presentationhost</code></h3>
+<p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
+<code>lazyaddons/applocker_bypass_presentationhost.yaml</code></p>
+<p>Bypass AppLocker/WDAC using PresentationHost.exe (.NET Framework WPF
+host). Executes XAML Browser Application (.xbap) files.
+PresentationHost.exe is signed by M</p>
+<h3
+id="applocker_bypass_regsvcs_regasm"><code>applocker_bypass_regsvcs_regasm</code></h3>
+<p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
+<code>lazyaddons/applocker_bypass_regsvcs_regasm.yaml</code></p>
+<p>Bypass AppLocker via Regsvcs.exe/Regasm.exe (signed Microsoft
+binaries). These binaries load .NET assemblies and are in the default
+WDAC allowlist. Compile a .N</p>
+<h3
+id="applocker_bypass_rundll32"><code>applocker_bypass_rundll32</code></h3>
+<p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
+<code>lazyaddons/applocker_bypass_rundll32.yaml</code></p>
+<p>Bypass AppLocker/WDAC using rundll32.exe (signed Microsoft binary).
+Executes JavaScript/VBScript from a .sct file (scriptlet) either from
+local disk or a remote</p>
 <h3 id="applocker_csc"><code>applocker_csc</code></h3>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
 <code>cli/commands/applocker_bypass.py</code></p>
@@ -3365,11 +4362,33 @@ sessions/loot/.</p>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
 <code>cli/commands/c2_profile.py</code></p>
 <p>Display the current TLS C2 profile.</p>
+<h3 id="c2token"><code>c2token</code></h3>
+<p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
+<code>cli/commands/c2_session.py</code></p>
+<p>Exchange C2 credentials for the backend session token.</p>
 <h3 id="campaign_sitrep"><code>campaign_sitrep</code></h3>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
 <code>cli/commands/mcp_bridge.py</code></p>
 <p>Alias of <code>sitrep</code> kept for MCP verb parity
 (lazyown_campaign_sitrep).</p>
+<h3 id="cicd_build_secrets"><code>cicd_build_secrets</code></h3>
+<p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
+<code>lazyaddons/cicd_build_secrets.yaml</code></p>
+<p>Build log secret scanner for CI/CD pipelines. Analyzes build console
+output, pipeline YAML definitions, and job artifacts for common
+credential patterns: passwo</p>
+<h3 id="cicd_gitlab_enum"><code>cicd_gitlab_enum</code></h3>
+<p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
+<code>lazyaddons/cicd_gitlab_enum.yaml</code></p>
+<p>GitLab CI/CD enumeration and runner token extraction. Checks for
+public project API exposure, CI lint API for YAML injection, runner
+registration token leakage,</p>
+<h3 id="cicd_jenkins_enum"><code>cicd_jenkins_enum</code></h3>
+<p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
+<code>lazyaddons/cicd_jenkins_enum.yaml</code></p>
+<p>Jenkins CI/CD enumeration and credential extraction. Checks for
+unauthenticated script console access, exposed credential stores, build
+agent secrets, pipeline</p>
 <h3 id="cicd_scan"><code>cicd_scan</code></h3>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
 <code>cli/commands/cicd.py</code></p>
@@ -3382,14 +4401,16 @@ sessions/loot/.</p>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
 <code>cli/commands/anti_forensics.py</code></p>
 <p>Clear Active Directory event logs and cached Kerberos tickets.</p>
+<h3 id="cloud_bucket_enum"><code>cloud_bucket_enum</code></h3>
+<p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
+<code>lazyaddons/cloud_bucket_enum.yaml</code></p>
+<p>Enumerate cloud storage buckets for public accessibility. Checks AWS
+S3, Azure Blob Storage, and GCP Storage buckets derived from a company
+prefix. Identifies o</p>
 <h3 id="cloud_buckets"><code>cloud_buckets</code></h3>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
 <code>cli/commands/cloud.py</code></p>
 <p>Enumerate cloud storage buckets for a given prefix.</p>
-<h3 id="cloud_enum"><code>cloud_enum</code></h3>
-<p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
-<code>cli/commands/cloud.py</code></p>
-<p>Enumerate cloud provider metadata, storage, and IAM.</p>
 <h3 id="cloud_iam"><code>cloud_iam</code></h3>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
 <code>cli/commands/cloud.py</code></p>
@@ -3398,10 +4419,47 @@ sessions/loot/.</p>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
 <code>cli/commands/cloud.py</code></p>
 <p>Harvest cloud instance metadata (AWS IMDS, Azure, GCP).</p>
+<h3
+id="cloud_metadata_harvester"><code>cloud_metadata_harvester</code></h3>
+<p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
+<code>lazyaddons/cloud_metadata_harvester.yaml</code></p>
+<p>Harvests cloud instance metadata from AWS (IMDSv2), Azure, and GCP.
+Discovers IAM credentials, SSH keys, user-data scripts, and managed
+identity tokens through</p>
 <h3 id="cloud_scan"><code>cloud_scan</code></h3>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
 <code>cli/commands/cloud.py</code></p>
 <p>Full cloud security scan: metadata + buckets + IAM enumeration.</p>
+<h3 id="cloudpeass"><code>cloudpeass</code></h3>
+<p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
+<code>lazyaddons/cloudpeass.yaml</code></p>
+<p>CloudPEASS suite by peass-ng. Runs all four privesc enumerators in
+one shot: AWSPEAS, AzurePEAS, GCPPEAS and K8sPEAS. Read-only APIs;
+reports at sessions/cloudp</p>
+<h3 id="cloudpeass_aws"><code>cloudpeass_aws</code></h3>
+<p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
+<code>lazyaddons/cloudpeass_aws.yaml</code></p>
+<p>AWSPEAS by peass-ng. Read-only enum of a compromised AWS principal:
+IAM policy reads, SimulatePrincipalPolicy, live read-only probes. Never
+creates, modifies or</p>
+<h3 id="cloudpeass_azure"><code>cloudpeass_azure</code></h3>
+<p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
+<code>lazyaddons/cloudpeass_azure.yaml</code></p>
+<p>AzurePEAS by peass-ng. Effective ARM and Entra ID permissions of a
+compromised principal. Token claims, effective ARM permissions, IAM
+reconstruction. No writes</p>
+<h3 id="cloudpeass_gcp"><code>cloudpeass_gcp</code></h3>
+<p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
+<code>lazyaddons/cloudpeass_gcp.yaml</code></p>
+<p>GCPPEAS by peass-ng. Effective GCP permissions via
+testIamPermissions, resource discovery and IAM policy reads. Transport
+rejects non-read-only endpoints. Auth</p>
+<h3 id="cloudpeass_k8s"><code>cloudpeass_k8s</code></h3>
+<p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
+<code>lazyaddons/cloudpeass_k8s.yaml</code></p>
+<p>K8sPEAS by peass-ng. Effective K8s permissions via SelfSubjectReview
+and SelfSubjectAccessReview, read-only GETs only. No exec, attach,
+port-forward or token mi</p>
 <h3 id="container_detect"><code>container_detect</code></h3>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
 <code>cli/commands/containers.py</code></p>
@@ -3410,6 +4468,12 @@ sessions/loot/.</p>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
 <code>cli/commands/containers.py</code></p>
 <p>Check current container for known escape vectors.</p>
+<h3 id="container_escape_check"><code>container_escape_check</code></h3>
+<p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
+<code>lazyaddons/container_escape_check.yaml</code></p>
+<p>Check current container environment for known escape vectors. Detects
+Docker socket access, privileged mode, host PID namespace sharing,
+dangerous capabilities</p>
 <h3 id="cover_tracks"><code>cover_tracks</code></h3>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
 <code>cli/commands/anti_forensics.py</code></p>
@@ -3466,7 +4530,7 @@ commands.</p>
 <p>Synthesize the matching Sigma/YARA rule for an offensive action.</p>
 <h3 id="docker_enum"><code>docker_enum</code></h3>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
-<code>cli/commands/containers.py</code></p>
+<code>lazyaddons/docker_enum.yaml</code></p>
 <p>Enumerate Docker host: containers, images, privileges, mounts.</p>
 <h3 id="dotnet_payload"><code>dotnet_payload</code></h3>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
@@ -3545,10 +4609,24 @@ command.</p>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
 <code>cli/commands/ai.py</code></p>
 <p>Generate a single-line command through the Groq backend.</p>
+<h3 id="harvester_git_repo"><code>harvester_git_repo</code></h3>
+<p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
+<code>lazyaddons/harvester_git_repo.yaml</code></p>
+<p>Harvest AWS AKIA/ASIA keys from a cloned public git repo</p>
+<h3 id="harvester_live_domain"><code>harvester_live_domain</code></h3>
+<p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
+<code>lazyaddons/harvester_live_domain.yaml</code></p>
+<p>Harvest AWS AKIA/ASIA keys from JS files of a live domain</p>
 <h3 id="hygiene_audit"><code>hygiene_audit</code></h3>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
 <code>cli/commands/audit.py</code></p>
 <p>Audit local deployment hygiene. Usage: hygiene_audit.</p>
+<h3 id="hyperloader"><code>hyperloader</code></h3>
+<p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
+<code>lazyaddons/hyperloader.yaml</code></p>
+<p>HyperLoader — hypervisor-isolated shellcode execution (credit
+S12cybersecurity). Runs PIC shellcode inside an isolated vCPU on the
+Windows Hypervisor Platform:</p>
 <h3 id="jenkins_enum"><code>jenkins_enum</code></h3>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
 <code>cli/commands/cicd.py</code></p>
@@ -3560,7 +4638,7 @@ command.</p>
 persistence.</p>
 <h3 id="k8s_enum"><code>k8s_enum</code></h3>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
-<code>cli/commands/containers.py</code></p>
+<code>lazyaddons/k8s_enum.yaml</code></p>
 <p>Enumerate Kubernetes cluster: pods, secrets, SAs, RBAC.</p>
 <h3 id="k8s_pods"><code>k8s_pods</code></h3>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
@@ -3574,14 +4652,14 @@ persistence.</p>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
 <code>cli/commands/active_directory.py</code></p>
 <p>Advanced Kerberoasting — AES-only mode, targeted SPN enumeration.</p>
+<h3 id="kerberos_build"><code>kerberos_build</code></h3>
+<p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
+<code>cli/commands/active_directory.py</code></p>
+<p>Build raw Kerberos protocol messages and derive encryption keys.</p>
 <h3 id="kerberos_ticket"><code>kerberos_ticket</code></h3>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
 <code>cli/commands/active_directory.py</code></p>
 <p>Forge Kerberos tickets for persistence and lateral movement.</p>
-<h3 id="lazy_adaptive"><code>lazy_adaptive</code></h3>
-<p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
-<code>cli/commands/lazy_adaptive.py</code></p>
-<p>LazyAdaptive policy inspector.</p>
 <h3 id="lazy_addon"><code>lazy_addon</code></h3>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
 <code>cli/commands/lazyops.py</code></p>
@@ -3967,6 +5045,12 @@ credentials.</p>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
 <code>cli/commands/cicd.py</code></p>
 <p>Enumerate and test MFA bypass techniques.</p>
+<h3 id="mfa_bypass_toolkit"><code>mfa_bypass_toolkit</code></h3>
+<p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
+<code>lazyaddons/mfa_bypass_toolkit.yaml</code></p>
+<p>Multi-factor authentication bypass toolkit. Enumerates viable bypass
+techniques for a target by identifying IDP type (Azure AD, Okta, Duo),
+available protocols</p>
 <h3 id="mutate_shellcode"><code>mutate_shellcode</code></h3>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
 <code>cli/commands/evasive_payload.py</code></p>
@@ -3976,6 +5060,18 @@ credentials.</p>
 <code>cli/commands/opsec_cleanup.py</code></p>
 <p>Network OPSEC — proxy chains, DoH, canary detection, traffic
 analysis.</p>
+<h3 id="opencode_exploit"><code>opencode_exploit</code></h3>
+<p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
+<code>lazyaddons/opencode_exploit.yaml</code></p>
+<p>Autonomous exploitation agent. Launches opencode with the local
+ollama/qwen3.8:27b-c16k model and drives the LazyOwn MCP to move from
+recon to initial access: m</p>
+<h3 id="opencode_recon"><code>opencode_recon</code></h3>
+<p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
+<code>lazyaddons/opencode_recon.yaml</code></p>
+<p>Autonomous reconnaissance agent. Launches opencode with the local
+ollama/qwen3.8:27b-c16k model and drives the LazyOwn MCP to perform the
+full recon cycle: sitr</p>
 <h3 id="opsec"><code>opsec</code></h3>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
 <code>cli/commands/security.py</code></p>
@@ -4015,6 +5111,10 @@ sessions).</p>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
 <code>cli/commands/phishing_wizard.py</code></p>
 <p>Interactive end-to-end phishing campaign wizard.</p>
+<h3 id="phisher"><code>phisher</code></h3>
+<p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
+<code>cli/commands/phishing_wizard.py</code></p>
+<p>Launch a phishing campaign against a target domain.</p>
 <h3 id="pivot_kill"><code>pivot_kill</code></h3>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
 <code>cli/commands/pivoting.py</code></p>
@@ -4083,6 +5183,11 @@ sessions).</p>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
 <code>cli/commands/mcp_bridge.py</code></p>
 <p>Semantic search over session artefacts (scans, logs, notes).</p>
+<h3 id="reflective_dll"><code>reflective_dll</code></h3>
+<p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
+<code>cli/commands/payload_arsenal.py</code></p>
+<p>Analyze a PE/DLL for reflective loading and generate loader
+stubs.</p>
 <h3 id="reload_addons"><code>reload_addons</code></h3>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
 <code>cli/commands/audit.py</code></p>
@@ -4201,5 +5306,129 @@ analysis.</p>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
 <code>cli/commands/anti_forensics.py</code></p>
 <p>Scrub file timestamps and shell history on the target.</p>
+<h2 id="ai">Ai</h2>
+<h3 id="artex"><code>artex</code></h3>
+<p><strong>Phase:</strong> ai | <strong>Source:</strong>
+<code>lazyaddons/artex.yaml</code></p>
+<p>ARTEX v0.3.12 (commit 0ec51e3) AI autonomous pentest platform, Go
+backend + Next.js UI. Pinned pre-restriction build with full git
+history. First run builds ./a</p>
+<h3 id="artex_assets"><code>artex_assets</code></h3>
+<p><strong>Phase:</strong> ai | <strong>Source:</strong>
+<code>lazyaddons/artex_assets.yaml</code></p>
+<p>Read ARTEX v0.3.12 asset graph coverage in English. Needs artex up
+and assign url http://127.0.0.1:8787. Shows asset counts. Sync
+ScopeSentry via POST /api/sync</p>
+<h3 id="artex_findings"><code>artex_findings</code></h3>
+<p><strong>Phase:</strong> ai | <strong>Source:</strong>
+<code>lazyaddons/artex_findings.yaml</code></p>
+<p>Read ARTEX v0.3.12 exploration findings in English (broadcast board
+nodes, lineage, stats). Needs artex up and assign url
+http://127.0.0.1:8787. Shows findings</p>
+<h3 id="artex_guard"><code>artex_guard</code></h3>
+<p><strong>Phase:</strong> ai | <strong>Source:</strong>
+<code>lazyaddons/artex_guard.yaml</code></p>
+<p>Review ARTEX v0.3.12 operation approvals, agents and reports in
+English (human-in-loop guard). Needs artex up and assign url
+http://127.0.0.1:8787. Lists pendin</p>
+<h3 id="artex_llm"><code>artex_llm</code></h3>
+<p><strong>Phase:</strong> ai | <strong>Source:</strong>
+<code>lazyaddons/artex_llm.yaml</code></p>
+<p>Check ARTEX v0.3.12 LLM wiring in English (profiles, pool, models).
+Needs artex up and assign url http://127.0.0.1:8787. API keys stay in
+env (ANTHROPIC_API_KEY</p>
+<h3 id="artex_tasks"><code>artex_tasks</code></h3>
+<p><strong>Phase:</strong> ai | <strong>Source:</strong>
+<code>lazyaddons/artex_tasks.yaml</code></p>
+<p>List ARTEX v0.3.12 pentest tasks via API in English. Needs server up
+(run artex) and assign url http://127.0.0.1:8787 once. Runs curl on
+/api/tasks. Create via</p>
+<h3 id="artex_traffic"><code>artex_traffic</code></h3>
+<p><strong>Phase:</strong> ai | <strong>Source:</strong>
+<code>lazyaddons/artex_traffic.yaml</code></p>
+<p>Inspect ARTEX v0.3.12 traffic-recording proxy (default
+127.0.0.1:8788) in English. Needs artex up and assign url
+http://127.0.0.1:8787. Lists capture hosts. Que</p>
+<h3 id="cairn"><code>cairn</code></h3>
+<p><strong>Phase:</strong> ai | <strong>Source:</strong>
+<code>lazyaddons/cairn.yaml</code></p>
+<p>Cairn by Oritera. AI state-space search engine for autonomous
+pentesting, local mode (no Docker, reuses host claude/codex/pi CLIs
+which must be logged in). Inst</p>
+<h3 id="gemini-cli"><code>gemini-cli</code></h3>
+<p><strong>Phase:</strong> ai | <strong>Source:</strong>
+<code>lazyaddons/gemini-cli.yaml</code></p>
+<p>An open-source AI agent that brings the power of Gemini directly into
+your terminal.</p>
+<h3 id="lazy_hermes"><code>lazy_hermes</code></h3>
+<p><strong>Phase:</strong> ai | <strong>Source:</strong>
+<code>lazyaddons/lazy_hermes.yaml</code></p>
+<p>Invoke the Hermes agent detached for one task (like opencode run).
+Runs hermes chat –oneshot against the local Qwen server and exits with
+the final answer. Quo</p>
+<h3 id="lazy_llamacpp"><code>lazy_llamacpp</code></h3>
+<p><strong>Phase:</strong> ai | <strong>Source:</strong>
+<code>lazyaddons/lazy_llamacpp.yaml</code></p>
+<p>Local LLM server for the Lazy autonomous loop: llama.cpp with the
+Qwen 27B model over an OpenAI-compatible API. First time: run
+lazy_llamacpp_setup (builds llam</p>
+<h3 id="lazy_msf_lab"><code>lazy_msf_lab</code></h3>
+<p><strong>Phase:</strong> ai | <strong>Source:</strong>
+<code>lazyaddons/lazy_msf_lab.yaml</code></p>
+<p>Metasploitable2 smoke lab for the Lazy autonomous loop. First time:
+lazy_msf_lab setup (unzips the operator-provided
+metasploitable-linux-2.0.0.zip into externa</p>
+<h3 id="lazyagentai"><code>lazyagentAi</code></h3>
+<p><strong>Phase:</strong> ai | <strong>Source:</strong>
+<code>lazyaddons/lazyagentAi.yaml</code></p>
+<p>Ejecuta el script lazyagentAi.py que se encuentra en la carpeta
+modules.</p>
+<h3 id="lazygraph"><code>lazygraph</code></h3>
+<p><strong>Phase:</strong> ai | <strong>Source:</strong>
+<code>lazyaddons/lazygraph.yaml</code></p>
+<p>Engagement fact graph: facts are nodes, intents are hyperedges that
+produce typed facts (host, cred, vuln, loot, flag) while a
+reason-explore-verify loop drives</p>
+<h3 id="pentagi"><code>pentagi</code></h3>
+<p><strong>Phase:</strong> ai | <strong>Source:</strong>
+<code>lazyaddons/pentagi.yaml</code></p>
+<p>pentagi multi-agent flow ops: self-hosted Docker platform that plans
+and executes penetration-test flows with specialist agents. First time:
+copy .env.example t</p>
+<h3 id="pi_qwen"><code>pi_qwen</code></h3>
+<p><strong>Phase:</strong> ai | <strong>Source:</strong>
+<code>lazyaddons/pi_qwen.yaml</code></p>
+<p>Pi coding agent (earendil-works/pi) driving your local llama.cpp Qwen
+27B via the local-qwen endpoint. First run installs pi (needs Node
+22.19+), ensures llama.</p>
+<h3 id="pretender"><code>pretender</code></h3>
+<p><strong>Phase:</strong> ai | <strong>Source:</strong>
+<code>lazyaddons/pretender.yaml</code></p>
+<p>Your MitM sidekick for relaying attacks featuring DHCPv6 DNS takeover
+as well as mDNS, LLMNR and NetBIOS-NS spoofing.</p>
+<h3 id="stratus_detonate"><code>stratus_detonate</code></h3>
+<p><strong>Phase:</strong> ai | <strong>Source:</strong>
+<code>lazyaddons/stratus_detonate.yaml</code></p>
+<p>☁️ ⚡ Granular, Actionable Adversary Emulation for the Cloud. Need an
+attack like an argument use <code>stratus_list</code> to see available
+attacks</p>
+<h3 id="toposwarm"><code>toposwarm</code></h3>
+<p><strong>Phase:</strong> ai | <strong>Source:</strong>
+<code>lazyaddons/toposwarm.yaml</code></p>
+<p>TopoSwarm Autonomous Red Team Agent — drives LazyOwn through a full
+pentest kill-chain using TopoSwarm as the local AI router with ZERO
+dependency on Groq, Olla</p>
+<h3 id="voxcpm"><code>voxcpm</code></h3>
+<p><strong>Phase:</strong> ai | <strong>Source:</strong>
+<code>lazyaddons/voxcpm.yaml</code></p>
+<p>VoxCPM2 tokenizer-free multilingual TTS: voice design and voice
+cloning with 48kHz output. First run installs via pip (needs Python
+3.10-3.12 and torch; GPU rec</p>
+<h3 id="vulnhuntr"><code>vulnhuntr</code></h3>
+<p><strong>Phase:</strong> ai | <strong>Source:</strong>
+<code>lazyaddons/vulnhuntr.yaml</code></p>
+<p>Vulnhuntr leverages the power of LLMs to automatically create and
+analyze entire code call chains starting from remote user input and
+ending at server output fo</p>
 </body>
 </html>

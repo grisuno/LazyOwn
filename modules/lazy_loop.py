@@ -38,9 +38,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from core.atomic_store import append_jsonl as atomic_store_append_jsonl
-from core.atomic_store import load_json as atomic_store_load_json
 from core.atomic_store import read_jsonl as atomic_store_read_jsonl
-from core.atomic_store import save_json as atomic_store_save_json
 from modules.lazy_blindspot import BlindspotFinding, BlindspotReview  # noqa: F401 (BlindspotFinding re-exported)
 from modules.lazy_deviations import DeviationLedger
 from modules.loop import (
@@ -139,7 +137,10 @@ def _record_deviation(scope: str, planned: str, actual: str, reason: str, source
 
 _LOG = logging.getLogger("modules.lazy_loop")
 BASE_DIR = Path(__file__).resolve().parent.parent
-STORE_DIR = BASE_DIR / "sessions" / "lazy"
+
+from modules.loop import paths as paths_leaf  # noqa: E402
+
+STORE_DIR = paths_leaf.STORE_DIR
 SESSIONS_DIR = BASE_DIR / "sessions"
 
 EXPLORATION_NODE_KINDS = ("goal", "intent", "fact", "finding", "hint", "constraint")
@@ -446,11 +447,10 @@ def mediation_feedback():
 
 
 def _restrict_file(path: Path) -> None:
-    """Best-effort chmod 600 on a secret-bearing file; never raises."""
-    try:
-        os.chmod(path, 0o600)
-    except OSError:
-        pass
+    """Best-effort chmod 600 on a secret-bearing file (leaf shim)."""
+    from modules.loop.paths import restrict_file
+
+    restrict_file(path)
 
 
 def wake_task(task_id: str) -> None:
@@ -704,30 +704,22 @@ TOOL_DEFAULTS: dict[str, dict] = {
 
 
 def _now() -> float:
-    """Return current epoch seconds."""
-    return time.time()
+    """Return current epoch seconds (leaf shim)."""
+    from modules.loop.paths import now_epoch
+
+    return now_epoch()
 
 
 def _store_path(name: str) -> Path:
-    """Return JSON store path, ensuring the directory exists.
+    """Return JSON store path via the leaf resolver (single seam home).
 
-    The store name is resolved against the store directory with a
-    realpath containment guard so a task-supplied identifier can never
-    point outside ``STORE_DIR``.
+    Delegates to :func:`modules.loop.paths.store_path` so the loop and
+    the extracted stores share one containment guard and one patch
+    seam; redirecting state in tests patches the leaf attributes.
     """
-    STORE_DIR.mkdir(parents=True, exist_ok=True)
-    try:
-        os.chmod(STORE_DIR, 0o700)
-    except OSError:
-        pass
-    base_real = os.path.realpath(str(STORE_DIR))
-    candidate = os.path.realpath(os.path.join(base_real, str(name)))
-    if not candidate.startswith(base_real + os.sep):
-        raise ValueError(f"store path escapes the store directory: {name!r}")
-    path = Path(candidate)
-    if path.exists():
-        _restrict_file(path)
-    return path
+    from modules.loop.paths import store_path
+
+    return store_path(name)
 
 
 _LEASE_LOCK = threading.Lock()
@@ -856,24 +848,22 @@ def _read_jsonl(path: Path, limit: int = 0) -> list[dict]:
 
 
 def _load_json(path: Path, default: dict) -> dict:
-    """Load JSON mapping from path or return default copy.
+    """Load JSON mapping from path or return default copy (leaf shim)."""
+    from modules.loop.paths import load_json
 
-    Delegates to :func:`core.atomic_store.load_json` (fail-soft with a
-    debug log so hidden state corruption is observable).
-    """
-    return atomic_store_load_json(path, default)
+    return load_json(path, default)
 
 
 def _save_json(path: Path, payload: dict) -> None:
-    """Atomically persist payload to path.
+    """Atomically persist payload to path (leaf shim).
 
-    Delegates to :func:`core.atomic_store.save_json`: each write uses its
-    own process/thread-scoped temp file and an atomic replace, so a reader
-    never sees a torn file. This guarantees atomicity, not isolation: a
-    read-modify-write that must not lose a concurrent writer's update
-    belongs inside a cross-process lock (see ``ExplorationGraph._commit``).
+    Atomicity, not isolation: a read-modify-write that must not lose a
+    concurrent writer's update belongs inside
+    :func:`core.atomic_store.update_json` (see ``ExplorationGraph._commit``).
     """
-    atomic_store_save_json(path, payload)
+    from modules.loop.paths import save_json
+
+    save_json(path, payload)
 
 
 def _slug(value: str) -> str:
@@ -1050,8 +1040,6 @@ class AssetNode:
     tested: bool = False
     created: float = field(default_factory=_now)
     meta: dict = field(default_factory=dict)
-
-
 
 
 class AssetGraph:
@@ -2927,12 +2915,6 @@ class RuntimeTracker:
         sched = record.setdefault("sched", {})
         sched["last_trigger"] = max(int(sched.get("last_trigger", 0)), int(trigger_id))
         self._store._persist()
-
-
-
-
-
-
 
 
 def _payload_scope_items() -> list[dict]:
@@ -7750,8 +7732,6 @@ class EvidenceStore:
         return str(dest)
 
 
-
-
 class LlmPool:
     """Optional LLM chain with failover + usage ledger like llmpool/llmrec.
 
@@ -8230,8 +8210,6 @@ class LlmPool:
         return int(payload["context_chars"])
 
 
-
-
 class SideQuestions:
     """Bounded side-question Q&A over task context like sidequestion/.
 
@@ -8306,8 +8284,6 @@ class SideQuestions:
         return seen
 
 
-
-
 class TaskArchive:
     """Task snapshot vault like task_archives: save/list/restore/stats."""
 
@@ -8336,7 +8312,7 @@ class TaskArchive:
         """Return archive snapshots with task + node counts."""
         out = []
         try:
-            paths = sorted(STORE_DIR.glob("archive_*.json"))
+            paths = sorted(paths_leaf.STORE_DIR.glob("archive_*.json"))
         except OSError:
             return []
         for path in paths[-50:]:
@@ -8425,10 +8401,6 @@ class TaskArchive:
         """Aggregate counts across archives like archive aggregate stats."""
         items = self.list()
         return {"archives": len(items), "nodes": sum(i.get("nodes", 0) for i in items)}
-
-
-
-
 
 
 class TaskChat:

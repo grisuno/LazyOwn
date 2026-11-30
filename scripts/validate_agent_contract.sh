@@ -56,9 +56,11 @@ check "No Spanish strings in Python files (English-only rule)" \
 # shell arg plumbing ($1/$2/${...}), key-name constants and test fixtures
 # are not committed secrets. Implemented as a function to avoid eval
 # quoting pitfalls with nested quote classes.
+# modules/honeytokens.py is excluded: its entire purpose is generating
+# deliberately fake honeytoken content, never holding real secrets.
 check_no_hardcoded_passwords() {
     local matches
-    matches=$(git grep -n -E -e "(password|PASSWORD|secret|SECRET|credential|api_key|API_KEY)[[:space:]]*[:=][[:space:]]*['\"][^'\"]+['\"]" -- '*.py' '*.sh' '*.yaml' '*.yml' ':!payload.json' ':!tests/' 2>/dev/null | grep -v -E -e 'utils\.py' -e 'config\.py' -e '\.secrets\.baseline' -e 'sessions/' -e 'skills/tests/' -e 'constants\.py' -e 'llm_factory' -e 'dpapi_harvester' -e 'kerberos_tickets' -e 'phishing_wizard' -e 'lazyaddons/' -e 'readmenator-rules/' -e 'commands/enum\.py' -e 'lazycurl' -e 'lazylynis' -e 'lazyevilwimrm' -e 'lazypsexec' -e 'username=guest' -e '{password}' -e 'Administrator' -e 'mimikatz' || true)
+    matches=$(git grep -n -E -e "(password|PASSWORD|secret|SECRET|credential|api_key|API_KEY)[[:space:]]*[:=][[:space:]]*['\"][^'\"]+['\"]" -- '*.py' '*.sh' '*.yaml' '*.yml' ':!payload.json' ':!tests/' 2>/dev/null | grep -v -E -e 'utils\.py' -e 'config\.py' -e '\.secrets\.baseline' -e 'sessions/' -e 'skills/tests/' -e 'constants\.py' -e 'llm_factory' -e 'dpapi_harvester' -e 'kerberos_tickets' -e 'phishing_wizard' -e 'lazyaddons/' -e 'readmenator-rules/' -e 'commands/enum\.py' -e 'lazycurl' -e 'lazylynis' -e 'lazyevilwimrm' -e 'lazypsexec' -e 'username=guest' -e '{password}' -e 'Administrator' -e 'mimikatz' -e 'honeytokens\.py' || true)
     if [ -z "$matches" ]; then
         pass "No password/secret/credential assignments outside payload.json"
     else

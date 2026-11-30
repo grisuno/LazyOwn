@@ -14,6 +14,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from modules.loop import paths as loop_paths
+
 CANNED_MATCH = {
     "cve": "CVE-2021-44228",
     "heat": "hot",
@@ -55,11 +57,10 @@ class _Assets:
 @pytest.fixture()
 def trigger_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     """Trigger store, graph and assets isolated under tmp_path with canned matches."""
-    import modules.lazy_loop as loop
     import modules.loop_triggers as triggers
     import modules.world_model as world_module
 
-    monkeypatch.setattr(loop, "_store_path", lambda name: tmp_path / name)
+    monkeypatch.setattr(loop_paths, "store_path", lambda name: tmp_path / name)
     monkeypatch.setattr(world_module, "get_world_model", lambda: {"hosts": {}})
 
     def fake_hot_matches(services, allow_network=False):
@@ -89,11 +90,10 @@ def test_cve_hot_hint_proposed_once_per_signature(trigger_env) -> None:
 
 def test_changed_banner_refires_the_hint(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A new version banner is new evidence: the hint queues again."""
-    import modules.lazy_loop as loop
     import modules.loop_triggers as triggers
     import modules.world_model as world_module
 
-    monkeypatch.setattr(loop, "_store_path", lambda name: tmp_path / name)
+    monkeypatch.setattr(loop_paths, "store_path", lambda name: tmp_path / name)
     monkeypatch.setattr(world_module, "get_world_model", lambda: {"hosts": {}})
     state = {"version": CANNED_MATCH["version"]}
 
@@ -134,11 +134,10 @@ def test_prune_drops_expired_fingerprints() -> None:
 
 def test_hint_ttl_expires_and_refires(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """After the repeat window the same candidate is proposed again."""
-    import modules.lazy_loop as loop
     import modules.loop_triggers as triggers
     import modules.world_model as world_module
 
-    monkeypatch.setattr(loop, "_store_path", lambda name: tmp_path / name)
+    monkeypatch.setattr(loop_paths, "store_path", lambda name: tmp_path / name)
     monkeypatch.setattr(world_module, "get_world_model", lambda: {"hosts": {}})
     monkeypatch.setattr("modules.lazy_cve_feed.hot_matches", lambda services, allow_network=False: [dict(CANNED_MATCH)])
     monkeypatch.setattr(triggers, "HINT_REPEAT_TTL_SEC", 0.0)
@@ -155,11 +154,10 @@ def test_hint_store_written_under_loop_stores(tmp_path: Path, monkeypatch: pytes
     """Fingerprints persist beside the loop stores and dedupe across calls."""
     import json
 
-    import modules.lazy_loop as loop
     import modules.loop_triggers as triggers
     import modules.world_model as world_module
 
-    monkeypatch.setattr(loop, "_store_path", lambda name: tmp_path / name)
+    monkeypatch.setattr(loop_paths, "store_path", lambda name: tmp_path / name)
     monkeypatch.setattr(world_module, "get_world_model", lambda: {"hosts": {}})
     monkeypatch.setattr("modules.lazy_cve_feed.hot_matches", lambda services, allow_network=False: [dict(CANNED_MATCH)])
     store = triggers.TriggerStore("")

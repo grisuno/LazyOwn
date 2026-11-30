@@ -151,7 +151,6 @@ def parse_atomic_line(line: str) -> dict[str, Any]:
 
 def _resolver():
     """Import the singleton resolver lazily to keep CLI boot fast."""
-    sys.path.insert(0, str(_BASE_DIR / "modules"))
     from atomic_resolver import get_resolver
 
     return get_resolver()
@@ -306,7 +305,7 @@ def run_atomic_tests(params: dict[str, Any], line: str, shell: Any = None) -> in
 
     if platform:
         try:
-            from atomic_resolver import normalize_platform
+            from modules.atomic_resolver import normalize_platform
 
             platform = normalize_platform(platform)
         except ValueError as exc:

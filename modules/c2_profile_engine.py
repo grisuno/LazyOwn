@@ -477,7 +477,7 @@ class HttpProfile:
         """
         result = body
         if self.wrap_prefix and result.startswith(self.wrap_prefix):
-            result = result[len(self.wrap_prefix):]
+            result = result[len(self.wrap_prefix) :]
         if self.wrap_suffix and result.endswith(self.wrap_suffix):
             result = result[: -len(self.wrap_suffix)]
         return result

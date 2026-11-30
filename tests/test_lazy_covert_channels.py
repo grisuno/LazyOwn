@@ -195,6 +195,7 @@ class TestDoHBeacon:
 
     def test_uri_and_ua_rotation(self, monkeypatch):
         beacon = self._beacon(
+            resolver_url="https://resolver.example.com",
             uri_pool=["/a", "/b"],
             user_agents=["UA1", "UA2"],
         )
@@ -213,6 +214,29 @@ class TestDoHBeacon:
         monkeypatch.setattr(requests_lib(), "get", fake_get)
         beacon.send_result("id", "output", 0)
         assert any("/a" in url for url in urls) or any("/b" in url for url in urls)
+
+    def test_declared_resolver_path_stays_verbatim(self, monkeypatch):
+        """A resolver that already declares its JSON path is never rewritten."""
+        beacon = self._beacon(
+            resolver_url="https://dns.google/resolve",
+            uri_pool=["/a", "/b"],
+        )
+        urls: list[str] = []
+
+        class FakeResponse:
+            status_code = 200
+
+            def json(self):
+                return {"Status": 0, "Answer": []}
+
+        def fake_get(url, **kwargs):
+            urls.append(url)
+            return FakeResponse()
+
+        monkeypatch.setattr(requests_lib(), "get", fake_get)
+        beacon.send_result("id", "output", 0)
+        assert all(url.startswith("https://dns.google/resolve") for url in urls)
+        assert not any("/a" in url or "/b" in url for url in urls)
 
     def test_proxy_forwarded(self, monkeypatch):
         beacon = self._beacon(proxy="socks5://127.0.0.1:9050")

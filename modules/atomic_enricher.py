@@ -321,7 +321,9 @@ if __name__ == "__main__":
     import argparse
     import sys
 
-    sys.path.insert(0, str(Path(__file__).parent))
+    _ENRICHER_ROOT = str(Path(__file__).resolve().parent.parent)
+    if _ENRICHER_ROOT not in sys.path:
+        sys.path.insert(0, _ENRICHER_ROOT)
 
     parser = argparse.ArgumentParser(description="Atomic Red Team technique enricher")
     sub = parser.add_subparsers(dest="cmd")

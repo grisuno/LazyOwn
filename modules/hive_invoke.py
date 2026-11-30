@@ -51,8 +51,7 @@ def _get_toposwarm():
     global _toposwarm_bridge
     if _toposwarm_bridge is None:
         try:
-            sys.path.insert(0, str(Path(__file__).parent))
-            from toposwarm_bridge import get_bridge
+            from modules.toposwarm_bridge import get_bridge
 
             _toposwarm_bridge = get_bridge()
         except ImportError:

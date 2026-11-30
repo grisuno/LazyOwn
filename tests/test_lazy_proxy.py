@@ -10,14 +10,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from modules.lazy_proxy import ProxyController, env_for_ca
+from modules.loop import paths as loop_paths  # noqa: E402
 
 
 def _patched_engine(tmp_path, monkeypatch):
-    import modules.lazy_loop as loop
     from modules.lazy_engine import LazyEngine
 
-    monkeypatch.setattr(loop, "STORE_DIR", tmp_path)
-    monkeypatch.setattr(loop, "_store_path", lambda name: tmp_path / name)
+    monkeypatch.setattr(loop_paths, "STORE_DIR", tmp_path)
+    monkeypatch.setattr(loop_paths, "store_path", lambda name: tmp_path / name)
     return LazyEngine()
 
 

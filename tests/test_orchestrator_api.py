@@ -15,17 +15,17 @@ from flask import Flask
 
 from core.api_authz import ApiAuthzConfig, ApiKeyStore, create_api_token
 from lazyc2.blueprints.orchestrator import orchestrator_bp
+from modules.loop import paths as loop_paths
 
 
 @pytest.fixture()
 def orchestrator_client(tmp_path: Path, monkeypatch):
     """Flask test client with isolated orchestrator state and API key."""
-    import modules.lazy_loop as loop
 
     sessions = tmp_path / "sessions"
     sessions.mkdir()
-    monkeypatch.setattr(loop, "STORE_DIR", sessions)
-    monkeypatch.setattr(loop, "_store_path", lambda name: sessions / name)
+    monkeypatch.setattr(loop_paths, "STORE_DIR", sessions)
+    monkeypatch.setattr(loop_paths, "store_path", lambda name: sessions / name)
 
     store = ApiKeyStore(config=ApiAuthzConfig(api_keys_path=str(tmp_path / "api_keys.json")))
     token = create_api_token(store, tenant_id="test-tenant", label="pytest")

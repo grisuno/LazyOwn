@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import pytest
 
+from modules.loop import paths as loop_paths
+
 
 def test_technique_intent_classification():
     """Only technique objectives match; exploitation and recon do not."""
@@ -38,8 +40,8 @@ def worker_env(tmp_path, monkeypatch):
     import modules.lazy_loop as loop
     from modules.lazy_engine import LazyEngine
 
-    monkeypatch.setattr(loop, "STORE_DIR", tmp_path)
-    monkeypatch.setattr(loop, "_store_path", lambda name: tmp_path / name)
+    monkeypatch.setattr(loop_paths, "STORE_DIR", tmp_path)
+    monkeypatch.setattr(loop_paths, "store_path", lambda name: tmp_path / name)
     monkeypatch.setattr(core_config, "load_payload", lambda *a, **k: {})
     engine = LazyEngine()
     task_id = engine.create_task("killchain all on 172.17.0.2")["task_id"]

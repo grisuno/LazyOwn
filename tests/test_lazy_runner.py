@@ -16,15 +16,16 @@ from pathlib import Path
 
 import pytest
 
+from modules.loop import paths as loop_paths
+
 
 @pytest.fixture()
 def store(tmp_path, monkeypatch):
     """Sandbox the lazy store for every test in this module."""
     import core.config as core_config
-    import modules.lazy_loop as loop
 
-    monkeypatch.setattr(loop, "STORE_DIR", tmp_path)
-    monkeypatch.setattr(loop, "_store_path", lambda name: tmp_path / name)
+    monkeypatch.setattr(loop_paths, "STORE_DIR", tmp_path)
+    monkeypatch.setattr(loop_paths, "store_path", lambda name: tmp_path / name)
     monkeypatch.setattr(core_config, "load_payload", lambda *a, **k: {})
     return tmp_path
 
@@ -68,11 +69,10 @@ def test_loop_commands_share_the_runner():
 
 def test_run_loop_command_routes_through_run_loop(monkeypatch, tmp_path):
     import core.config as core_config
-    import modules.lazy_loop as loop
     import modules.lazy_runner as runner
 
-    monkeypatch.setattr(loop, "STORE_DIR", tmp_path)
-    monkeypatch.setattr(loop, "_store_path", lambda name: tmp_path / name)
+    monkeypatch.setattr(loop_paths, "STORE_DIR", tmp_path)
+    monkeypatch.setattr(loop_paths, "store_path", lambda name: tmp_path / name)
     monkeypatch.setattr(core_config, "load_payload", lambda *a, **k: {})
     bound: list[list[str]] = []
     runs: list[tuple] = []

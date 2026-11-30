@@ -37,9 +37,8 @@ from typing import Any
 log = logging.getLogger("ttpscope_bridge")
 
 _BASE_DIR = Path(__file__).resolve().parent.parent
-for _bootstrap_path in (str(_BASE_DIR), str(_BASE_DIR / "modules")):
-    if _bootstrap_path not in sys.path:
-        sys.path.insert(0, _bootstrap_path)
+if str(_BASE_DIR) not in sys.path:
+    sys.path.insert(0, str(_BASE_DIR))
 _INSTALL_DIR = _BASE_DIR / "external" / ".exploit" / "ttpscope"
 _BUILT_BIN = _INSTALL_DIR / "build" / "ttpscope"
 _SESSIONS_DIR = _BASE_DIR / "sessions"
@@ -675,8 +674,7 @@ def do_chain(object_id: str, platform: str = "linux", limit: int = 5) -> dict[st
     atomic_tests: list[dict[str, Any]] = []
     if clean.startswith("T"):
         try:
-            sys.path.insert(0, str(_BASE_DIR / "modules"))
-            from atomic_resolver import get_resolver
+            from modules.atomic_resolver import get_resolver
 
             resolver = get_resolver()
             atomic_tests = [t.to_dict() for t in resolver.list_for_technique(clean, platform=platform_norm)[:capped]]

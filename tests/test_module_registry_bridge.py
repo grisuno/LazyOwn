@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from modules.loop import paths as loop_paths  # noqa: E402
 from modules.module_registry import ModuleInfo, ModuleRegistry
 
 
@@ -106,8 +107,8 @@ def test_planner_appends_registry_candidates_last(tmp_path, monkeypatch):
     from modules.module_registry import ModuleRegistry as ModReg
 
     monkeypatch.setattr(ModReg, "get_instance", classmethod(lambda cls, base=None: registry), raising=False)
-    monkeypatch.setattr(loop, "STORE_DIR", tmp_path, raising=False)
-    monkeypatch.setattr(loop, "_store_path", lambda name: tmp_path / name, raising=False)
+    monkeypatch.setattr(loop_paths, "STORE_DIR", tmp_path, raising=False)
+    monkeypatch.setattr(loop_paths, "store_path", lambda name: tmp_path / name, raising=False)
     engine = type("EngineStub", (), {"assets": None, "store": None})()
     from modules.lazy_engine import LazyEngine
 

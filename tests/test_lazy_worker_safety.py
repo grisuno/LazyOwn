@@ -10,15 +10,16 @@ from __future__ import annotations
 
 import pytest
 
+from modules.loop import paths as loop_paths
+
 
 @pytest.fixture()
 def payload_store(tmp_path, monkeypatch):
     """Sandbox the lazy store and orchestrator config for a round."""
-    import modules.lazy_loop as loop
     from modules import orchestrator_config as config
 
-    monkeypatch.setattr(loop, "STORE_DIR", tmp_path)
-    monkeypatch.setattr(loop, "_store_path", lambda name: tmp_path / name)
+    monkeypatch.setattr(loop_paths, "STORE_DIR", tmp_path)
+    monkeypatch.setattr(loop_paths, "store_path", lambda name: tmp_path / name)
     monkeypatch.setattr(config, "_PATH", tmp_path / "payload.json", raising=False)
     config._invalidate()
     yield tmp_path
@@ -29,8 +30,8 @@ def _engine(tmp_path, monkeypatch):
     import modules.lazy_loop as loop
     from modules.lazy_engine import LazyEngine
 
-    monkeypatch.setattr(loop, "STORE_DIR", tmp_path)
-    monkeypatch.setattr(loop, "_store_path", lambda name: tmp_path / name)
+    monkeypatch.setattr(loop_paths, "STORE_DIR", tmp_path)
+    monkeypatch.setattr(loop_paths, "store_path", lambda name: tmp_path / name)
     return loop, LazyEngine()
 
 
@@ -108,8 +109,8 @@ def test_run_round_reuses_worker_pool(payload_store, monkeypatch):
     from modules import orchestrator_config as config
     from modules.lazy_engine import LazyEngine
 
-    monkeypatch.setattr(loop, "STORE_DIR", payload_store)
-    monkeypatch.setattr(loop, "_store_path", lambda name: payload_store / name)
+    monkeypatch.setattr(loop_paths, "STORE_DIR", payload_store)
+    monkeypatch.setattr(loop_paths, "store_path", lambda name: payload_store / name)
     config._invalidate()
     engine = LazyEngine()
     task_id = engine.create_task("gain initial access on 127.0.0.1")["task_id"]

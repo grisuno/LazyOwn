@@ -56,8 +56,6 @@ PROTECTED_ENDPOINTS: frozenset[str] = frozenset(
 PUBLIC_ENDPOINTS: frozenset[str] = frozenset(
     {
         "/command/<client_id>",
-        "/upload",
-        "/download_file",
         "/download/<path:file_path>",
         "/log/<path:data>",
         "/track/<short_url>",
@@ -70,6 +68,18 @@ PUBLIC_ENDPOINTS: frozenset[str] = frozenset(
         "/metrics",
     }
 )
+
+# Dual-channel file endpoints: anonymous POSTs must be rejected by the
+# in-function operator gate and/or the beacon HMAC signature guard, so the
+# route stays decorator-free while the channel itself is fail-closed.
+DUAL_CHANNEL_ENDPOINTS: frozenset[str] = frozenset(
+    {
+        "/upload",
+        "/download_file",
+    }
+)
+
+_DUAL_CHANNEL_GUARDS = frozenset({"_operator_gate", "_beacon_signature_guard"})
 
 
 def _route_decorators() -> dict[str, set[str]]:
@@ -115,6 +125,34 @@ def test_protected_endpoints_require_auth(routes):
 def test_public_endpoints_stay_open(routes):
     protected = [path for path in PUBLIC_ENDPOINTS if routes.get(path, set()) & _AUTH_DECORATORS]
     assert protected == [], f"public endpoints accidentally locked: {protected}"
+
+
+def test_dual_channel_endpoints_guard_anonymous_uploads():
+    """The shared file channels reject anonymous writes via in-function guards."""
+    tree = ast.parse(LAZYC2.read_text(encoding="utf-8"))
+    bodies: dict[str, list[str]] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            called: set[str] = set()
+            for sub in ast.walk(node):
+                if isinstance(sub, ast.Call) and isinstance(sub.func, ast.Name):
+                    called.add(sub.func.id)
+            for dec in node.decorator_list:
+                if (
+                    isinstance(dec, ast.Call)
+                    and isinstance(dec.func, ast.Attribute)
+                    and dec.func.attr == "route"
+                    and isinstance(dec.func.value, ast.Name)
+                    and dec.func.value.id == "app"
+                    and dec.args
+                    and isinstance(dec.args[0], ast.Constant)
+                    and dec.args[0].value in DUAL_CHANNEL_ENDPOINTS
+                ):
+                    bodies[node.name] = list(called)
+    missing = [
+        path for path in DUAL_CHANNEL_ENDPOINTS if not (set(bodies.get(path.strip("/"), [])) & _DUAL_CHANNEL_GUARDS)
+    ]
+    assert missing == [], f"dual-channel endpoints missing operator/beacon guards: {missing}"
 
 
 def test_all_protected_endpoints_exist(routes):

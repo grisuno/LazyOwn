@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+from modules.loop import paths as loop_paths  # noqa: E402
+
 
 def _tool_call(tool_id: str, name: str, arguments: dict) -> object:
     import json
@@ -41,10 +43,9 @@ def fake_model(script: list) -> object:
 
 
 def _sandbox(tmp_path, monkeypatch) -> None:
-    import modules.lazy_loop as loop
 
-    monkeypatch.setattr(loop, "STORE_DIR", tmp_path)
-    monkeypatch.setattr(loop, "_store_path", lambda name: tmp_path / name)
+    monkeypatch.setattr(loop_paths, "STORE_DIR", tmp_path)
+    monkeypatch.setattr(loop_paths, "store_path", lambda name: tmp_path / name)
 
 
 def _worker(loop, engine, task_id, graph):

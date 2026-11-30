@@ -56,8 +56,12 @@ class LazyCredsKbSpec(unittest.TestCase):
             self.assertIn(":", content[0])
 
     def test_export_rejects_bad_path(self):
-        result = lazy_creds.export_pairs("/definitely/not/a/dir/pairs.txt")
-        self.assertTrue(result["error"])
+        with tempfile.TemporaryDirectory() as tmp:
+            blocker = Path(tmp) / "occupied.txt"
+            blocker.write_text("not a directory", encoding="utf-8")
+            target = blocker / "subdir" / "pairs.txt"
+            result = lazy_creds.export_pairs(target)
+            self.assertTrue(result["error"])
 
 
 if __name__ == "__main__":

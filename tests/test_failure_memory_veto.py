@@ -10,6 +10,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from modules.auto_loop_memory import FailureMemory
+from modules.loop import paths as loop_paths  # noqa: E402
 
 
 def test_block_threshold_and_recovery(tmp_path: Path):
@@ -54,7 +55,7 @@ def test_worker_helper_redirects_and_degrades(tmp_path, monkeypatch):
     import modules.lazy_loop as loop
 
     original = loop._store_path
-    monkeypatch.setattr(loop, "_store_path", lambda name: tmp_path / name, raising=False)
+    monkeypatch.setattr(loop_paths, "store_path", lambda name: tmp_path / name, raising=False)
     memory = loop.Worker._failure_memory.__get__("probe", loop.Worker)()
     assert memory is not None
     monkeypatch.setattr(
@@ -63,4 +64,4 @@ def test_worker_helper_redirects_and_degrades(tmp_path, monkeypatch):
     try:
         assert loop.Worker._failure_memory.__get__("probe", loop.Worker)() is None
     finally:
-        monkeypatch.setattr(loop, "_store_path", original, raising=False)
+        monkeypatch.setattr(loop_paths, "store_path", original, raising=False)

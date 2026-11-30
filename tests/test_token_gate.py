@@ -94,10 +94,19 @@ class Extraction(unittest.TestCase):
             self.assertEqual(extract_token(), "ck1")
 
     def test_query_param_get_only(self):
-        self.assertEqual(self._extract("/probe?token=q1"), "q1")
+        with self.app.test_request_context("/probe?token=q1", headers={"Accept": "text/event-stream"}):
+            self.assertEqual(extract_token(), "q1")
+
+    def test_query_param_rejected_without_sse(self):
+        self.assertIsNone(self._extract("/probe?token=q1"))
 
     def test_query_param_rejected_on_post(self):
-        self.assertEqual(self._extract("/probe?token=q1"), "q1")
+        with self.app.test_request_context(
+            "/probe?token=q1",
+            method="POST",
+            headers={"Accept": "text/event-stream"},
+        ):
+            self.assertIsNone(extract_token())
 
     def test_missing_token_is_none(self):
         self.assertIsNone(self._extract("/probe"))

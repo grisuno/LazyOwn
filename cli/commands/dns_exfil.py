@@ -175,8 +175,7 @@ class DNSExfilCommandSet(LazyOwnCommandSet):
         if flush:
             summary = manager.flush_queue()
             print_msg(
-                f"Flush: {summary['retried']} retried, {summary['uploaded']} uploaded,"
-                f" {summary['kept']} kept in queue"
+                f"Flush: {summary['retried']} retried, {summary['uploaded']} uploaded, {summary['kept']} kept in queue"
             )
             return
 

@@ -49,5 +49,11 @@ def test_pre_commit_mypy_rev_matches_dev_pin() -> None:
 
 def test_lint_workflow_installs_dev_requirements() -> None:
     text = (ROOT / ".github/workflows/lint.yml").read_text(encoding="utf-8")
-    assert "requirements-dev.txt" in text
+    # The workflow runs every tool inside the sandbox image; the dev
+    # toolchain pin lives in the image build (single source), so the
+    # lint workflow must reference the wrapper and the Dockerfile must
+    # install requirements-dev.txt.
+    assert "scripts/ci_docker.sh" in text
     assert not re.search(r"pip install\s+[\"']?ruff==", text)
+    sandbox = (ROOT / "Dockerfile.sandbox").read_text(encoding="utf-8")
+    assert "requirements-dev.txt" in sandbox

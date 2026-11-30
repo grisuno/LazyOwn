@@ -14,14 +14,15 @@ from types import SimpleNamespace
 
 import modules.atomic_exploit_bridge as bridge
 import modules.lazy_loop as loop
+from modules.loop import paths as loop_paths
 from modules.loop.worker_lazymode import _member_sizes_b
 
 
 def _sandbox(tmp_path, monkeypatch):
     """Redirect loop persistence into a scratch directory."""
-    monkeypatch.setattr(loop, "STORE_DIR", tmp_path)
+    monkeypatch.setattr(loop_paths, "STORE_DIR", tmp_path)
     monkeypatch.setattr(loop, "SESSIONS_DIR", tmp_path, raising=False)
-    monkeypatch.setattr(loop, "_store_path", lambda name: tmp_path / name)
+    monkeypatch.setattr(loop_paths, "store_path", lambda name: tmp_path / name)
 
 
 def _retester(tmp_path, monkeypatch, task="tx"):

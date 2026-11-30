@@ -102,9 +102,13 @@ def _parse_entry(name: str, data: Any) -> tuple[str, EdrProfile | None]:
         service=str(data["service"]),
         verify_cmd=str(data["verify_cmd"]),
         uninstall_cmd=str(data["uninstall_cmd"]),
-        manager_image=str(data.get("manager", {}).get("image", "") or "") if isinstance(data.get("manager"), dict) else "",
+        manager_image=str(data.get("manager", {}).get("image", "") or "")
+        if isinstance(data.get("manager"), dict)
+        else "",
         manager_container=(
-            str(data.get("manager", {}).get("container_name", "") or "") if isinstance(data.get("manager"), dict) else ""
+            str(data.get("manager", {}).get("container_name", "") or "")
+            if isinstance(data.get("manager"), dict)
+            else ""
         ),
         manager_ports=tuple(str(port) for port in ports),
         processes=tuple(str(proc) for proc in processes),

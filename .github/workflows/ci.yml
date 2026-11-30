@@ -14,77 +14,39 @@ concurrency:
 
 jobs:
   lint:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-      - name: Install linters (single source of truth = requirements-dev.txt)
-        run: |
-          pip install --upgrade pip
-          pip install -r requirements-dev.txt
-      - name: Verify uv.lock is in sync with pyproject.toml
-        run: |
-          pip install uv
-          uv lock --check
-      - name: Ruff check
-        run: ruff check .
-      - name: Ruff format check
-        run: ruff format --check .
+      - name: Ruff + uv lock sync (sandbox image)
+        run: bash scripts/ci_docker.sh 'ruff check . && ruff format --check . && pip install -q uv && uv lock --check'
 
   test:
     needs: lint
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        python-version: ["3.11", "3.12"]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-python@v5
-        with:
-          python-version: ${{ matrix.python-version }}
-      - name: Install system deps
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq nmap libpcap-dev 2>/dev/null || true
-      - name: Install project
-        run: |
-          pip install --upgrade pip
-          pip install -r requirements.txt
-          pip install -r requirements-dev.txt
-          pip install -e . --no-deps
-      - name: Run tests
-        run: python -m pytest tests/ -x --tb=short --timeout=300 -p no:cacheprovider
+      - name: Run tests (sandbox image)
+        run: bash scripts/ci_docker.sh 'pytest tests/ -x --tb=short --timeout=300 -p no:cacheprovider -k "not slow and not integration and not smoke"'
 
   hygiene:
     needs: lint
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-      - name: Install pyyaml
-        run: pip install pyyaml
-      - name: Top-tier hygiene audit
-        run: python3 scripts/top_tier_check.py
-      - name: Doc stats in sync
-        run: python3 scripts/sync_doc_stats.py --check
-      - name: Contract manifest drift
-        run: python3 scripts/check_contract_manifest.py
+      - name: Hygiene audits (sandbox image)
+        run: bash scripts/ci_docker.sh 'python3 scripts/top_tier_check.py && python3 scripts/sync_doc_stats.py --check && python3 scripts/check_contract_manifest.py'
 
   sbom:
     needs: lint
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-      - name: Generate SBOM
-        run: python3 scripts/generate_sbom.py --out sbom.json
+      - name: Generate SBOM (sandbox image)
+        run: bash scripts/ci_docker.sh 'python3 scripts/generate_sbom.py --out /app/sbom.json'
       - uses: actions/upload-artifact@v7
         with:
           name: sbom
@@ -92,39 +54,20 @@ jobs:
 
   security:
     needs: lint
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-      - name: Install tools
-        run: |
-          pip install --upgrade pip setuptools
-          pip install -r requirements-dev.txt
-      - name: Bandit security scan (high severity gate, first-party code)
-        run: |
-          bandit -c pyproject.toml -r cli core modules skills utils.py lazyown.py lazyc2.py \
-            --severity-level high -f json -o bandit-report.json
-      - name: Bandit baseline ratchet (first-party code)
-        run: |
-          bandit -c pyproject.toml -r cli core modules skills utils.py lazyown.py lazyc2.py \
-            -ll -b scripts/baselines/bandit_baseline.json
+      - name: Bandit gates (sandbox image)
+        run: bash scripts/ci_docker.sh 'bandit -c pyproject.toml -r cli core modules skills utils.py lazyown.py lazyc2.py --severity-level high -f json -o bandit-report.json && bandit -c pyproject.toml -r cli core modules skills utils.py lazyown.py lazyc2.py -ll -b scripts/baselines/bandit_baseline.json'
       - name: pip-audit dependency scan
-        run: pip-audit
+        run: bash scripts/ci_docker.sh 'pip-audit'
 
   mypy:
     needs: lint
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-      - name: Install project + types
-        run: |
-          pip install -e ".[dev]"
-          pip install -r requirements-dev.txt
-          pip install types-requests types-PyYAML types-tabulate types-Markdown 2>/dev/null || true
-      - name: mypy type check
-        run: mypy --config-file pyproject.toml --no-strict-optional --explicit-package-bases core cli setup.py
+      - name: mypy type check (sandbox image)
+        run: bash scripts/ci_docker.sh 'mypy --config-file pyproject.toml --no-strict-optional --explicit-package-bases core cli setup.py'

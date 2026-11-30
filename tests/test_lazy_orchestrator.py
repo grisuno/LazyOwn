@@ -11,14 +11,15 @@ import json
 
 import pytest
 
+from modules.loop import paths as loop_paths
+
 
 @pytest.fixture()
 def sandbox(tmp_path, monkeypatch):
     """Sandbox the lazy store for every test in this module."""
-    import modules.lazy_loop as loop
 
-    monkeypatch.setattr(loop, "STORE_DIR", tmp_path)
-    monkeypatch.setattr(loop, "_store_path", lambda name: tmp_path / name)
+    monkeypatch.setattr(loop_paths, "STORE_DIR", tmp_path)
+    monkeypatch.setattr(loop_paths, "store_path", lambda name: tmp_path / name)
     return tmp_path
 
 
@@ -178,12 +179,11 @@ def test_auto_verb_enable_disable_and_custom(payload_store):
 
 def test_engine_respects_disabled_workers(payload_store, tmp_path, monkeypatch):
     """Disabling the workers stage pauses frontier execution."""
-    import modules.lazy_loop as loop
     from modules import orchestrator_config as config
     from modules.lazy_engine import LazyEngine
 
-    monkeypatch.setattr(loop, "STORE_DIR", tmp_path)
-    monkeypatch.setattr(loop, "_store_path", lambda name: tmp_path / name)
+    monkeypatch.setattr(loop_paths, "STORE_DIR", tmp_path)
+    monkeypatch.setattr(loop_paths, "store_path", lambda name: tmp_path / name)
     engine = LazyEngine()
     task_id = engine.create_task("gain initial access on 127.0.0.1")["task_id"]
     engine.add_intent(task_id, "probe 127.0.0.1")

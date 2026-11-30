@@ -7,6 +7,7 @@ learn the golden path before your first live engagement.
 | Walkthrough | Target | Covers |
 |-------------|--------|--------|
 | [htb-lame-walkthrough.md](htb-lame-walkthrough.md) | HackTheBox **Lame** (retired, Linux) | wizard, golden path, SMB enum, exploit, shell, loot |
+| [apt29-windows-walkthrough.md](apt29-windows-walkthrough.md) | **APT29** emulation against an isolated Windows estate | winbox lab, APT playbook, atomic emulation, detection validation, cleanup |
 
 Conventions used in every walkthrough:
 

@@ -11,6 +11,8 @@ from pathlib import Path
 
 import pytest
 
+from modules.loop import paths as loop_paths
+
 ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -142,8 +144,8 @@ def test_engine_uses_profile_limits(payload_store, monkeypatch, tmp_path):
     """Given the gym profile, When the engine starts, Then its limits follow the YAML."""
     import modules.lazy_loop as loop
 
-    monkeypatch.setattr(loop, "STORE_DIR", tmp_path)
-    monkeypatch.setattr(loop, "_store_path", lambda name: tmp_path / name)
+    monkeypatch.setattr(loop_paths, "STORE_DIR", tmp_path)
+    monkeypatch.setattr(loop_paths, "store_path", lambda name: tmp_path / name)
     engine = loop.LazyLoopEngine()
     engine.apply_profile("gym")
     assert engine.profile_name == "gym"

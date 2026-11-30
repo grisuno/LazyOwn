@@ -6,6 +6,7 @@ import pytest
 
 from modules.lazy_engine import LazyEngine
 from modules.lazy_loop import ExplorationGraph
+from modules.loop import paths as loop_paths
 
 
 def _stub_executor(command: str) -> str:
@@ -32,11 +33,12 @@ def _no_llm(monkeypatch):
 
 @pytest.fixture()
 def engine(tmp_path, monkeypatch):
-    import modules.lazy_loop as loop
     import modules.lazy_loop as shim
 
-    monkeypatch.setattr(loop, "STORE_DIR", tmp_path)
-    monkeypatch.setattr(loop, "_store_path", lambda name: (tmp_path.mkdir(exist_ok=True) if False else tmp_path) / name)
+    monkeypatch.setattr(loop_paths, "STORE_DIR", tmp_path)
+    monkeypatch.setattr(
+        loop_paths, "store_path", lambda name: (tmp_path.mkdir(exist_ok=True) if False else tmp_path) / name
+    )
     monkeypatch.setattr(shim, "STORE_DIR", tmp_path, raising=False)
     eng = LazyEngine()
     return eng

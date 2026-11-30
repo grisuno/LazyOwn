@@ -10,15 +10,17 @@ from __future__ import annotations
 import datetime
 import json
 
+from modules.loop import paths as loop_paths  # noqa: E402
+
 
 def _patched_engine(tmp_path, monkeypatch):
     """Return an engine whose stores live entirely under tmp_path."""
     import modules.lazy_loop as loop
     from modules.lazy_engine import LazyEngine
 
-    monkeypatch.setattr(loop, "STORE_DIR", tmp_path)
+    monkeypatch.setattr(loop_paths, "STORE_DIR", tmp_path)
     monkeypatch.setattr(loop, "SESSIONS_DIR", tmp_path)
-    monkeypatch.setattr(loop, "_store_path", lambda name: tmp_path / name)
+    monkeypatch.setattr(loop_paths, "store_path", lambda name: tmp_path / name)
     return LazyEngine()
 
 

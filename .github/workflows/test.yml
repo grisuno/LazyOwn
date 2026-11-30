@@ -11,31 +11,17 @@ permissions:
 
 jobs:
   pytest:
-    name: pytest ${{ matrix.python-version }}
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        python-version: ['3.11', '3.12']
+    name: pytest (sandbox image)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-python@v5
-        with:
-          python-version: ${{ matrix.python-version }}
-          cache: pip
-      - name: Install system deps
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq nmap libpcap-dev
-      - name: Install dev deps
-        run: |
-          pip install --upgrade pip
-          pip install -r requirements.txt
-          pip install -r requirements-dev.txt
-          pip install -e . --no-deps
+      # Host parity: the suite runs inside the same Docker image the local
+      # loop uses (single Debian Python, preinstalled dev tooling), so the
+      # 3.11/3.12 runner matrix no longer applies.
       - name: Collect tests
-        run: pytest --collect-only -q
+        run: bash scripts/ci_docker.sh 'pytest --collect-only -q'
       - name: Run tests
-        run: pytest -q --tb=short -x -k "not slow and not integration and not smoke" --cov=lazyown --cov=cli --cov=core --cov=lazyc2 --cov=modules --cov=skills --cov-report=term --cov-fail-under=1
+        run: bash scripts/ci_docker.sh 'pytest -q --tb=short -x -k "not slow and not integration and not smoke" --cov=lazyown --cov=cli --cov=core --cov=lazyc2 --cov=modules --cov=skills --cov-report=term --cov-fail-under=1'
       - name: Real-process smoke (spawns lazyc2.py)
-        run: pytest -m smoke tests/test_c2_process_smoke.py -v --tb=short --timeout=180 -p no:cacheprovider
+        run: bash scripts/ci_docker.sh 'pytest -m smoke tests/test_c2_process_smoke.py -v --tb=short --timeout=180 -p no:cacheprovider'

@@ -3,8 +3,12 @@ import os
 import re
 import sys
 
-from ai_model import AIModel
-from llm_factory import BACKEND_GROQ, BACKEND_OLLAMA, get_llm_backend
+try:
+    from modules.ai_model import AIModel
+    from modules.llm_factory import BACKEND_GROQ, BACKEND_OLLAMA, get_llm_backend
+except ImportError:
+    from ai_model import AIModel
+    from llm_factory import BACKEND_GROQ, BACKEND_OLLAMA, get_llm_backend
 
 _PROVIDER_ALIAS = {
     "groq": BACKEND_GROQ,

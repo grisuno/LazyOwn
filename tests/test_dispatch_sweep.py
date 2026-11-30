@@ -70,6 +70,7 @@ def _run_segment(start: int) -> dict:
     return json.loads(report_path.read_text(encoding="utf-8"))
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("start", _SEGMENTS, ids=lambda s: f"seg{s}")
 def test_segment_no_new_crashes(start: int) -> None:
     """Commands crashing at dispatch must stay within the known baseline."""

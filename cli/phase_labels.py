@@ -19,6 +19,7 @@ PHASE_LABELS: dict[str, str] = {
     "lateral": "Lateral Movement",
     "exfil": "Exfiltration",
     "c2": "Command & Control",
+    "ai": "AI",
     "report": "Reporting",
     "misc": "Miscellaneous",
     "diagnostics": "Diagnostics",

@@ -18,7 +18,13 @@ if [ "${GITHUB_ACTIONS:-}" = "true" ]; then
     BUILD_ARGS+=(--cache-from type=gha --cache-to type=gha,mode=max)
 fi
 BUILD_ARGS+=(.)
-docker build "${BUILD_ARGS[@]}" > /tmp/opencode/ci_docker_build.log 2>&1 || { tail -20 /tmp/opencode/ci_docker_build.log; exit 1; }
+BUILD_LOG="$(mktemp)"
+if ! docker build "${BUILD_ARGS[@]}" > "$BUILD_LOG" 2>&1; then
+    tail -20 "$BUILD_LOG"
+    rm -f "$BUILD_LOG"
+    exit 1
+fi
+rm -f "$BUILD_LOG"
 
 docker run --rm --entrypoint bash --ulimit nofile=65536:65536 -v "$PWD:/app" -w /app "$IMAGE" -c '
   git config --global --add safe.directory /app 2>/dev/null || true

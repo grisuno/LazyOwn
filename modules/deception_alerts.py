@@ -32,12 +32,13 @@ LAYERS = ("honeytoken", "decoy", "tarpit")
 SEVERITIES = ("info", "medium", "high", "critical")
 
 DEFAULT_COOLDOWN_SEC = 60.0
+DEFAULT_GLOBAL_ALERTS_PER_MINUTE = 20
 
 _SEVERITY_ORDER = {name: index for index, name in enumerate(SEVERITIES)}
 
 _LOCK = threading.Lock()
 _LAST_SEEN: dict[str, float] = {}
-_STATE: dict[str, Any] = {"counters": {}}
+_STATE: dict[str, Any] = {"counters": {}, "emitted": []}
 
 
 def config() -> dict[str, Any]:
@@ -173,7 +174,23 @@ def emit_alert(
         if now - last < cooldown:
             _STATE["counters"][key] = int(_STATE["counters"].get(key, 0)) + 1
             return False
+        # Global rate cap on top of the per-peer cooldown: a crawler with
+        # rotating IPs never trips the per-(layer, source, peer) cooldown,
+        # so without this the operator channel gets one alert per IP.
+        cap = DEFAULT_GLOBAL_ALERTS_PER_MINUTE
+        try:
+            cap = max(
+                1,
+                int(cfg.get("alerts_per_minute", DEFAULT_GLOBAL_ALERTS_PER_MINUTE) or DEFAULT_GLOBAL_ALERTS_PER_MINUTE),
+            )
+        except (TypeError, ValueError):
+            pass
+        recent = [stamp for stamp in _STATE["emitted"] if now - stamp < 60.0]
+        if len(recent) >= cap:
+            _STATE["counters"][key] = int(_STATE["counters"].get(key, 0)) + 1
+            return False
         _LAST_SEEN[key] = now
+        _STATE["emitted"] = recent + [now]
         if len(_LAST_SEEN) > 512:
             oldest = sorted(_LAST_SEEN.items(), key=lambda item: item[1])[:256]
             for stale_key, _stamp in oldest:

@@ -1007,7 +1007,8 @@ SCHEMA: dict[str, FieldSpec] = {
             long_help=(
                 "Disabled by default: new operators are created by an admin "
                 "through the user management panel. When enabled, new "
-                "registrants always get the default operator role."
+                "registrants always get the default viewer role (read-only; "
+                "an admin promotes them)."
             ),
             example="False",
             category="c2",
@@ -1060,6 +1061,21 @@ SCHEMA: dict[str, FieldSpec] = {
             ),
             example="False",
             category="c2",
+        ),
+        _spec(
+            "cloud_exfil",
+            FieldKind.OPAQUE,
+            {},
+            "Cloud exfiltration section (provider, tokens, queue directory).",
+            long_help=(
+                "Free-form section managed by the cloud exfil provider "
+                "surfaces: enabled, provider (dropbox, gdrive, onedrive), "
+                "per-provider tokens and queue_dir. Tokens are operator "
+                "supplied and never hardcoded; the queue drains to the "
+                "configured provider when it is reachable."
+            ),
+            example='{"enabled": false, "provider": "dropbox", "queue_dir": "sessions/exfil_queue"}',
+            category="exfil",
         ),
         _spec(
             "auto_privesc_on_checkin",

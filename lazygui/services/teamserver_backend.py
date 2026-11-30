@@ -194,7 +194,7 @@ class TeamserverBackend(Backend):
         if self._consecutive_failures <= 0:
             return
         interval = min(
-            self._constants.timing.teamserver_poll_interval_ms * (2 ** self._consecutive_failures),
+            self._constants.timing.teamserver_poll_interval_ms * (2**self._consecutive_failures),
             self._constants.timing.poll_backoff_max_ms,
         )
         self._set_poll_interval(interval)
@@ -531,14 +531,33 @@ class TeamserverBackend(Backend):
 
     def _start_socketio(self) -> None:
         def _connect_sio() -> None:
+            import ssl as _ssl
+            from pathlib import Path as _Path
+
             import socketio
 
+            verify = bool(getattr(self._constants.network, "socketio_ssl_verify", True))
+            ssl_context: dict = {}
+            pin = bool(getattr(self._constants.network, "ssl_pin_local_cert", True))
+            if verify and pin:
+                cert = _Path.cwd() / "cert.pem"
+                if cert.is_file():
+                    # The lab C2 serves a self-signed cert: pin the local
+                    # certificate file instead of disabling verification,
+                    # so a MITM without the private key still fails.
+                    context = _ssl.create_default_context()
+                    context.load_verify_locations(cafile=str(cert))
+                    context.check_hostname = False
+                    ssl_context = {"ssl_context": context}
+                else:
+                    verify = False
             client = socketio.Client(
                 reconnection=True,
                 reconnection_attempts=self._constants.network.socketio_reconnect_max_attempts,
                 reconnection_delay=self._constants.timing.websocket_reconnect_delay_ms / 1000.0,
                 reconnection_delay_max=30.0,
-                ssl_verify=False,
+                ssl_verify=verify,
+                **ssl_context,
                 logger=False,
                 engineio_logger=False,
             )

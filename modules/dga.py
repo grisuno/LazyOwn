@@ -38,6 +38,10 @@ DECOY_DOMAINS: tuple[str, ...] = (
     "akamai.com",
 )
 
+# Public placeholder seed for the decoy pool only: it gates which known-good
+# domains fill decoy slots, never the real DGA streams (operator-supplied).
+DECOY_POOL_SEED = "decoy-only"
+
 _ROTATION_EPOCH = date(2026, 1, 1)
 
 
@@ -186,7 +190,7 @@ def decoy_pool(count: int = 0) -> list[str]:
     Returns:
         List of high-reputation decoy domains.
     """
-    generator = DgaGenerator(seed_secret="decoy-only", decoys=DECOY_DOMAINS)
+    generator = DgaGenerator(seed_secret=DECOY_POOL_SEED, decoys=DECOY_DOMAINS)
     return generator.decoy_pool(count)
 
 

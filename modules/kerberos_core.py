@@ -17,6 +17,87 @@ import time
 from dataclasses import dataclass, field
 from typing import Any
 
+
+def _md4_digest(data: bytes) -> bytes:
+    """Return the MD4 digest of ``data`` with a pure-Python fallback.
+
+    OpenSSL 3 hides MD4 behind the legacy provider (installed but not
+    loaded by default on Debian/Ubuntu), so ``hashlib.new("md4")``
+    raises ``UnsupportedDigestmodError`` on stock systems even though
+    the NT hash derivation legitimately needs it. The fallback keeps
+    RC4-HMAC key derivation (Kerberos etype 23) working everywhere;
+    the digest value is identical to OpenSSL's MD4.
+
+    Args:
+        data: Bytes to digest.
+
+    Returns:
+        The 16-byte MD4 digest.
+    """
+    try:
+        return hashlib.new("md4", data, usedforsecurity=False).digest()
+    except (ValueError, TypeError):
+        return _pure_md4(data)
+
+
+def _pure_md4(data: bytes) -> bytes:
+    """Return the MD4 digest computed with a pure-Python implementation.
+
+    RFC 1320 round order: 16-word little-endian blocks, round 1 shifts
+    (3, 7, 11, 19), round 2 words (0,4,8,12,1,5,9,13,...) shifts
+    (3, 5, 9, 13), round 3 words (0,8,4,12,2,10,6,14,...) shifts
+    (3, 9, 11, 15).
+
+    Args:
+        data: Bytes to digest.
+
+    Returns:
+        The 16-byte MD4 digest.
+    """
+    import struct
+
+    def _rol(value: int, amount: int) -> int:
+        return ((value << amount) | (value >> (32 - amount))) & 0xFFFFFFFF
+
+    state = [0x67452301, 0xEFCDAB89, 0x98BADCFE, 0x10325476]
+    bit_length = 8 * len(data)
+    message = bytearray(data)
+    message.append(0x80)
+    while len(message) % 64 != 56:
+        message.append(0)
+    message += struct.pack("<Q", bit_length)
+    blocks = [
+        list(struct.unpack("<16I", bytes(message[offset : offset + 64]))) for offset in range(0, len(message), 64)
+    ]
+
+    round2_words = (0, 4, 8, 12, 1, 5, 9, 13, 2, 6, 10, 14, 3, 7, 11, 15)
+    round2_shifts = (3, 5, 9, 13)
+    round3_words = (0, 8, 4, 12, 2, 10, 6, 14, 1, 9, 5, 13, 3, 11, 7, 15)
+    round3_shifts = (3, 9, 11, 15)
+    round1_shifts = (3, 7, 11, 19)
+
+    for words in blocks:
+        a, b, c, d = state
+        for i in range(16):
+            a = _rol((a + ((b & c) | (~b & d)) + words[i]) & 0xFFFFFFFF, round1_shifts[i % 4])
+            a, b, c, d = d, a, b, c
+        for i in range(16):
+            a = _rol(
+                (a + ((b & c) | (b & d) | (c & d)) + words[round2_words[i]] + 0x5A827999) & 0xFFFFFFFF,
+                round2_shifts[i % 4],
+            )
+            a, b, c, d = d, a, b, c
+        for i in range(16):
+            a = _rol(
+                (a + (b ^ c ^ d) + words[round3_words[i]] + 0x6ED9EBA1) & 0xFFFFFFFF,
+                round3_shifts[i % 4],
+            )
+            a, b, c, d = d, a, b, c
+        state = [(v + w) & 0xFFFFFFFF for v, w in zip(state, (a, b, c, d), strict=True)]
+
+    return struct.pack("<4I", *state)
+
+
 try:
     from cryptography.hazmat.primitives import hashes
     from cryptography.hazmat.primitives import hmac as crypto_hmac  # noqa: F401
@@ -308,7 +389,7 @@ class KerberosCrypto:
             iterations = 4096
             key_len = 16
 
-        tkey = hashlib.new("md4", password_bytes).digest() if iterations <= 4096 else password_bytes
+        tkey = _md4_digest(password_bytes) if iterations <= 4096 else password_bytes
 
         result = PBKDF2HMAC(
             algorithm=hashes.SHA1(),
@@ -329,7 +410,7 @@ class KerberosCrypto:
         Returns:
             16-byte RC4 key (NT hash).
         """
-        return hashlib.new("md4", password.encode("utf-16le")).digest()
+        return _md4_digest(password.encode("utf-16le"))
 
     def aes_encrypt(self, key: bytes, plaintext: bytes, usage: int) -> bytes:
         """AES encrypt with Kerberos ciphertext stealing (CTS) mode.

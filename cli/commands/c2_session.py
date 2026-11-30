@@ -68,6 +68,22 @@ def _creds_from_server_log() -> tuple[str, str]:
     return user, password
 
 
+def _cached_session_token() -> str:
+    """Return the cached backend session token, empty when unavailable.
+
+    Reads ``sessions/.c2_token`` (written by ``c2token``). When the gate
+    requires the token on ``/api/*``, every CLI call attaches it.
+
+    Returns:
+        The cached token string, or ``""``.
+    """
+    try:
+        data = json.loads(_token_cache_path().read_text())
+        return str(data.get("token", "") or "")
+    except (OSError, json.JSONDecodeError, ValueError):
+        return ""
+
+
 def _credentials_work(srv, user: str, password: str) -> bool:
     """Check one operator pair against the live C2 API.
 
@@ -95,10 +111,14 @@ def _credentials_work(srv, user: str, password: str) -> bool:
     context.check_hostname = False
     context.verify_mode = _ssl.CERT_NONE
     opener = _rq.build_opener(_rq.ProxyHandler({}), _rq.HTTPSHandler(context=context))
+    session_token = _cached_session_token()
     for host in hosts:
+        headers = {"Authorization": f"Basic {token}"}
+        if session_token:
+            headers["X-LazyOwn-Token"] = session_token
         request = _rq.Request(
             f"https://{host}:{srv.port}/api/listeners",
-            headers={"Authorization": f"Basic {token}"},
+            headers=headers,
         )
         try:
             with opener.open(request, timeout=5) as response:

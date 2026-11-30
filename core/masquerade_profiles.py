@@ -141,6 +141,7 @@ class MasqueradeProfile:
     tls_max_version: str = ""
     alpn: tuple[str, ...] = ("http/1.1",)
     tarpit_ms: int = 0
+    cert_subject: str = "/C=XX/ST=State/L=City/O=Organization/CN=localhost"
 
     @property
     def strips_server(self) -> bool:
@@ -163,6 +164,7 @@ _TOMCAT_PROFILE = MasqueradeProfile(
     tls_min_version="TLSv1_2",
     tls_max_version="TLSv1_2",
     alpn=(),
+    cert_subject="/C=CN/ST=Beijing/L=Beijing/O=Apache Software Foundation/CN=localhost",
 )
 _IIS_PROFILE = MasqueradeProfile(
     name="iis85",
@@ -175,6 +177,7 @@ _IIS_PROFILE = MasqueradeProfile(
     tls_min_version="TLSv1_2",
     tls_max_version="TLSv1_2",
     alpn=("http/1.1",),
+    cert_subject="/C=US/ST=Washington/L=Redmond/O=Microsoft Corporation/CN=localhost",
 )
 _NGINX_PROFILE = MasqueradeProfile(
     name="nginx125",
@@ -184,6 +187,7 @@ _NGINX_PROFILE = MasqueradeProfile(
     error_pages={404: "", 500: ""},
     tls_ciphers=_MODERN_CIPHERS,
     tls_min_version="TLSv1_2",
+    cert_subject="/C=US/ST=California/L=San Francisco/O=Cloudflare, Inc./CN=localhost",
     alpn=("http/1.1",),
 )
 _GENERIC_PROFILE = MasqueradeProfile(
@@ -399,10 +403,15 @@ def server_ssl_context(
     """
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.load_cert_chain(certfile, keyfile)
-    try:
-        context.set_ciphers(ssl_cipher_list(profile))
-    except ssl.SSLError:
-        pass
+    cipher_list = ssl_cipher_list(profile)
+    if cipher_list:
+        try:
+            context.set_ciphers(cipher_list)
+        except ssl.SSLError as exc:
+            raise ssl.SSLError(
+                f"masquerade cipher list for profile '{profile.name}' rejected by OpenSSL ({exc}); "
+                "refusing to serve a fingerprint that would not match the product"
+            ) from exc
     minimum = {
         "TLSv1_1": ssl.TLSVersion.TLSv1_1,
         "TLSv1_2": ssl.TLSVersion.TLSv1_2,

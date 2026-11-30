@@ -161,7 +161,7 @@ def register():
         if any(u["username"] == username for u in users):
             flash("Username already exists.", "error")
             return redirect(url_for("auth.register"))
-        ROLE_DEFAULT = current_app.config.get("ROLE_DEFAULT", "user")
+        ROLE_DEFAULT = current_app.config.get("ROLE_DEFAULT", "viewer")
         new_user = {
             "id": len(users) + 1,
             "username": username,

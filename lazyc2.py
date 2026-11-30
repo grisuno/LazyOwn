@@ -26,6 +26,7 @@ from functools import wraps
 from io import StringIO
 from math import ceil
 from pathlib import Path
+from typing import Any
 from urllib.parse import urlparse
 
 import markdown
@@ -87,6 +88,7 @@ from lazyc2.phishing.paths import (
 )
 from lazyc2.phishing.short_urls_store import load_short_urls, save_short_urls
 from lazyc2.security.auth import (
+    authenticate,
     check_auth,
     requires_auth,
     requires_auth_or_session,
@@ -1969,6 +1971,8 @@ def decoy():
     from lazyc2.extensions.decoy import decoy_response
 
     return decoy_response()
+
+
 def _current_aes_key():
     """Return the on-disk AES key, reloading it when it changed.
 
@@ -2032,9 +2036,6 @@ def get_discovered_hosts():
             for ip in local_ips:
                 if ip not in discovered_hosts:
                     discovered_hosts.append(ip)
-        elif isinstance(local_ips, str):
-            if local_ips not in discovered_hosts:
-                discovered_hosts.append(local_ips)
     except FileNotFoundError:
         logger.info(f"Error: File not found at {hosts_file_path}")
 
@@ -2361,16 +2362,12 @@ def _token_gate_exempt() -> bool:
     Returns:
         True for anything that is not an operator API call: beacon
         transports, browser pages (login, dashboard, static assets),
-        the token-exchange endpoint, and requests already carrying
-        valid Basic credentials or an authenticated session. Only
-        ``/api/*`` surface without any credential gets gated.
+        the token-exchange endpoint, and health/metrics. On ``/api/*``
+        the token is required IN ADDITION to any credentials, so a
+        compromised credentials file alone cannot reach the operator
+        API (Basic auth alone no longer bypasses the gate).
     """
     if _token_gate is None:
-        return True
-    if current_user.is_authenticated and session.get("mfa_verified", True):
-        return True
-    auth = request.authorization
-    if auth and check_auth(auth.username, auth.password):
         return True
     path = request.path
     if not path.startswith("/api/"):
@@ -2762,7 +2759,21 @@ counter_events = 0
 socketio = SocketIO(
     app, cors_allowed_origins=_cors_policy.origins_for_socketio(), async_mode="threading", transports=["websocket"]
 )
-listener_manager = ListenerManager(app, sessions_dir="sessions", payload=_payload_snapshot)
+
+
+def _listener_masquerade_options(wants_tls: bool) -> dict[str, Any]:
+    """Masquerade make_server kwargs for listeners (fail-soft)."""
+    try:
+        from lazyc2.extensions.masquerade import listener_options
+
+        return listener_options(wants_tls)
+    except Exception:
+        return {}
+
+
+listener_manager = ListenerManager(
+    app, sessions_dir="sessions", payload=_payload_snapshot, options_provider=_listener_masquerade_options
+)
 app.config["listener_manager"] = listener_manager
 login_manager = LoginManager(app)
 login_manager.login_view = "login"
@@ -3366,15 +3377,7 @@ def _beacon_signature_guard() -> tuple[Response, int] | None:
         ``None`` when the request may proceed, otherwise the
         ``(response, status)`` tuple Flask should return directly.
     """
-    _rat_key = ""
-    try:
-        from core.config import load_payload
-
-        _rat_key = str(load_payload().get("rat_key") or "")
-    except Exception:
-        pass
-    if not _rat_key:
-        _rat_key = str(getattr(config, "rat_key", "") or "")
+    _rat_key = _current_rat_key()
     _sig_header = request.headers.get("X-Signature", "")
     _body = request.get_data()
     if _sig_header and _rat_key:
@@ -3397,6 +3400,93 @@ def _beacon_signature_guard() -> tuple[Response, int] | None:
     if not _sig_header:
         return jsonify({"status": "error", "message": "Missing signature"}), 401
     return None
+
+
+def _current_rat_key() -> str:
+    """Return the live beacon HMAC key, re-read every call.
+
+    Key rotation can happen out of process while the C2 keeps running;
+    a stale in-memory copy would sign with a dead key.
+
+    Returns:
+        The configured ``rat_key``, empty when unset.
+    """
+    rat_key = ""
+    try:
+        from core.config import load_payload
+
+        rat_key = str(load_payload().get("rat_key") or "")
+    except Exception:
+        pass
+    if not rat_key:
+        rat_key = str(getattr(config, "rat_key", "") or "")
+    return rat_key
+
+
+_BEACON_RESPONSE_PREFIXES = ("/command/", "/api/poll/", "/report/", "/download/", "/upload", "/stage/beacon")
+
+
+@app.after_request
+def _sign_beacon_response(response):
+    """Sign beacon-channel responses (Encrypt-then-MAC channel contract).
+
+    The classic beacon channel frames payloads with AES-256-CFB, which
+    is malleable: without a MAC an inline attacker can flip ciphertext
+    bits and redirect execution. Every beacon-channel response therefore
+    carries ``X-Signature`` (HMAC-SHA256 over the raw body with the
+    ``rat_key``) and the agent discards unsigned or mismatched replies
+    before the decrypt/execute path. Non-beacon responses are untouched.
+
+    Args:
+        response: The outgoing Flask response.
+
+    Returns:
+        The same response, signed when the channel matches.
+    """
+    try:
+        path = request.path
+        prefixes = list(_BEACON_RESPONSE_PREFIXES)
+        malleable = str(getattr(config, "c2_malleable_route", "") or "")
+        if malleable:
+            prefixes.append(malleable)
+        if not any(path.startswith(prefix) for prefix in prefixes):
+            return response
+        rat_key = _current_rat_key()
+        if not rat_key:
+            return response
+        signature = hmac.new(rat_key.encode(), response.get_data(), hashlib.sha256).hexdigest()
+        response.headers["X-Signature"] = signature
+    except Exception:
+        pass
+    return response
+
+
+def _operator_gate() -> tuple[Response, int] | None:
+    """Require an authenticated operator for the shared upload/download channel.
+
+    Same acceptance chain as :func:`lazyc2.security.auth.requires_auth_or_session`
+    (backend-issued session token, HTTP Basic credentials, Flask-Login
+    session) but shaped as a guard so the caller can combine it with the
+    beacon HMAC signature check: the file channels serve both operators
+    and beacons, so either credential satisfies the gate.
+
+    Returns:
+        ``None`` when the request may proceed, otherwise the
+        ``(response, status)`` tuple Flask should return directly.
+    """
+    try:
+        from lazyc2.security.auth import session_token_authenticated
+
+        if session_token_authenticated():
+            return None
+    except Exception:
+        pass
+    auth = request.authorization
+    if auth and check_auth(auth.username, auth.password):
+        return None
+    if current_user.is_authenticated:
+        return None
+    return authenticate()
 
 
 @app.route("/command/<client_id>", methods=["POST"])
@@ -3716,6 +3806,16 @@ def issue_command():
 def upload():
     if request.method == "POST":
         if "file" in request.files:
+            gate = _operator_gate()
+            if gate is not None:
+                sig_error = _beacon_signature_guard()
+                if sig_error is not None:
+                    return gate
+        else:
+            sig_error = _beacon_signature_guard()
+            if sig_error is not None:
+                return sig_error
+        if "file" in request.files:
             file = request.files["file"]
             if file.filename == "":
                 return jsonify({"status": "error", "message": "Empty filename"}), 400
@@ -3751,8 +3851,17 @@ def upload():
 @app.route("/download_file", methods=["POST"])
 @app.route(f"{route_malleable}download_file", methods=["POST"])
 def download_file():
-    client_id = request.form["client_id"]
-    file = request.files["file"]
+    gate = _operator_gate()
+    if gate is not None:
+        sig_error = _beacon_signature_guard()
+        if sig_error is not None:
+            return gate
+    client_id = sanitize_client_id(request.form.get("client_id", "") or "")
+    if not client_id:
+        return jsonify({"status": "error", "message": "Invalid client id"}), 400
+    if client_id not in connected_clients:
+        return jsonify({"status": "error", "message": "Unknown beacon client id"}), 404
+    file = request.files.get("file")
     if file:
         temp_dir = os.path.join(os.getcwd(), "sessions/temp_uploads")
         os.makedirs(temp_dir, exist_ok=True)
@@ -5583,7 +5692,7 @@ def register():
     response = decoy()
     if response:
         return response
-    if not bool(getattr(config, "c2_open_registration", True)):
+    if not bool(getattr(config, "c2_open_registration", False)):
         flash("Registration is disabled on this server.", "error")
         return redirect(url_for("login"))
     if request.method == "POST":

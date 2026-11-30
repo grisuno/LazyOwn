@@ -22,6 +22,7 @@ import os
 import socket
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -176,12 +177,19 @@ class ListenerManager:
     (add, remove, list).  Start/stop require a live Flask application instance.
     """
 
-    def __init__(self, app: Any = None, sessions_dir: str = "sessions", payload: dict[str, Any] | None = None):
+    def __init__(
+        self,
+        app: Any = None,
+        sessions_dir: str = "sessions",
+        payload: dict[str, Any] | None = None,
+        options_provider: Callable[[bool], dict[str, Any]] | None = None,
+    ):
         self.app = app
         self.sessions_dir = sessions_dir
         self.listeners: dict[str, Listener] = {}
         self._lock = threading.Lock()
         self._payload = payload if isinstance(payload, dict) else None
+        self._options_provider = options_provider
         self._load()
 
     def set_payload(self, payload: dict[str, Any] | None) -> None:
@@ -312,12 +320,11 @@ class ListenerManager:
                 return False
 
             options: dict[str, Any] = {}
-            try:
-                from lazyc2.extensions.masquerade import listener_options as _masquerade_listener_options
-
-                options = _masquerade_listener_options(listener.ssl)
-            except Exception:
-                options = {}
+            if self._options_provider is not None:
+                try:
+                    options = dict(self._options_provider(listener.ssl) or {})
+                except Exception:
+                    options = {}
             server = make_server(
                 bind_address,
                 listener.port,

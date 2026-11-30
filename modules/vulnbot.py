@@ -6,15 +6,15 @@ import os
 from flask import Response, stream_with_context
 
 try:
-    from agent_runner import AgentRunner
-    from ai_model import AIModel
-    from llm_factory import BACKEND_GROQ, BACKEND_OLLAMA, get_llm_backend
-    from llm_orchestrator import complete_with_fallback, is_error_reply
-except ImportError:
     from modules.agent_runner import AgentRunner
     from modules.ai_model import AIModel
     from modules.llm_factory import BACKEND_GROQ, BACKEND_OLLAMA, get_llm_backend
     from modules.llm_orchestrator import complete_with_fallback, is_error_reply
+except ImportError:
+    from agent_runner import AgentRunner
+    from ai_model import AIModel
+    from llm_factory import BACKEND_GROQ, BACKEND_OLLAMA, get_llm_backend
+    from llm_orchestrator import complete_with_fallback, is_error_reply
 
 try:
     from .logging_config import configure, get_logger

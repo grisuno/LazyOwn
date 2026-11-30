@@ -182,7 +182,7 @@ class EngineTaskMixin:
         Returns:
             Dict with deleted flag and removed file names.
         """
-        from modules.lazy_loop import STORE_DIR
+        from modules.loop.paths import STORE_DIR
 
         task_id = (task_id or "").strip()
         if not task_id:

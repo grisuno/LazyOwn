@@ -76,7 +76,14 @@ def generate_certificates(output_dir: str | None = None) -> tuple[str, str]:
     if cert_path.exists() and key_path.exists():
         return str(cert_path), str(key_path)
 
-    subj = "/C=XX/ST=LazyOwn/L=RedTeam/O=LazyOwn/CN=LazyOwn C2"
+    subject = ""
+    try:
+        from core.masquerade_profiles import resolve_profile
+
+        subject = resolve_profile("").cert_subject
+    except Exception:
+        subject = ""
+    subj = subject or "/C=XX/ST=State/L=City/O=Organization/CN=localhost"
     try:
         subprocess.run(
             [

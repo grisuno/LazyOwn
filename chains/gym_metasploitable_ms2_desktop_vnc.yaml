@@ -59,6 +59,12 @@ steps:
   - c2_surfaces
   - objectives
   - report
+- id: c2_ready
+  phase: c2
+  description: Ensure the headless C2 (stage endpoint + beacon channel) is up and aligned with the operator credentials.
+  run: c2_server start --port 4444 --http-port 8080
+  timeout: 120
+  continue_on_error: true
 - id: deliver_beacon
   phase: c2
   description: Stage the lazyaddon client, push the beacon over the foothold and wait for its first check-in.

@@ -60,6 +60,8 @@ log = logging.getLogger("bof_delivery")
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 ADDONS_DIR = BASE_DIR / "lazyaddons"
+_C2_LAB_AUTH_FILE = "c2_lab.json"
+_FALLBACK_OPERATOR = ("LazyOwn", "LazyOwn")
 DEFAULT_SESSIONS_DIR = BASE_DIR / "sessions"
 BOF_STAGING_SUBDIR = "temp_uploads/bofs"
 BOF_URL_SEGMENT = "bof"
@@ -948,6 +950,99 @@ def _c2_channel_base(cfg: BofDeliveryConfig, payload: dict[str, Any]) -> str:
     return f"https://{host}:{port}"
 
 
+def operator_auth_pairs(
+    payload: dict[str, Any],
+    config: BofDeliveryConfig | None = None,
+) -> list[tuple[str, str]]:
+    """Return the operator credential pairs in authentication try order.
+
+    ``payload.json`` c2_user/c2_pass comes first (the sanctioned store);
+    the headless C2's live pair from ``sessions/c2_lab.json`` follows, so
+    a payload pair rotated or stale against a running C2 child falls
+    back to what the C2 actually accepts instead of failing every
+    authenticated delivery call with a bare 401.
+
+    Args:
+        payload: Payload mapping override.
+        config: Optional delivery configuration holding the sessions root.
+
+    Returns:
+        Ordered unique ``(user, password)`` pairs (never empty).
+    """
+    pairs: list[tuple[str, str]] = []
+    user = str(payload.get("c2_user", "") or "").strip()
+    password = str(payload.get("c2_pass", "") or "").strip()
+    if user or password:
+        pairs.append((user or "LazyOwn", password or "LazyOwn"))
+    cfg = config or BofDeliveryConfig()
+    lab_file = Path(cfg.sessions_dir) / _C2_LAB_AUTH_FILE
+    try:
+        lab = json.loads(lab_file.read_text(encoding="utf-8"))
+        lab_user = str(lab.get("user", "") or "").strip()
+        lab_password = str(lab.get("password", "") or "").strip()
+        if lab_user and lab_password and (lab_user, lab_password) not in pairs:
+            pairs.append((lab_user, lab_password))
+    except (OSError, ValueError, TypeError):
+        pass
+    if not pairs:
+        pairs.append(_FALLBACK_OPERATOR)
+    return pairs
+
+
+def _c2_ssl_context() -> ssl.SSLContext:
+    """Return the self-signed-tolerant TLS context for C2 operator calls."""
+    context = ssl.create_default_context()
+    context.check_hostname = False
+    context.verify_mode = ssl.CERT_NONE
+    return context
+
+
+def _authed_c2_call(
+    url: str,
+    method: str,
+    body: bytes | None,
+    headers: dict[str, str],
+    pairs: list[tuple[str, str]],
+    timeout: float,
+) -> urllib.request.Request | None:
+    """Perform one authenticated C2 call, retrying credential pairs on 401.
+
+    Args:
+        url: Absolute C2 URL.
+        method: HTTP method.
+        body: Pre-encoded request body (None for GET).
+        headers: Request headers (Authorization is filled per pair).
+        pairs: Credential pairs from :func:`operator_auth_pairs`.
+        timeout: Request timeout seconds.
+
+    Returns:
+        The last :class:`urllib.request.Request` used when every pair
+        answered 401 (caller decides), None on transport failure.
+    """
+    context = _c2_ssl_context()
+    for user, password in pairs:
+        request = urllib.request.Request(
+            url,
+            data=body,
+            method=method,
+            headers={
+                **headers,
+                "Authorization": f"Basic {base64.b64encode(f'{user}:{password}'.encode()).decode()}",
+            },
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=timeout, context=context) as response:
+                response.read()
+                return request
+        except urllib.error.HTTPError as exc:
+            if exc.code != 401:
+                raise
+            log.debug("C2 rejected %s with 401 for operator %s", url, user)
+        except Exception:
+            raise
+    return None
+
+
 def queue_to_beacon(
     client_id: str,
     command: str,
@@ -979,36 +1074,30 @@ def queue_to_beacon(
     clean_id = sanitize_client_id(client_id)
     data = payload if payload is not None else load_payload()
     base = _c2_channel_base(cfg, data)
-    user = str(data.get("c2_user", "LazyOwn"))
-    password = str(data.get("c2_pass", "LazyOwn"))
     url = f"{base}/issue_command"
     form = urllib.parse.urlencode({"client_id": clean_id, "command": command}).encode()
-    auth = base64.b64encode(f"{user}:{password}".encode()).decode()
-    context = ssl.create_default_context()
-    context.check_hostname = False
-    context.verify_mode = ssl.CERT_NONE
-    request = urllib.request.Request(
-        url,
-        data=form,
-        method="POST",
-        headers={
-            "Authorization": f"Basic {auth}",
-            "Content-Type": "application/x-www-form-urlencoded",
-        },
-    )
+    headers = {"Content-Type": "application/x-www-form-urlencoded"}
     try:
-        with urllib.request.urlopen(request, timeout=cfg.request_timeout, context=context) as response:
-            if response.status in (200, 302):
-                log.info("queued %s for beacon %s", command[:60], clean_id)
-                return True
-            log.error("C2 %s rejected command with HTTP %s", url, response.status)
-            return False
-    except urllib.error.HTTPError as exc:
-        log.error("C2 rejected command (HTTP %s)", exc.code)
-        return False
+        request = _authed_c2_call(
+            url,
+            "POST",
+            form,
+            headers,
+            operator_auth_pairs(data, cfg),
+            cfg.request_timeout,
+        )
     except Exception as exc:
         log.error("failed to reach C2 at %s: %s", url, exc)
         return False
+    if request is None:
+        log.error(
+            "C2 rejected every operator credential pair for %s — restart the C2 "
+            "(python3 lazyc2.py or c2_server start) so it accepts the payload.json pair",
+            url,
+        )
+        return False
+    log.info("queued %s for beacon %s", command[:60], clean_id)
+    return True
 
 
 def recent_beacons(
@@ -1038,20 +1127,22 @@ def recent_beacons(
     cfg = config or BofDeliveryConfig()
     data = payload if payload is not None else load_payload()
     base = _c2_channel_base(cfg, data)
-    user = str(data.get("c2_user", "LazyOwn"))
-    password = str(data.get("c2_pass", "LazyOwn"))
     url = f"{base}/api/dashboard"
-    auth = base64.b64encode(f"{user}:{password}".encode()).decode()
-    context = ssl.create_default_context()
-    context.check_hostname = False
-    context.verify_mode = ssl.CERT_NONE
-    request = urllib.request.Request(url, headers={"Authorization": f"Basic {auth}"})
     try:
-        with urllib.request.urlopen(request, timeout=cfg.request_timeout, context=context) as response:
-            body = json.loads(response.read().decode("utf-8", "replace"))
-        beacons = body.get("active_beacons") or []
-        if isinstance(beacons, list):
-            return [item if isinstance(item, dict) else {"client_id": str(item)} for item in beacons]
+        request = _authed_c2_call(
+            url,
+            "GET",
+            None,
+            {},
+            operator_auth_pairs(data, cfg),
+            cfg.request_timeout,
+        )
+        if request is not None:
+            with urllib.request.urlopen(request, timeout=cfg.request_timeout, context=_c2_ssl_context()) as response:
+                body = json.loads(response.read().decode("utf-8", "replace"))
+            beacons = body.get("active_beacons") or []
+            if isinstance(beacons, list):
+                return [item if isinstance(item, dict) else {"client_id": str(item)} for item in beacons]
     except Exception as exc:
         log.debug("dashboard query failed: %s", exc)
     if live_only:
@@ -1087,16 +1178,19 @@ def beacon_last_seen(
     cfg = config or BofDeliveryConfig()
     data = payload if payload is not None else load_payload()
     base = _c2_channel_base(cfg, data)
-    user = str(data.get("c2_user", "LazyOwn"))
-    password = str(data.get("c2_pass", "LazyOwn"))
     url = f"{base}/api/data"
-    auth = base64.b64encode(f"{user}:{password}".encode()).decode()
-    context = ssl.create_default_context()
-    context.check_hostname = False
-    context.verify_mode = ssl.CERT_NONE
-    request = urllib.request.Request(url, headers={"Authorization": f"Basic {auth}"})
     try:
-        with urllib.request.urlopen(request, timeout=cfg.request_timeout, context=context) as response:
+        request = _authed_c2_call(
+            url,
+            "GET",
+            None,
+            {},
+            operator_auth_pairs(data, cfg),
+            cfg.request_timeout,
+        )
+        if request is None:
+            return ""
+        with urllib.request.urlopen(request, timeout=cfg.request_timeout, context=_c2_ssl_context()) as response:
             body = json.loads(response.read().decode("utf-8", "replace"))
     except Exception as exc:
         log.debug("beacon last-seen query failed at %s: %s", url, exc)
@@ -1272,17 +1366,17 @@ def c2_reachable(config: BofDeliveryConfig | None = None, payload: dict[str, Any
     cfg = config or BofDeliveryConfig()
     data = payload if payload is not None else load_payload()
     base = _c2_channel_base(cfg, data)
-    user = str(data.get("c2_user", "LazyOwn"))
-    password = str(data.get("c2_pass", "LazyOwn"))
     url = f"{base}/api/dashboard"
-    auth = base64.b64encode(f"{user}:{password}".encode()).decode()
-    context = ssl.create_default_context()
-    context.check_hostname = False
-    context.verify_mode = ssl.CERT_NONE
-    request = urllib.request.Request(url, headers={"Authorization": f"Basic {auth}"})
     try:
-        with urllib.request.urlopen(request, timeout=cfg.request_timeout, context=context) as response:
-            return response.status == 200
+        _authed_c2_call(
+            url,
+            "GET",
+            None,
+            {},
+            operator_auth_pairs(data, cfg),
+            cfg.request_timeout,
+        )
+        return True
     except Exception as exc:
         log.debug("C2 reachability check failed at %s: %s", url, exc)
         return False

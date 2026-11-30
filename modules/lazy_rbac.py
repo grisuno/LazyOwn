@@ -55,7 +55,7 @@ RECOVERY_CODE_LENGTH = 10
 _TENANT_ID_PATTERN = re.compile(r"^[a-z0-9_]{1,64}$")
 TENANT_ID_MAX_CHARS = 64
 
-ROLE_DEFAULT = "operator"
+ROLE_DEFAULT = "viewer"
 
 
 class Role(enum.Enum):

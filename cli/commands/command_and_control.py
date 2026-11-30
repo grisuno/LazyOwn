@@ -836,12 +836,25 @@ class CommandAndControlMigratedCommandSet(LazyOwnCommandSet):
             try:
                 url = f"{self.c2_url}/api/{endpoint}"
                 auth = self.c2_auth
+                headers = {}
+                cached = os.path.join(
+                    os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+                    "sessions",
+                    ".c2_token",
+                )
+                try:
+                    with open(cached, encoding="utf-8") as fh:
+                        bearer = str(json.load(fh).get("token", "") or "")
+                except (OSError, ValueError):
+                    bearer = ""
+                if bearer:
+                    headers["X-LazyOwn-Token"] = bearer
                 if method == "GET":
-                    r = requests.get(url, auth=auth, timeout=3)
+                    r = requests.get(url, auth=auth, headers=headers, timeout=3)
                 elif method == "POST":
-                    r = requests.post(url, json=payload, auth=auth, timeout=3)
+                    r = requests.post(url, json=payload, auth=auth, headers=headers, timeout=3)
                 elif method == "DELETE":
-                    r = requests.delete(url, auth=auth, timeout=3)
+                    r = requests.delete(url, auth=auth, headers=headers, timeout=3)
                 else:
                     return None
                 return r.json() if r.status_code < 400 else None

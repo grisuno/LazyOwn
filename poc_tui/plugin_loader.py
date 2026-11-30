@@ -42,13 +42,15 @@ def _replace_placeholders(command: str, params: dict[str, Any]) -> str:
 
     Delegates to :func:`core.addon_args.render_command` — the single
     rendering contract shared by every ``execute_command`` consumer.
-    Substituted values are ``shlex.quote``-ed for the ``shell=True``
-    execution below; unresolved classic placeholders stay verbatim.
+    Values come from scan data and operator config and the result is
+    executed with ``shell=True`` below, so classic substitutions are
+    ``shlex.quote``-ed (``quote_classic=True``); unresolved classic
+    placeholders stay verbatim.
     """
 
     from core.addon_args import render_command
 
-    return render_command(command, params or {})
+    return render_command(command, params or {}, quote_classic=True)
 
 
 def _validate_clone_url(url: str) -> str:

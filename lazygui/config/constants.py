@@ -99,6 +99,11 @@ class NetworkConstants:
     socketio_namespace_listener: str = "/listener"
     socketio_namespace_default: str = "/"
     socketio_reconnect_max_attempts: int = 100
+    # TLS verification for the Socket.IO client: enabled unless the
+    # operator explicitly opts out (self-signed lab C2). The C2 cert
+    # subject is pinned automatically when the local cert.pem exists.
+    socketio_ssl_verify: bool = True
+    ssl_pin_local_cert: bool = True
     socketio_event_pty_output: str = "pty-output"
     socketio_event_pty_input: str = "pty-input"
     socketio_event_resize: str = "resize"

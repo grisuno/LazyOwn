@@ -573,7 +573,9 @@ class GraphView(QGraphicsView):
         self._scene.set_topology(topology)
         if topology.nodes or topology.edges:
             self.fitInView(
-                self._scene.sceneRect().adjusted(-_EMPTY_FIT_MARGIN, -_EMPTY_FIT_MARGIN, _EMPTY_FIT_MARGIN, _EMPTY_FIT_MARGIN),
+                self._scene.sceneRect().adjusted(
+                    -_EMPTY_FIT_MARGIN, -_EMPTY_FIT_MARGIN, _EMPTY_FIT_MARGIN, _EMPTY_FIT_MARGIN
+                ),
                 Qt.AspectRatioMode.KeepAspectRatio,
             )
         self._empty_label.setVisible(not (topology.nodes or topology.edges))

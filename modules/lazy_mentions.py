@@ -198,8 +198,8 @@ def _asset_hits(kind: str, query: str) -> list[LazyMention]:
 
 
 def _store_glob(pattern: str) -> Path:
-    """Resolve lazy store glob base."""
-    from modules.lazy_loop import STORE_DIR as _store
+    """Resolve lazy store glob base (single seam: the loop paths leaf)."""
+    from modules.loop.paths import STORE_DIR as _store
 
     return _store / pattern
 

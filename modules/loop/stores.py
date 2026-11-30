@@ -8,14 +8,15 @@ favourites registry (``ToolCatalog``) and the finding event fan-out
 (``Notifier``).
 
 The private store helpers (``_store_path``, ``_load_json``, ...) resolve
-through :mod:`modules.lazy_loop` at call time so the loop's test seams
-(monkeypatched ``STORE_DIR`` / ``_store_path``) keep working verbatim.
+through :mod:`modules.loop.paths` at call time; the shared test seam is
+the leaf module itself (patch ``STORE_DIR`` / ``_store_path`` there).
 """
 
 from __future__ import annotations
 
 import json
 import logging
+import ssl
 import threading
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -31,31 +32,50 @@ CONSTRAINT_SCOPES = ("planner", "worker", "both")
 
 
 def _now() -> float:
-    from modules.lazy_loop import _now as _impl
+    from modules.loop.paths import now_epoch as _impl
 
     return _impl()
 
 
+def _update_json(path: Path, mutate, default: dict) -> dict:
+    """Run one read-modify-write under the cross-process lock.
+
+    Delegates to :func:`core.atomic_store.update_json` so two processes
+    never lose each other's update on a shared store file.
+
+    Args:
+        path: Store file path.
+        mutate: Callable mutating the loaded document in place.
+        default: Document when the file is absent or corrupt.
+
+    Returns:
+        The persisted document.
+    """
+    from core.atomic_store import update_json
+
+    return update_json(path, mutate, default)
+
+
 def _store_path(name: str) -> Path:
-    from modules.lazy_loop import _store_path as _impl
+    from modules.loop.paths import store_path as _impl
 
     return _impl(name)
 
 
 def _load_json(path: Path, default: dict) -> dict:
-    from modules.lazy_loop import _load_json as _impl
+    from modules.loop.paths import load_json as _impl
 
     return _impl(path, default)
 
 
 def _save_json(path: Path, payload: dict) -> None:
-    from modules.lazy_loop import _save_json as _impl
+    from modules.loop.paths import save_json as _impl
 
     _impl(path, payload)
 
 
 def _restrict_file(path: Path) -> None:
-    from modules.lazy_loop import _restrict_file as _impl
+    from modules.loop.paths import restrict_file as _impl
 
     _impl(path)
 
@@ -89,18 +109,31 @@ class TodoStore:
     def add(self, text: str) -> dict:
         """Append a serial step and return it."""
         item = {"id": len(self.items) + 1, "text": text.strip(), "state": "pending", "ts": _now()}
-        self.items.append(item)
-        self._persist()
+
+        def _append(payload: dict) -> None:
+            items = payload.setdefault("items", [])
+            item["id"] = len(items) + 1
+            items.append(dict(item))
+
+        _update_json(self._path, _append, {"items": []})
+        self.items = _load_json(self._path, {"items": []}).get("items", [])
         return item
 
     def complete(self, item_id: int) -> bool:
         """Mark step done."""
-        for item in self.items:
-            if int(item.get("id", 0)) == int(item_id):
-                item["state"] = "done"
-                self._persist()
-                return True
-        return False
+        found = {"ok": False}
+
+        def _mark(payload: dict) -> None:
+            for item in payload.get("items", []):
+                if int(item.get("id", 0)) == int(item_id):
+                    item["state"] = "done"
+                    found["ok"] = True
+                    return
+
+        _update_json(self._path, _mark, {"items": []})
+        if found["ok"]:
+            self.items = _load_json(self._path, {"items": []}).get("items", [])
+        return found["ok"]
 
     def next_pending(self) -> dict | None:
         """Return first pending step."""
@@ -611,20 +644,25 @@ class InterceptQueue:
 
     def request(self, tool: str, command: str, reason: str = "", tool_use_id: str = "") -> dict:
         """Enqueue one ask decision and return pending entry."""
-        payload = self._load()
-        seq = int(payload.get("seq", 0)) + 1
-        payload["seq"] = seq
-        item = {
-            "id": seq,
-            "tool": tool,
-            "command": command[:2000],
-            "reason": reason[:500],
-            "state": "pending",
-            "ts": _now(),
-            "tool_use_id": str(tool_use_id or "")[:32],
-        }
-        payload.setdefault("items", []).append(item)
-        self._save(payload)
+        item: dict = {"id": 0}
+
+        def _enqueue(payload: dict) -> None:
+            seq = int(payload.get("seq", 0)) + 1
+            payload["seq"] = seq
+            item.update(
+                {
+                    "id": seq,
+                    "tool": tool,
+                    "command": command[:2000],
+                    "reason": reason[:500],
+                    "state": "pending",
+                    "ts": _now(),
+                    "tool_use_id": str(tool_use_id or "")[:32],
+                }
+            )
+            payload.setdefault("items", []).append(dict(item))
+
+        _update_json(self._path, _enqueue, {"seq": 0, "items": []})
         return item
 
     def pending(self) -> list[dict]:
@@ -687,15 +725,20 @@ class InterceptQueue:
         """Approve or deny one pending entry and wake its waiter."""
         if verdict not in ("approved", "denied"):
             raise ValueError("verdict must be approved|denied")
-        payload = self._load()
-        for item in payload.get("items", []):
-            if int(item.get("id", 0)) == int(item_id) and item.get("state") == "pending":
-                item["state"] = verdict
-                item["decided"] = _now()
-                self._save(payload)
-                self._event_for(str(self._path), item_id).set()
-                return True
-        return False
+        decided = {"ok": False}
+
+        def _flip(payload: dict) -> None:
+            for item in payload.get("items", []):
+                if int(item.get("id", 0)) == int(item_id) and item.get("state") == "pending":
+                    item["state"] = verdict
+                    item["decided"] = _now()
+                    decided["ok"] = True
+                    return
+
+        _update_json(self._path, _flip, {"seq": 0, "items": []})
+        if decided["ok"]:
+            self._event_for(str(self._path), item_id).set()
+        return decided["ok"]
 
     def wait(self, item_id: int, timeout_sec: float = INTERCEPT_TIMEOUT_SEC) -> str:
         """Block until decided or timeout; timeout denies safely.
@@ -830,9 +873,17 @@ class Notifier:
         with smtplib.SMTP(host, port, timeout=10) as smtp:
             if channel.get("tls", True):
                 try:
-                    smtp.starttls()
-                except smtplib.SMTPException:
-                    pass
+                    smtp.starttls(context=ssl.create_default_context())
+                except (smtplib.SMTPException, ssl.SSLError, OSError) as exc:
+                    # Fail closed: sending operator notifications over a
+                    # connection a MITM downgraded to plaintext would leak
+                    # the channel credentials and the alert contents.
+                    logging.getLogger("modules.lazy_loop").warning(
+                        "STARTTLS upgrade failed for SMTP channel %s: %s; message not sent",
+                        host,
+                        exc,
+                    )
+                    return False
             user = str(channel.get("user") or "")
             if user:
                 smtp.login(user, _decrypt_channel_secret(str(channel.get("password") or "")))
@@ -890,5 +941,3 @@ class Notifier:
             except Exception:
                 continue
         return delivered
-
-

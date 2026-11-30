@@ -100,6 +100,7 @@ def render_command(
     ctx: Mapping[str, object],
     cli_args: Mapping[str, str] | None = None,
     defaults: Mapping[str, str] | None = None,
+    quote_classic: bool = False,
 ) -> str:
     """Render one addon command template.
 
@@ -107,14 +108,19 @@ def render_command(
     then the context mapping. Tokens holding an unresolved ``{argN}``
     are dropped entirely (never rendered empty, so no dangling flags).
     Classic ``{key}`` / ``{{key}}`` placeholders that cannot resolve
-    stay verbatim; classic substitutions are raw (existing templates
-    pre-quote them), runtime ``argN`` values are ``shlex.quote``-ed.
+    stay verbatim; classic substitutions are raw by default (existing
+    templates pre-quote them), runtime ``argN`` values are always
+    ``shlex.quote``-ed.
 
     Args:
         template: Command template with placeholders.
         ctx: Context mapping (payload keys, declared params).
         cli_args: Runtime ``--argN`` mapping; highest precedence.
         defaults: Optional YAML ``args`` defaults block.
+        quote_classic: When True, classic ``{key}`` substitutions are
+            ``shlex.quote``-ed too — required by consumers whose values
+            come from scan data or operator config and reach a
+            ``shell=True`` execution (marketplace plugin loader).
 
     Returns:
         The rendered command line.
@@ -145,6 +151,8 @@ def render_command(
         if value is _MISSING:
             return match.group(0)
         if is_arg_name(name) and name in supplied:
+            return shlex.quote(str(value))
+        if quote_classic:
             return shlex.quote(str(value))
         return str(value)
 
@@ -178,9 +186,7 @@ def render_command(
                 keep[previous] = False
         return keep
 
-    tokens = _ARG_CANONICALISE_RE.sub(
-        lambda m: "{" + (m.group(1) or m.group(2)) + "}", template
-    ).split()
+    tokens = _ARG_CANONICALISE_RE.sub(lambda m: "{" + (m.group(1) or m.group(2)) + "}", template).split()
     keep = _drop_unresolved(tokens)
     dropped = " ".join(token for index, token in enumerate(tokens) if keep[index])
     rendered = _DOUBLE_PLACEHOLDER_RE.sub(_sub_double, dropped)

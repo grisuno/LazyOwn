@@ -203,8 +203,10 @@ class SessionTokenGate:
             if (now - issued_at) >= self.ticket_ttl_seconds:
                 self._tickets.pop(ticket, None)
                 continue
-            if hmac.compare_digest(presented, ticket):
-                self._tickets.pop(ticket, None)
+            # The atomic compare-and-pop guarantees single redemption: a
+            # concurrent redeemer loses the race when its own pop() finds
+            # the entry already gone.
+            if hmac.compare_digest(presented, ticket) and self._tickets.pop(ticket, None) is not None:
                 return True
         return False
 
@@ -258,8 +260,22 @@ class SessionTokenGate:
         }
 
 
+def _is_sse_request() -> bool:
+    """Return True when the GET carries the SSE/EventSource accept header.
+
+    Returns:
+        True when the client asked for ``text/event-stream``.
+    """
+    accept = request.headers.get("Accept", "")
+    return "text/event-stream" in accept
+
+
 def extract_token() -> str | None:
     """Pull the operator token from the current request.
+
+    The ``?token=`` query parameter is only honoured for event-stream
+    requests (SSE clients cannot set headers); the value leaks into
+    access logs and proxies, so it stays a last-resort transport.
 
     Returns:
         The token string, or ``None`` when absent.
@@ -275,10 +291,15 @@ def extract_token() -> str | None:
     cookie = request.cookies.get(AUTH_COOKIE, "").strip()
     if cookie:
         return cookie
-    if request.method == "GET":
+    if request.method == "GET" and _is_sse_request():
+        # Server-Sent-Events clients cannot set custom headers, so the
+        # query param exists ONLY for that transport: the value leaks
+        # into access logs and proxies, never accepted elsewhere.
         query_token = request.args.get("token", "").strip()
         if query_token:
-            log.warning("token accepted via query param (leaks into access logs); prefer the Authorization header")
+            log.warning(
+                "token accepted via query param on an SSE request (leaks into access logs); prefer the Authorization header"
+            )
             return query_token
     return None
 

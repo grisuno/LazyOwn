@@ -621,7 +621,8 @@ class EngineVerdictMixin:
             ``""`` to continue, ``"handoff"`` after the strike cap, or
             ``"pentest_proven"`` in pentest mode with confirmed evidence.
         """
-        from modules.lazy_loop import STORE_DIR, ActivityLog, ExplorationGraph, _ledger_side_hits
+        from modules.lazy_loop import ActivityLog, ExplorationGraph, _ledger_side_hits
+        from modules.loop.paths import STORE_DIR
 
         mode = str(getattr(self, "engagement_mode", "") or "").strip().lower()
         graph = ExplorationGraph(task_id)

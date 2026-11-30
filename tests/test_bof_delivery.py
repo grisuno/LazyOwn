@@ -8,7 +8,9 @@ the stage flow against a sandboxed sessions directory.
 
 from __future__ import annotations
 
+import io
 import json
+import urllib.error
 
 import pytest
 
@@ -94,6 +96,110 @@ class TestQueue:
     def test_bad_client_id_aborts(self, cfg):
         with pytest.raises(ValueError):
             queue_to_beacon("bad id!", "bof:https://127.0.0.1:1/x", cfg)
+
+
+class TestOperatorAuthPairs:
+    def test_payload_pair_first(self, cfg, tmp_path):
+        payload = {"c2_user": "op_payload", "c2_pass": "pw_payload"}
+        pairs = delivery.operator_auth_pairs(payload, cfg)
+        assert pairs[0] == ("op_payload", "pw_payload")
+
+    def test_lab_file_pair_falls_back(self, cfg, tmp_path):
+        lab = cfg.sessions_dir / "c2_lab.json"
+        lab.parent.mkdir(parents=True, exist_ok=True)
+        lab.write_text(json.dumps({"user": "op_lab", "password": "pw_lab"}))
+        pairs = delivery.operator_auth_pairs({"c2_user": "op_payload", "c2_pass": "pw_payload"}, cfg)
+        assert ("op_lab", "pw_lab") in pairs
+        assert pairs[0] == ("op_payload", "pw_payload")
+        fallback_only = delivery.operator_auth_pairs({}, cfg)
+        assert fallback_only == [("op_lab", "pw_lab")]
+
+    def test_no_sources_keeps_documented_default(self, cfg, tmp_path):
+        pairs = delivery.operator_auth_pairs({}, cfg)
+        assert pairs == [("LazyOwn", "LazyOwn")]
+
+
+class TestAuthedCallRetries:
+    def test_falls_back_to_second_pair_on_401(self, cfg, monkeypatch):
+        import base64 as _base64
+
+        from modules.bof_delivery import _authed_c2_call
+
+        used: list[str] = []
+
+        def fake_urlopen(request, timeout, context):
+            auth = request.get_header("Authorization") or ""
+            try:
+                operator = _base64.b64decode(auth.split(" ", 1)[1]).decode()
+            except (IndexError, ValueError):
+                operator = ""
+            used.append(operator)
+            if operator == "op_payload:pw":
+                raise urllib.error.HTTPError(request.full_url, 401, "UNAUTHORIZED", None, io.BytesIO())
+            return SimpleContext(status=200, payload=b"{}")
+
+        monkeypatch.setattr(delivery.urllib.request, "urlopen", fake_urlopen)
+        request = _authed_c2_call(
+            "https://127.0.0.1:4444/api/dashboard",
+            "GET",
+            None,
+            {},
+            [("op_payload", "pw"), ("op_lab", "pw")],
+            1.0,
+        )
+        assert request is not None
+        assert used == ["op_payload:pw", "op_lab:pw"]
+
+    def test_returns_none_when_every_pair_401s(self, cfg, monkeypatch):
+        from modules.bof_delivery import _authed_c2_call
+
+        def fake_urlopen(request, timeout, context):
+            raise urllib.error.HTTPError(request.full_url, 401, "UNAUTHORIZED", None, io.BytesIO())
+
+        monkeypatch.setattr(delivery.urllib.request, "urlopen", fake_urlopen)
+        request = _authed_c2_call(
+            "https://127.0.0.1:4444/api/dashboard",
+            "GET",
+            None,
+            {},
+            [("a", "b"), ("c", "d")],
+            1.0,
+        )
+        assert request is None
+
+    def test_non_auth_errors_propagate(self, cfg, monkeypatch):
+        from modules.bof_delivery import _authed_c2_call
+
+        def fake_urlopen(request, timeout, context):
+            raise urllib.error.HTTPError(request.full_url, 500, "boom", None, io.BytesIO())
+
+        monkeypatch.setattr(delivery.urllib.request, "urlopen", fake_urlopen)
+        with pytest.raises(urllib.error.HTTPError):
+            _authed_c2_call(
+                "https://127.0.0.1:4444/api/dashboard",
+                "GET",
+                None,
+                {},
+                [("a", "b")],
+                1.0,
+            )
+
+
+class SimpleContext:
+    """Minimal urlopen return shim for the retry tests."""
+
+    def __init__(self, status: int, payload: bytes) -> None:
+        self.status = status
+        self._payload = payload
+
+    def read(self) -> bytes:
+        return self._payload
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
 
 
 class TestBeaconForTarget:

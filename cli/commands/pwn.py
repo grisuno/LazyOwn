@@ -135,61 +135,51 @@ def resolve_auto_pwn_defaults(params: dict) -> dict:
     }
 
 
+def split_auto_pwn_targets(raw: str) -> list[str]:
+    """Split an auto_pwn target argument into an ordered target list.
+
+    Accepts comma- or whitespace-separated addresses with optional
+    spaces after the commas (``a,b`` / ``a, b`` / ``a b``), so a chain
+    step or the operator can hand one call several scoped hosts.
+
+    Args:
+        raw: Raw target token text.
+
+    Returns:
+        Deduplicated, order-preserved target list (empty when nothing).
+    """
+    targets: list[str] = []
+    for piece in str(raw or "").replace(",", " ").split():
+        candidate = piece.strip()
+        if candidate and candidate not in targets:
+            targets.append(candidate)
+    return targets
+
+
 class PwnCommandSet(LazyOwnCommandSet):
     """Autonomous exploitation, LOLBAS, and advanced attack commands."""
 
     phase = "exploit"
     category = "03. Exploitation"
 
-    @cmd2.with_category(exploitation_category)
-    def do_auto_pwn(self, line):
-        """Run the full autonomous exploitation chain against the target.
+    def _run_auto_pwn_target(self, target: str, enable_pivot: bool, enable_privesc: bool,
+                             cover_all: bool, stealth: str) -> dict:
+        """Run the autonomous exploitation flow against one scoped target.
 
-        Usage:
-            auto_pwn [target_ip] [--all] [--pivot] [--privesc] [--stealth low|medium|high|paranoid]
+        Args:
+            target: Single target IP.
+            enable_pivot: Pivot after a foothold.
+            enable_privesc: Attempt privilege escalation.
+            cover_all: Coverage mode (exploit every ranked vector).
+            stealth: Stealth level (low|medium|high|paranoid).
 
-        Executes recon, vulnerability scanning, exploit selection,
-        exploitation, optional privilege escalation and auto-pivoting.
-        The optional positional target overrides payload ``rhost`` so
-        deterministic callers (autonomous loop, chains) can point the
-        engine at a scoped host without mutating payload.json. ``--all``
-        enables coverage mode: every ranked vector is exploited and
-        recorded instead of stopping at the first shell, so a gym run
-        exercises all of the target's Metasploitable paths. Flags not
-        passed fall back to the payload ``auto_pwn_*`` knobs
-        (pivot, privesc, coverage, stealth), editable from the
-        lazy_orchestrator Config tab.
+        Returns:
+            ``{target, attempts, shells, shell, error}`` summary for the
+            multi-target roll-up.
         """
-        args = line.strip().split()
-        target_override = ""
-        if args and not args[0].startswith("-"):
-            target_override = args.pop(0)
-        defaults = resolve_auto_pwn_defaults(load_fresh_payload())
-        enable_pivot = "--pivot" in args or defaults["pivot"]
-        enable_privesc = "--privesc" in args or defaults["privesc"]
-        cover_all = "--all" in args or defaults["cover_all"]
-        stealth = ""
-        for arg in args:
-            if arg.startswith("--stealth="):
-                stealth = arg.split("=", 1)[1]
-            elif arg == "--stealth":
-                idx = args.index("--stealth") + 1
-                if idx < len(args):
-                    stealth = args[idx]
-        if stealth.strip().lower() not in _STEALTH_LEVELS:
-            stealth = defaults["stealth"]
-        stealth = stealth.strip().lower()
+        from modules.autonomous_exploit_engine import AutonomousExploitEngine
 
-        try:
-            from modules.autonomous_exploit_engine import AutonomousExploitEngine
-        except ImportError as exc:
-            print_error(f"Failed to load AutonomousExploitEngine: {exc}")
-            return
-
-        target = target_override or self.params.get("rhost", "")
-        if not target:
-            print_error("No target set. Use: assign rhost <target_ip> or auto_pwn <target_ip>")
-            return
+        summary: dict = {"target": target, "attempts": 0, "shells": 0, "shell": False, "error": ""}
 
         try:
             from modules import loop_preflight
@@ -202,7 +192,8 @@ class PwnCommandSet(LazyOwnCommandSet):
                     f"auto_pwn would report success against a dead target"
                 )
                 print_warn(f"recover with: lab start {scenario}")
-                return
+                summary["error"] = f"lab '{scenario}' down"
+                return summary
             if lab:
                 print_msg(f"[*] lab target: scenario '{lab.get('scenario', '')}' is running ({lab.get('ip', '')})")
         except Exception as exc:
@@ -228,11 +219,13 @@ class PwnCommandSet(LazyOwnCommandSet):
                 profile = engine.profile(target)
             if not profile.open_ports:
                 print_error(f"Still no open ports after scan. Target {target} may be unreachable.")
-                return
+                summary["error"] = "no open ports"
+                return summary
         else:
             try:
                 if not refresh_stale_profile(target, list(profile.open_ports), self.onecmd):
-                    return
+                    summary["error"] = "stale profile"
+                    return summary
                 refreshed = engine.profile(target)
                 if refreshed.open_ports:
                     profile = refreshed
@@ -253,8 +246,12 @@ class PwnCommandSet(LazyOwnCommandSet):
         success = [e for e in exploits if e.get("success")]
         shell = [e for e in exploits if e.get("shell_obtained")]
         shell_flag = result.get("shell_obtained", False)
+        summary["attempts"] = len(exploits)
+        summary["shells"] = len(shell)
+        summary["shell"] = bool(shell_flag)
         if result.get("error"):
             print_error(f"engine error: {result.get('error')}")
+            summary["error"] = str(result.get("error"))
         mode = "coverage" if cover_all else "foothold"
         print_msg(
             f"\n  [+] DONE ({mode})  exploits={len(exploits)}  success={len(success)}  shells={len(shell)}  shell={'YES' if shell_flag else 'no'}"
@@ -263,6 +260,112 @@ class PwnCommandSet(LazyOwnCommandSet):
             print_warn("no vector attempted: re-run with 'auto_pwn' after a fresh scan, or enable coverage with --all")
         if shell_flag and result.get("best_session_id"):
             print_msg(f"  [+] Session: {result.get('best_session_id')}", flush=True)
+        return summary
+
+    @cmd2.with_category(exploitation_category)
+    def do_auto_pwn(self, line):
+        """Run the autonomous exploitation chain against one or more targets.
+
+        Usage:
+            auto_pwn [target_ip[,target2,...]] [--target a,b,c] [--all] [--pivot] [--privesc]
+                     [--stealth low|medium|high|paranoid]
+
+        Executes recon, vulnerability scanning, exploit selection,
+        exploitation, optional privilege escalation and auto-pivoting.
+        Targets come from the positional argument or ``--target`` (both
+        accept comma- or space-separated lists: ``--target a,b`` or
+        ``--target a, b``), overriding payload ``rhost`` without
+        mutating payload.json; a single target keeps the classic
+        behaviour. Every target is scope-checked before it is touched
+        (out-of-scope hosts are skipped, never attacked). ``--all``
+        enables coverage mode: every ranked vector is exploited and
+        recorded instead of stopping at the first shell, so a gym run
+        exercises all of the target's Metasploitable paths. Flags not
+        passed fall back to the payload ``auto_pwn_*`` knobs
+        (pivot, privesc, coverage, stealth), editable from the
+        lazy_orchestrator Config tab.
+        """
+        args = line.strip().split()
+        positional_tokens: list[str] = []
+        targets: list[str] = []
+        index = 0
+        while index < len(args):
+            token = args[index]
+            if token == "--target":
+                if index + 1 < len(args):
+                    targets.extend(split_auto_pwn_targets(args[index + 1]))
+                    index += 2
+                    continue
+                print_error("--target needs at least one IP (comma-separated for several)")
+                return
+            if token.startswith("--target="):
+                targets.extend(split_auto_pwn_targets(token.split("=", 1)[1]))
+                index += 1
+                continue
+            if token == "--stealth" and index + 1 < len(args):
+                stealth_candidate = args[index + 1]
+                if not stealth_candidate.startswith("--"):
+                    index += 2
+                    continue
+            if not token.startswith("-"):
+                positional_tokens.append(token)
+            index += 1
+        targets = split_auto_pwn_targets(" ".join(positional_tokens)) + [
+            t for t in targets if t not in split_auto_pwn_targets(" ".join(positional_tokens))
+        ]
+
+        defaults = resolve_auto_pwn_defaults(load_fresh_payload())
+        enable_pivot = "--pivot" in args or defaults["pivot"]
+        enable_privesc = "--privesc" in args or defaults["privesc"]
+        cover_all = "--all" in args or defaults["cover_all"]
+        stealth = ""
+        for arg in args:
+            if arg.startswith("--stealth="):
+                stealth = arg.split("=", 1)[1]
+            elif arg == "--stealth":
+                idx = args.index("--stealth") + 1
+                if idx < len(args):
+                    stealth = args[idx]
+        if stealth.strip().lower() not in _STEALTH_LEVELS:
+            stealth = defaults["stealth"]
+        stealth = stealth.strip().lower()
+
+        try:
+            from modules.autonomous_exploit_engine import AutonomousExploitEngine  # noqa: F401
+        except ImportError as exc:
+            print_error(f"Failed to load AutonomousExploitEngine: {exc}")
+            return
+
+        if not targets:
+            ambient = self.params.get("rhost", "")
+            targets = split_auto_pwn_targets(ambient)
+        if not targets:
+            print_error(
+                "No target set. Use: assign rhost <target_ip> or auto_pwn <target_ip>[,<target2>,...]"
+            )
+            return
+
+        summaries: list[dict] = []
+        for target in targets:
+            if not self._scope_check("auto_pwn", target=target):
+                print_warn(f"target {target} skipped: outside the authorized scope")
+                summaries.append({"target": target, "attempts": 0, "shells": 0, "shell": False, "error": "out of scope"})
+                continue
+            try:
+                summaries.append(
+                    self._run_auto_pwn_target(target, enable_pivot, enable_privesc, cover_all, stealth)
+                )
+            except Exception as exc:
+                print_error(f"auto_pwn failed for {target}: {exc}")
+                summaries.append({"target": target, "attempts": 0, "shells": 0, "shell": False, "error": str(exc)})
+
+        if len(summaries) > 1:
+            print_msg(f"\n[+] multi-target run: {len(summaries)} target(s)")
+            for row in summaries:
+                state = "shell" if row.get("shell") else ("error" if row.get("error") else "no shell")
+                print_msg(
+                    f"    {row['target']:<16} attempts={row.get('attempts', 0):<4} shells={row.get('shells', 0):<3} {state}"
+                )
 
     @cmd2.with_category(miscellaneous_category)
     def do_rich_tui(self, line):

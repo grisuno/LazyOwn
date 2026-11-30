@@ -10,6 +10,7 @@ Contracts:
     - DnsProfile: DNS beacon configuration (A/AAAA/TXT, encoding, jitter)
     - SmbProfile: SMB peer-to-peer named pipe beacon config
     - WebSocketProfile: WebSocket transport with compression and masking
+    - HttpProfile: HTTP traffic profile (UA pool, rotating URIs, body wrap)
     - ProfileRotator: round-robin profile rotation with cooldown windows
     - ProfileEngine: composition root combining HTTP profiles from c2_profile.py
       with transport profiles defined here
@@ -60,6 +61,7 @@ SMB_DEFAULT_PIPE_PREFIX = "\\\\"
 SMB_NAMED_PIPE_MAX_LENGTH = 256
 WEBSOCKET_PROTOCOLS = ("ws", "wss")
 DEFAULT_ROTATION_COOLDOWN_S = 600
+HTTP_WRAP_MAX_LENGTH = 65536
 
 JA3_GREASE_CANDIDATES = [
     0x0A0A,
@@ -401,6 +403,113 @@ class WebSocketProfile:
         }
 
 
+@dataclass
+class HttpProfile:
+    """HTTP traffic profile for beacon wire blending.
+
+    Controls the client-side traffic shape of HTTP(S) C2 requests: a pool of
+    browser user agents, a pool of benign rotating URIs, headers to set, and
+    benign-looking text wrapped around request/response bodies so the payload
+    hides inside PHP or HTML fragments.
+
+    Attributes:
+        enabled: Whether this profile is active.
+        user_agents: Browser UA pool rotated per request.
+        uri_pool: Benign URI paths rotated per request.
+        host_header: Host header override value (domain fronting).
+        referer: Referer header value.
+        wrap_prefix: Benign text prepended to bodies.
+        wrap_suffix: Benign text appended to bodies.
+        redirect_html: HTML page served on decoy hits.
+    """
+
+    enabled: bool = False
+    user_agents: list[str] = field(default_factory=list)
+    uri_pool: list[str] = field(default_factory=list)
+    host_header: str = ""
+    referer: str = ""
+    wrap_prefix: str = ""
+    wrap_suffix: str = ""
+    redirect_html: str = ""
+    _uri_index: int = field(default=0, repr=False, compare=False)
+
+    def next_uri(self) -> str:
+        """Return the next URI from the rotating pool (round-robin).
+
+        Returns:
+            The next URI string, empty when the pool is empty.
+        """
+        if not self.uri_pool:
+            return ""
+        uri = self.uri_pool[self._uri_index % len(self.uri_pool)]
+        self._uri_index += 1
+        return uri
+
+    def next_user_agent(self) -> str:
+        """Return a user agent from the pool (random draw).
+
+        Returns:
+            A user agent string, empty when the pool is empty.
+        """
+        if not self.user_agents:
+            return ""
+        return random.choice(self.user_agents)
+
+    def wrap(self, body: str) -> str:
+        """Wrap a body in the benign prefix/suffix text.
+
+        Args:
+            body: Raw payload body.
+
+        Returns:
+            The wrapped body.
+        """
+        return f"{self.wrap_prefix}{body}{self.wrap_suffix}"
+
+    def unwrap(self, body: str) -> str:
+        """Strip the benign wrap from a body.
+
+        Args:
+            body: Wrapped body.
+
+        Returns:
+            The raw payload body.
+        """
+        result = body
+        if self.wrap_prefix and result.startswith(self.wrap_prefix):
+            result = result[len(self.wrap_prefix):]
+        if self.wrap_suffix and result.endswith(self.wrap_suffix):
+            result = result[: -len(self.wrap_suffix)]
+        return result
+
+    @staticmethod
+    def from_dict(raw: dict[str, Any]) -> HttpProfile:
+        """Build an HttpProfile from a configuration dictionary."""
+        return HttpProfile(
+            enabled=bool(raw.get("enabled", False)),
+            user_agents=list(raw.get("user_agents", [])),
+            uri_pool=list(raw.get("uri_pool", [])),
+            host_header=str(raw.get("host_header", "")),
+            referer=str(raw.get("referer", "")),
+            wrap_prefix=str(raw.get("wrap_prefix", "")),
+            wrap_suffix=str(raw.get("wrap_suffix", "")),
+            redirect_html=str(raw.get("redirect_html", "")),
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize this profile to a plain dictionary."""
+        return {
+            "enabled": self.enabled,
+            "user_agents": self.user_agents,
+            "uri_pool": self.uri_pool,
+            "host_header": self.host_header,
+            "referer": self.referer,
+            "wrap_prefix": self.wrap_prefix,
+            "wrap_suffix": self.wrap_suffix,
+            "redirect_html": self.redirect_html,
+        }
+
+
 class TransportType(Enum):
     """Enumeration of supported C2 transport types."""
 
@@ -408,6 +517,7 @@ class TransportType(Enum):
     DNS = "dns"
     SMB = "smb"
     WEBSOCKET = "websocket"
+    DOH = "doh"
 
 
 @dataclass
@@ -573,6 +683,22 @@ class ProfileValidator:
         return errors
 
     @staticmethod
+    def validate_http(profile: HttpProfile) -> list[str]:
+        """Validate an HttpProfile and return error messages."""
+        errors: list[str] = []
+        if not profile.enabled:
+            return errors
+        if profile.wrap_prefix and len(profile.wrap_prefix) > HTTP_WRAP_MAX_LENGTH:
+            errors.append(f"http.wrap_prefix exceeds {HTTP_WRAP_MAX_LENGTH} characters")
+        if profile.wrap_suffix and len(profile.wrap_suffix) > HTTP_WRAP_MAX_LENGTH:
+            errors.append(f"http.wrap_suffix exceeds {HTTP_WRAP_MAX_LENGTH} characters")
+        for uri in profile.uri_pool:
+            if not uri.startswith("/"):
+                errors.append(f"http.uri_pool entries must start with '/': {uri}")
+                break
+        return errors
+
+    @staticmethod
     def validate_websocket(profile: WebSocketProfile) -> list[str]:
         """Validate a WebSocketProfile and return error messages."""
         errors: list[str] = []
@@ -594,6 +720,7 @@ class ProfileValidator:
         dns: DnsProfile | None = None,
         smb: SmbProfile | None = None,
         websocket: WebSocketProfile | None = None,
+        http: HttpProfile | None = None,
     ) -> dict[str, list[str]]:
         """Validate all provided profiles and return a dict of transport -> errors."""
         result: dict[str, list[str]] = {}
@@ -605,6 +732,8 @@ class ProfileValidator:
             result["smb"] = self.validate_smb(smb)
         if websocket is not None:
             result["websocket"] = self.validate_websocket(websocket)
+        if http is not None:
+            result["http"] = self.validate_http(http)
         return result
 
 
@@ -630,12 +759,14 @@ class ProfileEngine:
         dns_profile: DnsProfile | None = None,
         smb_profile: SmbProfile | None = None,
         websocket_profile: WebSocketProfile | None = None,
+        http_profile: HttpProfile | None = None,
         rotation_slots: list[RotationSlot] | None = None,
     ) -> None:
         self._tls = tls_profile or TlsProfile()
         self._dns = dns_profile or DnsProfile()
         self._smb = smb_profile or SmbProfile()
         self._websocket = websocket_profile or WebSocketProfile()
+        self._http = http_profile or HttpProfile()
         self._rotator = ProfileRotator(rotation_slots or self._default_slots())
         self._validator = ProfileValidator()
 
@@ -660,6 +791,11 @@ class ProfileEngine:
         return self._websocket
 
     @property
+    def http_profile(self) -> HttpProfile:
+        """Return the current HTTP traffic profile."""
+        return self._http
+
+    @property
     def rotator(self) -> ProfileRotator:
         """Return the profile rotator."""
         return self._rotator
@@ -680,6 +816,7 @@ class ProfileEngine:
             dns=self._dns,
             smb=self._smb,
             websocket=self._websocket,
+            http=self._http,
         )
 
     def get_active_profile_dict(self) -> dict[str, Any]:
@@ -703,6 +840,7 @@ class ProfileEngine:
             "dns": self._dns.to_dict(),
             "smb": self._smb.to_dict(),
             "websocket": self._websocket.to_dict(),
+            "http": self._http.to_dict(),
             "rotation": self._rotator.list_slots(),
         }
 
@@ -752,7 +890,8 @@ class ProfileEngine:
                 "c2_tls": {...},
                 "c2_dns": {...},
                 "c2_smb": {...},
-                "c2_websocket": {...}
+                "c2_websocket": {...},
+                "c2_http": {...}
             }
         """
         return cls(
@@ -760,6 +899,7 @@ class ProfileEngine:
             dns_profile=DnsProfile.from_dict(raw.get("c2_dns", {})),
             smb_profile=SmbProfile.from_dict(raw.get("c2_smb", {})),
             websocket_profile=WebSocketProfile.from_dict(raw.get("c2_websocket", {})),
+            http_profile=HttpProfile.from_dict(raw.get("c2_http", {})),
         )
 
     @classmethod
@@ -775,6 +915,7 @@ class ProfileEngine:
             "c2_dns": config.get("c2_dns", {}),
             "c2_smb": config.get("c2_smb", {}),
             "c2_websocket": config.get("c2_websocket", {}),
+            "c2_http": config.get("c2_http", {}),
         }
         return cls.from_dict(raw)
 
@@ -789,6 +930,8 @@ __all__ = [
     "DnsProfile",
     "SmbProfile",
     "WebSocketProfile",
+    "HttpProfile",
+    "HTTP_WRAP_MAX_LENGTH",
     "LIBRARY_CIPHER_SUITES",
     "JA3_GREASE_CANDIDATES",
 ]

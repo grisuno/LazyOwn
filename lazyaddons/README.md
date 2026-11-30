@@ -162,6 +162,7 @@ Current beacon addons:
 - `beacon.yaml` — Windows C beacon with Early Bird APC injection and BOF support
 - `blacksandbeacon.yaml` — Linux fileless C beacon (memfd staging) with in-memory RunELF BOF support (unique to LazyOwn)
 - `blacksandbeacon_bof.yaml` — Linux BOF builder companion (make bofs -> sessions/temp_uploads/bofs)
+- `doh_beacon.yaml` — LazyOwn DNS-over-HTTPS Python beacon (public DoH resolvers, Fernet payloads, DGA rotation, rotating URIs/UA pool)
 
 ## OpenCode autonomous agent addons
 

@@ -1,0 +1,50 @@
+name: doh_beacon
+description: 'DNS-over-HTTPS (DoH) beacon for covert C2 communication. Tunnels heartbeats,
+  commands, and results as DNS TXT queries carried over HTTPS to public DoH resolvers
+  (cloudflare-dns.com, dns.google), so egress sensors see plain DNS-over-HTTPS instead
+  of C2. Supports Fernet payload encryption, DGA domain rotation, rotating URIs, and
+  user-agent pools. LazyOwn native channel. MITRE: T1071.004 DNS, T1572 Protocol Tunneling,
+  T1102.002 Bidirectional Communication.
+
+  '
+author: LazyOwn Team
+version: 0.1.0
+enabled: true
+update: true
+params:
+- name: domain
+  type: string
+  required: true
+  description: DNS domain controlled by the operator for C2
+- name: resolver
+  type: string
+  required: false
+  description: DoH resolver endpoint (JSON API compatible)
+  default: https://cloudflare-dns.com/dns-query
+- name: sleep
+  type: integer
+  required: false
+  description: Sleep interval between check-ins (seconds)
+  default: 5
+- name: jitter
+  type: integer
+  required: false
+  description: Jitter percentage for sleep randomization
+  default: 30
+- name: dga_seed
+  type: string
+  required: false
+  description: Shared DGA secret for deterministic domain rotation
+  default: ''
+os: any
+trigger:
+- domain
+tool:
+  name: DoH Beacon
+  install_path: modules/
+  lazycommand: doh_beacon
+  env:
+    DOMAIN: '{domain}'
+    RESOLVER: '{resolver}'
+    DGA_SEED: '{dga_seed}'
+category: 10. Command & Control

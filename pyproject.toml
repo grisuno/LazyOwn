@@ -124,7 +124,7 @@ ml = [
     "joblib",
 ]
 dev = [
-    "ruff==0.16.10",
+    "ruff==0.17.6",
     "pytest>=7.0",
     "pytest-cov>=4.0",
     "pytest-timeout>=2.3",

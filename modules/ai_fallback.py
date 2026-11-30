@@ -240,11 +240,7 @@ def _toposwarm_call(prompt: str, system: str) -> AIResult | None:
     Returns an AIResult if TopoSwarm is available, else None.
     """
     try:
-        import sys
-        from pathlib import Path
-
-        sys.path.insert(0, str(Path(__file__).parent))
-        from toposwarm_bridge import get_bridge
+        from modules.toposwarm_bridge import get_bridge
 
         bridge = get_bridge()
         if not bridge.available:

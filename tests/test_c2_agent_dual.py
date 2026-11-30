@@ -14,6 +14,7 @@ sys.path.insert(0, str(_REPO / "modules"))
 
 from modules import atomic_exploit_bridge as bridge  # noqa: E402
 from modules import c2_agent as agent  # noqa: E402
+from modules.atomic_exploit import session_manager as _session_manager  # noqa: E402
 
 sys.modules.setdefault("atomic_exploit_bridge", bridge)
 
@@ -78,14 +79,14 @@ class BuildAgentProfiles(unittest.TestCase):
 class OpenShellPrivilegeFilter(unittest.TestCase):
     def test_root_request_excludes_lowpriv_specs(self):
         tmp = _specs_dir()
-        with patch.object(bridge, "ensure_session", return_value=None):
+        with patch.object(_session_manager, "ensure_session", return_value=None):
             spec = bridge.open_shell("10.0.0.9", exploits_dir=tmp, privilege="root", attempts=1)
         self.assertIsNotNone(spec)
         self.assertEqual(spec.id, "vsftpd_backdoor")
 
     def test_lowpriv_accepts_best_ranked(self):
         tmp = _specs_dir()
-        with patch.object(bridge, "ensure_session", return_value=None):
+        with patch.object(_session_manager, "ensure_session", return_value=None):
             spec = bridge.open_shell("10.0.0.9", exploits_dir=tmp, attempts=1)
         self.assertIsNotNone(spec)
         self.assertEqual(spec.id, "ms2_php_cgi_arg_injection")
@@ -102,7 +103,7 @@ class DeployProfiles(unittest.TestCase):
 
     def test_root_without_root_primitive(self):
         with patch.object(agent, "_ensure_key", return_value=_KEY):
-            with patch.object(bridge, "open_shell", return_value=None) as fake_open:
+            with patch.object(_session_manager, "open_shell", return_value=None) as fake_open:
                 result = agent.deploy("10.0.0.9", "http://127.0.0.1:8080", privilege="root")
         self.assertFalse(result["deployed"])
         self.assertEqual(result["reason"], "no root-capable shell primitive")
@@ -136,9 +137,9 @@ class DeployStagingSecurity(unittest.TestCase):
     def test_deploy_never_uses_predictable_tmp_path(self):
         commands = []
         with patch.object(agent, "_ensure_key", return_value=_KEY):
-            with patch.object(bridge, "open_shell", return_value=self._FakeSpec()):
-                with patch.object(bridge, "ensure_session", return_value=self._fake_session(commands)):
-                    with patch.object(bridge, "close_sessions", return_value=1):
+            with patch.object(_session_manager, "open_shell", return_value=self._FakeSpec()):
+                with patch.object(_session_manager, "ensure_session", return_value=self._fake_session(commands)):
+                    with patch.object(_session_manager, "close_sessions", return_value=1):
                         result = agent.deploy("10.0.0.9", "http://127.0.0.1:8080", privilege="root")
         self.assertTrue(result["deployed"])
         joined = "\n".join(commands)
@@ -149,9 +150,9 @@ class DeployStagingSecurity(unittest.TestCase):
     def test_deploy_hash_gates_launch(self):
         commands = []
         with patch.object(agent, "_ensure_key", return_value=_KEY):
-            with patch.object(bridge, "open_shell", return_value=self._FakeSpec()):
-                with patch.object(bridge, "ensure_session", return_value=self._fake_session(commands)):
-                    with patch.object(bridge, "close_sessions", return_value=1):
+            with patch.object(_session_manager, "open_shell", return_value=self._FakeSpec()):
+                with patch.object(_session_manager, "ensure_session", return_value=self._fake_session(commands)):
+                    with patch.object(_session_manager, "close_sessions", return_value=1):
                         agent.deploy("10.0.0.9", "http://127.0.0.1:8080", privilege="root")
         joined = "\n".join(commands)
         self.assertIn("sha256sum --check --status", joined)
@@ -169,9 +170,9 @@ class DeployStagingSecurity(unittest.TestCase):
                 return "\n"
 
         with patch.object(agent, "_ensure_key", return_value=_KEY):
-            with patch.object(bridge, "open_shell", return_value=self._FakeSpec()):
-                with patch.object(bridge, "ensure_session", return_value=_ForeignSession()):
-                    with patch.object(bridge, "close_sessions", return_value=1):
+            with patch.object(_session_manager, "open_shell", return_value=self._FakeSpec()):
+                with patch.object(_session_manager, "ensure_session", return_value=_ForeignSession()):
+                    with patch.object(_session_manager, "close_sessions", return_value=1):
                         result = agent.deploy("10.0.0.9", "http://127.0.0.1:8080", privilege="root")
         self.assertFalse(result["deployed"])
         self.assertIn("not root-owned", result["reason"])
@@ -182,9 +183,9 @@ class DeployStagingSecurity(unittest.TestCase):
                 return "[error] mktemp refused\n"
 
         with patch.object(agent, "_ensure_key", return_value=_KEY):
-            with patch.object(bridge, "open_shell", return_value=self._FakeSpec()):
-                with patch.object(bridge, "ensure_session", return_value=_BareSession()):
-                    with patch.object(bridge, "close_sessions", return_value=1):
+            with patch.object(_session_manager, "open_shell", return_value=self._FakeSpec()):
+                with patch.object(_session_manager, "ensure_session", return_value=_BareSession()):
+                    with patch.object(_session_manager, "close_sessions", return_value=1):
                         result = agent.deploy("10.0.0.9", "http://127.0.0.1:8080", privilege="root")
         self.assertFalse(result["deployed"])
         self.assertEqual(result["reason"], "private staging dir unavailable")

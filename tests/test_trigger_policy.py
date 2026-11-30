@@ -11,6 +11,7 @@ additions.
 from pathlib import Path
 
 from modules import trigger_policy
+from modules.loop import paths as loop_paths  # noqa: E402
 
 
 def test_validate_policy_rejects_bad_documents():
@@ -45,10 +46,9 @@ def test_yaml_seeds_read_from_orchestrator_document():
 
 def test_seed_store_is_idempotent(tmp_path: Path, monkeypatch):
     """Given repeated seed_store calls, the store gains each seed only once."""
-    import modules.lazy_loop as loop
 
-    monkeypatch.setattr(loop, "STORE_DIR", tmp_path)
-    monkeypatch.setattr(loop, "_store_path", lambda name: tmp_path / name)
+    monkeypatch.setattr(loop_paths, "STORE_DIR", tmp_path)
+    monkeypatch.setattr(loop_paths, "store_path", lambda name: tmp_path / name)
     policy = [
         {"kind": "service", "enabled": True},
         {"kind": "interval", "every_sec": 60, "enabled": True},
@@ -63,10 +63,9 @@ def test_seed_store_is_idempotent(tmp_path: Path, monkeypatch):
 
 def test_seed_store_keeps_runtime_triggers(tmp_path: Path, monkeypatch):
     """Given an operator-added runtime trigger, seeding does not remove it."""
-    import modules.lazy_loop as loop
 
-    monkeypatch.setattr(loop, "STORE_DIR", tmp_path)
-    monkeypatch.setattr(loop, "_store_path", lambda name: tmp_path / name)
+    monkeypatch.setattr(loop_paths, "STORE_DIR", tmp_path)
+    monkeypatch.setattr(loop_paths, "store_path", lambda name: tmp_path / name)
     from modules.loop_triggers import TriggerStore
 
     store = TriggerStore("")
@@ -86,10 +85,9 @@ def test_orchestrator_yaml_declares_trigger_seeds():
 
 def test_seed_store_drops_unknown_kinds(tmp_path: Path, monkeypatch):
     """Given a malformed seed, the store never accepts an unknown kind."""
-    import modules.lazy_loop as loop
 
-    monkeypatch.setattr(loop, "STORE_DIR", tmp_path)
-    monkeypatch.setattr(loop, "_store_path", lambda name: tmp_path / name)
+    monkeypatch.setattr(loop_paths, "STORE_DIR", tmp_path)
+    monkeypatch.setattr(loop_paths, "store_path", lambda name: tmp_path / name)
     trigger_policy.seed_store(policy=[{"kind": "not_a_kind", "every_sec": 5}])
     items = trigger_policy.export_store()
     assert [item["kind"] for item in items] == []

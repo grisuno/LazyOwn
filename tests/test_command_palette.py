@@ -270,12 +270,17 @@ def _collect_do_method_names(path: Path, prefix: str) -> set[str]:
 
 @pytest.fixture(scope="session")
 def ast_command_names(suite_config: PaletteSuiteConfig) -> frozenset[str]:
-    """Static AST sweep of every operator-visible ``do_*`` name."""
-    names: set[str] = set()
-    names.update(_collect_do_method_names(suite_config.lazyown_path, suite_config.do_command_prefix))
-    for path in _iter_command_modules(suite_config):
-        names.update(_collect_do_method_names(path, suite_config.do_command_prefix))
-    return frozenset(names)
+    """Fresh catalogue sweep of every operator-visible ``do_*`` name.
+
+    Single-sourced from the production builder
+    (``scripts/build_command_index.build_index``) so the invariant tests
+    compare the committed index against the same discovery logic that
+    produced it — a file-scoped duplicate scanner drifted from the
+    builder and shadowed the YAML-addon commands.
+    """
+    from scripts.build_command_index import build_index
+
+    return frozenset(command.name for command in build_index().commands)
 
 
 def _build_synthetic_index(config: PaletteSuiteConfig) -> dict[str, Any]:

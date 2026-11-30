@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from modules.loop import paths as loop_paths  # noqa: E402
+
 
 def test_exfil_auto_registered_as_verb():
     from modules import auto_registry as _a
@@ -49,8 +51,8 @@ def test_steps_for_lazy_addon_routes_to_command():
 def test_worker_routes_verbs_via_bound_shell(tmp_path, monkeypatch):
     import modules.lazy_loop as loop
 
-    monkeypatch.setattr(loop, "STORE_DIR", tmp_path)
-    monkeypatch.setattr(loop, "_store_path", lambda name: tmp_path / name)
+    monkeypatch.setattr(loop_paths, "STORE_DIR", tmp_path)
+    monkeypatch.setattr(loop_paths, "store_path", lambda name: tmp_path / name)
     from modules.lazy_engine import LazyEngine
 
     engine = LazyEngine()
@@ -85,8 +87,8 @@ def test_worker_routes_verbs_via_bound_shell(tmp_path, monkeypatch):
 def test_worker_without_shell_reports_honestly(tmp_path, monkeypatch):
     import modules.lazy_loop as loop
 
-    monkeypatch.setattr(loop, "STORE_DIR", tmp_path)
-    monkeypatch.setattr(loop, "_store_path", lambda name: tmp_path / name)
+    monkeypatch.setattr(loop_paths, "STORE_DIR", tmp_path)
+    monkeypatch.setattr(loop_paths, "store_path", lambda name: tmp_path / name)
     from modules.lazy_engine import LazyEngine
 
     engine = LazyEngine()
@@ -165,8 +167,8 @@ def test_worker_skips_missing_binary_and_records_gap(tmp_path, monkeypatch):
     import modules.auto_registry as registry
     import modules.lazy_loop as loop
 
-    monkeypatch.setattr(loop, "STORE_DIR", tmp_path)
-    monkeypatch.setattr(loop, "_store_path", lambda name: tmp_path / name)
+    monkeypatch.setattr(loop_paths, "STORE_DIR", tmp_path)
+    monkeypatch.setattr(loop_paths, "store_path", lambda name: tmp_path / name)
     monkeypatch.setattr(registry, "missing_binary", lambda command: "chisel")
     from modules.lazy_engine import LazyEngine
 
@@ -195,8 +197,8 @@ def test_service_trigger_fires_with_addon_hits(tmp_path, monkeypatch):
     """New service assets wake the orchestrator with matched addon names."""
     import modules.lazy_loop as loop
 
-    monkeypatch.setattr(loop, "STORE_DIR", tmp_path)
-    monkeypatch.setattr(loop, "_store_path", lambda name: tmp_path / name)
+    monkeypatch.setattr(loop_paths, "STORE_DIR", tmp_path)
+    monkeypatch.setattr(loop_paths, "store_path", lambda name: tmp_path / name)
     from modules.lazy_engine import LazyEngine
 
     engine = LazyEngine()

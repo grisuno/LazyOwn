@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 
 import modules.lazy_loop as loop
+from modules.loop import paths as loop_paths
 
 
 @pytest.fixture()
@@ -13,7 +14,7 @@ def graph(tmp_path, monkeypatch):
     from modules.loop import state_db
 
     store_dir = tmp_path / "lazy"
-    monkeypatch.setattr(loop, "STORE_DIR", store_dir)
+    monkeypatch.setattr(loop_paths, "STORE_DIR", store_dir)
     monkeypatch.setattr(loop, "_LEASE_STORE", None)
     monkeypatch.setattr(state_db, "default_db_path", lambda: tmp_path / "loop_state.db")
     store = loop._lease_store()
@@ -57,7 +58,7 @@ def test_requeue_releases_lease(graph):
 
 def test_budget_check_includes_token_verdict(tmp_path, monkeypatch):
     store_dir = tmp_path / "lazy"
-    monkeypatch.setattr(loop, "STORE_DIR", store_dir)
+    monkeypatch.setattr(loop_paths, "STORE_DIR", store_dir)
     budget = loop.Budget()
     verdict = budget.check("no-such-task")
     assert verdict["ok"] is True

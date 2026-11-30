@@ -53,9 +53,8 @@ from core.payload_schema import (  # noqa: F401 (constants re-exported, canonica
 
 _MODULE_DIR = os.path.dirname(os.path.abspath(__file__))
 _PROJECT_ROOT = os.path.abspath(os.path.join(_MODULE_DIR, os.pardir))
-for _entry in (_PROJECT_ROOT, _MODULE_DIR):
-    if _entry not in sys.path:
-        sys.path.insert(0, _entry)
+if _PROJECT_ROOT not in sys.path:
+    sys.path.insert(0, _PROJECT_ROOT)
 
 try:
     from modules.ai_model import (

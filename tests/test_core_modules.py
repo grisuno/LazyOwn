@@ -4,17 +4,14 @@ Integration test suite for LazyOwn core modules.
 """
 
 import json
-import sys
 from pathlib import Path
 
 _ROOT = Path(__file__).parent.parent
-sys.path.insert(0, str(_ROOT / "modules"))
-sys.path.insert(0, str(_ROOT / "modules" / "integrations"))
 
 
 # obs_parser
 def test_obs_parser_nmap():
-    from obs_parser import FindingType, ObsParser
+    from modules.obs_parser import FindingType, ObsParser
 
     obs = ObsParser().parse(
         "22/tcp open ssh OpenSSH 8.4p1\n80/tcp open http Apache 2.4.49\nCVE-2021-41773\nFound /admin/ Status: 200\n",
@@ -29,7 +26,7 @@ def test_obs_parser_nmap():
 
 
 def test_obs_parser_empty():
-    from obs_parser import ObsParser
+    from modules.obs_parser import ObsParser
 
     obs = ObsParser().parse("", host="10.0.0.1")
     assert not obs.success
@@ -37,7 +34,7 @@ def test_obs_parser_empty():
 
 
 def test_obs_parser_error():
-    from obs_parser import FindingType, ObsParser
+    from modules.obs_parser import FindingType, ObsParser
 
     obs = ObsParser().parse("connection refused", host="10.0.0.1")
     assert any(f.type == FindingType.ERROR for f in obs.findings)
@@ -45,7 +42,7 @@ def test_obs_parser_error():
 
 # world_model
 def test_world_model_basic(tmp_path):
-    from world_model import EngagementPhase, WorldModel
+    from modules.world_model import EngagementPhase, WorldModel
 
     wm = WorldModel(path=str(tmp_path / "wm.json"))
     wm.add_host("10.0.0.1")
@@ -55,7 +52,7 @@ def test_world_model_basic(tmp_path):
 
 
 def test_world_model_persistence(tmp_path):
-    from world_model import WorldModel
+    from modules.world_model import WorldModel
 
     p = tmp_path / "wm.json"
     wm = WorldModel(path=str(p))
@@ -66,8 +63,8 @@ def test_world_model_persistence(tmp_path):
 
 
 def test_world_model_from_findings():
-    from obs_parser import ObsParser
-    from world_model import WorldModel
+    from modules.obs_parser import ObsParser
+    from modules.world_model import WorldModel
 
     wm = WorldModel()
     obs = ObsParser().parse("22/tcp open ssh\n", host="10.1.1.1")
@@ -77,7 +74,7 @@ def test_world_model_from_findings():
 
 # playbook_engine
 def test_playbook_engine_derive_save_load(tmp_path):
-    from playbook_engine import PlaybookEngine
+    from modules.playbook_engine import PlaybookEngine
 
     engine = PlaybookEngine()
     pb = engine.derive("10.0.0.1", phase="scanning", platform="linux")
@@ -88,7 +85,7 @@ def test_playbook_engine_derive_save_load(tmp_path):
 
 
 def test_playbook_engine_execute():
-    from playbook_engine import Playbook, PlaybookEngine, PlaybookStep
+    from modules.playbook_engine import Playbook, PlaybookEngine, PlaybookStep
 
     engine = PlaybookEngine()
     pb = Playbook(
@@ -113,7 +110,7 @@ def test_playbook_engine_execute():
 
 # cve_matcher
 def test_cve_matcher():
-    from cve_matcher import CVEMatcher
+    from modules.cve_matcher import CVEMatcher
 
     m = CVEMatcher()
     assert m.cache_dir.exists()
@@ -122,7 +119,7 @@ def test_cve_matcher():
 
 # report_generator + CVSSv3Calculator
 def test_cvss_critical():
-    from report_generator import CVSSv3Calculator
+    from modules.report_generator import CVSSv3Calculator
 
     score, sev = CVSSv3Calculator().calculate("AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H")
     assert score == 9.8
@@ -130,14 +127,14 @@ def test_cvss_critical():
 
 
 def test_cvss_medium():
-    from report_generator import CVSSv3Calculator
+    from modules.report_generator import CVSSv3Calculator
 
     score, sev = CVSSv3Calculator().calculate("AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:N/A:N")
     assert 3.0 <= score <= 6.9
 
 
 def test_cvss_from_nvd():
-    from report_generator import CVSSv3Calculator
+    from modules.report_generator import CVSSv3Calculator
 
     score, sev = CVSSv3Calculator().from_nvd_metrics(
         "NETWORK", "LOW", "NONE", "NONE", "UNCHANGED", "HIGH", "HIGH", "HIGH"
@@ -146,7 +143,7 @@ def test_cvss_from_nvd():
 
 
 def test_report_with_data(tmp_path):
-    from report_generator import ReportGenerator
+    from modules.report_generator import ReportGenerator
 
     sess = tmp_path / "sessions"
     sess.mkdir()
@@ -168,7 +165,7 @@ def test_report_with_data(tmp_path):
 
 
 def test_report_empty(tmp_path):
-    from report_generator import ReportGenerator
+    from modules.report_generator import ReportGenerator
 
     sess = tmp_path / "sessions"
     sess.mkdir()
@@ -178,7 +175,7 @@ def test_report_empty(tmp_path):
 
 # memory_store
 def test_memory_remember_recall(tmp_path):
-    from memory_store import MemoryStore, SQLiteBackend
+    from modules.memory_store import MemoryStore, SQLiteBackend
 
     ms = MemoryStore(backend=SQLiteBackend(db_path=tmp_path / "mem.db"))
     ms.remember("s1", "10.0.0.1", "nmap", "nmap -sV 10.0.0.1", "22/tcp open ssh OpenSSH 8.4", [], True)
@@ -188,7 +185,7 @@ def test_memory_remember_recall(tmp_path):
 
 
 def test_memory_by_host(tmp_path):
-    from memory_store import MemoryStore, SQLiteBackend
+    from modules.memory_store import MemoryStore, SQLiteBackend
 
     ms = MemoryStore(backend=SQLiteBackend(db_path=tmp_path / "mem.db"))
     ms.remember("s1", "10.0.0.1", "nmap", "cmd", "out", [], True)
@@ -198,7 +195,7 @@ def test_memory_by_host(tmp_path):
 
 
 def test_memory_export(tmp_path):
-    from memory_store import MemoryStore, SQLiteBackend
+    from modules.memory_store import MemoryStore, SQLiteBackend
 
     ms = MemoryStore(backend=SQLiteBackend(db_path=tmp_path / "mem.db"))
     ms.remember("s1", "10.0.0.1", "nmap", "nmap -sV", "22/tcp open ssh", [], True)
@@ -213,7 +210,7 @@ def test_memory_export(tmp_path):
 
 # llm_evaluator
 def test_llm_evaluator(tmp_path):
-    from llm_evaluator import JSONLRecorder, LLMEvaluator
+    from modules.llm_evaluator import JSONLRecorder, LLMEvaluator
 
     ev = LLMEvaluator(recorder=JSONLRecorder(path=tmp_path / "d.jsonl"))
     did = ev.record_decision("s1", "thought", "action", "recon", "expected", 0.8)
@@ -224,7 +221,7 @@ def test_llm_evaluator(tmp_path):
 
 
 def test_llm_evaluator_report(tmp_path):
-    from llm_evaluator import JSONLRecorder, LLMEvaluator
+    from modules.llm_evaluator import JSONLRecorder, LLMEvaluator
 
     ev = LLMEvaluator(recorder=JSONLRecorder(path=tmp_path / "d.jsonl"))
     d1 = ev.record_decision("s1", "t1", "a1", "recon", "e1", 0.9)
@@ -236,7 +233,7 @@ def test_llm_evaluator_report(tmp_path):
 
 
 def test_llm_evaluator_empty(tmp_path):
-    from llm_evaluator import JSONLRecorder, LLMEvaluator
+    from modules.llm_evaluator import JSONLRecorder, LLMEvaluator
 
     ev = LLMEvaluator(recorder=JSONLRecorder(path=tmp_path / "d.jsonl"))
     assert ev.compute_metrics().total_decisions == 0
@@ -244,14 +241,14 @@ def test_llm_evaluator_empty(tmp_path):
 
 # searchsploit (graceful no binary)
 def test_searchsploit_graceful():
-    from integrations.searchsploit import SearchsploitCLI
+    from modules.integrations.searchsploit import SearchsploitCLI
 
     results = SearchsploitCLI().search_cve("CVE-9999-99999")
     assert isinstance(results, list)
 
 
 def test_searchsploit_client():
-    from integrations.searchsploit import get_client
+    from modules.integrations.searchsploit import get_client
 
     c = get_client()
     assert hasattr(c, "search_cve")
@@ -260,7 +257,7 @@ def test_searchsploit_client():
 
 # misp_export
 def test_misp_export(tmp_path):
-    from integrations.misp_export import MISPExporter
+    from modules.integrations.misp_export import MISPExporter
 
     sess = tmp_path / "sessions"
     sess.mkdir()
@@ -288,9 +285,10 @@ def test_misp_export(tmp_path):
 
 # dashboard_bp
 def test_dashboard_endpoints():
-    from dashboard_bp import dashboard_bp
     from flask import Flask
     from flask_login import LoginManager, UserMixin
+
+    from modules.dashboard_bp import dashboard_bp
 
     class _User(UserMixin):
         def __init__(self, uid):
@@ -318,8 +316,9 @@ def test_dashboard_endpoints():
 
 # collab_bp
 def test_collab_endpoints():
-    from collab_bp import collab_bp, get_lock_manager
     from flask import Flask
+
+    from modules.collab_bp import collab_bp, get_lock_manager
 
     app = Flask(__name__)
     app.config["TESTING"] = True
@@ -338,7 +337,7 @@ def test_collab_endpoints():
 
 # c2_profile
 def test_c2_profile_builtins():
-    from c2_profile import get_registry
+    from modules.c2_profile import get_registry
 
     reg = get_registry()
     for name in ["default", "stealth", "aggressive"]:
@@ -349,7 +348,7 @@ def test_c2_profile_builtins():
 
 
 def test_c2_profile_jitter():
-    from c2_profile import get_registry
+    from modules.c2_profile import get_registry
 
     p = get_registry().get("default")
     delays = [p.jitter_delay() for _ in range(20)]
@@ -357,7 +356,7 @@ def test_c2_profile_jitter():
 
 
 def test_c2_profile_save_load(tmp_path):
-    from c2_profile import ProfileLoader, get_registry
+    from modules.c2_profile import ProfileLoader, get_registry
 
     p = get_registry().get("stealth")
     loader = ProfileLoader()
@@ -395,7 +394,7 @@ def test_mcp_tools_registered():
 
 # lazyown_bridge
 def test_bridge_catalog_phases():
-    from lazyown_bridge import CommandCatalog
+    from modules.lazyown_bridge import CommandCatalog
 
     cat = CommandCatalog()
     phases = cat.all_phases()
@@ -407,7 +406,7 @@ def test_bridge_catalog_phases():
 
 
 def test_bridge_by_phase():
-    from lazyown_bridge import CommandCatalog
+    from modules.lazyown_bridge import CommandCatalog
 
     cat = CommandCatalog()
     recon = cat.by_phase("recon")
@@ -417,7 +416,7 @@ def test_bridge_by_phase():
 
 
 def test_bridge_service_match():
-    from lazyown_bridge import CommandCatalog
+    from modules.lazyown_bridge import CommandCatalog
 
     cat = CommandCatalog()
     http_entries = cat.by_service("http")
@@ -426,7 +425,7 @@ def test_bridge_service_match():
 
 
 def test_bridge_build_command():
-    from lazyown_bridge import CatalogEntry
+    from modules.lazyown_bridge import CatalogEntry
 
     e = CatalogEntry(
         command="gobuster",
@@ -442,7 +441,7 @@ def test_bridge_build_command():
 
 
 def test_bridge_suggest():
-    from lazyown_bridge import get_dispatcher
+    from modules.lazyown_bridge import get_dispatcher
 
     d = get_dispatcher()
     result = d.suggest(phase="recon", target="10.10.11.78")
@@ -453,7 +452,7 @@ def test_bridge_suggest():
 
 
 def test_bridge_suggest_with_services():
-    from lazyown_bridge import get_dispatcher
+    from modules.lazyown_bridge import get_dispatcher
 
     d = get_dispatcher()
     result = d.suggest(phase="enum", target="10.10.11.78", services=["http:80"])
@@ -463,7 +462,7 @@ def test_bridge_suggest_with_services():
 
 
 def test_bridge_suggest_excluded():
-    from lazyown_bridge import get_dispatcher
+    from modules.lazyown_bridge import get_dispatcher
 
     d = get_dispatcher()
     first = d.suggest(phase="recon", target="10.10.11.78")
@@ -475,7 +474,7 @@ def test_bridge_suggest_excluded():
 
 
 def test_bridge_list_all_phases():
-    from lazyown_bridge import get_dispatcher
+    from modules.lazyown_bridge import get_dispatcher
 
     d = get_dispatcher()
     summary = d.catalog_summary()
@@ -486,7 +485,7 @@ def test_bridge_list_all_phases():
 
 
 def test_bridge_phase_mapper():
-    from lazyown_bridge import PhaseMapper
+    from modules.lazyown_bridge import PhaseMapper
 
     pm = PhaseMapper()
     assert pm.to_bridge_phase("recon") == "recon"
@@ -500,14 +499,14 @@ def test_bridge_phase_mapper():
 
 
 def test_bridge_full_catalog_count():
-    from lazyown_bridge import get_dispatcher
+    from modules.lazyown_bridge import get_dispatcher
 
     d = get_dispatcher()
     assert d.catalog_count() >= 300, f"Expected 300+ commands, got {d.catalog_count()}"
 
 
 def test_bridge_all_phases_populated():
-    from lazyown_bridge import get_dispatcher
+    from modules.lazyown_bridge import get_dispatcher
 
     d = get_dispatcher()
     for phase in [
@@ -528,7 +527,7 @@ def test_bridge_all_phases_populated():
 
 
 def test_bridge_suggest_sequence():
-    from lazyown_bridge import get_dispatcher
+    from modules.lazyown_bridge import get_dispatcher
 
     d = get_dispatcher()
     seq = d.suggest_sequence(phase="enum", target="10.10.11.78", limit=5)
@@ -539,7 +538,7 @@ def test_bridge_suggest_sequence():
 
 
 def test_bridge_tag_selector():
-    from lazyown_bridge import get_dispatcher
+    from modules.lazyown_bridge import get_dispatcher
 
     d = get_dispatcher()
     result = d.suggest(phase="enum", tag_hint="kerberos")
@@ -549,7 +548,7 @@ def test_bridge_tag_selector():
 
 
 def test_bridge_suggest_kerberos_phase():
-    from lazyown_bridge import get_dispatcher
+    from modules.lazyown_bridge import get_dispatcher
 
     d = get_dispatcher()
     result = d.suggest(phase="exfil", target="10.10.11.78", services=["kerberos:88", "ldap:389"], has_creds=True)
@@ -557,7 +556,7 @@ def test_bridge_suggest_kerberos_phase():
 
 
 def test_bridge_suggest_windows_os():
-    from lazyown_bridge import get_dispatcher
+    from modules.lazyown_bridge import get_dispatcher
 
     d = get_dispatcher()
     result = d.suggest(phase="lateral", services=["winrm:5985"], has_creds=True, os_hint="windows")
@@ -567,7 +566,7 @@ def test_bridge_suggest_windows_os():
 
 
 def test_bridge_suggest_linux_os():
-    from lazyown_bridge import get_dispatcher
+    from modules.lazyown_bridge import get_dispatcher
 
     d = get_dispatcher()
     result = d.suggest(phase="postexp", os_hint="linux")
@@ -577,7 +576,7 @@ def test_bridge_suggest_linux_os():
 
 
 def test_bridge_catalog_summary_has_all_phases():
-    from lazyown_bridge import get_dispatcher
+    from modules.lazyown_bridge import get_dispatcher
 
     d = get_dispatcher()
     summary = d.catalog_summary()
@@ -592,7 +591,7 @@ def test_bridge_catalog_summary_has_all_phases():
 
 
 def test_session_reader_empty(tmp_path):
-    from session_reader import SessionAggregator
+    from modules.session_reader import SessionAggregator
 
     agg = SessionAggregator()
     summary = agg.aggregate(tmp_path)
@@ -603,7 +602,7 @@ def test_session_reader_empty(tmp_path):
 
 
 def test_session_reader_implant_csv(tmp_path):
-    from session_reader import SessionAggregator
+    from modules.session_reader import SessionAggregator
 
     csv_content = (
         "client_id,os,pid,hostname,ips,user,discovered_ips,"
@@ -620,7 +619,7 @@ def test_session_reader_implant_csv(tmp_path):
 
 
 def test_session_reader_privileged_sessions(tmp_path):
-    from session_reader import SessionAggregator
+    from modules.session_reader import SessionAggregator
 
     csv_root = (
         "client_id,os,pid,hostname,ips,user,discovered_ips,"
@@ -641,7 +640,7 @@ def test_session_reader_privileged_sessions(tmp_path):
 
 
 def test_session_reader_tasks(tmp_path):
-    from session_reader import TaskReader, TaskWriter
+    from modules.session_reader import TaskReader, TaskWriter
 
     writer = TaskWriter(tmp_path)
     t1 = writer.append("Recon target", "Run nmap", operator="op1")
@@ -657,7 +656,7 @@ def test_session_reader_tasks(tmp_path):
 
 
 def test_session_reader_discovered_hosts(tmp_path):
-    from session_reader import DiscoveredHostReader
+    from modules.session_reader import DiscoveredHostReader
 
     (tmp_path / "hostsdiscovery.txt").write_text("10.0.0.1\n10.0.0.2\n10.0.0.1\n")
     hosts = DiscoveredHostReader().read(tmp_path)
@@ -666,7 +665,7 @@ def test_session_reader_discovered_hosts(tmp_path):
 
 
 def test_session_reader_skips_non_implant_logs(tmp_path):
-    from session_reader import ImplantCSVReader
+    from modules.session_reader import ImplantCSVReader
 
     (tmp_path / "access.log").write_text("127.0.0.1 - GET /\n")
     (tmp_path / "searchsploit.log").write_text("ms17-010 found\n")
@@ -680,7 +679,7 @@ def test_session_reader_skips_non_implant_logs(tmp_path):
 
 
 def test_reactive_engine_av_detection():
-    from reactive_engine import get_engine
+    from modules.reactive_engine import get_engine
 
     engine = get_engine()
     output = "Windows Defender blocked the executable: Access denied"
@@ -695,7 +694,7 @@ def test_reactive_engine_av_detection():
 
 
 def test_reactive_engine_privesc_sudo():
-    from reactive_engine import get_engine
+    from modules.reactive_engine import get_engine
 
     engine = get_engine()
     output = "User alice may run the following commands:\n    (ALL) NOPASSWD: ALL"
@@ -706,7 +705,7 @@ def test_reactive_engine_privesc_sudo():
 
 
 def test_reactive_engine_credential_found():
-    from reactive_engine import get_engine
+    from modules.reactive_engine import get_engine
 
     engine = get_engine()
     output = "password: S3cr3t!2024\nHash: aad3b435b51404eeaad3b435b51404ee"
@@ -715,7 +714,7 @@ def test_reactive_engine_credential_found():
 
 
 def test_reactive_engine_new_host():
-    from reactive_engine import get_engine
+    from modules.reactive_engine import get_engine
 
     engine = get_engine()
     output = "Discovered host: 192.168.1.100\nHost 10.10.10.50 is up"
@@ -724,7 +723,7 @@ def test_reactive_engine_new_host():
 
 
 def test_reactive_engine_shell_error():
-    from reactive_engine import get_engine
+    from modules.reactive_engine import get_engine
 
     engine = get_engine()
     output = "Connection refused (port 445)\nError: authentication failed"
@@ -733,7 +732,7 @@ def test_reactive_engine_shell_error():
 
 
 def test_reactive_engine_no_signal():
-    from reactive_engine import get_engine
+    from modules.reactive_engine import get_engine
 
     engine = get_engine()
     output = "Scan complete. No findings."
@@ -744,7 +743,7 @@ def test_reactive_engine_no_signal():
 
 
 def test_reactive_engine_priority_ordering():
-    from reactive_engine import get_engine
+    from modules.reactive_engine import get_engine
 
     engine = get_engine()
     output = "AMSI detected. Quarantined.\nUser may run: (ALL) NOPASSWD: ALL\npassword: Admin123\n"
@@ -756,14 +755,14 @@ def test_reactive_engine_priority_ordering():
 
 # ── session_rag ───────────────────────────────────────────────────────────────
 def test_session_rag_init():
-    from session_rag import SessionRAG, get_rag
+    from modules.session_rag import SessionRAG, get_rag
 
     rag = get_rag()
     assert isinstance(rag, SessionRAG)
 
 
 def test_session_rag_stats():
-    from session_rag import get_rag
+    from modules.session_rag import get_rag
 
     rag = get_rag()
     s = rag.stats()
@@ -774,7 +773,7 @@ def test_session_rag_stats():
 
 
 def test_session_rag_chunk_text():
-    from session_rag import _chunk_text
+    from modules.session_rag import _chunk_text
 
     text = "A" * 1000
     chunks = _chunk_text(text, size=400, overlap=50)
@@ -785,7 +784,7 @@ def test_session_rag_chunk_text():
 
 
 def test_session_rag_index_new():
-    from session_rag import get_rag
+    from modules.session_rag import get_rag
 
     rag = get_rag()
     result = rag.index_new()
@@ -795,7 +794,7 @@ def test_session_rag_index_new():
 
 
 def test_session_rag_query_returns_list():
-    from session_rag import get_rag
+    from modules.session_rag import get_rag
 
     rag = get_rag()
     hits = rag.query("nmap recon", n=3)
@@ -806,7 +805,7 @@ def test_session_rag_query_returns_list():
 
 
 def test_session_rag_context_for_step():
-    from session_rag import get_rag
+    from modules.session_rag import get_rag
 
     rag = get_rag()
     ctx = rag.context_for_step(phase="recon", target="10.10.11.78", n=2)
@@ -818,14 +817,14 @@ def test_session_rag_context_for_step():
 
 # ── threat_model ─────────────────────────────────────────────────────────────
 def test_threat_model_builder_init():
-    from threat_model import ThreatModelBuilder, get_builder
+    from modules.threat_model import ThreatModelBuilder, get_builder
 
     b = get_builder()
     assert isinstance(b, ThreatModelBuilder)
 
 
 def test_threat_model_build():
-    from threat_model import get_builder
+    from modules.threat_model import get_builder
 
     b = get_builder()
     model = b.build()
@@ -838,7 +837,7 @@ def test_threat_model_build():
 
 
 def test_threat_model_summary_fields():
-    from threat_model import get_builder
+    from modules.threat_model import get_builder
 
     b = get_builder()
     model = b.build()
@@ -850,7 +849,7 @@ def test_threat_model_summary_fields():
 
 
 def test_threat_model_ttps_have_required_fields():
-    from threat_model import get_builder
+    from modules.threat_model import get_builder
 
     b = get_builder()
     model = b.build()
@@ -863,7 +862,7 @@ def test_threat_model_ttps_have_required_fields():
 
 
 def test_threat_model_detection_rules_structure():
-    from threat_model import get_builder
+    from modules.threat_model import get_builder
 
     b = get_builder()
     model = b.build()
@@ -876,7 +875,7 @@ def test_threat_model_detection_rules_structure():
 
 
 def test_threat_model_load_after_build():
-    from threat_model import get_builder
+    from modules.threat_model import get_builder
 
     b = get_builder()
     b.build()
@@ -886,7 +885,7 @@ def test_threat_model_load_after_build():
 
 
 def test_threat_model_ioc_types():
-    from threat_model import get_builder
+    from modules.threat_model import get_builder
 
     b = get_builder()
     model = b.build()
@@ -898,7 +897,7 @@ def test_threat_model_ioc_types():
 # ── session_rag persistence ────────────────────────────────────────────────
 def test_session_rag_fallback_persistence(tmp_path):
     """Keyword fallback must survive a save/load cycle."""
-    from session_rag import _KeywordFallback
+    from modules.session_rag import _KeywordFallback
 
     fb = _KeywordFallback()
     fb.add("id1", "nmap scan shows port 80 open", {"source": "test.txt", "chunk": 0})
@@ -918,7 +917,7 @@ def test_session_rag_fallback_persistence(tmp_path):
 
 def test_session_rag_fallback_dedup():
     """Adding the same doc_id twice must not duplicate the entry."""
-    from session_rag import _KeywordFallback
+    from modules.session_rag import _KeywordFallback
 
     fb = _KeywordFallback()
     fb.add("same-id", "text one", {"source": "a.txt", "chunk": 0})
@@ -928,12 +927,12 @@ def test_session_rag_fallback_dedup():
 
 def test_session_rag_fallback_ring_buffer():
     """Ring-buffer must cap at MAX_FALLBACK_DOCS and evict oldest."""
-    import session_rag as _sr
+    import modules.session_rag as _sr
 
     original_max = _sr.MAX_FALLBACK_DOCS
     _sr.MAX_FALLBACK_DOCS = 5
     try:
-        from session_rag import _KeywordFallback
+        from modules.session_rag import _KeywordFallback
 
         fb = _KeywordFallback()
         for i in range(8):
@@ -949,7 +948,7 @@ def test_session_rag_fallback_ring_buffer():
 
 # ── threat_model purple team ───────────────────────────────────────────────
 def test_threat_model_has_purple_team():
-    from threat_model import get_builder
+    from modules.threat_model import get_builder
 
     b = get_builder()
     model = b.build()
@@ -958,7 +957,7 @@ def test_threat_model_has_purple_team():
 
 
 def test_threat_model_purple_team_structure():
-    from threat_model import get_builder
+    from modules.threat_model import get_builder
 
     b = get_builder()
     model = b.build()
@@ -974,7 +973,7 @@ def test_threat_model_purple_team_structure():
 
 
 def test_threat_model_purple_gaps_sorted_first():
-    from threat_model import get_builder
+    from modules.threat_model import get_builder
 
     b = get_builder()
     model = b.build()
@@ -991,7 +990,7 @@ def test_threat_model_purple_gaps_sorted_first():
 
 
 def test_threat_model_purple_coverage_field():
-    from threat_model import get_builder
+    from modules.threat_model import get_builder
 
     b = get_builder()
     model = b.build()
@@ -1006,10 +1005,7 @@ def test_threat_model_purple_coverage_field():
 
 # ── atomic_enricher ───────────────────────────────────────────────────────────
 def test_atomic_enricher_builds():
-    import sys
-
-    sys.path.insert(0, str(_ROOT / "modules"))
-    from atomic_enricher import DST_PARQUET, enrich
+    from modules.atomic_enricher import DST_PARQUET, enrich
 
     df = enrich()
     assert len(df) == 1690
@@ -1023,30 +1019,21 @@ def test_atomic_enricher_builds():
 
 
 def test_atomic_enricher_complexity_values():
-    import sys
-
-    sys.path.insert(0, str(_ROOT / "modules"))
-    from atomic_enricher import load_enriched
+    from modules.atomic_enricher import load_enriched
 
     df = load_enriched()
     assert set(df["complexity"].unique()).issubset({"low", "medium", "high"})
 
 
 def test_atomic_enricher_scope_values():
-    import sys
-
-    sys.path.insert(0, str(_ROOT / "modules"))
-    from atomic_enricher import load_enriched
+    from modules.atomic_enricher import load_enriched
 
     df = load_enriched()
     assert set(df["scope"].unique()).issubset({"local", "remote", "elevated", "any"})
 
 
 def test_atomic_query_keyword():
-    import sys
-
-    sys.path.insert(0, str(_ROOT / "modules"))
-    from atomic_enricher import query_atomic
+    from modules.atomic_enricher import query_atomic
 
     rows = query_atomic(keyword="amsi bypass", limit=5)
     assert isinstance(rows, list)
@@ -1059,10 +1046,7 @@ def test_atomic_query_keyword():
 
 
 def test_atomic_query_mitre_prefix():
-    import sys
-
-    sys.path.insert(0, str(_ROOT / "modules"))
-    from atomic_enricher import query_atomic
+    from modules.atomic_enricher import query_atomic
 
     rows = query_atomic(mitre_id="T1548", limit=10)
     assert all(r["mitre_id"].startswith("T1548") for r in rows)
@@ -1070,10 +1054,7 @@ def test_atomic_query_mitre_prefix():
 
 
 def test_atomic_query_platform_filter():
-    import sys
-
-    sys.path.insert(0, str(_ROOT / "modules"))
-    from atomic_enricher import query_atomic
+    from modules.atomic_enricher import query_atomic
 
     rows = query_atomic(platform="linux", complexity="low", limit=10)
     for r in rows:
@@ -1082,10 +1063,7 @@ def test_atomic_query_platform_filter():
 
 
 def test_atomic_query_no_prereqs():
-    import sys
-
-    sys.path.insert(0, str(_ROOT / "modules"))
-    from atomic_enricher import query_atomic
+    from modules.atomic_enricher import query_atomic
 
     rows = query_atomic(platform="windows", has_prereqs=False, limit=10)
     for r in rows:
@@ -1093,10 +1071,7 @@ def test_atomic_query_no_prereqs():
 
 
 def test_atomic_query_include_command():
-    import sys
-
-    sys.path.insert(0, str(_ROOT / "modules"))
-    from atomic_enricher import query_atomic
+    from modules.atomic_enricher import query_atomic
 
     rows = query_atomic(keyword="dump memory", include_command=True, limit=3)
     for r in rows:
@@ -1106,10 +1081,7 @@ def test_atomic_query_include_command():
 
 def test_atomic_query_empty_returns_list():
     """Impossible filter combination returns empty list gracefully."""
-    import sys
-
-    sys.path.insert(0, str(_ROOT / "modules"))
-    from atomic_enricher import query_atomic
+    from modules.atomic_enricher import query_atomic
 
     rows = query_atomic(keyword="xyzzy_impossible_keyword_123", limit=5)
     assert isinstance(rows, list)
@@ -1117,10 +1089,7 @@ def test_atomic_query_empty_returns_list():
 
 
 def test_parquet_db_query_atomic():
-    import sys
-
-    sys.path.insert(0, str(_ROOT / "skills"))
-    from lazyown_parquet_db import ParquetDB
+    from skills.lazyown_parquet_db import ParquetDB
 
     db = ParquetDB(_ROOT)
     rows = db.query_atomic(keyword="mimikatz", platform="windows", limit=5)
@@ -1128,10 +1097,7 @@ def test_parquet_db_query_atomic():
 
 
 def test_session_rag_index_parquet_sources():
-    import sys
-
-    sys.path.insert(0, str(_ROOT / "modules"))
-    from session_rag import get_rag
+    from modules.session_rag import get_rag
 
     rag = get_rag()
     result = rag.index_parquet_sources()

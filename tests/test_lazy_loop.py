@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 import time
 
+from modules.loop import paths as loop_paths  # noqa: E402
+
 
 def _patched_engine(tmp_path, monkeypatch):
     """Return an engine whose stores live entirely under tmp_path."""
@@ -12,9 +14,9 @@ def _patched_engine(tmp_path, monkeypatch):
     from modules.lazy_engine import LazyEngine
     from modules.loop import state_db
 
-    monkeypatch.setattr(loop, "STORE_DIR", tmp_path)
+    monkeypatch.setattr(loop_paths, "STORE_DIR", tmp_path)
     monkeypatch.setattr(loop, "SESSIONS_DIR", tmp_path)
-    monkeypatch.setattr(loop, "_store_path", lambda name: tmp_path / name)
+    monkeypatch.setattr(loop_paths, "store_path", lambda name: tmp_path / name)
     monkeypatch.setattr(state_db, "default_db_path", lambda: tmp_path / "loop_state.db")
     monkeypatch.setattr(loop, "_LEASE_STORE", None)
     return LazyEngine()
@@ -24,9 +26,9 @@ def test_task_store_dequeue_honours_order_callback(tmp_path, monkeypatch):
     """BDD: an order callback reorders the queue, else draining stays FIFO."""
     import modules.lazy_loop as loop
 
-    monkeypatch.setattr(loop, "STORE_DIR", tmp_path)
+    monkeypatch.setattr(loop_paths, "STORE_DIR", tmp_path)
     monkeypatch.setattr(loop, "SESSIONS_DIR", tmp_path)
-    monkeypatch.setattr(loop, "_store_path", lambda name: tmp_path / name)
+    monkeypatch.setattr(loop_paths, "store_path", lambda name: tmp_path / name)
     store = loop.TaskStore()
     for name in ("first", "second", "third"):
         store.enqueue(store.create(name).task_id)
@@ -650,7 +652,7 @@ def test_notifier_channels_slack_email_file(tmp_path, monkeypatch):
         def __exit__(self, *args):
             return False
 
-        def starttls(self):
+        def starttls(self, context=None):
             smtp_calls.append(("tls",))
 
         def login(self, user, password):
@@ -960,9 +962,9 @@ def test_initial_access_goal_proven_by_confirmed_foothold(tmp_path, monkeypatch)
     """
     import modules.lazy_loop as loop
 
-    monkeypatch.setattr(loop, "STORE_DIR", tmp_path)
+    monkeypatch.setattr(loop_paths, "STORE_DIR", tmp_path)
     monkeypatch.setattr(loop, "SESSIONS_DIR", tmp_path)
-    monkeypatch.setattr(loop, "_store_path", lambda name: tmp_path / name)
+    monkeypatch.setattr(loop_paths, "store_path", lambda name: tmp_path / name)
 
     engine = loop.LazyLoopEngine()
     task_id = engine.create_task("gain initial access on 172.17.0.2; escalate privileges to root")["task_id"]
@@ -994,9 +996,9 @@ def test_initial_access_goal_not_proven_without_foothold(tmp_path, monkeypatch):
     """A recon finding with no shell evidence must not credit the initial-access goal."""
     import modules.lazy_loop as loop
 
-    monkeypatch.setattr(loop, "STORE_DIR", tmp_path)
+    monkeypatch.setattr(loop_paths, "STORE_DIR", tmp_path)
     monkeypatch.setattr(loop, "SESSIONS_DIR", tmp_path)
-    monkeypatch.setattr(loop, "_store_path", lambda name: tmp_path / name)
+    monkeypatch.setattr(loop_paths, "store_path", lambda name: tmp_path / name)
 
     engine = loop.LazyLoopEngine()
     task_id = engine.create_task("gain initial access on 172.17.0.2")["task_id"]
@@ -1026,9 +1028,9 @@ def test_lone_initial_access_goal_survives_foothold_so_killchain_continues(tmp_p
     """
     import modules.lazy_loop as loop
 
-    monkeypatch.setattr(loop, "STORE_DIR", tmp_path)
+    monkeypatch.setattr(loop_paths, "STORE_DIR", tmp_path)
     monkeypatch.setattr(loop, "SESSIONS_DIR", tmp_path)
-    monkeypatch.setattr(loop, "_store_path", lambda name: tmp_path / name)
+    monkeypatch.setattr(loop_paths, "store_path", lambda name: tmp_path / name)
 
     engine = loop.LazyLoopEngine()
     task_id = engine.create_task("gain initial access on 172.17.0.2")["task_id"]

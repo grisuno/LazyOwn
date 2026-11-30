@@ -104,10 +104,9 @@ class ScanCommandSet(LazyOwnCommandSet):
             print_warn("Add ~/go/bin to your path in your .bashrc or .zshrc file")
 
         dirwordlist = self.params["dirwordlist"]
-        choice = (
-            self.ask(
-                "    [!] Enter the numer 1 to directory-list-2.3-medium.txt 2 to raft-large-words.txt [1/2] (Default 2): "
-            , "2")
+        choice = self.ask(
+            "    [!] Enter the numer 1 to directory-list-2.3-medium.txt 2 to raft-large-words.txt [1/2] (Default 2): ",
+            "2",
         )
         if choice == "2":
             dirwordlist = dirwordlist.replace("directory-list-2.3-medium.txt", "raft-large-words.txt")
@@ -134,11 +133,6 @@ class ScanCommandSet(LazyOwnCommandSet):
         print_msg(f"Try... gobuster dir --url http://{rhost}/ --wordlist {dirwordlist} {line} --add-slash{RESET}")
         self.cmd(f"gobuster dir --url http://{rhost}/ --wordlist {dirwordlist} {line} --add-slash")
         return
-
-
-
-
-
 
     @cmd2.with_category(scanning_category)
     def do_auto_nuclei(self, line):
@@ -178,7 +172,9 @@ class ScanCommandSet(LazyOwnCommandSet):
             print_msg(f"  [{item.template.severity}] {item.template.id} (score {item.score})")
         print_msg(f"[*] findings: {result.finding_count if hasattr(result, 'finding_count') else len(result.findings)}")
         for finding in result.findings[:10]:
-            print_msg(f"  [{finding.get('severity', 'info')}] {finding.get('template-id', finding.get('id', '?'))} {finding.get('matched-at', '')}")
+            print_msg(
+                f"  [{finding.get('severity', 'info')}] {finding.get('template-id', finding.get('id', '?'))} {finding.get('matched-at', '')}"
+            )
         if result.artifact:
             print_msg(f"[*] artifact: {result.artifact}")
 
@@ -213,7 +209,9 @@ class ScanCommandSet(LazyOwnCommandSet):
             install = self.ask("    [?] do you want clone extra templates repo: (y/n) ", "y")
             if install == "y":
                 self.cmd("cd .. && git clone https://github.com/projectdiscovery/nuclei-templates.git 2>/dev/null")
-            path = self.ask("    [!] Enter the path to templates (default ../nuclei-templates): ", "../nuclei-templates")
+            path = self.ask(
+                "    [!] Enter the path to templates (default ../nuclei-templates): ", "../nuclei-templates"
+            )
             cmd = ["nuclei", "-t", path, "-u", rhost, "-o", output_file, "-tags", "cve"]
         else:
             cmd = ["nuclei", "-u", rhost, "-o", output_file, "-tags", "cve"]
@@ -223,7 +221,6 @@ class ScanCommandSet(LazyOwnCommandSet):
             self.cmd(f"cat {output_file}")
         except subprocess.CalledProcessError as e:
             print_error(f"Error running Nuclei scan: {e}")
-
 
     @cmd2.with_category(scanning_category)
     def do_bbot(self, line):
@@ -253,8 +250,8 @@ class ScanCommandSet(LazyOwnCommandSet):
 
             domain = self.params.get("domain", "localhost")
 
-            choice = (
-                self.ask("    [!] Enter the mode (1 Subdomain, 2 Spider, 3 Email, 4 Web, 5 Web thorough, 6 All): ", "6")
+            choice = self.ask(
+                "    [!] Enter the mode (1 Subdomain, 2 Spider, 3 Email, 4 Web, 5 Web thorough, 6 All): ", "6"
             )
 
             if choice == "1":
@@ -395,9 +392,7 @@ class ScanCommandSet(LazyOwnCommandSet):
             print_msg("No arguments provided. Please specify target options.")
             target = self.ask(f"Enter target domain default {url}: ", url)
             mode = self.ask("Enter mode option (-a, -p, -x, -r, -v, -m): ", "-a")
-            notification = (
-                self.ask("Enable notifications via Discord, Telegram, or Slack? (yes/no): ").lower() or "no"
-            )
+            notification = self.ask("Enable notifications via Discord, Telegram, or Slack? (yes/no): ").lower() or "no"
 
             if notification == "yes":
                 notify = "-n"
@@ -595,7 +590,6 @@ class ScanCommandSet(LazyOwnCommandSet):
             copy2clip(command)
         return
 
-
     @cmd2.with_category(scanning_category)
     def do_vscan(self, line):
         """Perform port scanning using vscan with the provided parameters.
@@ -636,8 +630,9 @@ class ScanCommandSet(LazyOwnCommandSet):
             print_error("    [!] Hosts cannot be empty!")
             return
 
-        ports = (
-            self.ask("    [!] Enter the ports to scan (comma-separated or range): ", "80,443,22,21,23,25,110,143,53,3306,8080,3389,135,139,445,993,995,1723,111,5900,1025,465,587,49152,49153,49154,49155,49156,49157,548,631,993,2049,444,5000,5060,5800,53,111,179,123,137,138,69,514,2049,520,162,4500")
+        ports = self.ask(
+            "    [!] Enter the ports to scan (comma-separated or range): ",
+            "80,443,22,21,23,25,110,143,53,3306,8080,3389,135,139,445,993,995,1723,111,5900,1025,465,587,49152,49153,49154,49155,49156,49157,548,631,993,2049,444,5000,5060,5800,53,111,179,123,137,138,69,514,2049,520,162,4500",
         )
 
         output_file = self.ask("    [!] Enter the output file : ", hosts.replace(",", "_"))
@@ -710,10 +705,9 @@ class ScanMigratedCommandSet(LazyOwnCommandSet):
             if line:
                 if line.startswith("rid"):
                     if not os.path.exists(f"{path}/sessions/credentials.txt"):
-                        username = (
-                            self.ask(
-                                "    [!] Enter the username with self.params['domain'] (default 'Administrator'): "
-                            , "administrator")
+                        username = self.ask(
+                            "    [!] Enter the username with self.params['domain'] (default 'Administrator'): ",
+                            "administrator",
                         )
                         password = self.ask("    [!] Enter the password (default: admin): ", "admin")
                     else:
@@ -992,10 +986,6 @@ class ScanMigratedCommandSet(LazyOwnCommandSet):
 
         return
 
-
-
-
-
     @cmd2.with_category("02. Scanning & Enumeration")
     def do_sessionssh(self, line):
         """
@@ -1212,8 +1202,6 @@ class ScanMigratedCommandSet(LazyOwnCommandSet):
         except subprocess.CalledProcessError as e:
             print_error(f"Error running parsero scan: {e}")
 
-
-
     @cmd2.with_category("02. Scanning & Enumeration")
     def do_fuzz(self, line):
         """
@@ -1344,7 +1332,6 @@ class ScanMigratedCommandSet(LazyOwnCommandSet):
                 print_msg(command)
                 self.cmd(command)
         return
-
 
     @cmd2.with_category("02. Scanning & Enumeration")
     def do_evil_ssdp(self, line):
@@ -1624,10 +1611,9 @@ class ScanMigratedCommandSet(LazyOwnCommandSet):
 
             if options:
                 netexec_command += " " + " ".join(options)
-            choice = (
-                self.ask(
-                    f"   [!] Enter 1 to use ip enter 2 to use self.params['domain'] 3 use subdomain (default 1 {self.params['rhost']}): "
-                , "1")
+            choice = self.ask(
+                f"   [!] Enter 1 to use ip enter 2 to use self.params['domain'] 3 use subdomain (default 1 {self.params['rhost']}): ",
+                "1",
             )
             if choice == "1":
                 netexec_command += f" {self.params['rhost']}"
@@ -1684,10 +1670,9 @@ class ScanMigratedCommandSet(LazyOwnCommandSet):
             print_error("Invalid choice. Please enter a number between 1 and 6.")
             return
         rhost = self.params["rhost"]
-        host = (
-            self.ask(
-                f"    [!] Enter the host (e.g., 192.168.1.1/24 or self.params['domain'].com Default: {self.params['rhost']}): "
-            , self.params["rhost"])
+        host = self.ask(
+            f"    [!] Enter the host (e.g., 192.168.1.1/24 or self.params['domain'].com Default: {self.params['rhost']}): ",
+            self.params["rhost"],
         )
         if not host:
             print_error("Host is required.")
@@ -1766,9 +1751,8 @@ class ScanMigratedCommandSet(LazyOwnCommandSet):
             else:
                 print_error("Invalid choice. Please enter 1 or 2.")
 
-        domain = (
-            get_domain(self.params["url"])
-            or self.ask("    [!] Enter the FQDN of the self.params['domain'] (e.g., 'lab.example.com'): ")
+        domain = get_domain(self.params["url"]) or self.ask(
+            "    [!] Enter the FQDN of the self.params['domain'] (e.g., 'lab.example.com'): "
         )
         rhost = self.params["rhost"]
         if not self.params["domain"]:
@@ -1806,8 +1790,8 @@ class ScanMigratedCommandSet(LazyOwnCommandSet):
         use_ldaps = self.ask("    [!] Use LDAPS? (y/n, default: n): ").lower() or "n"
         ldaps_command = "--secure" if use_ldaps == "y" else ""
 
-        output_file = (
-            self.ask("    [!] Enter the output file (optional): ", f"sessions/{self.params['domain']}_windap.json")
+        output_file = self.ask(
+            "    [!] Enter the output file (optional): ", f"sessions/{self.params['domain']}_windap.json"
         )
         output_command = f"-o {output_file}" if output_file else ""
 
@@ -1817,10 +1801,9 @@ class ScanMigratedCommandSet(LazyOwnCommandSet):
         verbose = self.ask("    [!] Enable verbose logging? (y/n, default: n): ").lower() or "n"
         verbose_command = "-v" if verbose == "y" else ""
 
-        module = (
-            self.ask(
-                "    [!] Enter the module to use (e.g., 'admin-objects' , 'computers', 'custom'   , 'dns-names', 'dns-zones', 'self.params['domain']-admins', 'gpos'' , 'groups'   , 'members'  , 'metadata' , 'privileged-users , 'search'   , 'unconstrained', 'user-spns', 'users' ): "
-            , "users")
+        module = self.ask(
+            "    [!] Enter the module to use (e.g., 'admin-objects' , 'computers', 'custom'   , 'dns-names', 'dns-zones', 'self.params['domain']-admins', 'gpos'' , 'groups'   , 'members'  , 'metadata' , 'privileged-users , 'search'   , 'unconstrained', 'user-spns', 'users' ): ",
+            "users",
         )
         if not module:
             print_error("Module is required.")
@@ -1900,7 +1883,6 @@ class ScanMigratedCommandSet(LazyOwnCommandSet):
         self.cmd(f"cat {log} |  sed 's/requesting://' >> sessions/users.txt")
         self.cmd("tac sessions/users.txt | grep -v '^$' | sponge sessions/users.txt")
         return
-
 
     @cmd2.with_category("02. Scanning & Enumeration")
     def do_finger_user_enum(self, line):
@@ -1989,10 +1971,8 @@ class ScanMigratedCommandSet(LazyOwnCommandSet):
         stealthy = self.ask("    [?] Do you want to enable stealthy mode? (y/n): ").lower() or "n"
         stealthy_flag = "--stealthy" if stealthy == "y" else ""
 
-        enumerate_option = (
-            self.ask(
-                "    [?] Do you want to enumerate usernames or plugins? (e.g., u, u1-100, p,  default is none): "
-            , "")
+        enumerate_option = self.ask(
+            "    [?] Do you want to enumerate usernames or plugins? (e.g., u, u1-100, p,  default is none): ", ""
         )
         enumerate_flag = f"--enumerate {enumerate_option}" if enumerate_option else ""
 
@@ -2009,8 +1989,6 @@ class ScanMigratedCommandSet(LazyOwnCommandSet):
 
         self.cmd(command)
         return
-
-
 
     @cmd2.with_category("02. Scanning & Enumeration")
     def do_parth(self, line):
@@ -2051,22 +2029,21 @@ class ScanMigratedCommandSet(LazyOwnCommandSet):
             print_msg("Parth already cloned, skipping cloning.")
 
         if not line:
-            target = (
-                self.ask(
-                    f"    {GREEN}[!] Enter the target self.params['domain'] or file: (default: {self.params['domain']}) "
-                , self.params["domain"])
+            target = self.ask(
+                f"    {GREEN}[!] Enter the target self.params['domain'] or file: (default: {self.params['domain']}) ",
+                self.params["domain"],
             )
             output = self.ask("    [?] Do you want to save output as JSON (y/n)? ").lower() or "n"
             json_output = f"-o {target}.json" if output == "y" else ""
-            import_option = (
-                self.ask("    [?] Specify an import option (e.g., -i file.history, --pipe xss, or leave blank): ", "")
+            import_option = self.ask(
+                "    [?] Specify an import option (e.g., -i file.history, --pipe xss, or leave blank): ", ""
             )
         else:
             target = line.strip()
             output = self.ask("    [?] Do you want to save output as JSON (y/n)? ").lower() or "n"
             json_output = f"-o {target}.json" if output == "y" else ""
-            import_option = (
-                self.ask("    [?] Specify an import option (e.g., -i file.history, --pipe xss, or leave blank): ", "")
+            import_option = self.ask(
+                "    [?] Specify an import option (e.g., -i file.history, --pipe xss, or leave blank): ", ""
             )
 
         if not target:
@@ -2180,11 +2157,9 @@ class ScanMigratedCommandSet(LazyOwnCommandSet):
             print_msg("OpenRedirex already cloned and setup, skipping setup.")
 
         if not line:
-            urls_file = (
-                self.ask(f"    {GREEN}[!] Enter the path to the list of URLs (default: {file_url}): ", file_url)
-            )
-            payloads_file = (
-                self.ask(f"    [?] Enter the path to the payloads file (default: {file_payloads}): ", file_payloads)
+            urls_file = self.ask(f"    {GREEN}[!] Enter the path to the list of URLs (default: {file_url}): ", file_url)
+            payloads_file = self.ask(
+                f"    [?] Enter the path to the payloads file (default: {file_payloads}): ", file_payloads
             )
             keyword = self.ask("    [?] Enter the keyword to replace in URLs (default 'FUZZ'): ", "FUZZ")
             concurrency = self.ask("    [?] Enter the concurrency level (default 100): ", "100")
@@ -2244,8 +2219,8 @@ class ScanMigratedCommandSet(LazyOwnCommandSet):
         else:
             print_msg("ODAT already downloaded, skipping download.")
 
-        rhost = (
-            self.ask(f"    {GREEN}[!] Enter the target RHOST (default {self.params['rhost']}): ", self.params["rhost"])
+        rhost = self.ask(
+            f"    {GREEN}[!] Enter the target RHOST (default {self.params['rhost']}): ", self.params["rhost"]
         )
         port = self.ask("    [?] Enter the target port (default 1521): ", "1521")
 
@@ -2324,7 +2299,6 @@ class ScanMigratedCommandSet(LazyOwnCommandSet):
         print_msg("Odat command executed: odat_command")
         return
 
-
     @cmd2.with_category("02. Scanning & Enumeration")
     def do_pykerbrute(self, line):
         """
@@ -2371,11 +2345,11 @@ class ScanMigratedCommandSet(LazyOwnCommandSet):
         domain = self.params["domain"]
         subdomain = self.params["subdomain"]
         users_file = "henry.vinson"
-        domain_controller = (
-            self.ask(f"    [?] Enter the Domain Controller address (default '{subdomain}'): ", subdomain)
+        domain_controller = self.ask(
+            f"    [?] Enter the Domain Controller address (default '{subdomain}'): ", subdomain
         )
-        domain = (
-            self.ask(f"    [?] Enter the self.params['domain'] name (default '{self.params['domain']}'): ", self.params["domain"])
+        domain = self.ask(
+            f"    [?] Enter the self.params['domain'] name (default '{self.params['domain']}'): ", self.params["domain"]
         )
         user_file = self.ask(f"    [?] Enter the username (default '{users_file}'): ", users_file)
 
@@ -2626,8 +2600,8 @@ class ScanMigratedCommandSet(LazyOwnCommandSet):
             if not os.path.exists(f"{path}/sessions/credentials.txt"):
                 print_error("Need credentials to use this options. use: createcredentials admin:admin")
                 return
-            dc_ip = (
-                self.ask(f"    [!] Enter Domain Controller IP (default: {self.params['rhost']}): ", self.params["rhost"])
+            dc_ip = self.ask(
+                f"    [!] Enter Domain Controller IP (default: {self.params['rhost']}): ", self.params["rhost"]
             )
             target_ip = self.ask(f"    [!] Enter Target IP (default: {self.params['rhost']}): ", self.params["rhost"])
             if not dc_ip or not target_ip:
@@ -2827,15 +2801,15 @@ class ScanMigratedCommandSet(LazyOwnCommandSet):
             user = self.ask("    [!] Enter Username for certificate request: ")
             password = self.ask("    [!] Enter password for certificate request: ")
             ca = self.ask("    [!] Enter CA name (default: certified-DC01-CA): ", "certified-DC01-CA")
-            template = (
-                self.ask("    [!] Enter template name (default: CertifiedAuthentication): ", "CertifiedAuthentication")
+            template = self.ask(
+                "    [!] Enter template name (default: CertifiedAuthentication): ", "CertifiedAuthentication"
             )
             command = (
                 f"certipy req -username {user}@{self.params['domain']} -p {password} -ca {ca} -template {template}"
             )
             command2 = f"certipy req -u {user}@{self.params['domain']} -p {password} -upn administrator@{self.params['domain']} -target {self.params['domain']} -ca sequel-dc-ca -template UserAuthentication"
-            choice = (
-                self.ask(f"    [!] {WHITE}Enter the choice 1 to {GREEN}{command}{WHITE} 2 to {GREEN}{command2}{RESET}", "1")
+            choice = self.ask(
+                f"    [!] {WHITE}Enter the choice 1 to {GREEN}{command}{WHITE} 2 to {GREEN}{command2}{RESET}", "1"
             )
             if choice == "1":
                 print_msg(command)
@@ -2869,7 +2843,6 @@ class ScanMigratedCommandSet(LazyOwnCommandSet):
                 "Incorrect usage. Use 'find' to enumerate AD CS, 'shadow' to abuse shadow credentials, 'req' to request a certificate, 'auth' to authenticate with PFX, or 'update' to change user information."
             )
             return
-
 
     @cmd2.with_category("02. Scanning & Enumeration")
     def do_ad_ldap_enum(self, line):
@@ -3063,4 +3036,3 @@ class ScanMigratedCommandSet(LazyOwnCommandSet):
 
         except Exception as e:
             print_error(f"Error: {e}")
-

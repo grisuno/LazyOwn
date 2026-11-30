@@ -12,10 +12,11 @@ from __future__ import annotations
 import threading
 
 import modules.lazy_loop as loop
+from modules.loop import paths as loop_paths
 
 
 def _fresh_store(tmp_path, monkeypatch):
-    monkeypatch.setattr(loop, "STORE_DIR", tmp_path, raising=False)
+    monkeypatch.setattr(loop_paths, "STORE_DIR", tmp_path, raising=False)
 
 
 def test_concurrent_adds_do_not_lose_updates(tmp_path, monkeypatch):

@@ -1509,9 +1509,7 @@ class ChainRunner:
             token = shlex.split(command)[0]
         except (ValueError, IndexError):
             return False
-        return bool(token) and not _SHELL_META.search(command) and callable(
-            getattr(self.shell, f"do_{token}", None)
-        )
+        return bool(token) and not _SHELL_META.search(command) and callable(getattr(self.shell, f"do_{token}", None))
 
     def _run_shell_verb(self, command: str, timeout: float = 0.0) -> str:
         """Run a cmd2 verb on the calling thread and capture its stdout.

@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 
 import modules.lazy_loop as loop
+from modules.loop import paths as loop_paths
 
 
 @pytest.fixture()
@@ -13,9 +14,9 @@ def engine(tmp_path, monkeypatch):
     from modules.lazy_engine import LazyEngine
     from modules.loop import state_db, tokens
 
-    monkeypatch.setattr(loop, "STORE_DIR", tmp_path)
+    monkeypatch.setattr(loop_paths, "STORE_DIR", tmp_path)
     monkeypatch.setattr(loop, "SESSIONS_DIR", tmp_path)
-    monkeypatch.setattr(loop, "_store_path", lambda name: tmp_path / name)
+    monkeypatch.setattr(loop_paths, "store_path", lambda name: tmp_path / name)
     monkeypatch.setattr(state_db, "default_db_path", lambda: tmp_path / "loop_state.db")
     monkeypatch.setattr(tokens, "shared_ledger", lambda: tokens.TokenLedger(db_path=str(tmp_path / "tokens.db")))
     loop._TOKEN_POLICY = None

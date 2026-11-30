@@ -289,7 +289,7 @@ def _collect_yaml_addons() -> list[Command]:
         description = str(data.get("description", "") or "").strip()
         entries.append(
             Command(
-                name=name,
+                name=f"do_{name}",
                 line=1,
                 summary=description.replace("\n", " ")[:SUMMARY_MAX_CHARS],
                 category=category or "14. Yaml Addon.",

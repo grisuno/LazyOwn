@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import modules.lazy_loop as loop
+from modules.loop import paths as loop_paths
 
 
 def _sandbox(tmp_path, monkeypatch):
-    monkeypatch.setattr(loop, "STORE_DIR", tmp_path)
-    monkeypatch.setattr(loop, "_store_path", lambda name: tmp_path / name)
+    monkeypatch.setattr(loop_paths, "STORE_DIR", tmp_path)
+    monkeypatch.setattr(loop_paths, "store_path", lambda name: tmp_path / name)
 
 
 def test_repair_rejects_target_in_port_slot():

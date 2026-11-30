@@ -11,6 +11,7 @@ import json
 from pathlib import Path
 
 from modules.lazy_world_diff import SurfaceChange, recent_changes, record_changes
+from modules.loop import paths as loop_paths  # noqa: E402
 from modules.outcome_bus import OutcomeEvent
 from modules.sinks.world_diff import _DIFF_KINDS
 
@@ -51,8 +52,8 @@ def test_planner_mines_changes_into_retest_intents(tmp_path, monkeypatch):
 
     store = tmp_path / "lazy"
     store.mkdir(parents=True, exist_ok=True)
-    monkeypatch.setattr(loop, "STORE_DIR", store, raising=False)
-    monkeypatch.setattr(loop, "_store_path", lambda name: store / name, raising=False)
+    monkeypatch.setattr(loop_paths, "STORE_DIR", store, raising=False)
+    monkeypatch.setattr(loop_paths, "store_path", lambda name: store / name, raising=False)
     monkeypatch.setattr(loop, "SESSIONS_DIR", tmp_path, raising=False)
     from modules.lazy_engine import LazyEngine
 

@@ -9,6 +9,7 @@ import pytest
 import modules.lazy_loop as loop
 from core.host_policy import is_world_host
 from modules.chain_registry import ChainStep, render_text, step_gate_verdict
+from modules.loop import paths as loop_paths
 from modules.loop.finding_class import class_for_finding, evidence_supports_class
 
 
@@ -71,9 +72,9 @@ class FakeTraffic:
 
 @pytest.fixture()
 def sandbox(tmp_path, monkeypatch):
-    monkeypatch.setattr(loop, "STORE_DIR", tmp_path)
+    monkeypatch.setattr(loop_paths, "STORE_DIR", tmp_path)
     monkeypatch.setattr(loop, "SESSIONS_DIR", tmp_path, raising=False)
-    monkeypatch.setattr(loop, "_store_path", lambda name: tmp_path / name)
+    monkeypatch.setattr(loop_paths, "store_path", lambda name: tmp_path / name)
     return tmp_path
 
 

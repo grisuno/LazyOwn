@@ -1,0 +1,96 @@
+"""Loop store paths and persistence primitives (leaf, no framework deps).
+
+Single home for the values the loop family shares: the store directory,
+its realpath-containment path resolver, the atomic JSON helpers and the
+epoch-clock shim. ``modules.lazy_loop`` re-exports these names so the
+historical import surface keeps working; tests that need to redirect
+state patch THIS module's attributes (``STORE_DIR`` / ``_store_path``),
+which both the loop and the extracted stores then observe.
+"""
+
+from __future__ import annotations
+
+import os
+import time
+from pathlib import Path
+
+from core.atomic_store import load_json as _atomic_load_json
+from core.atomic_store import save_json as _atomic_save_json
+
+STORE_DIR = Path(__file__).resolve().parent.parent.parent / "sessions" / "lazy"
+
+
+def now_epoch() -> float:
+    """Return current epoch seconds."""
+    return time.time()
+
+
+def restrict_file(path: Path) -> None:
+    """Best-effort chmod 600 on a secret-bearing file; never raises."""
+    try:
+        os.chmod(path, 0o600)
+    except OSError:
+        pass
+
+
+def store_path(name: str) -> Path:
+    """Return JSON store path, ensuring the directory exists.
+
+    The store name is resolved against the store directory with a
+    realpath containment guard so a task-supplied identifier can never
+    point outside ``STORE_DIR``.
+
+    Args:
+        name: Store filename.
+
+    Returns:
+        The resolved absolute path inside ``STORE_DIR``.
+
+    Raises:
+        ValueError: When the resolved path escapes the store directory.
+    """
+    STORE_DIR.mkdir(parents=True, exist_ok=True)
+    try:
+        os.chmod(STORE_DIR, 0o700)
+    except OSError:
+        pass
+    base_real = os.path.realpath(str(STORE_DIR))
+    candidate = os.path.realpath(os.path.join(base_real, str(name)))
+    if not candidate.startswith(base_real + os.sep):
+        raise ValueError(f"store path escapes the store directory: {name!r}")
+    path = Path(candidate)
+    if path.exists():
+        restrict_file(path)
+    return path
+
+
+def load_json(path: Path, default: dict) -> dict:
+    """Load JSON mapping from path or return default copy.
+
+    Delegates to :func:`core.atomic_store.load_json` (fail-soft with a
+    debug log so hidden state corruption is observable).
+
+    Args:
+        path: Source file.
+        default: Fallback mapping.
+
+    Returns:
+        The loaded mapping or the fallback copy.
+    """
+    return _atomic_load_json(path, default)
+
+
+def save_json(path: Path, payload: dict) -> None:
+    """Atomically persist payload to path.
+
+    Delegates to :func:`core.atomic_store.save_json`: each write uses its
+    own process/thread-scoped temp file and an atomic replace, so a reader
+    never sees a torn file. This guarantees atomicity, not isolation: a
+    read-modify-write that must not lose a concurrent writer's update
+    belongs inside :func:`core.atomic_store.update_json`.
+
+    Args:
+        path: Destination file.
+        payload: Mapping to persist.
+    """
+    _atomic_save_json(path, payload)

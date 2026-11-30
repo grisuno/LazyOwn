@@ -10,38 +10,19 @@ permissions:
   contents: read
 
 jobs:
-  pytest:
-    name: pytest
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        python-version: ['3.11']
+  strict:
+    name: strict gates (sandbox image)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: ${{ matrix.python-version }}
-          cache: pip
-      - name: Install system deps
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq nmap libpcap-dev
-      - name: Install dev deps
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
-          pip install -r requirements-dev.txt
-          pip install -e . --no-deps
-          pip install types-requests types-PyYAML types-tabulate types-Markdown
       - name: Collect tests
-        run: pytest --collect-only -q
+        run: bash scripts/ci_docker.sh 'pytest --collect-only -q'
       - name: Run ruff
-        run: ruff check .
+        run: bash scripts/ci_docker.sh 'ruff check .'
       - name: Run mypy
-        run: mypy --config-file pyproject.toml --no-strict-optional --explicit-package-bases core cli setup.py
+        run: bash scripts/ci_docker.sh 'mypy --config-file pyproject.toml --no-strict-optional --explicit-package-bases core cli setup.py'
       - name: Run bandit
-        run: bandit -c pyproject.toml -r . --severity-level high
+        run: bash scripts/ci_docker.sh 'bandit -c pyproject.toml -r . --severity-level high'
       - name: Run pytest
-        run: pytest -q --timeout=300 -p no:cacheprovider
+        run: bash scripts/ci_docker.sh 'pytest -q --timeout=300 -p no:cacheprovider'

@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import threading
 
+from modules.loop import paths as loop_paths  # noqa: E402
+
 
 def test_save_json_survives_parallel_writers(tmp_path, monkeypatch):
     """BDD: concurrent round workers never crash on a shared temp file."""
     import modules.lazy_loop as loop
 
-    monkeypatch.setattr(loop, "STORE_DIR", tmp_path)
+    monkeypatch.setattr(loop_paths, "STORE_DIR", tmp_path)
     path = tmp_path / "shared.json"
     errors: list[Exception] = []
 

@@ -11,6 +11,8 @@ from typing import Any
 
 import pytest
 
+from modules.loop import paths as loop_paths
+
 
 @pytest.fixture()
 def _lazy_patched(tmp_path, monkeypatch):
@@ -18,9 +20,9 @@ def _lazy_patched(tmp_path, monkeypatch):
     import modules.lazy_loop as loop
     import modules.redteam_gym as rg
 
-    monkeypatch.setattr(loop, "STORE_DIR", tmp_path)
+    monkeypatch.setattr(loop_paths, "STORE_DIR", tmp_path)
     monkeypatch.setattr(loop, "SESSIONS_DIR", tmp_path)
-    monkeypatch.setattr(loop, "_store_path", lambda name: tmp_path / name)
+    monkeypatch.setattr(loop_paths, "store_path", lambda name: tmp_path / name)
     monkeypatch.setattr(rg, "GYM_DIR", tmp_path / "gym")
     monkeypatch.setattr(rg, "GYM_LEADERBOARD", tmp_path / "gym" / "leaderboard.json")
     monkeypatch.setattr(rg, "GYM_CHALLENGES", tmp_path / "gym" / "challenges.json")

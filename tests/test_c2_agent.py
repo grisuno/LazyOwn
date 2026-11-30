@@ -220,12 +220,9 @@ def test_c2_reboot_registered() -> None:
 
 def test_fresh_lab_creds_rotate_and_shape() -> None:
     """Rotated lab creds are unique per call and shell-safe."""
-    import sys as _sys
-
-    _sys.path.insert(0, str(_ROOT / "cli" / "commands"))
     import importlib as _importlib
 
-    _mod = _importlib.import_module("c2_session")
+    _mod = _importlib.import_module("cli.commands.c2_session")
     first = _mod._fresh_lab_creds()
     second = _mod._fresh_lab_creds()
     assert first != second

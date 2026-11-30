@@ -50,7 +50,6 @@ import glob
 import json
 import logging
 import os
-import sys
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -380,7 +379,7 @@ class _TechniqueSelector:
         if not api_key:
             return candidates[:top_n]
         try:
-            from llm_client import LLMClient
+            from modules.llm_client import LLMClient
 
             client = LLMClient(api_key=api_key)
             names = "\n".join(
@@ -454,8 +453,7 @@ class PlaybookEngine:
     def _world_model(self):
         if self._wm is None:
             try:
-                sys.path.insert(0, str(Path(__file__).parent))
-                from world_model import get_world_model
+                from modules.world_model import get_world_model
 
                 self._wm = get_world_model()
             except Exception:
@@ -864,7 +862,6 @@ if __name__ == "__main__":
 
     args = p.parse_args()
 
-    sys.path.insert(0, str(_BASE_DIR / "modules"))
     engine = PlaybookEngine(api_key=os.environ.get("GROQ_API_KEY", ""), top_n=getattr(args, "top_n", 5))
 
     if args.cmd == "derive":

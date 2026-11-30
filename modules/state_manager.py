@@ -585,7 +585,7 @@ class StateManager:
 
     def _load_existing_world_model(self) -> dict[str, Any]:
         try:
-            from world_model import read_state_dict
+            from modules.world_model import read_state_dict
 
             data = read_state_dict(self._world_model_path)
             return data if isinstance(data, dict) else {}
@@ -660,7 +660,7 @@ class StateManager:
 
     def _write_world_model(self, data: dict[str, Any]) -> None:
         try:
-            from world_model import write_state_dict
+            from modules.world_model import write_state_dict
 
             write_state_dict(self._world_model_path, data)
         except Exception:
@@ -672,7 +672,6 @@ class StateManager:
             if self._world_model_path.exists():
                 return _load_json(self._world_model_path)
             return self._sync_world_model_cache()
-
 
     # ── Session Snapshot ───────────────────────────────────────────────────────
 

@@ -12,6 +12,8 @@ import os
 import subprocess
 from pathlib import Path
 
+import pytest
+
 _SCRIPT = Path(__file__).resolve().parent.parent / "modules" / "lazynmap.sh"
 
 
@@ -46,12 +48,19 @@ def _run_script(tmp_path: Path, extra_env: dict[str, str]) -> subprocess.Complet
 
 
 def test_autonomous_mode_aborts_without_passwordless_sudo(tmp_path):
-    """Unattended runs refuse to prompt: exit 3 with a clear message."""
+    """Unattended runs refuse to prompt: exit 3 with a clear message.
+
+    Skipped as root: the script (correctly) skips its sudo branch when
+    already privileged, so the unattended-abort contract is unreachable.
+    """
+    if os.getuid() == 0:
+        pytest.skip("sudo branch requires a non-root caller (root needs no sudo)")
     proc = _run_script(tmp_path, {"LAZYOWN_AUTONOMOUS": "1"})
     assert proc.returncode == 3
     assert "unattended loop" in proc.stdout + proc.stderr
 
 
+@pytest.mark.skipif(os.getuid() == 0, reason="sudo branch requires a non-root caller (root needs no sudo)")
 def test_interactive_mode_keeps_the_sudo_prompt_path(tmp_path):
     """Without the autonomous flag the script tries the password flow."""
     proc = _run_script(tmp_path, {"LAZYOWN_AUTONOMOUS": "0"})

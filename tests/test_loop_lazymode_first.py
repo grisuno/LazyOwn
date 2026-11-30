@@ -14,6 +14,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from modules.loop import paths as loop_paths
+
 
 def _result(ok=True, result=None, stdout="", error="", duration=0.1):
     """Return a stand-in for sdk.lazymode.LazymodeResult."""
@@ -27,8 +29,8 @@ def worker_env(tmp_path, monkeypatch):
     import modules.lazy_loop as loop
     from modules.lazy_engine import LazyEngine
 
-    monkeypatch.setattr(loop, "STORE_DIR", tmp_path)
-    monkeypatch.setattr(loop, "_store_path", lambda name: tmp_path / name)
+    monkeypatch.setattr(loop_paths, "STORE_DIR", tmp_path)
+    monkeypatch.setattr(loop_paths, "store_path", lambda name: tmp_path / name)
     monkeypatch.setattr(core_config, "load_payload", lambda *a, **k: {})
     monkeypatch.setattr(loop, "task_llm_chain", lambda *a, **k: ["member-a"])
     monkeypatch.setattr(loop.LlmPool, "members", lambda self: ["member-a"])

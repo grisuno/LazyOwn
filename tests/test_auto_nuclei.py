@@ -180,13 +180,21 @@ def test_build_context_merges_world_model_and_ss_cve(tmp_path: Path) -> None:
         json.dumps(
             {
                 "services": [
-                    {"port": 8080, "name": "http", "product": "nginx", "version": "1.18", "cves": [{"cve": "cve-2021-23017"}]}
+                    {
+                        "port": 8080,
+                        "name": "http",
+                        "product": "nginx",
+                        "version": "1.18",
+                        "cves": [{"cve": "cve-2021-23017"}],
+                    }
                 ]
             }
         ),
         encoding="utf-8",
     )
-    engine = AutoNucleiEngine(template_dir=tmp_path / "templates", sessions_dir=sessions, binary="nuclei-test", runner=lambda c, t: None)
+    engine = AutoNucleiEngine(
+        template_dir=tmp_path / "templates", sessions_dir=sessions, binary="nuclei-test", runner=lambda c, t: None
+    )
     context = engine.build_context("10.0.0.5")
     assert [service["port"] for service in context.services] == [22, 8080]
     assert context.cves == ("CVE-2021-23017",)

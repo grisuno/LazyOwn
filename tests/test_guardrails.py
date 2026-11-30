@@ -21,6 +21,7 @@ from modules.guardrails import (
     global_harness,
     reset_global_harness,
 )
+from modules.loop import paths as loop_paths
 
 
 class TestTaskClass:
@@ -250,8 +251,8 @@ class TestLazyLoopWiring:
     def test_apply_profile_configures_harness(self, tmp_path, monkeypatch):
         import modules.lazy_loop as loop
 
-        monkeypatch.setattr(loop, "STORE_DIR", tmp_path)
-        monkeypatch.setattr(loop, "_store_path", lambda name: tmp_path / name)
+        monkeypatch.setattr(loop_paths, "STORE_DIR", tmp_path)
+        monkeypatch.setattr(loop_paths, "store_path", lambda name: tmp_path / name)
         payload = {"orchestrator": {"guardrails": {"saturation_threshold": 0.7, "capacity": {"support": 3}}}}
         import core.config
 
@@ -266,8 +267,8 @@ class TestLazyLoopWiring:
     def test_worker_guard_maps_refusal_to_degraded_outcome(self, tmp_path, monkeypatch):
         import modules.lazy_loop as loop
 
-        monkeypatch.setattr(loop, "STORE_DIR", tmp_path)
-        monkeypatch.setattr(loop, "_store_path", lambda name: tmp_path / name)
+        monkeypatch.setattr(loop_paths, "STORE_DIR", tmp_path)
+        monkeypatch.setattr(loop_paths, "store_path", lambda name: tmp_path / name)
         harness = reset_global_harness()
         harness.configure({"saturation_threshold": 0.5, "capacity": {"core": 1}})
         harness.run_guarded(TaskClass.CORE, lambda: 1)
@@ -285,8 +286,8 @@ class TestLazyLoopWiring:
     def test_round_guard_halt_maps_to_degraded_abort(self, tmp_path, monkeypatch):
         import modules.lazy_loop as loop
 
-        monkeypatch.setattr(loop, "STORE_DIR", tmp_path)
-        monkeypatch.setattr(loop, "_store_path", lambda name: tmp_path / name)
+        monkeypatch.setattr(loop_paths, "STORE_DIR", tmp_path)
+        monkeypatch.setattr(loop_paths, "store_path", lambda name: tmp_path / name)
         harness = reset_global_harness()
         engine = loop.LazyLoopEngine()
         monkeypatch.setattr(engine, "run_round", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("planner glitch")))
@@ -344,10 +345,9 @@ class TestAptChainWiring:
 class TestOrchestratorHarnessTab:
     @pytest.fixture()
     def sandbox(self, tmp_path, monkeypatch):
-        import modules.lazy_loop as loop
 
-        monkeypatch.setattr(loop, "STORE_DIR", tmp_path)
-        monkeypatch.setattr(loop, "_store_path", lambda name: tmp_path / name)
+        monkeypatch.setattr(loop_paths, "STORE_DIR", tmp_path)
+        monkeypatch.setattr(loop_paths, "store_path", lambda name: tmp_path / name)
         return tmp_path
 
     def test_command_registered(self):

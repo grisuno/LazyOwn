@@ -13,6 +13,7 @@ import time
 import types
 
 from modules.evidence_store import EvidenceStore
+from modules.loop import paths as loop_paths  # noqa: E402
 
 
 def _record(digest="abc123", output="proof body"):
@@ -95,7 +96,7 @@ def test_task_isolation(tmp_path):
 def test_trafficlog_preserves_on_bind_and_survives_rotation(tmp_path, monkeypatch):
     import modules.lazy_loop as loop
 
-    monkeypatch.setattr(loop, "STORE_DIR", tmp_path / "lazy", raising=False)
+    monkeypatch.setattr(loop_paths, "STORE_DIR", tmp_path / "lazy", raising=False)
     monkeypatch.setattr("modules.evidence_store._BASE_DIR", tmp_path, raising=False)
     traffic = loop.TrafficLog("task-ev")
     record = traffic.record("bash", "curl http://t/", "the real proof body")

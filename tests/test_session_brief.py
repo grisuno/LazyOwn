@@ -11,15 +11,16 @@ from __future__ import annotations
 
 import pytest
 
+from modules.loop import paths as loop_paths
+
 
 @pytest.fixture()
 def sandbox(tmp_path, monkeypatch):
     """Sandbox every store the brief reads."""
-    import modules.lazy_loop as loop
     import modules.world_model as world_model_module
 
-    monkeypatch.setattr(loop, "STORE_DIR", tmp_path)
-    monkeypatch.setattr(loop, "_store_path", lambda name: tmp_path / name)
+    monkeypatch.setattr(loop_paths, "STORE_DIR", tmp_path)
+    monkeypatch.setattr(loop_paths, "store_path", lambda name: tmp_path / name)
     monkeypatch.setenv("LAZY_SESSIONS_DIR", str(tmp_path))
     monkeypatch.setattr(world_model_module, "_DEFAULT_PATH", str(tmp_path / "world_model.json"))
     monkeypatch.setattr(world_model_module, "_default_wm", None)
@@ -61,10 +62,9 @@ def test_brief_covers_target_phase_and_layers(sandbox):
 
 def test_brief_never_raises_on_empty_stores(tmp_path, monkeypatch):
     """Given no stores at all, the brief still renders the target line."""
-    import modules.lazy_loop as loop
 
-    monkeypatch.setattr(loop, "STORE_DIR", tmp_path)
-    monkeypatch.setattr(loop, "_store_path", lambda name: tmp_path / name)
+    monkeypatch.setattr(loop_paths, "STORE_DIR", tmp_path)
+    monkeypatch.setattr(loop_paths, "store_path", lambda name: tmp_path / name)
     from cli.session_brief import build_session_brief
 
     text = _console_text(build_session_brief({"rhost": "1.2.3.4"}))
@@ -84,10 +84,9 @@ def test_brief_shows_newest_task(sandbox):
 
 def test_console_brief_respects_hints_off(tmp_path, monkeypatch):
     """Given ui_hints=off, the integration prints no brief."""
-    import modules.lazy_loop as loop
 
-    monkeypatch.setattr(loop, "STORE_DIR", tmp_path)
-    monkeypatch.setattr(loop, "_store_path", lambda name: tmp_path / name)
+    monkeypatch.setattr(loop_paths, "STORE_DIR", tmp_path)
+    monkeypatch.setattr(loop_paths, "store_path", lambda name: tmp_path / name)
     from cli.session_brief import brief_enabled
 
     assert brief_enabled({"ui_hints": "off"}) is False

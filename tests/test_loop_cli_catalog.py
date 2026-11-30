@@ -12,16 +12,17 @@ from __future__ import annotations
 
 import pytest
 
+from modules.loop import paths as loop_paths
+
 
 @pytest.fixture()
 def sandbox(tmp_path, monkeypatch):
     """Sandbox loop stores, world model and verb catalog."""
-    import modules.lazy_loop as loop
     import modules.world_model as world_model_module
     from modules import killchain
 
-    monkeypatch.setattr(loop, "STORE_DIR", tmp_path)
-    monkeypatch.setattr(loop, "_store_path", lambda name: tmp_path / name)
+    monkeypatch.setattr(loop_paths, "STORE_DIR", tmp_path)
+    monkeypatch.setattr(loop_paths, "store_path", lambda name: tmp_path / name)
     monkeypatch.setattr(world_model_module, "_DEFAULT_PATH", str(tmp_path / "world_model.json"))
     monkeypatch.setattr(world_model_module, "_default_wm", None)
     monkeypatch.setattr(killchain, "_DEFAULT_CONFIG", killchain.KillChainConfig(sessions_dir=tmp_path))
@@ -78,11 +79,10 @@ def test_prompt_context_carries_allowed_commands(sandbox):
 
 def test_missing_catalog_view_adds_nothing(tmp_path, monkeypatch):
     """Given no catalog view, the prompt gains no verbs line."""
-    import modules.lazy_loop as loop
     import modules.world_model as world_model_module
 
-    monkeypatch.setattr(loop, "STORE_DIR", tmp_path)
-    monkeypatch.setattr(loop, "_store_path", lambda name: tmp_path / name)
+    monkeypatch.setattr(loop_paths, "STORE_DIR", tmp_path)
+    monkeypatch.setattr(loop_paths, "store_path", lambda name: tmp_path / name)
     monkeypatch.setattr(world_model_module, "_DEFAULT_PATH", str(tmp_path / "world_model.json"))
     monkeypatch.setattr(world_model_module, "_default_wm", None)
     from modules import verb_catalog

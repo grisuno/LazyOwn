@@ -22,13 +22,12 @@ import subprocess
 import sys
 import threading
 
-_script_dir = os.path.dirname(os.path.abspath(__file__))
-if _script_dir not in sys.path:
-    sys.path.insert(0, _script_dir)
-
 try:
     from modules.llm_factory import load_payload, try_get_llm_backend
 except ModuleNotFoundError:
+    _script_dir = os.path.dirname(os.path.abspath(__file__))
+    if _script_dir not in sys.path:
+        sys.path.insert(0, _script_dir)
     try:
         from llm_factory import load_payload, try_get_llm_backend
     except ModuleNotFoundError:

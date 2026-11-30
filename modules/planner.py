@@ -388,7 +388,7 @@ class Planner:
         self, target: str, facts: list[str], candidates: list[PlanCandidate]
     ) -> list[PlanCandidate] | None:
         try:
-            from llm_client import LLMClient
+            from modules.llm_client import LLMClient
 
             client = LLMClient(api_key=self._api_key)
             names = "\n".join(

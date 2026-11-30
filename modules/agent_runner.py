@@ -29,12 +29,12 @@ except ImportError:
 # ===== MODEL IMPORTS =====
 # Ensure ai_model.py is in the same directory or on PYTHONPATH
 try:
-    from ai_model import AIModel
-    from llm_factory import BACKEND_GROQ, BACKEND_OLLAMA, get_llm_backend
+    from modules.ai_model import AIModel
+    from modules.llm_factory import BACKEND_GROQ, BACKEND_OLLAMA, get_llm_backend
 except ImportError:
     try:
-        from modules.ai_model import AIModel
-        from modules.llm_factory import BACKEND_GROQ, BACKEND_OLLAMA, get_llm_backend
+        from ai_model import AIModel
+        from llm_factory import BACKEND_GROQ, BACKEND_OLLAMA, get_llm_backend
     except ImportError:
         print("Error: Could not import ai_model or llm_factory. Ensure modules/ are on PYTHONPATH.")
         sys.exit(1)

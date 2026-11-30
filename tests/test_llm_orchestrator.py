@@ -30,8 +30,8 @@ from types import SimpleNamespace
 
 import pytest
 
-import modules.lazy_loop as loop
 import modules.llm_orchestrator as orch
+from modules.loop import paths as loop_paths
 
 PROMPT = "suggest one probe"
 SYSTEM = "You are a red team assistant."
@@ -93,8 +93,8 @@ def _member(name: str, model: str, priority: int) -> dict:
 @pytest.fixture
 def isolated_pool(tmp_path, monkeypatch):
     """Point the LlmPool JSON store at a per-test directory."""
-    monkeypatch.setattr(loop, "STORE_DIR", tmp_path)
-    monkeypatch.setattr(loop, "_store_path", lambda name: tmp_path / name)
+    monkeypatch.setattr(loop_paths, "STORE_DIR", tmp_path)
+    monkeypatch.setattr(loop_paths, "store_path", lambda name: tmp_path / name)
     return tmp_path
 
 

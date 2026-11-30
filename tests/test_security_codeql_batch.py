@@ -17,6 +17,8 @@ from pathlib import Path
 
 import pytest
 
+from modules.loop import paths as loop_paths
+
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
@@ -174,7 +176,7 @@ class TestChannelSecrets:
     def test_channel_store_is_owner_only(self, tmp_path, monkeypatch):
         import modules.lazy_loop as loop
 
-        monkeypatch.setattr(loop, "STORE_DIR", tmp_path)
+        monkeypatch.setattr(loop_paths, "STORE_DIR", tmp_path)
         monkeypatch.delenv("LAZYOWN_SECRET_KEY", raising=False)
         loop.Notifier(None).add_channel("email", "smtp.example:587", extra={"to": "a@b.c", "password": "s3cret"})
         path = tmp_path / "notify_channels.json"
@@ -255,12 +257,10 @@ def _login_and_call(monkeypatch, tmp_path, view, path):
     """Call a @login_required view as an authenticated operator."""
     from flask_login import login_user
 
-    import modules.lazy_loop as loop
-
     lazyc2 = _server()
 
-    monkeypatch.setattr(loop, "STORE_DIR", tmp_path)
-    monkeypatch.setattr(loop, "_store_path", lambda name: tmp_path / name)
+    monkeypatch.setattr(loop_paths, "STORE_DIR", tmp_path)
+    monkeypatch.setattr(loop_paths, "store_path", lambda name: tmp_path / name)
     monkeypatch.setattr(lazyc2.config, "c2_decoy_mode", "off")
     user = lazyc2.User({"id": 1, "username": "op", "password_hash": "x"})
     with lazyc2.app.test_request_context(path, environ_overrides={"REMOTE_ADDR": "127.0.0.1"}):

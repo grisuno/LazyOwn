@@ -36,8 +36,15 @@ def workflow_steps(workflow_text: str) -> list[str]:
 
 
 def _runs_command(step: str, command: str) -> bool:
-    """Match a generator invocation, not a mention inside an echo message."""
-    return step.strip().startswith(command)
+    """Match a generator invocation, not a mention inside an echo message.
+
+    Steps run through the sandbox-image wrapper (``scripts/ci_docker.sh '<cmd>'``),
+    so the tool invocation may sit inside the quoted command string.
+    """
+    stripped = step.strip()
+    if stripped.startswith(command):
+        return True
+    return command in stripped and not stripped.split(command)[0].rstrip().endswith("&& echo")
 
 
 def test_workflow_exists() -> None:

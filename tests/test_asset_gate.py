@@ -12,13 +12,14 @@ import pytest
 
 import modules.lazy_loop as loop
 from modules.lazy_loop import AssetGate
+from modules.loop import paths as loop_paths
 
 
 @pytest.fixture()
 def gate_env(tmp_path, monkeypatch):
     """Isolate the JSON stores so gate tests never touch sessions/."""
-    monkeypatch.setattr(loop, "STORE_DIR", tmp_path)
-    monkeypatch.setattr(loop, "_store_path", lambda name: tmp_path / name)
+    monkeypatch.setattr(loop_paths, "STORE_DIR", tmp_path)
+    monkeypatch.setattr(loop_paths, "store_path", lambda name: tmp_path / name)
     return tmp_path
 
 

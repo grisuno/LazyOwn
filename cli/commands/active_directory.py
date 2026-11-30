@@ -133,9 +133,7 @@ class ActiveDirectoryCommandSet(LazyOwnCommandSet):
 
         elif ticket_type == "sapphire":
             if not opts.get("tgt") or not opts.get("key") or not opts.get("spn"):
-                self._cmd.perror(
-                    "Sapphire ticket requires --tgt <kirbi_file>, --key <session_key_hex>, --spn <SPN>"
-                )
+                self._cmd.perror("Sapphire ticket requires --tgt <kirbi_file>, --key <session_key_hex>, --spn <SPN>")
                 return
             from modules.kerberos_tickets import SapphireTicketForger
 

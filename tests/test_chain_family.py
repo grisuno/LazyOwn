@@ -7,8 +7,8 @@ target over one merely synthesised.
 
 from __future__ import annotations
 
-import modules.lazy_loop as loop
 from modules.chain_family import FamilyRegistry, family_signature
+from modules.loop import paths as loop_paths
 
 
 def test_signature_ignores_service_order_and_duplicates():
@@ -71,7 +71,7 @@ def test_transfer_note_surfaces_known_chain(tmp_path):
 
 def test_default_registry_uses_store_path(tmp_path, monkeypatch):
     """Given the loop store, When a default registry is built, Then it binds there."""
-    monkeypatch.setattr(loop, "_store_path", lambda name: tmp_path / name)
+    monkeypatch.setattr(loop_paths, "store_path", lambda name: tmp_path / name)
     from modules.chain_family import default_registry
 
     registry = default_registry()

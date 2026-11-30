@@ -40,6 +40,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libssl-dev \
     libffi-dev \
     netcat-traditional \
+    lsof \
+    psmisc \
+    file \
     dnsutils \
     iputils-ping \
     iproute2 \
@@ -47,6 +50,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     tcpdump \
     openssl \
     ssh \
+    sudo \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
@@ -57,10 +61,12 @@ RUN python3 -m venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
 RUN pip install --upgrade pip setuptools wheel
 
-# Install the light profile (shell + C2 core, no analytics/ML stack) with
-# errors surfaced. Add requirements.txt for the full ML/AI stack if needed.
-COPY requirements-light.txt ./
-RUN pip install --retries 5 --timeout 120 -r requirements-light.txt
+# Install the CI dependency set with errors surfaced: full runtime extras
+# (analytics/ai/cloud/rag) plus the dev tooling (pytest, ruff, mypy, bandit,
+# pip-audit, pre-commit). requirements-dev.txt is a superset of
+# requirements-light.txt, so this image runs both the shell and the tests.
+COPY requirements.txt requirements-dev.txt ./
+RUN pip install --retries 5 --timeout 120 -r requirements.txt -r requirements-dev.txt
 
 # Default entrypoint delegates to lazyown.py
 ENTRYPOINT ["python3", "-W", "ignore", "lazyown.py"]

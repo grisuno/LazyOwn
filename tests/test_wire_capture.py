@@ -8,6 +8,7 @@ store once the inline record no longer holds it.
 
 from __future__ import annotations
 
+from modules.loop import paths as loop_paths  # noqa: E402
 from modules.wire_capture import WireStore
 
 
@@ -69,7 +70,7 @@ def test_task_isolation(tmp_path):
 def test_trafficlog_captures_truncated_and_reconstructs(tmp_path, monkeypatch):
     import modules.lazy_loop as loop
 
-    monkeypatch.setattr(loop, "STORE_DIR", tmp_path / "lazy", raising=False)
+    monkeypatch.setattr(loop_paths, "STORE_DIR", tmp_path / "lazy", raising=False)
     monkeypatch.setattr("modules.wire_capture._BASE_DIR", tmp_path, raising=False)
     monkeypatch.setattr(loop, "TRAFFIC_INLINE_CUTOFF", 16, raising=False)
     monkeypatch.setattr(loop, "wire_capture_enabled", lambda: True)
@@ -89,7 +90,7 @@ def test_trafficlog_captures_truncated_and_reconstructs(tmp_path, monkeypatch):
 def test_trafficlog_small_output_not_captured(tmp_path, monkeypatch):
     import modules.lazy_loop as loop
 
-    monkeypatch.setattr(loop, "STORE_DIR", tmp_path / "lazy", raising=False)
+    monkeypatch.setattr(loop_paths, "STORE_DIR", tmp_path / "lazy", raising=False)
     monkeypatch.setattr("modules.wire_capture._BASE_DIR", tmp_path, raising=False)
     monkeypatch.setattr(loop, "wire_capture_enabled", lambda: True)
 
@@ -104,7 +105,7 @@ def test_trafficlog_small_output_not_captured(tmp_path, monkeypatch):
 def test_trafficlog_capture_disabled(tmp_path, monkeypatch):
     import modules.lazy_loop as loop
 
-    monkeypatch.setattr(loop, "STORE_DIR", tmp_path / "lazy", raising=False)
+    monkeypatch.setattr(loop_paths, "STORE_DIR", tmp_path / "lazy", raising=False)
     monkeypatch.setattr("modules.wire_capture._BASE_DIR", tmp_path, raising=False)
     monkeypatch.setattr(loop, "TRAFFIC_INLINE_CUTOFF", 16, raising=False)
     monkeypatch.setattr(loop, "wire_capture_enabled", lambda: False)

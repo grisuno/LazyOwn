@@ -182,6 +182,20 @@ class PwnCommandSet(LazyOwnCommandSet):
         summary: dict = {"target": target, "attempts": 0, "shells": 0, "shell": False, "error": ""}
 
         try:
+            from modules import lazy_osinfer
+
+            probe = lazy_osinfer.probe_target_os(target)
+            if probe.get("os"):
+                print_msg(
+                    f"[*] OS inference: {probe['os']} ({probe.get('reason', '')})"
+                    + (" [remembered]" if probe.get("remembered") else "")
+                )
+            else:
+                print_warn("[!] OS inference inconclusive (no TTL, no banner markers) — profile stays unknown")
+        except Exception as exc:
+            print_warn(f"[!] OS probe skipped: {exc}")
+
+        try:
             from modules import loop_preflight
 
             lab = loop_preflight.lab_state_for(target)

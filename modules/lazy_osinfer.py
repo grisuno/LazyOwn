@@ -349,6 +349,77 @@ def remember_host_os(target: str, os_name: str, reason: str = "") -> bool:
     return remembered
 
 
+def banner_evidence_for(target: str) -> str:
+    """Return the service names/product strings known for one host.
+
+    Args:
+        target: Host address.
+
+    Returns:
+        Space-joined service names and products ("" when nothing).
+    """
+    names: list[str] = []
+    try:
+        from modules.world_model import read_state_dict
+
+        world = read_state_dict(SESSIONS_DIR / "world_model.json")
+        host = (world.get("hosts", {}) or {}).get(target) or {}
+        services = host.get("services", {}) or {}
+        for svc in services.values() if isinstance(services, dict) else services:
+            if isinstance(svc, dict):
+                names.append(str(svc.get("name", "") or ""))
+                names.append(str(svc.get("product", "") or ""))
+    except Exception:
+        pass
+    return " ".join(name for name in names if name)
+
+
+def probe_target_os(target: str, timeout: float = 4.0) -> dict:
+    """Run the live OS probe for one host and remember the verdict.
+
+    Fresh evidence wins: one ping's TTL classifies the stack directly;
+    when the reply carries no TTL (filtered ICMP, no route), the known
+    service banners decide (strong markers beat weak ones through
+    :func:`infer_from_banner`). A confident verdict is persisted on the
+    asset graph and world model via :func:`remember_host_os`, so every
+    later consumer (verb gating, exploit profiling, chains) reads the
+    same hint. This is the single "ask the machine" step auto_pwn and
+    the loop should call before profiling a host.
+
+    Args:
+        target: Host address.
+        timeout: Probe wall-clock seconds.
+
+    Returns:
+        ``{"os": linux|windows|"", "ttl": int|None, "reason": str,
+        "remembered": bool}``.
+    """
+    result: dict = {"os": OS_UNKNOWN, "ttl": None, "reason": "", "remembered": False}
+    value = str(target or "").strip()
+    if not value:
+        return result
+    try:
+        from core.safe_exec import safe_run_argv
+
+        probe = safe_run_argv(["ping", "-c", "1", "-W", "1", value], timeout=timeout)
+        output = f"{probe.stdout or ''}{probe.stderr or ''}"
+        ping = infer_from_ping_output(output)
+        result["ttl"] = ping.get("ttl")
+        if ping.get("os"):
+            result["os"] = str(ping["os"])
+            result["reason"] = str(ping["reason"])
+    except Exception as exc:
+        result["reason"] = f"ping probe failed: {exc}"
+    if not result["os"]:
+        banner = infer_from_banner(banner_evidence_for(value))
+        if banner.get("os"):
+            result["os"] = str(banner["os"])
+            result["reason"] = str(banner["reason"])
+    if result["os"]:
+        result["remembered"] = remember_host_os(value, result["os"], result["reason"])
+    return result
+
+
 def learn_from_transcripts(target: str, transcripts: list[tuple[str, str]]) -> dict:
     """Infer and remember the host OS from executed step outputs.
 

@@ -41,6 +41,16 @@ steps:
   phase: recon
   description: Bind the engagement target.
   run: assign target {target}
+- id: vm_up
+  phase: recon
+  description: Ensure the WinBox lab VM is running (full idempotent bootstrap).
+  run: winbox up
+  timeout: 3600
+- id: resolve
+  phase: recon
+  description: Mirror the lab VM address into rhost.
+  run: winbox resolve
+  capture_regex: '(?P<vm_ip>\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})'
 - id: scope_add
   phase: recon
   description: Authorize the lab VM IP so the whole desktop campaign stays in scope.

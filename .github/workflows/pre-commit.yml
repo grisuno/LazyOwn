@@ -16,5 +16,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+      # No pre-commit cache: hook envs cached from the host runner python
+      # (3.11) misbehave inside the container (3.13). Install is ~2 min.
       - name: Run pre-commit hooks on all files
         run: bash scripts/ci_docker.sh 'pre-commit run --all-files --show-diff-on-failure'

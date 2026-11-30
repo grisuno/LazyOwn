@@ -1,0 +1,18 @@
+name: desktop_vnc_linux
+description: >-
+  Desktop collection and live VNC view for BlackSandBeacon (Linux): snap
+  captures the X11 root window (downscaled 8-bit grayscale, RLE + base64
+  stream) and serve forks a detached RFB 3.8 view-only VNC server (mode
+  full adds XTest injection when libXtst is present); stop kills it via
+  the pid file
+author: LazyOwn RedTeam
+url: https://github.com/grisuno/blacksandbeacon
+source_file: bof/desktop_vnc/bof.c
+client: blacksandbeacon
+platform: linux
+category: collection
+client_artifact: build/bof/desktop_vnc.x64.o
+required_args: ['mode']
+optional_args: ['scale_or_port', 'display_mode']
+mitre_technique: T1113
+enabled: true

@@ -1,0 +1,17 @@
+name: desktop_vnc
+description: >-
+  Desktop collection and live VNC view for Windows beacons: snap captures
+  the screen (GDI, downscaled 8-bit grayscale, RLE + base64 stream) and
+  serve spawns a background RFB 3.8 view-only VNC server inside the beacon
+  process (mode full adds mouse/keyboard injection); stop signals it down
+author: LazyOwn RedTeam
+url: https://github.com/grisuno/beacon
+source_file: bof/desktop_vnc/desktop_vnc.c
+client: beacon
+platform: windows
+category: collection
+client_artifact: bof/desktop_vnc/desktop_vnc.x64.o
+required_args: ['mode']
+optional_args: ['scale_or_port', 'display_mode']
+mitre_technique: T1113
+enabled: true

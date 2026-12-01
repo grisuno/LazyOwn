@@ -340,11 +340,17 @@ See [`COMMANDS.md`](COMMANDS.md) for the full 1101-command reference and [`ESSEN
 | Guide | Contents |
 |-------|----------|
 | [`docs/collaboration.md`](docs/collaboration.md) | Multi-operator C2: SSE stream, publish, target locks |
-| [`docs/autonomous-loop.md`](docs/autonomous-loop.md) | Autonomous loop: pipeline stages, auto verbs, observability, audit, teardown, retry/resume, chain distillation, verb catalog |
+| [`docs/covert-channels.md`](docs/covert-channels.md) | Covert C2 transports: DoH beacon, DGA domain rotation, malleable HTTP/TLS profiles, cloud exfil, detection surface |
+| [`docs/deception.md`](docs/deception.md) | Deception layers: masquerade proxy and fake-stack profiles, decoy API, tarpit maze, honeytokens, behavioral banner check, alert escalation |
+| [`docs/autonomous-loop.md`](docs/autonomous-loop.md) | Autonomous loop: pipeline stages, auto verbs, observability, audit, teardown, retry/resume, chain distillation, verb catalog, multi-target `auto_pwn`, C2 credential fallback |
 | [`docs/command_chain.md`](docs/command_chain.md) | `prev`/`next`: what runs before and after a verb |
+| [`docs/os-inference.md`](docs/os-inference.md) | Live OS inference: TTL probe, banner fallback, world-model `os_hint`, verb compatibility, profiling merge |
+| [`docs/auto-nuclei.md`](docs/auto-nuclei.md) | Context-ranked Nuclei sweep: evidence tokens, bounded template selection, outcome-bus findings |
 | [`docs/metasploitable-gym.md`](docs/metasploitable-gym.md) | Gym: 45 indexed MS2 vectors, migrations, verified matrix |
 | [`docs/lazymode.md`](docs/lazymode.md) | lazymode (code mode): the `lazy` SDK facade, hybrid Python/Lua runners, the two MCP tools, and the per-vector exploit playbooks |
 | [`docs/lab-gym-toolkit.md`](docs/lab-gym-toolkit.md) | AD Docker gym, self-healing WinBox gym, gym auto-chain, lab scope guard, lazycreds KB, lazyoob canary, web playbook, kerninc addon |
+| [`docs/windows-handoff.md`](docs/windows-handoff.md) | Windows foothold handoff: CompressLoader/beacon chains, Cacti http2shell, WHvP hyperloader, webshell sessions |
+| [`bofs/README.md`](bofs/README.md) | BOF catalog and delivery: Linux/Windows desktop capture with view-only RFB VNC, probofs Windows suite, staging flow |
 | [`docs/browser-sync.md`](docs/browser-sync.md) | Real browser session into the proxy: cookie extension, receiver, identity injection, Match and Replace rules |
 | [`docs/mcp-setup.md`](docs/mcp-setup.md) | MCP setup per agent, env vars, 153 tool groups |
 | [`docs/cli-ux.md`](docs/cli-ux.md) | Audit mode, fuzzy autocomplete, prompt themes, palette, dashboard |
@@ -352,9 +358,13 @@ See [`COMMANDS.md`](COMMANDS.md) for the full 1101-command reference and [`ESSEN
 | [`docs/operator-safeguards.md`](docs/operator-safeguards.md) | Scope guard, reproducible installs |
 | [`docs/profiles.md`](docs/profiles.md) | Install profiles: `full` vs `light` (`LAZYOWN_PROFILE`) |
 | [`docs/lua-plugins.md`](docs/lua-plugins.md) | Write Lua plugins for the shell |
-| [`docs/lazyaddons-yaml.md`](docs/lazyaddons-yaml.md) | Author YAML tool integrations |
+| [`docs/lazyaddons-yaml.md`](docs/lazyaddons-yaml.md) | Author YAML tool integrations: native `{argN}` arguments, addon defaults, command catalog |
 | [`docs/telegram-bot.md`](docs/telegram-bot.md) | Telegram Hermes C2 bot setup |
 | [`docs/beacons-linux-bof.md`](docs/beacons-linux-bof.md) | Linux BOF beacon: build, deliver, port from Windows |
+| [`docs/emulation-runner.md`](docs/emulation-runner.md) | Atomic emulation runner: single resolve-render-run contract, `atomic_exploit` package decomposition, APT walkthrough |
+| [`edrs/README.md`](edrs/README.md) | EDR catalogue: Wazuh lab guest, manager container, silent install/status/uninstall, stealth measurement |
+| [`lazygui/README.md`](lazygui/README.md) | PySide6 teamserver console: backend endpoints, topology graph, themes, animations, toast notifications, resilience tests |
+| [`docs/quality_gates.md`](docs/quality_gates.md) | Quality gates: mypy/bandit zero, docker-parity loop, mutation sandbox, freeze metric; baselines in `scripts/baselines/README.md` |
 | [`docs/related-projects.md`](docs/related-projects.md) | Related beacons, C2s, and tooling |
 
 ## Full references (auto-generated, standalone)

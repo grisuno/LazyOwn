@@ -91,6 +91,32 @@ Execute registered commands:
 (Cmd) help your_command
 (Cmd) your_command -args
 ```
+## Native addon arguments (`{argN}`)
+
+`core/addon_args.py` is the single home for runtime arguments and command
+rendering. Its `extract_cli_args(tokens, declared)` and
+`render_command(template, values)` helpers let any addon accept
+`--arg1 v1 --arg2 v2` flags without declaring each one in YAML:
+
+```sh
+LazyOwn> lazy_addon mytool --arg1 10.10.10.5 --arg2 443
+# renders execute_command with {arg1}=10.10.10.5, {arg2}=443
+```
+
+Resolution order for a placeholder value: explicit CLI flags, then the
+addon YAML `args:` defaults block, then live `payload.json` params.
+Unresolved `{argN}` tokens drop together with the preceding flag, so no
+empty flag reaches the tool. All values are `shlex.quote`-d before shell
+insertion; `tests/test_placeholder_coverage.py` exempts `argN` tokens from
+the generic unresolved-placeholder check.
+
+Delegating surfaces call the same helpers: `utils.replace_command_placeholders`,
+`cli/command_registration.py` (`wrapper_yaml`), `cli/commands/lazyops.py`
+(`lazy addon run`) and `poc_tui/plugin_loader.py` (`_replace_placeholders`).
+The curated 360-row catalogue lives in `modules/data/command_catalog.yaml`;
+`CommandCatalog._populate` is its only loader. Tests:
+`tests/test_addon_args.py`, `tests/test_placeholder_coverage.py`.
+
 ## Updates
 
 Every shipped addon declares `update: true`. Update one addon, a named

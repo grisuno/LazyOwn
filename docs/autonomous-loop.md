@@ -149,6 +149,25 @@ are active at once so the operator uplink is never saturated; every
 target gets its own task and the final summary reports per-target
 results.
 
+### Multi-target `auto_pwn` and C2 credential fallback
+
+`auto_pwn` accepts the same multi-target shape as the loop: positional
+targets or `--target` with comma/space-separated hosts
+(`split_auto_pwn_targets` in `cli/commands/pwn.py`). Every host is
+scope-checked before `_run_auto_pwn_target` runs; out-of-scope hosts are
+skipped, never attacked, and the command ends with a roll-up summary
+(`attempts`, `shells`, `shell`, `error` per target). Each target first runs
+the live OS probe ([`docs/os-inference.md`](os-inference.md)) and a lab preflight so a stopped
+gym container cannot be reported as a success.
+
+Authenticated C2 calls retry on `401` with an ordered credential pair list
+from `modules/bof_delivery.operator_auth_pairs`: the `payload.json` C2 pair
+first, the live `sessions/c2_lab.json` pair second. `_authed_c2_call`
+applies the retry to queueing, dashboard, last-seen and reachability, so a
+credential rotation does not break beacon delivery mid-chain. If no pair is
+accepted, the operator gets a C2 restart hint instead of a silent failure.
+Tests: `tests/test_auto_pwn_multi_target.py`, `tests/test_bof_delivery.py`.
+
 ## Lateral movement
 
 Once the primary target has a proven foothold (a confirmed shell/session

@@ -295,6 +295,23 @@ class TestDeployClient:
         assert result["record"]["command"].startswith("echo __LZ_HANDOFF_")
 
 
+class TestCompatPatch:
+    def test_pinning_uses_version_guard_and_fails_closed(self, tmp_path):
+        include = tmp_path / "include"
+        include.mkdir()
+        source = include / "beacon_common.c"
+        source.write_text(
+            "        curl_easy_setopt(curl, CURLOPT_PINNEDPUBLICKEY, pin_buf);\n",
+            encoding="utf-8",
+        )
+        assert delivery._apply_compat_patch(tmp_path) is True
+        patched = source.read_text(encoding="utf-8")
+        assert "#if LIBCURL_VERSION_NUM >= 0x072700" in patched
+        assert "#ifdef CURLOPT_PINNEDPUBLICKEY" not in patched
+        assert "        curl_easy_cleanup(curl);\n        return resp;" in patched
+        assert delivery._apply_compat_patch(tmp_path) is False
+
+
 class TestStage:
     def test_stage_unknown_bof_raises(self, tmp_path):
         cfg = BofDeliveryConfig(sessions_dir=tmp_path)

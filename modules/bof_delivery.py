@@ -867,7 +867,12 @@ def _apply_compat_patch(checkout: Path) -> bool:
     if "        curl_easy_setopt(curl, CURLOPT_PINNEDPUBLICKEY, pin_buf);" in source:
         source = source.replace(
             "        curl_easy_setopt(curl, CURLOPT_PINNEDPUBLICKEY, pin_buf);",
-            "#ifdef CURLOPT_PINNEDPUBLICKEY\n        curl_easy_setopt(curl, CURLOPT_PINNEDPUBLICKEY, pin_buf);\n#endif",
+            "#if LIBCURL_VERSION_NUM >= 0x072700\n"
+            "        curl_easy_setopt(curl, CURLOPT_PINNEDPUBLICKEY, pin_buf);\n"
+            "#else\n"
+            "        curl_easy_cleanup(curl);\n"
+            "        return resp;\n"
+            "#endif",
             1,
         )
         touched = True

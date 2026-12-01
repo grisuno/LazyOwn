@@ -1,0 +1,15 @@
+name: probofs_sudo
+description: >-
+  Escalate to SYSTEM from the beacon process via logged-on user token
+  impersonation and revert support
+author: Grisuno
+url: https://github.com/grisuno/probofs
+source_file: sudo.c
+client: beacon
+platform: windows
+category: privilege_escalation
+client_artifact: bof/probofs/probofs_sudo.x64.o
+required_args: []
+optional_args: []
+mitre_technique: T1134
+enabled: true

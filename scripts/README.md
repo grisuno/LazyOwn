@@ -26,6 +26,7 @@ LazyOwn CLI.
 | `dirtyinit_drive.sh` | Drives the DirtyInit Android root chain: NDK/SDK build of the exploit APK, ADB install, uiautomator-driven app buttons, client extraction, staging and init-namespace execution. |
 | `broadcom_wps_drive.sh` | Drives the Broadcom 802.11 SDK detection toolkit: monitor-mode adapter setup, live WPS fingerprinting with evidence capture, and the upstream YARA pass over extracted firmware. |
 | `validate_agent_contract.sh` | Checks the agent contract file. |
+| `stage_probofs_bofs.sh` | Copies the compiled probofs `.x64.o` objects into the Windows beacon checkout (`bof/probofs/probofs_<name>.x64.o`) and the C2 staging dir (`sessions/temp_uploads/bofs/probofs_<name>`). |
 | `devtools/` | Reusable development tools. See `devtools/README.md`. |
 | `__init__.py` | Makes the directory importable as a package. |
 

@@ -1,0 +1,15 @@
+name: probofs_getsystem
+description: >-
+  Escalate to SYSTEM from the beacon process via token manipulation
+  (toolhelp snapshot, privileged parent token duplication, impersonation)
+author: Grisuno
+url: https://github.com/grisuno/probofs
+source_file: getsystem.c
+client: beacon
+platform: windows
+category: privilege_escalation
+client_artifact: bof/probofs/probofs_getsystem.x64.o
+required_args: []
+optional_args: []
+mitre_technique: T1134
+enabled: true

@@ -116,7 +116,7 @@
     "cli/commands/audit.py": "14c827d8cedb5d8993f7c02f2dc85fb62161a511bfdc926e15a5ab500f79b0aa",
     "cli/commands/automation.py": "5b973734c0da676a6b21ac6d5367816dc1c2a19aa7da4275f121d543cde89988",
     "cli/commands/bitm.py": "254d77ee1ff099769a0639f90c25e2e9329b74624341cb52849c64fde65880cc",
-    "cli/commands/bof_registry.py": "98894201b78df3e1c1c30ecc6764f23aaa14ca524fd1efc8d6ea47f69c308227",
+    "cli/commands/bof_registry.py": "741ab7b033e1d52eee020c4d98e3f6fe368d57563f9bf2b017221bdd3e737a28",
     "cli/commands/browser_sync.py": "a59cff19b90903bc764edc1dff1d97c6c700170b2f573169f2e580e87b0e9cd2",
     "cli/commands/c2_profile.py": "7dabe5e299e81deaf6ceab5930e7c5ca22302f7edfe07906bc9d059c72294b07",
     "cli/commands/c2_session.py": "da32d392a192239367dc63c2dba602fd4715be8dec4e7546e632cc1d7d9bcba4",
@@ -193,8 +193,8 @@
     "cli/commands/postexp.py": "dc6d5d6cfe9732a71d89e7c3ce516731dad7b3ea370470653a136e2d72bf45ec",
     "cli/commands/privilege_escalation.py": "9866aa02a69499c2bacddddd53d359523970c394385f78491088cbe6a728497f",
     "cli/commands/purple_team.py": "1b50ccf334dd6e7afb87a606a80437f14abb9013bd3518a80eb4d05fb4670af1",
-    "cli/commands/pwn.py": "fad030c762e6ec2e633335b0493932f6d1845aefda87d14341d82123873a4c1c",
-    "cli/commands/recon.py": "f852237c6d5c61d38020de3fb917db8ef41ca5b16c7ad91e6c2d156fc103bbc8",
+    "cli/commands/pwn.py": "82ea35befb76e5526aaf5d0f5c11a3709f4a407cfd331a5709f6d85535f739e5",
+    "cli/commands/recon.py": "e33e80fb3105402ead885d8638daee10589690275a1c57081c7496ef3e0d178d",
     "cli/commands/redteam_gym.py": "7afb467fb4e5bf711b82b89782b00d1cdb69c8e0d776fd63e262464cc352561b",
     "cli/commands/report.py": "cf81012501de31ce11e2e486c0b65d4293e16888a66cedacfb99e4852756eab4",
     "cli/commands/report_enhanced.py": "505f7687faf1a821dcd9a285e240833ed0f22f578dbe46c0aa4578c4df8a48d3",
@@ -215,8 +215,8 @@
     "cli/commands/winbox_gym.py": "9cf60c6a80526452f5e13880cc8d4b80a59d5be515cabc18f3f1e4e20f455910"
   },
   "totals": {
-    "method_definitions": 1108,
-    "unique_commands": 1099,
+    "method_definitions": 1110,
+    "unique_commands": 1101,
     "duplicates": 9,
     "phases": 15,
     "categories": 28
@@ -762,6 +762,7 @@
       "do_bof_beacons",
       "do_bof_catalog",
       "do_bof_deploy",
+      "do_bof_desktop",
       "do_bof_info",
       "do_bof_install",
       "do_bof_list",
@@ -802,6 +803,7 @@
       "do_opencode_agent",
       "do_opencode_c2",
       "do_phantom2",
+      "do_probofs",
       "do_pytbackdoorch",
       "do_ringreaper",
       "do_sandbox",
@@ -1664,6 +1666,7 @@
       "do_bof_beacons",
       "do_bof_catalog",
       "do_bof_deploy",
+      "do_bof_desktop",
       "do_bof_info",
       "do_bof_install",
       "do_bof_list",
@@ -1704,6 +1707,7 @@
       "do_opencode_agent",
       "do_opencode_c2",
       "do_phantom2",
+      "do_probofs",
       "do_pytbackdoorch",
       "do_ringreaper",
       "do_sandbox",
@@ -3083,8 +3087,19 @@
       "duplicate_of": null
     },
     {
-      "name": "do_bof_uninstall",
+      "name": "do_bof_desktop",
       "line": 410,
+      "summary": "Watch the desktop of a beacon host (MITRE T1113 / T1021.005).",
+      "category": "10. Command & Control",
+      "phase": "c2",
+      "source_file": "cli/commands/bof_registry.py",
+      "class_name": "BofMarketplaceCommandSet",
+      "community": null,
+      "duplicate_of": null
+    },
+    {
+      "name": "do_bof_uninstall",
+      "line": 520,
       "summary": "Uninstall a BOF and remove its staged file.",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -3095,7 +3110,7 @@
     },
     {
       "name": "do_bof_list",
-      "line": 432,
+      "line": 542,
       "summary": "List all installed and staged BOFs.",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -3106,7 +3121,7 @@
     },
     {
       "name": "do_bof_catalog",
-      "line": 464,
+      "line": 574,
       "summary": "List all BOFs available in the curated catalog.",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -3117,7 +3132,7 @@
     },
     {
       "name": "do_bsb_stage",
-      "line": 623,
+      "line": 733,
       "summary": "Stage the fileless BlackSandBeacon and print its delivery one-liner.",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -9970,8 +9985,8 @@
     },
     {
       "name": "do_auto_pwn",
-      "line": 145,
-      "summary": "Run the full autonomous exploitation chain against the target.",
+      "line": 280,
+      "summary": "Run the autonomous exploitation chain against one or more targets.",
       "category": "03. Exploitation",
       "phase": "exploit",
       "source_file": "cli/commands/pwn.py",
@@ -9981,7 +9996,7 @@
     },
     {
       "name": "do_rich_tui",
-      "line": 268,
+      "line": 385,
       "summary": "Launch the Rich-based live dashboard TUI.",
       "category": "12. Miscellaneous",
       "phase": "misc",
@@ -9992,7 +10007,7 @@
     },
     {
       "name": "do_exploit_chain",
-      "line": 317,
+      "line": 434,
       "summary": "AI-driven multi-step exploit chaining with fallback strategies.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -10003,7 +10018,7 @@
     },
     {
       "name": "do_lolbas_list",
-      "line": 404,
+      "line": 521,
       "summary": "List available LOLBAS (Living Off The Land) techniques from plugins.",
       "category": "12. Miscellaneous",
       "phase": "misc",
@@ -10014,7 +10029,7 @@
     },
     {
       "name": "do_lolbas_use",
-      "line": 461,
+      "line": 578,
       "summary": "Execute a specific LOLBAS technique.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -10025,7 +10040,7 @@
     },
     {
       "name": "do_stealth_on",
-      "line": 553,
+      "line": 670,
       "summary": "Enable stealth mode for subsequent operations.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -10036,7 +10051,7 @@
     },
     {
       "name": "do_stealth_off",
-      "line": 581,
+      "line": 698,
       "summary": "Disable stealth mode.",
       "category": "12. Miscellaneous",
       "phase": "misc",
@@ -10223,7 +10238,7 @@
     },
     {
       "name": "do_gospider",
-      "line": 1060,
+      "line": 1071,
       "summary": "Try gospider for web spidering.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10234,7 +10249,7 @@
     },
     {
       "name": "do_proxy",
-      "line": 1142,
+      "line": 1153,
       "summary": "Runs a small proxy server to modify HTTP requests on the fly.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10245,7 +10260,7 @@
     },
     {
       "name": "do_ports",
-      "line": 1177,
+      "line": 1188,
       "summary": "Lists all open TCP and UDP ports on the local system.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10256,7 +10271,7 @@
     },
     {
       "name": "do_tcpdump_icmp",
-      "line": 1219,
+      "line": 1230,
       "summary": "Starts `tcpdump` to capture ICMP traffic on the specified interface.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10267,7 +10282,7 @@
     },
     {
       "name": "do_tcpdump_capture",
-      "line": 1250,
+      "line": 1261,
       "summary": "Starts packet capture using `tcpdump` on the specified interface.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10278,7 +10293,7 @@
     },
     {
       "name": "do_tshark_analyze",
-      "line": 1291,
+      "line": 1302,
       "summary": "Analyzes a packet capture file using `tshark` based on the provided remote host IP.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10289,7 +10304,7 @@
     },
     {
       "name": "do_waybackmachine",
-      "line": 1356,
+      "line": 1367,
       "summary": "Fetch URLs from the Wayback Machine for a given website.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10300,7 +10315,7 @@
     },
     {
       "name": "do_sslscan",
-      "line": 1390,
+      "line": 1401,
       "summary": "Run an SSL scan on the specified remote host.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10311,7 +10326,7 @@
     },
     {
       "name": "do_graudit",
-      "line": 1431,
+      "line": 1442,
       "summary": "Executes the graudit command to perform a static code analysis with the specified options.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10322,7 +10337,7 @@
     },
     {
       "name": "do_sherlock",
-      "line": 1462,
+      "line": 1473,
       "summary": "Executes the Sherlock tool to find usernames across social networks.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10333,7 +10348,7 @@
     },
     {
       "name": "do_trufflehog",
-      "line": 1503,
+      "line": 1514,
       "summary": "Executes trufflehog to search for secrets in a given Git repository URL.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10344,7 +10359,7 @@
     },
     {
       "name": "do_apache_users",
-      "line": 1541,
+      "line": 1552,
       "summary": "Performs enumeration of users from a target system using `apache-users`.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10355,7 +10370,7 @@
     },
     {
       "name": "do_trace",
-      "line": 1590,
+      "line": 1601,
       "summary": "Traces the DNS information for a given self.params['domain'] using the FreeDNS service. (using freedns IP Not your IP)",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10366,7 +10381,7 @@
     },
     {
       "name": "do_alterx",
-      "line": 1633,
+      "line": 1644,
       "summary": "Executes the 'alterx' command for subdomain enumeration on the provided self.params['domain']. If 'alterx'",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10377,7 +10392,7 @@
     },
     {
       "name": "do_windapsearchscrapeusers",
-      "line": 1714,
+      "line": 1725,
       "summary": "Extracts usernames from a JSON output generated by go-windapsearch and appends them",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10388,7 +10403,7 @@
     },
     {
       "name": "do_cve",
-      "line": 1750,
+      "line": 1761,
       "summary": "Search for a CVE using the CIRCL API.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10399,7 +10414,7 @@
     },
     {
       "name": "do_serveralive2",
-      "line": 1799,
+      "line": 1810,
       "summary": "Command serveralive2: Uses Impacket to connect to a remote MSRPC interface and retrieves the server bindings.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10410,7 +10425,7 @@
     },
     {
       "name": "do_binarycheck",
-      "line": 1837,
+      "line": 1848,
       "summary": "Performs various checks on a selected binary to gather information and protections.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10421,7 +10436,7 @@
     },
     {
       "name": "do_dnstool_py",
-      "line": 1881,
+      "line": 1892,
       "summary": "Executes the dnstool.py tool to modify Active Directory-integrated DNS records.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10432,7 +10447,7 @@
     },
     {
       "name": "do_metabigor",
-      "line": 1926,
+      "line": 1937,
       "summary": "Executes Metabigor commands for OSINT and scanning tasks with guided input or predefined arguments.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10443,7 +10458,7 @@
     },
     {
       "name": "do_httprobe",
-      "line": 2005,
+      "line": 2016,
       "summary": "Executes the httprobe tool to probe domains for working HTTP and HTTPS servers.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10454,7 +10469,7 @@
     },
     {
       "name": "do_recon",
-      "line": 2048,
+      "line": 2059,
       "summary": "Performs reconnaissance on a specified self.params['domain'] using crt.sh (the target must be visible on internet), pup, httprobe, and EyeWitness.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10465,7 +10480,7 @@
     },
     {
       "name": "do_dnschef",
-      "line": 2108,
+      "line": 2119,
       "summary": "Executes the DNSChef tool to monitor DNS queries and intercept responses.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10476,7 +10491,7 @@
     },
     {
       "name": "do_ipinfo",
-      "line": 2143,
+      "line": 2154,
       "summary": "Retrieves detailed information about an IP address using the ARIN API.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -14144,6 +14159,17 @@
       "category": "16. Artificial Intelligence",
       "phase": "ai",
       "source_file": "lazyaddons/pretender.yaml",
+      "class_name": "YamlAddon",
+      "community": null,
+      "duplicate_of": null
+    },
+    {
+      "name": "do_probofs",
+      "line": 1,
+      "summary": "probofs - Black Basalt Beacon Object Files pro suite.  Compiles and stages the probofs COFF BOFs (Windows beacon): probofs_getsystem (SYSTEM escalation via toke",
+      "category": "10. Command & Control",
+      "phase": "c2",
+      "source_file": "lazyaddons/probofs.yaml",
       "class_name": "YamlAddon",
       "community": null,
       "duplicate_of": null

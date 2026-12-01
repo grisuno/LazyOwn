@@ -1,0 +1,15 @@
+name: probofs_loader
+description: >-
+  Download an encrypted PE (cipher.bin + key.bin over HTTP) into memory and
+  reflective-load it as a module; args are server, cipher_path, key_path
+author: Grisuno
+url: https://github.com/grisuno/probofs
+source_file: loader.c
+client: beacon
+platform: windows
+category: execution
+client_artifact: bof/probofs/probofs_loader.x64.o
+required_args: ['server', 'cipher', 'key']
+optional_args: []
+mitre_technique: T1105
+enabled: true

@@ -1,0 +1,15 @@
+name: probofs_shellcodeloader
+description: >-
+  Download shellcode over HTTP into a callback-armed section inside a
+  legit module (e.g. ntdll) and execute it; args are port, dll, func, server, shellcode_path
+author: Grisuno
+url: https://github.com/grisuno/probofs
+source_file: shellcodeloader.c
+client: beacon
+platform: windows
+category: execution
+client_artifact: bof/probofs/probofs_shellcodeloader.x64.o
+required_args: ['port', 'dll', 'func', 'server', 'shellcode']
+optional_args: []
+mitre_technique: T1055
+enabled: true

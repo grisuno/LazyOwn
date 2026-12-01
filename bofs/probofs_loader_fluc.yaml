@@ -1,0 +1,15 @@
+name: probofs_loader_fluc
+description: >-
+  In-memory PE loader with module fluctuation (sleep-time text encryption,
+  radiatum masking) executing an HTTP-served encrypted payload
+author: Grisuno
+url: https://github.com/grisuno/probofs
+source_file: loader_fluc.c
+client: beacon
+platform: windows
+category: execution
+client_artifact: bof/probofs/probofs_loader_fluc.x64.o
+required_args: ['server', 'cipher', 'key']
+optional_args: []
+mitre_technique: T1105
+enabled: true

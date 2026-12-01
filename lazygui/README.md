@@ -103,4 +103,21 @@ QApplication -> Application -> MainWindow
 - `CampaignSummary` — identifier, name, status, playbook, objectives
 - `Session`, `Listener`, `Operator`, `EventRecord` (unchanged from v1)
 
+## Teamserver console refresh
+
+The current console adds a `TeamserverBackend` resilience layer over the
+REST/Socket.IO endpoints above: reconnect handling, bounded queueing and
+explicit status transitions that keep the panels responsive when the C2
+drops. `config/constants.py` centralises the timing and retry limits.
+
+Presentation work: `theme/animations.py` provides eased transitions,
+`theme/qss_builder.py` composes theme stylesheets, `widgets/toast.py` adds
+non-blocking operator notifications, and `widgets/graph_view.py` renders
+the attack-surface topology with live node/edge updates. `status_badge.py`
+and `main_window.py` wire those widgets into the panel layout.
+
+Tests: `tests/test_lazygui_animations.py`,
+`tests/test_lazygui_resilience.py`, `tests/test_lazygui_models.py`,
+`tests/test_lazygui_backend.py`, `tests/test_lazygui_graph_widget.py`.
+
 ---

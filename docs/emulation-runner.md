@@ -42,6 +42,27 @@ legacy bridge report fields (`target`, `via`, `platform`, `results`,
   `run_spec` before its legacy hardcoded map.
 - `do_atomic_emulate` accepts `--manual` and `--dry-run`.
 
+## Atomic exploit package
+
+`modules/atomic_exploit/` is the decomposition of the former
+`atomic_exploit_bridge.py` monolith into one contract per file:
+
+| File | Contract |
+|------|----------|
+| `parser.py` | Exploit catalogue schema, validation and YAML loading. |
+| `ranking.py` | Rank catalogue specs against discovered services. |
+| `executor.py` | Token rendering, binary provisioning and ordered spec execution. |
+| `session_manager.py` | Multiplexed target sessions, port/effect claims and cleanup. |
+| `repl.py` | Interactive shell session with explicit TTY/threading gates. |
+| `evidence.py` | Shell-evidence classification for outcome publication. |
+
+`modules/atomic_exploit_bridge.py` is now a thin facade that delegates to
+the package. The MS2 walkthrough in
+[`docs/examples/apt29-windows-walkthrough.md`](examples/apt29-windows-walkthrough.md)
+shows the chain, loop and detection-engineering surfaces together.
+Tests: `tests/test_atomic_exploit_bridge.py`, `tests/test_atomic_headless.py`,
+`tests/test_atomic_loop.py`, `tests/test_atomic_resolver.py`.
+
 ## Tests
 
 - `tests/test_emulation_runner.py`: execution, dry-run, manual gating,

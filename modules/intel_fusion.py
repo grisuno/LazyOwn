@@ -110,6 +110,44 @@ AD_NODE_KINDS = {
     "containers": "ad-container",
 }
 AD_COLLECTION_KIND = "bh-collection"
+_PRIVILEGED_AD_LABELS = (
+    "domain admins",
+    "enterprise admins",
+    "schema admins",
+    "administrators",
+    "account operators",
+    "backup operators",
+    "key admins",
+    "enterprise key admins",
+)
+
+
+def _ad_high_value(kind: str, label: str, properties: dict) -> bool:
+    """Decide the BloodHound high-value flag when the collector omits it.
+
+    bloodhound-python legacy collections rarely export the computed
+    ``highvalue`` property, so fall back to the signals that make an object
+    high value: AdminCount, privileged group membership labels and domain
+    controller hostnames.
+
+    Args:
+        kind: Normalised AD node kind.
+        label: Object label without domain suffix.
+        properties: Parsed collector properties.
+
+    Returns:
+        True when the object should read as high value.
+    """
+    if properties.get("highvalue"):
+        return True
+    if properties.get("admincount"):
+        return True
+    plain = str(label or "").split("@", 1)[0].strip().lower()
+    if kind == "ad-group" and plain in _PRIVILEGED_AD_LABELS:
+        return True
+    if kind == "ad-computer" and (plain.startswith("dc") or "domain controller" in plain):
+        return True
+    return False
 AD_OBJECT_KIND = "ad-object"
 AD_VECTOR_LIMIT = 50
 
@@ -346,8 +384,10 @@ def _fuse_bloodhound(world: dict, nodes: dict, add_node, add_edge, tag_source, c
                 object_id=object_id,
                 domain=domain,
                 distinguishedname=str(properties.get("distinguishedname") or "")[:240],
-                highvalue=bool(properties.get("highvalue", False)),
+                highvalue=_ad_high_value(kind, label, properties),
                 enabled=properties.get("enabled"),
+                hasspn=bool(properties.get("hasspn", False)),
+                preauth_not_required=bool(properties.get("dontreqpreauth", False)),
                 admincount=properties.get("admincount"),
                 os=str(properties.get("os") or "")[:80],
                 description=str(properties.get("description") or "")[:160],

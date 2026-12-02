@@ -262,19 +262,17 @@ def _read_encrypted_dict(path: Path) -> dict:
     Returns:
         The decoded document dict
     """
-    password = _master_password()
-    if not password:
+    from core.crypto import candidate_master_passwords
+
+    candidates = candidate_master_passwords(_SESSIONS_DIR)
+    if not candidates:
         log.warning("world_model: %s encrypted but no key material available", path)
         return {}
     salt = _load_or_create_salt(path.parent / _SALT_RELATIVE)
     if not salt:
         log.warning("world_model: no salt available to decrypt state %s", path)
         return {}
-    candidate_passwords = [password]
-    legacy = _legacy_master_password()
-    if legacy and legacy != password:
-        candidate_passwords.append(legacy)
-    for attempt, candidate_password in enumerate(candidate_passwords):
+    for attempt, candidate_password in enumerate(candidates):
         for candidate in (path, Path(str(path) + ENCRYPTED_SUFFIX)):
             try:
                 if not candidate.is_file():
@@ -285,7 +283,7 @@ def _read_encrypted_dict(path: Path) -> dict:
                 if document:
                     if attempt > 0:
                         log.warning(
-                            "world_model: %s used the deprecated lazyown:<operator> scheme; "
+                            "world_model: %s was sealed under an alternate at-rest key; "
                             "it will migrate to the current key on next save.",
                             candidate,
                         )

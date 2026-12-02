@@ -49,6 +49,100 @@ def _normalized_label(node: dict) -> str:
     return str(node.get("label", "") or "").split("@", 1)[0].strip().lower()
 
 
+_GOLDEN_TARGET_LABELS = ("domain admins", "enterprise admins", "administrators")
+_GOLDEN_MAX_PATHS = 12
+
+
+def find_golden_paths(
+    nodes: list[dict],
+    edges: list[dict],
+    *,
+    max_paths: int = _GOLDEN_MAX_PATHS,
+) -> list[dict]:
+    """Compute shortest principal-to-domain-admin paths over the AD graph.
+
+    Pure BFS over the BloodHound edge semantics of :func:`edge_endpoints`:
+    from every high-value target group backwards, then reconstruct the
+    fewest-hop route for every user/computer principal that can reach it.
+
+    Args:
+        nodes: Parsed BloodHound nodes.
+        edges: Parsed BloodHound edges.
+        max_paths: Cap on returned paths (ranked fewest hops first).
+
+    Returns:
+        Ranked list of ``{"nodes", "labels", "hops", "entry", "target"}``
+        dicts; empty when the collection has no high-value target group.
+    """
+    node_index = {str(node.get("id", "")): node for node in nodes}
+    if not node_index or not edges:
+        return []
+
+    adjacency: dict[str, list[tuple[str, str]]] = {}
+    reverse: dict[str, list[tuple[str, str]]] = {}
+    for edge in edges:
+        source_id, target_id = edge_endpoints(edge)
+        if source_id not in node_index or target_id not in node_index:
+            continue
+        label = str(edge.get("label", "") or "")
+        adjacency.setdefault(source_id, []).append((target_id, label))
+        reverse.setdefault(target_id, []).append((source_id, label))
+
+    target_ids: list[str] = []
+    for node in nodes:
+        if str(node.get("type", "") or "").lower() in ("group", "groups") and _normalized_label(node) in _GOLDEN_TARGET_LABELS:
+            target_ids.append(str(node.get("id", "")))
+    if not target_ids:
+        return []
+    target_set = set(target_ids)
+
+    distance: dict[str, int] = {tid: 0 for tid in target_ids}
+    parent: dict[str, tuple[str, str]] = {}
+    frontier = list(target_ids)
+    while frontier:
+        current = frontier.pop(0)
+        for neighbour, label in reverse.get(current, ()):
+            if neighbour in distance:
+                continue
+            distance[neighbour] = distance[current] + 1
+            parent[neighbour] = (current, label)
+            frontier.append(neighbour)
+
+    paths: list[dict] = []
+    for node in nodes:
+        node_id = str(node.get("id", ""))
+        if node_id in target_set or node_id not in distance:
+            continue
+        node_type = str(node.get("type", "") or "").lower()
+        if node_type not in ("user", "users", "computer", "computers"):
+            continue
+        chain_ids = [node_id]
+        chain_labels: list[str] = []
+        cursor = node_id
+        while cursor not in target_set:
+            hop = parent.get(cursor)
+            if hop is None:
+                break
+            cursor, label = hop
+            chain_ids.append(cursor)
+            chain_labels.append(label)
+        if cursor not in target_set:
+            continue
+        target_node = node_index[cursor]
+        paths.append(
+            {
+                "nodes": chain_ids,
+                "labels": chain_labels,
+                "hops": len(chain_labels),
+                "entry": {"id": node_id, "label": node.get("label", ""), "type": node.get("type", "")},
+                "target": target_node.get("label", ""),
+            }
+        )
+
+    paths.sort(key=lambda item: (item["hops"], str(item["entry"]["label"])))
+    return paths[:max_paths]
+
+
 def extract_attack_vectors(nodes: list[dict], edges: list[dict]) -> dict:
     """Extract privileged accounts, dangerous rights and AD attack paths.
 
@@ -63,7 +157,9 @@ def extract_attack_vectors(nodes: list[dict], edges: list[dict]) -> dict:
         "privileged_accounts": [],
         "dangerous_permissions": [],
         "potential_attack_paths": [],
+        "golden_paths": [],
         "misconfigurations": [],
+        "roast_candidates": [],
     }
     node_index = {str(node.get("id", "")): node for node in nodes}
     for node in nodes:
@@ -136,6 +232,20 @@ def extract_attack_vectors(nodes: list[dict], edges: list[dict]) -> dict:
                         "details": "Computer allows unconstrained delegation, enabling potential privilege escalation.",
                     }
                 )
+    ad_data["golden_paths"] = find_golden_paths(nodes, edges)
+    for node in nodes:
+        if str(node.get("type", "") or "").lower() not in ("user", "users"):
+            continue
+        try:
+            properties = json.loads(node.get("title", "{}"))
+        except (TypeError, ValueError):
+            properties = {}
+        if not isinstance(properties, dict) or not properties.get("enabled", False):
+            continue
+        if properties.get("hasspn", False) and _normalized_label(node) != "krbtgt":
+            ad_data["roast_candidates"].append({"label": node.get("label", ""), "method": "kerberoast"})
+        if properties.get("dontreqpreauth", False):
+            ad_data["roast_candidates"].append({"label": node.get("label", ""), "method": "asreproast"})
     return ad_data
 
 

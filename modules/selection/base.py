@@ -54,6 +54,8 @@ class ActionDecision:
         reason: Short human rationale for the trace.
         priority: Lower is more urgent; runtimes may use it to rank.
         mitre: Optional ATT&CK technique id when the action maps to one.
+        queue_priority: Optional high-wins override for LazyLoop's worker
+            queue, whose ordering direction differs from selector ranking.
     """
 
     command: str
@@ -61,6 +63,7 @@ class ActionDecision:
     reason: str = ""
     priority: int = 5
     mitre: str = ""
+    queue_priority: int | None = None
 
 
 @runtime_checkable

@@ -9,6 +9,7 @@ from __future__ import annotations
 from modules.selection.adversary import AdversarySelector
 from modules.selection.atomic import AtomicSelector
 from modules.selection.base import ActionDecision, SelectionContext, Selector
+from modules.selection.bloodhound import BloodhoundSelector
 from modules.selection.bridge import BridgeSelector
 from modules.selection.chain import ChainSelector
 from modules.selection.cred_spray import CredentialSpraySelector
@@ -21,6 +22,7 @@ __all__ = [
     "ActionDecision",
     "AdversarySelector",
     "AtomicSelector",
+    "BloodhoundSelector",
     "BridgeSelector",
     "ChainSelector",
     "CredentialSpraySelector",

@@ -71,6 +71,37 @@ def test_orchestrator_enum_fields_stay_strings(sandbox):
     assert data["orchestrator"]["decoy"]["mode"] == "off"
 
 
+def test_orchestrator_environment_fields_persist(sandbox):
+    """Environment knobs and the AD install path persist under orchestrator.environment."""
+    from cli.lazy_orchestrator import LazyOrchestratorApp
+    from cli.orchestrator_assets_tabs import CONFIG_FIELDS
+
+    expected = {
+        "orchestrator.environment.LAZYOWN_AUTONOMOUS",
+        "orchestrator.environment.AUTO_CHAIN_SELECTOR",
+        "orchestrator.environment.AUTO_CHAIN_SELECTOR_LAB",
+        "orchestrator.environment.AD_LAB_INSTALL_PATH",
+    }
+    assert expected <= {field.key for field in CONFIG_FIELDS}
+    payload_path = sandbox / "payload.json"
+    payload_path.write_text('{"rhost": "127.0.0.1"}')
+    app = LazyOrchestratorApp(payload_path=payload_path)
+    app.save_config(
+        {
+            "orchestrator.environment.LAZYOWN_AUTONOMOUS": "true",
+            "orchestrator.environment.AUTO_CHAIN_SELECTOR": "false",
+            "orchestrator.environment.AUTO_CHAIN_SELECTOR_LAB": "true",
+            "orchestrator.environment.AD_LAB_INSTALL_PATH": "/mnt/ad-training-lab",
+        }
+    )
+    data = json.loads(payload_path.read_text(encoding="utf-8"))
+    environment = data["orchestrator"]["environment"]
+    assert environment["LAZYOWN_AUTONOMOUS"] is True
+    assert environment["AUTO_CHAIN_SELECTOR"] is False
+    assert environment["AUTO_CHAIN_SELECTOR_LAB"] is True
+    assert environment["AD_LAB_INSTALL_PATH"] == "/mnt/ad-training-lab"
+
+
 def test_orchestrator_models_and_guard_actions(sandbox):
     """Add/remove helpers round-trip through the real stores."""
     from cli.lazy_orchestrator import LazyOrchestratorApp

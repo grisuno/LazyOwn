@@ -761,6 +761,7 @@ entries:
   - '389'
   description: BloodHound data collection for AD attack path analysis
   requires_creds: true
+  os_target: windows
   priority: 1
   tags:
   - ad

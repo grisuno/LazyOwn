@@ -194,6 +194,11 @@ profiles:
     progress:
       max_strikes: 3
       handoff_on_strikes: true
+    environment:
+      LAZYOWN_AUTONOMOUS: false
+      AUTO_CHAIN_SELECTOR: true
+      AUTO_CHAIN_SELECTOR_LAB: true
+      AD_LAB_INSTALL_PATH: sessions/ad-training-lab
     mode: redteam
     chain: apt_chain
     playbook: rocke

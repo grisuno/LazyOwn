@@ -40,6 +40,35 @@ NODE_COLORS = {
     "objective": "#b388ff",
     "task": "#4dd0e1",
     "intel": "#e0e0e0",
+    "ad-domain": "#fbbf24",
+    "ad-user": "#60a5fa",
+    "ad-group": "#c084fc",
+    "ad-computer": "#34d399",
+    "ad-ou": "#f472b6",
+    "ad-gpo": "#facc15",
+    "ad-container": "#94a3b8",
+    "ad-object": "#cbd5e1",
+    "bh-collection": "#f97316",
+}
+
+AD_EDGE_COLORS = {
+    "MemberOf": "rgba(167,139,250,.55)",
+    "GenericAll": "rgba(255,45,85,.65)",
+    "GenericWrite": "rgba(255,107,53,.55)",
+    "WriteDacl": "rgba(251,191,36,.55)",
+    "WriteOwner": "rgba(251,191,36,.45)",
+    "Owns": "rgba(244,114,182,.55)",
+    "AllExtendedRights": "rgba(255,159,28,.55)",
+    "AddKeyCredentialLink": "rgba(56,189,248,.55)",
+    "GetChanges": "rgba(52,211,153,.5)",
+    "GetChangesAll": "rgba(52,211,153,.65)",
+    "GetChangesInFilteredSet": "rgba(52,211,153,.4)",
+    "DCSync": "rgba(255,45,85,.75)",
+    "AdminTo": "rgba(255,77,77,.6)",
+    "CanRDP": "rgba(34,211,238,.5)",
+    "ExecuteDCOM": "rgba(34,211,238,.5)",
+    "AllowedToAct": "rgba(251,146,60,.6)",
+    "AddMember": "rgba(192,132,252,.55)",
 }
 
 EDGE_COLORS = {
@@ -52,7 +81,37 @@ EDGE_COLORS = {
     "owns": "rgba(255,77,77,.55)",
     "member_of": "rgba(167,139,250,.22)",
     "layered_as": "rgba(52,211,153,.16)",
+    "bloodhound:MemberOf": AD_EDGE_COLORS["MemberOf"],
+    "bloodhound:GenericAll": AD_EDGE_COLORS["GenericAll"],
+    "bloodhound:GenericWrite": AD_EDGE_COLORS["GenericWrite"],
+    "bloodhound:WriteDacl": AD_EDGE_COLORS["WriteDacl"],
+    "bloodhound:WriteOwner": AD_EDGE_COLORS["WriteOwner"],
+    "bloodhound:Owns": AD_EDGE_COLORS["Owns"],
+    "bloodhound:AllExtendedRights": AD_EDGE_COLORS["AllExtendedRights"],
+    "bloodhound:AddKeyCredentialLink": AD_EDGE_COLORS["AddKeyCredentialLink"],
+    "bloodhound:GetChanges": AD_EDGE_COLORS["GetChanges"],
+    "bloodhound:GetChangesAll": AD_EDGE_COLORS["GetChangesAll"],
+    "bloodhound:GetChangesInFilteredSet": AD_EDGE_COLORS["GetChangesInFilteredSet"],
+    "bloodhound:DCSync": AD_EDGE_COLORS["DCSync"],
+    "bloodhound:AdminTo": AD_EDGE_COLORS["AdminTo"],
+    "bloodhound:CanRDP": AD_EDGE_COLORS["CanRDP"],
+    "bloodhound:ExecuteDCOM": AD_EDGE_COLORS["ExecuteDCOM"],
+    "bloodhound:AllowedToAct": AD_EDGE_COLORS["AllowedToAct"],
+    "bloodhound:AddMember": AD_EDGE_COLORS["AddMember"],
 }
+
+AD_NODE_KINDS = {
+    "domains": "ad-domain",
+    "users": "ad-user",
+    "groups": "ad-group",
+    "computers": "ad-computer",
+    "ous": "ad-ou",
+    "gpos": "ad-gpo",
+    "containers": "ad-container",
+}
+AD_COLLECTION_KIND = "bh-collection"
+AD_OBJECT_KIND = "ad-object"
+AD_VECTOR_LIMIT = 50
 
 SEV_RANK = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
 
@@ -139,6 +198,257 @@ def _extract_cve_id(vuln: dict) -> str:
     return ""
 
 
+def _ad_properties(raw: dict) -> dict:
+    """Decode one BloodHound node title blob into its properties mapping."""
+    title = raw.get("title")
+    if isinstance(title, dict):
+        return title
+    if not isinstance(title, str):
+        return {}
+    try:
+        parsed = json.loads(title)
+    except (TypeError, ValueError):
+        return {}
+    return parsed if isinstance(parsed, dict) else {}
+
+
+def _ad_domain(properties: dict, label: str) -> str:
+    """Best domain name for a BloodHound object."""
+    domain = str(properties.get("domain") or "").strip()
+    if not domain and "@" in label:
+        domain = label.rsplit("@", 1)[-1]
+    if not domain:
+        dn = str(properties.get("distinguishedname") or "")
+        parts = re.findall(r"DC=([^,]+)", dn, re.IGNORECASE)
+        if parts:
+            domain = ".".join(parts)
+    return domain.upper()
+
+
+def _fuse_bloodhound(world: dict, nodes: dict, add_node, add_edge, tag_source, c2_id: str) -> dict:
+    """Project every stored BloodHound collection into the intel graph.
+
+    Args:
+        world: Decrypted world-model state.
+        nodes: Mutable intel-graph node map used for existence checks.
+        add_node: Intel-graph node factory.
+        add_edge: Intel-graph edge factory.
+        tag_source: Provenance tagger.
+        c2_id: LazyOwn C2 node id.
+
+    Returns:
+        Aggregate BloodHound statistics and attack-vector lists.
+    """
+    section = world.get("bloodhound") or {}
+    collections = section.get("collections") if isinstance(section, dict) else {}
+    empty = {
+        "collections": 0,
+        "collection_list": [],
+        "nodes": 0,
+        "edges": 0,
+        "raw_nodes": 0,
+        "raw_edges": 0,
+        "domains": 0,
+        "users": 0,
+        "groups": 0,
+        "computers": 0,
+        "ous": 0,
+        "gpos": 0,
+        "containers": 0,
+        "privileged_accounts": 0,
+        "dangerous_permissions": 0,
+        "attack_paths": 0,
+        "misconfigurations": 0,
+        "vectors": {},
+    }
+    if not isinstance(collections, dict) or not collections:
+        return empty
+
+    ad_ids: dict[str, str] = {}
+    domain_ids: dict[str, str] = {}
+    domain_names: set[str] = set()
+    collection_list: list[dict] = []
+    vector_keys = ("privileged_accounts", "dangerous_permissions", "potential_attack_paths", "misconfigurations")
+    vectors: dict[str, list] = {key: [] for key in vector_keys}
+    seen_vectors: dict[str, set[str]] = {key: set() for key in vector_keys}
+    edge_keys: set[tuple[str, str, str]] = set()
+    type_ids: dict[str, set[str]] = {key: set() for key in ("users", "groups", "computers", "ous", "gpos", "containers")}
+    raw_node_count = 0
+    raw_edge_count = 0
+
+    for digest, collection in sorted(collections.items()):
+        if not isinstance(collection, dict):
+            continue
+        source = str(collection.get("source") or digest[:16])
+        target = str(collection.get("target") or "")
+        raw_nodes = collection.get("nodes") if isinstance(collection.get("nodes"), list) else []
+        raw_edges = collection.get("edges") if isinstance(collection.get("edges"), list) else []
+        raw_node_count += len(raw_nodes)
+        raw_edge_count += len(raw_edges)
+        collection_id = add_node(
+            AD_COLLECTION_KIND,
+            str(digest)[:16],
+            label=f"BloodHound {source}",
+            collection=source,
+            target=target,
+            ingested_at=str(collection.get("ingested_at") or ""),
+            sha256=str(digest),
+            node_count=len(raw_nodes),
+            edge_count=len(raw_edges),
+            community="bloodhound",
+        )
+        tag_source(collection_id, source)
+        add_edge(c2_id, collection_id, "runs", evidence=f"BloodHound collection {source}")
+        if target:
+            for host_kind in ("host", "host-owned"):
+                host_id = node_id(host_kind, target)
+                if host_id in nodes:
+                    add_edge(collection_id, host_id, "targets", evidence=f"BloodHound collector target {target}")
+                    break
+        collection_list.append(
+            {
+                "sha256": str(digest),
+                "source": source,
+                "target": target,
+                "nodes": len(raw_nodes),
+                "edges": len(raw_edges),
+                "ingested_at": str(collection.get("ingested_at") or ""),
+            }
+        )
+
+        for raw in raw_nodes:
+            if not isinstance(raw, dict):
+                continue
+            object_id = str(raw.get("id") or "").strip()
+            if not object_id:
+                continue
+            raw_type = str(raw.get("type") or "").strip().lower()
+            kind = AD_NODE_KINDS.get(raw_type, AD_OBJECT_KIND)
+            properties = _ad_properties(raw)
+            label = str(raw.get("label") or object_id)[:120]
+            domain = _ad_domain(properties, label)
+            if domain:
+                domain_names.add(domain)
+            nid = add_node(
+                kind,
+                object_id,
+                label=label,
+                ad_type=raw_type or kind,
+                object_id=object_id,
+                domain=domain,
+                distinguishedname=str(properties.get("distinguishedname") or "")[:240],
+                highvalue=bool(properties.get("highvalue", False)),
+                enabled=properties.get("enabled"),
+                admincount=properties.get("admincount"),
+                os=str(properties.get("os") or "")[:80],
+                description=str(properties.get("description") or "")[:160],
+                community=f"ad:{domain}:{raw_type}" if domain else f"ad:{raw_type}",
+            )
+            tag_source(nid, source)
+            ad_ids[object_id] = nid
+            if kind == "ad-domain" and domain:
+                domain_ids[domain] = nid
+            if raw_type in type_ids:
+                type_ids[raw_type].add(object_id)
+
+        for edge in raw_edges:
+            if not isinstance(edge, dict):
+                continue
+            label = str(edge.get("label") or "").strip()
+            if not label:
+                continue
+            from modules.bloodhound_ingest import edge_endpoints
+
+            source_id, target_id = edge_endpoints(edge)
+            if not source_id or not target_id:
+                continue
+            source_node = ad_ids.get(source_id)
+            if source_node is None:
+                source_node = add_node(
+                    AD_OBJECT_KIND,
+                    source_id,
+                    label=source_id,
+                    ad_type="unknown",
+                    object_id=source_id,
+                    community="ad",
+                )
+                tag_source(source_node, source)
+                ad_ids[source_id] = source_node
+            target_node = ad_ids.get(target_id)
+            if target_node is None:
+                target_node = add_node(
+                    AD_OBJECT_KIND,
+                    target_id,
+                    label=target_id,
+                    ad_type="unknown",
+                    object_id=target_id,
+                    community="ad",
+                )
+                tag_source(target_node, source)
+                ad_ids[target_id] = target_node
+            edge_type = f"bloodhound:{label}"[:80]
+            add_edge(
+                source_node,
+                target_node,
+                edge_type,
+                evidence=f"{source}: {source_id} -[{label}]-> {target_id}",
+                color=AD_EDGE_COLORS.get(label, "#808080"),
+            )
+            edge_keys.add((source_id, target_id, label))
+
+        try:
+            from modules.bloodhound_ingest import extract_attack_vectors
+
+            collection_vectors = extract_attack_vectors(raw_nodes, raw_edges)
+        except Exception:
+            stored_vectors = collection.get("attack_vectors")
+            collection_vectors = stored_vectors if isinstance(stored_vectors, dict) else {}
+        for key in vector_keys:
+            rows = collection_vectors.get(key) if isinstance(collection_vectors, dict) else None
+            if not isinstance(rows, list):
+                continue
+            for row in rows[:AD_VECTOR_LIMIT]:
+                token = json.dumps(row, sort_keys=True, default=str)
+                if token in seen_vectors[key]:
+                    continue
+                seen_vectors[key].add(token)
+                vectors[key].append(row)
+
+    for domain in sorted(domain_names):
+        if domain not in domain_ids:
+            domain_ids[domain] = add_node(
+                "ad-domain",
+                domain,
+                label=domain,
+                ad_type="domain",
+                object_id=domain,
+                domain=domain,
+                community=f"ad:{domain}:domains",
+            )
+            tag_source(domain_ids[domain], "bloodhound")
+
+    return {
+        "collections": len(collection_list),
+        "collection_list": collection_list,
+        "nodes": len(ad_ids),
+        "edges": len(edge_keys),
+        "raw_nodes": raw_node_count,
+        "raw_edges": raw_edge_count,
+        "domains": len(domain_names),
+        "users": len(type_ids["users"]),
+        "groups": len(type_ids["groups"]),
+        "computers": len(type_ids["computers"]),
+        "ous": len(type_ids["ous"]),
+        "gpos": len(type_ids["gpos"]),
+        "containers": len(type_ids["containers"]),
+        "privileged_accounts": len(vectors["privileged_accounts"]),
+        "dangerous_permissions": len(vectors["dangerous_permissions"]),
+        "attack_paths": len(vectors["potential_attack_paths"]),
+        "misconfigurations": len(vectors["misconfigurations"]),
+        "vectors": vectors,
+    }
+
+
 KIND_TO_LAYER = {
     "c2": "infrastructure",
     "host": "presentation",
@@ -155,6 +465,15 @@ KIND_TO_LAYER = {
     "objective": "utility",
     "task": "utility",
     "intel": "unknown",
+    "ad-domain": "infrastructure",
+    "ad-user": "utility",
+    "ad-group": "utility",
+    "ad-computer": "presentation",
+    "ad-ou": "infrastructure",
+    "ad-gpo": "infrastructure",
+    "ad-container": "infrastructure",
+    "ad-object": "utility",
+    "bh-collection": "infrastructure",
 }
 
 LAYER_COLORS = {
@@ -257,8 +576,19 @@ def _file_pagerank(
     return {nid: rank[index[nid]] for nid in ids}
 
 
-def build_intel_graph(sessions_dir: str | Path = SESSIONS_DIR, est_cap: int = 300) -> dict:
-    """Fuse all session artefacts into one C2-centred intel graph."""
+def build_intel_graph(
+    sessions_dir: str | Path = SESSIONS_DIR,
+    est_cap: int = 300,
+    campaign: bool = True,
+) -> dict:
+    """Fuse session artefacts into one C2-centred intel graph.
+
+    Args:
+        sessions_dir: Session directory holding world model and loop state.
+        est_cap: Maximum Estorides nodes merged from an export.
+        campaign: Include loop tasks, objectives, logs and Estorides. Set
+            ``False`` for the world-model-only projection.
+    """
     root = Path(str(sessions_dir))
     nodes: dict[str, dict] = {}
     edges: list[dict] = []
@@ -281,7 +611,14 @@ def build_intel_graph(sessions_dir: str | Path = SESSIONS_DIR, est_cap: int = 30
         nodes[nid]["familyColor"] = _family_color(str(community))
         return nid
 
-    def add_edge(src: str, dst: str, kind: str, evidence: str = "", weight: float = 1.0) -> None:
+    def add_edge(
+        src: str,
+        dst: str,
+        kind: str,
+        evidence: str = "",
+        weight: float = 1.0,
+        color: str = "",
+    ) -> None:
         """Append one provenance-tagged relation, deduped by (src, dst, kind)."""
         if src in nodes and dst in nodes:
             if any(e["source"] == src and e["target"] == dst and e["type"] == kind for e in edges):
@@ -292,7 +629,7 @@ def build_intel_graph(sessions_dir: str | Path = SESSIONS_DIR, est_cap: int = 30
                     "target": dst,
                     "type": kind,
                     "evidence": (evidence or "")[:200],
-                    "color": EDGE_COLORS.get(kind, "#808080"),
+                    "color": color or EDGE_COLORS.get(kind, "#808080"),
                     "weight": weight,
                 }
             )
@@ -310,14 +647,20 @@ def build_intel_graph(sessions_dir: str | Path = SESSIONS_DIR, est_cap: int = 30
     hosts = world.get("hosts", {}) or {}
     if isinstance(hosts, list):
         hosts = {str(h.get("ip", i)): h for i, h in enumerate(hosts) if isinstance(h, dict)}
-    owned = set()
-    try:
-        for row in _read_lines(root / "api_command_audit.jsonl", 2000):
-            if str(row.get("result", "")).lower() in ("owned", "root", "system"):
-                for ip in _host_mentions(json.dumps(row)):
-                    owned.add(ip)
-    except Exception:
-        pass
+    owned = {
+        str(ip)
+        for ip, host in hosts.items()
+        if isinstance(host, dict)
+        and str(host.get("state", "")).lower() in ("owned", "exploited", "root", "system")
+    }
+    if campaign:
+        try:
+            for row in _read_lines(root / "api_command_audit.jsonl", 2000):
+                if str(row.get("result", "")).lower() in ("owned", "root", "system"):
+                    for ip in _host_mentions(json.dumps(row)):
+                        owned.add(ip)
+        except Exception:
+            pass
     for ip, host in hosts.items():
         if not isinstance(host, dict):
             continue
@@ -419,12 +762,15 @@ def build_intel_graph(sessions_dir: str | Path = SESSIONS_DIR, est_cap: int = 30
             except Exception:
                 pass
 
+    bloodhound_stats = _fuse_bloodhound(world, nodes, add_node, add_edge, tag_source, c2_id)
+
     lazy_dir = root / "lazy"
     tasks: dict = {}
-    try:
-        tasks = _load_json(lazy_dir / "tasks.json", {}).get("tasks", {}) or {}
-    except Exception:
-        tasks = {}
+    if campaign:
+        try:
+            tasks = _load_json(lazy_dir / "tasks.json", {}).get("tasks", {}) or {}
+        except Exception:
+            tasks = {}
     for task_id, record in tasks.items():
         if not isinstance(record, dict):
             continue
@@ -465,7 +811,7 @@ def build_intel_graph(sessions_dir: str | Path = SESSIONS_DIR, est_cap: int = 30
         except Exception:
             continue
 
-    for row in _read_lines(root / "objectives.jsonl", 200):
+    for row in _read_lines(root / "objectives.jsonl", 200) if campaign else []:
         text = str(row.get("objective", "") or row.get("text", "") or "")[:160]
         if not text:
             continue
@@ -478,7 +824,8 @@ def build_intel_graph(sessions_dir: str | Path = SESSIONS_DIR, est_cap: int = 30
                     add_edge(oid, node_id(kind, ip), "targets", evidence="objective mentions host")
 
     log_hits: dict[str, int] = {}
-    for name in ("autonomous_events.jsonl", "access.log", "api_command_audit.jsonl"):
+    log_names = ("autonomous_events.jsonl", "access.log", "api_command_audit.jsonl") if campaign else ()
+    for name in log_names:
         for row in _read_lines(root / name, 500):
             for ip in _host_mentions(json.dumps(row)):
                 log_hits[ip] = log_hits.get(ip, 0) + 1
@@ -497,7 +844,8 @@ def build_intel_graph(sessions_dir: str | Path = SESSIONS_DIR, est_cap: int = 30
                 c2_id, lid, "observed_in", evidence="mentioned in session logs", weight=min(3.0, 0.5 + count / 20.0)
             )
 
-    for path in sorted(glob.glob(str(root / "scan_*.nmap*")))[:20]:
+    scan_paths = sorted(glob.glob(str(root / "scan_*.nmap*")))[:20] if campaign else []
+    for path in scan_paths:
         tag = Path(path).name
         try:
             blob = Path(path).read_text()[:20000]
@@ -510,16 +858,17 @@ def build_intel_graph(sessions_dir: str | Path = SESSIONS_DIR, est_cap: int = 30
                     tag_source(nid, tag)
                     break
 
-    try:
-        from modules.estorides_fusion import find_export as _est_find
-        from modules.estorides_fusion import load_export as _est_load
-        from modules.estorides_fusion import merge_estorides as _est_merge
+    if campaign:
+        try:
+            from modules.estorides_fusion import find_export as _est_find
+            from modules.estorides_fusion import load_export as _est_load
+            from modules.estorides_fusion import merge_estorides as _est_merge
 
-        est_path = _est_find(root)
-        if est_path is not None:
-            _est_merge(nodes, edges, _est_load(est_path), cap=est_cap)
-    except Exception:
-        pass
+            est_path = _est_find(root)
+            if est_path is not None:
+                _est_merge(nodes, edges, _est_load(est_path), cap=est_cap)
+        except Exception:
+            pass
 
     for node in nodes.values():
         node["degree"] = sum(1 for e in edges if e["source"] == node["id"] or e["target"] == node["id"])
@@ -541,11 +890,15 @@ def build_intel_graph(sessions_dir: str | Path = SESSIONS_DIR, est_cap: int = 30
     return {
         "nodes": list(nodes.values()),
         "edges": edges,
+        "bloodhound": bloodhound_stats,
         "stats": {
             "nodes": len(nodes),
             "edges": len(edges),
             "hosts": sum(1 for n in nodes.values() if n["kind"] in ("host", "host-owned")),
             "findings": sum(1 for n in nodes.values() if n["kind"].startswith("finding")),
+            "ad_nodes": sum(1 for n in nodes.values() if n["kind"].startswith("ad-") or n["kind"] == AD_COLLECTION_KIND),
+            "ad_edges": sum(1 for e in edges if str(e["type"]).startswith("bloodhound:")),
+            "bloodhound_collections": bloodhound_stats.get("collections", 0),
             "communities": communities,
             "generated": time.time(),
         },
@@ -555,6 +908,12 @@ def build_intel_graph(sessions_dir: str | Path = SESSIONS_DIR, est_cap: int = 30
 def _node_doc(node: dict) -> str:
     """Bounded purpose string for the inspector (ReadMenator contract)."""
     bits = [str(node.get("label", node.get("id", "")))]
+    if node.get("ad_type"):
+        bits.append(f"AD {node['ad_type']}")
+    if node.get("domain"):
+        bits.append(f"domain {node['domain']}")
+    if node.get("highvalue"):
+        bits.append("high value")
     if node.get("os"):
         bits.append(f"os {node['os']}")
     if node.get("service"):
@@ -581,6 +940,12 @@ def _symbol_list(node: dict) -> list[dict]:
     sources = node.get("sources") or []
     for idx, src in enumerate(sources[:8]):
         out.append({"n": str(src)[:60], "k": "source", "l": idx + 1})
+    if node.get("ad_type"):
+        out.append({"n": str(node["ad_type"])[:60], "k": "ad", "l": 1})
+    if node.get("domain"):
+        out.append({"n": str(node["domain"])[:60], "k": "domain", "l": 2})
+    if node.get("distinguishedname"):
+        out.append({"n": str(node["distinguishedname"])[:100], "k": "dn", "l": 3})
     if node.get("service"):
         out.append({"n": str(node["service"])[:60], "k": "service", "l": 1})
     if node.get("os"):
@@ -603,7 +968,14 @@ def _enrich_readmenator_fields(nodes: dict[str, dict], edges: list[dict]) -> Non
         kind = str(node.get("kind", "intel"))
         community = str(node.get("community", "misc"))
         layer = KIND_TO_LAYER.get(kind, "unknown")
-        language = str(node.get("os") or node.get("service") or node.get("severity") or node.get("status") or kind)
+        language = str(
+            node.get("ad_type")
+            or node.get("os")
+            or node.get("service")
+            or node.get("severity")
+            or node.get("status")
+            or kind
+        )
         node["type"] = "file"
         node["file"] = str(node.get("value", nid))
         node["language"] = language
@@ -796,6 +1168,7 @@ def build_analytics(graph: dict, summary: dict | None = None) -> dict:
             "god_nodes": len(summary.get("top_exposed", []) if summary else []),
         },
         "intel": summary or {},
+        "bloodhound": graph.get("bloodhound", {}) or {},
     }
 
 
@@ -978,7 +1351,10 @@ def build_bundle_payload(graph: dict) -> dict:
         {
             (index[e["source"]], index[e["target"]])
             for e in graph.get("edges", [])
-            if e.get("type") in BUNDLE_RELATIONS
+            if (
+                e.get("type") in BUNDLE_RELATIONS
+                or str(e.get("type", "")).startswith("bloodhound:")
+            )
             and e.get("source") in index
             and e.get("target") in index
             and e["source"] != e["target"]

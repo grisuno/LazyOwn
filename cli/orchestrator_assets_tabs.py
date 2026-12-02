@@ -69,6 +69,14 @@ CONFIG_FIELDS = (
     ConfigField("orchestrator.masquerade.profile", "Masquerade profile", "tomcat9"),
     ConfigField("orchestrator.masquerade.proxy.enabled", "Machine-wide masquerade proxy", "false", kind="bool"),
     ConfigField("orchestrator.behavior_check.enabled", "Banner behavior double-check", "true", kind="bool"),
+    ConfigField("orchestrator.environment.LAZYOWN_AUTONOMOUS", "LAZYOWN_AUTONOMOUS", "false", kind="bool"),
+    ConfigField("orchestrator.environment.AUTO_CHAIN_SELECTOR", "AUTO_CHAIN_SELECTOR", "true", kind="bool"),
+    ConfigField("orchestrator.environment.AUTO_CHAIN_SELECTOR_LAB", "AUTO_CHAIN_SELECTOR_LAB", "true", kind="bool"),
+    ConfigField(
+        "orchestrator.environment.AD_LAB_INSTALL_PATH",
+        "AD lab install path",
+        "sessions/ad-training-lab",
+    ),
 )
 
 

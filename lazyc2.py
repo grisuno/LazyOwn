@@ -20,7 +20,6 @@ import sys
 import threading
 import time
 import uuid
-import zipfile
 from datetime import datetime, timezone
 from functools import wraps
 from io import StringIO
@@ -135,6 +134,9 @@ from lazyc2.security.validators import (
 from lazyc2.security.validators import (
     validate_template_name as _validate_template_name,
 )
+from modules.bloodhound_ingest import extract_attack_vectors as _extract_bloodhound_attack_vectors
+from modules.bloodhound_ingest import merge_bloodhound_data as _merge_bloodhound_data
+from modules.bloodhound_ingest import process_bloodhound_zip as _process_bloodhound_zip
 from modules.colors import retModel
 from modules.listener_manager import ListenerManager
 from modules.live_surface import build_live_graph
@@ -901,188 +903,13 @@ def implants_check():
 
 
 def extract_attack_vectors(nodes, edges):
-    """
-    Analyzes BloodHound nodes and edges to extract critical attack vectors for AD compromise.
-
-    Args:
-        nodes (list): List of node dictionaries from process_bloodhound_zip.
-        edges (list): List of edge dictionaries from process_bloodhound_zip.
-
-    Returns:
-        dict: Structured data containing critical attack vectors.
-    """
-    ad_data = {
-        "privileged_accounts": [],
-        "dangerous_permissions": [],
-        "potential_attack_paths": [],
-        "misconfigurations": [],
-    }
-
-    for node in nodes:
-        if node.get("type") in ["User", "Group"] and node.get("label", "").lower() in [
-            "domain admins",
-            "enterprise admins",
-            "administrators",
-        ]:
-            ad_data["privileged_accounts"].append(
-                {"id": node["id"], "label": node["label"], "type": node["type"], "details": node["title"]}
-            )
-
-    dangerous_rights = ["GenericAll", "WriteDacl", "WriteOwner", "Owns", "AllExtendedRights", "DCSync"]
-    for edge in edges:
-        if edge["label"] in dangerous_rights:
-            source_node = next((n for n in nodes if n["id"] == edge["from"]), None)
-            target_node = next((n for n in nodes if n["id"] == edge["to"]), None)
-            if source_node and target_node:
-                ad_data["dangerous_permissions"].append(
-                    {
-                        "from": source_node["label"],
-                        "to": target_node["label"],
-                        "right": edge["label"],
-                        "source_type": source_node["type"],
-                        "target_type": target_node["type"],
-                    }
-                )
-
-    domain_admin_group = next((n for n in nodes if n.get("label", "").lower() == "domain admins"), None)
-    if domain_admin_group:
-        paths = []
-        for edge in edges:
-            if edge["to"] == domain_admin_group["id"] and edge["label"] == "MemberOf":
-                source_node = next((n for n in nodes if n["id"] == edge["from"]), None)
-                if source_node:
-                    paths.append(
-                        {
-                            "path": f"{source_node['label']} -> Domain Admins",
-                            "type": source_node["type"],
-                            "details": f"{source_node['type']} has direct membership to Domain Admins",
-                        }
-                    )
-
-            if edge["label"] in ["AdminTo", "DCSync"]:
-                source_node = next((n for n in nodes if n["id"] == edge["from"]), None)
-                target_node = next((n for n in nodes if n["id"] == edge["to"]), None)
-                if source_node and target_node:
-                    paths.append(
-                        {
-                            "path": f"{source_node['label']} -> {target_node['label']}",
-                            "type": edge["label"],
-                            "details": f"{source_node['type']} has {edge['label']} rights on {target_node['type']}",
-                        }
-                    )
-        ad_data["potential_attack_paths"] = paths
-
-    for node in nodes:
-        if node.get("type") == "Computer":
-            properties = json.loads(node.get("title", "{}"))
-            if properties.get("unconstraineddelegation", False):
-                ad_data["misconfigurations"].append(
-                    {
-                        "label": node["label"],
-                        "type": "Unconstrained Delegation",
-                        "details": "Computer allows unconstrained delegation, enabling potential privilege escalation.",
-                    }
-                )
-
-    return ad_data
+    """Delegate BloodHound attack-vector extraction to the shared ingestor."""
+    return _extract_bloodhound_attack_vectors(nodes, edges)
 
 
 def process_bloodhound_zip(zip_filepath):
-    """
-    Processes a BloodHound ZIP file to extract nodes and edges for graph visualization.
-
-    Args:
-        zip_filepath (str): The path to the BloodHound ZIP file.
-
-    Returns:
-        tuple: (nodes, edges, error_message, ad_data). Nodes, edges, attack vectors for viz.js, and error message.
-    """
-    nodes_data = {}
-    edges_data = []
-    error_message = None
-
-    try:
-        with zipfile.ZipFile(zip_filepath, "r") as zip_ref:
-            json_files = [name for name in zip_ref.namelist() if name.endswith(".json")]
-            if not json_files:
-                return [], [], "No JSON files found in the ZIP", {}
-
-            for name in json_files:
-                with zip_ref.open(name) as f:
-                    try:
-                        data = json.load(f)
-                        if config.enable_c2_debug:
-                            logger.info(f"Processing file: {name}")
-                        if config.enable_c2_debug:
-                            logger.info(f"Data structure: {json.dumps(data, indent=2)[:500]}...")
-
-                        items = data.get("data", []) if isinstance(data, dict) else data
-
-                        if not isinstance(items, list):
-                            if config.enable_c2_debug:
-                                logger.info(f"Unexpected data structure in {name}: {type(items)}")
-                            continue
-
-                        for item in items:
-                            if "ObjectIdentifier" in item and "Properties" in item:
-                                node_id = item["ObjectIdentifier"]
-                                if node_id not in nodes_data:
-                                    properties = item["Properties"]
-                                    nodes_data[node_id] = {
-                                        "id": node_id,
-                                        "label": properties.get("name", node_id),
-                                        "title": json.dumps(properties, indent=2),
-                                        "type": name.split("_")[1].replace(".json", ""),
-                                    }
-
-                            if "Aces" in item and isinstance(item["Aces"], list):
-                                for ace in item["Aces"]:
-                                    if "PrincipalSID" in ace and "RightName" in ace:
-                                        edges_data.append(
-                                            {
-                                                "from": item["ObjectIdentifier"],
-                                                "to": ace["PrincipalSID"],
-                                                "label": ace["RightName"],
-                                            }
-                                        )
-
-                            if "PrimaryGroupSID" in item and item["PrimaryGroupSID"]:
-                                edges_data.append(
-                                    {
-                                        "from": item["ObjectIdentifier"],
-                                        "to": item["PrimaryGroupSID"],
-                                        "label": "MemberOf",
-                                    }
-                                )
-
-                    except json.JSONDecodeError:
-                        if config.enable_c2_debug:
-                            logger.info(f"Error decoding JSON in {name}: ")
-                        error_message = f"Error decoding JSON in {name}: "
-                    except Exception:
-                        if config.enable_c2_debug:
-                            logger.info(f"Error processing {name}: ")
-                        error_message = f"Error processing {name}: "
-
-        if not nodes_data and not edges_data:
-            error_message = "No valid nodes or edges extracted from the ZIP"
-
-        ad_data = extract_attack_vectors(list(nodes_data.values()), edges_data)
-
-    except FileNotFoundError:
-        error_message = f"File not found: {zip_filepath}"
-        logger.info(error_message)
-        ad_data = {}
-    except zipfile.BadZipFile:
-        error_message = f"Invalid or corrupted ZIP file: {zip_filepath}"
-        logger.info(error_message)
-        ad_data = {}
-    except Exception:
-        error_message = f"An unexpected error occurred: {str('')}"
-        logger.info(error_message)
-        ad_data = {}
-
-    return list(nodes_data.values()), edges_data, error_message, ad_data
+    """Delegate BloodHound ZIP parsing to the shared ingestor."""
+    return _process_bloodhound_zip(zip_filepath)
 
 
 def start_watching():
@@ -7481,6 +7308,70 @@ def api_attack_bundle():
     return jsonify({"bundle": bundle, "settings": settings})
 
 
+@app.route("/world3d")
+@login_required
+def world3d_view():
+    """Render the world-model graph with the ReadMenator 2D/3D engine.
+
+    Reuses ``attack3d.html`` in world mode: the template detects the
+    pathname, switches its boot endpoint to ``/api/world_graph`` and hides
+    the attack-surface bundle action.
+
+    Returns:
+        The decoy response for unauthorized origins, otherwise the
+        ``attack3d.html`` explorer embedded in the LazyOwn layout.
+    """
+    response = decoy()
+    if response:
+        return response
+    return render_template("attack3d.html")
+
+
+@app.route("/api/world_graph")
+@login_required
+def api_world_graph():
+    """Return the world-model graph, including fused BloodHound objects.
+
+    Query param ``layout`` accepts ``force`` (default), ``cluster``,
+    ``radial``, ``dag``, ``circular`` and ``spherical``. The graph omits
+    loop tasks, objectives and session-log noise; it keeps hosts,
+    services, findings, CVE context and every ingested BloodHound
+    collection.
+
+    Returns:
+        A JSON object with ``nodes``, ``edges``, ``stats``, ``world``,
+        ``bloodhound``, ``settings`` and ``analytics`` keys.
+    """
+    response = decoy()
+    if response:
+        return response
+    from modules.intel_fusion import assign_layout, build_analytics, page_settings
+    from modules.world_graph import build_world_graph
+
+    layout = (request.args.get("layout", "force") or "force").lower()
+    if layout in ("force2d", "force3d"):
+        layout = "force"
+    if layout not in ("force", "cluster", "radial", "dag", "circular", "spherical"):
+        layout = "force"
+    try:
+        graph = build_world_graph(SESSIONS_DIR)
+    except Exception:
+        graph = {"nodes": [], "edges": [], "stats": {}, "world": {}, "bloodhound": {}}
+    try:
+        graph = assign_layout(graph, layout)
+    except Exception:
+        pass
+    try:
+        graph["settings"] = page_settings(graph)
+    except Exception:
+        graph["settings"] = {}
+    try:
+        graph["analytics"] = build_analytics(graph, {})
+    except Exception:
+        graph["analytics"] = {}
+    return jsonify(graph)
+
+
 @app.route("/data")
 @requires_auth_or_session
 def get_data():
@@ -7519,6 +7410,16 @@ def upload_zip_file():
         file.save(filepath)
 
         nodes, edges, error_message, ad_data = process_bloodhound_zip(filepath)
+        if not error_message and (nodes or edges):
+            fusion = _merge_bloodhound_data(
+                filepath,
+                nodes,
+                edges,
+                ad_data,
+                target=config.rhost if hasattr(config, "rhost") else "",
+            )
+            if not fusion.get("ok"):
+                logger.warning("BloodHound world-model fusion failed: %s", fusion.get("error", "unknown error"))
 
         try:
             os.remove(filepath)

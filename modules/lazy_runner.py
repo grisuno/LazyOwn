@@ -1495,6 +1495,23 @@ def load_targets_file(path: str) -> list[str]:
 
 
 def run_loop(shell, params: dict, config: LoopRunConfig) -> dict:
+    """Execute one loop under its configured process-environment contract.
+
+    Args:
+        shell: Live LazyOwn shell (workers route verbs through it).
+        params: Payload mapping (proxy/concurrency/verb timeout).
+        config: Parsed command invocation.
+
+    Returns:
+        Orchestrator summary from the configured run.
+    """
+    from modules.orchestrator_config import applied_environment
+
+    with applied_environment(config.profile):
+        return _run_loop(shell, params, config)
+
+
+def _run_loop(shell, params: dict, config: LoopRunConfig) -> dict:
     """Execute one complete loop run and return its summary.
 
     Args:

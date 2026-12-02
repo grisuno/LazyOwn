@@ -157,3 +157,20 @@ def test_master_switch_on_includes_chain_selector(monkeypatch):
     """Given AUTO_CHAIN_SELECTOR on, When the cascade is built, Then the chain selector is present."""
     monkeypatch.setenv("AUTO_CHAIN_SELECTOR", "1")
     assert any(getattr(sel, "name", "") == "chain" for sel in all_selectors())
+
+
+def test_master_switch_reads_orchestrator_when_env_absent(monkeypatch):
+    """Given no explicit export, When configured off, Then the orchestrator value wins."""
+    from modules import orchestrator_config as config
+
+    monkeypatch.delenv("AUTO_CHAIN_SELECTOR", raising=False)
+    monkeypatch.delenv("AUTO_CHAIN_SELECTOR_LAB", raising=False)
+    monkeypatch.setattr(
+        config,
+        "environment",
+        lambda profile="": {
+            "AUTO_CHAIN_SELECTOR": "0",
+            "AUTO_CHAIN_SELECTOR_LAB": "1",
+        },
+    )
+    assert not any(getattr(sel, "name", "") == "chain" for sel in all_selectors())

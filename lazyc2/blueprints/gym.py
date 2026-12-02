@@ -100,9 +100,10 @@ def api_gym_nodes():
                 "ip": row["ip"],
                 "description": row["description"],
                 "ports": row["ports"],
+                "kind": row.get("kind", "docker"),
             }
             for row in _scenario_rows()
-            if row["running"]
+            if row["running"] or row.get("kind") in ("vm", "external")
         ]
         return jsonify({"nodes": nodes}), 200
     except Exception:

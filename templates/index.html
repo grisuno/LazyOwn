@@ -2216,12 +2216,18 @@
                         .then(function(response) { return response.ok ? response.json() : { nodes: [] }; })
                         .then(function(data) {
                             (data.nodes || []).forEach(function(gym) {
-                                gymNodes[gym.scenario] = gym.ip || '';
+                                var gymKind = gym.kind || 'docker';
+                                if (gymKind === 'docker') {
+                                    gymNodes[gym.scenario] = gym.ip || '';
+                                }
                                 var gymLabel = 'GYM ' + gym.scenario;
                                 if (gym.ip) {
                                     gymLabel += '\n(IP/' + gym.ip + ')';
                                 }
-                                var gymTitle = '<b>GYM ' + gym.scenario + '</b>';
+                                if (gymKind !== 'docker') {
+                                    gymLabel += '\n(' + gymKind + ')';
+                                }
+                                var gymTitle = '<b>GYM ' + gym.scenario + '</b> <span class="badge bg-secondary">' + gymKind + '</span>';
                                 if (gym.ip) {
                                     gymTitle += '<br>IP: ' + gym.ip;
                                 }
@@ -2233,7 +2239,7 @@
                                     shape: 'image',
                                     image: '/static/gym.png',
                                     size: 50,
-                                    font: { color: '#00ff88' },
+                                    font: { color: gymKind === 'docker' ? '#00ff88' : '#ffd166' },
                                     group: 'gyms',
                                     mass: 2
                                 });

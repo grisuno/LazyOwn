@@ -79,8 +79,102 @@ def _scenario_rows() -> list[dict[str, Any]]:
                 "ip": container_ip(name_full) if live else "",
                 "ports": dict(info.get("ports", {}) or {}),
                 "node_id": f"{_GYM_NODE_PREFIX}{name}",
+                "kind": "docker",
             }
         )
+    rows.extend(_vm_lab_rows())
+    return rows
+
+
+_WINBOX_STATUS_TTL = 60.0
+_winbox_status_cache: dict[str, Any] = {"at": 0.0, "row": None}
+
+
+def _winbox_lab_row() -> dict[str, Any] | None:
+    """Return the WinBox QEMU VM as a read-only gym row.
+
+    The status probe never mutates VM state (``winbox status`` only), and
+    is cached for a minute so dashboard refreshes cannot hammer the
+    hypervisor.
+
+    Returns:
+        One row when the winbox CLI is installed, else ``None``.
+    """
+    now = time.time()
+    if now - float(_winbox_status_cache["at"]) < _WINBOX_STATUS_TTL:
+        row = _winbox_status_cache["row"]
+        return dict(row) if row else None
+    row: dict[str, Any] | None = None
+    try:
+        from modules import winbox_gym
+
+        if winbox_gym.binary_path():
+            status = winbox_gym.vm_status() or {}
+            state = str(status.get("state", "") or "")
+            row = {
+                "scenario": "winbox",
+                "description": "WinBox lab VM (headless Windows, QEMU/libvirt)",
+                "difficulty": "medium",
+                "running": state == "running",
+                "container": "winbox (QEMU VM)",
+                "ip": str(status.get("ip", "") or ""),
+                "ports": {},
+                "node_id": f"{_GYM_NODE_PREFIX}winbox",
+                "kind": "vm",
+            }
+    except Exception:
+        row = None
+    _winbox_status_cache["at"] = now
+    _winbox_status_cache["row"] = dict(row) if row else None
+    return row
+
+
+def _external_lab_row() -> dict[str, Any] | None:
+    """Return the external engagement lab (operator VM) as a gym row.
+
+    bound to the payload ``rhost`` when a Windows domain engagement is
+    active, so labs the operator runs outside the framework (VirtualBox
+    AD labs and friends) still get a node with lab identity in the viz.
+
+    Returns:
+        One row when payload binds ``rhost`` + ``domain``, else ``None``.
+    """
+    try:
+        import json as _json
+        from pathlib import Path as _Path
+
+        payload = _json.loads(_Path("payload.json").read_text(encoding="utf-8"))
+    except Exception:
+        return None
+    rhost = str(payload.get("rhost", "") or "").strip()
+    domain = str(payload.get("domain", "") or "").strip()
+    os_hint = str(payload.get("os_id", "") or "").strip()
+    if not rhost or not domain:
+        return None
+    if os_hint and os_hint != "2":
+        return None
+    return {
+        "scenario": "ad-lab-external",
+        "description": f"External Active Directory lab ({domain}, operator-managed VM; start/stop happens outside LazyOwn)",
+        "difficulty": "unknown",
+        "running": True,
+        "container": "",
+        "ip": rhost,
+        "ports": {},
+        "node_id": f"{_GYM_NODE_PREFIX}ad-lab-external",
+        "kind": "external",
+    }
+
+
+def _vm_lab_rows() -> list[dict[str, Any]]:
+    """Return the non-docker lab rows (winbox VM plus the external lab)."""
+    rows: list[dict[str, Any]] = []
+    winbox = _winbox_lab_row()
+    if winbox:
+        rows.append(winbox)
+    external = _external_lab_row()
+    if external:
+        rows.append(external)
     return rows
 
 

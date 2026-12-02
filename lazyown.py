@@ -1408,6 +1408,18 @@ class LazyOwnShell(
         except Exception as exc:
             _ux_debug("credential default check failed", exc)
 
+        _queued_command = str(getattr(startup_ns, "command", "") or "").strip()
+        if not _os.path.exists(_sentinel) and not _sys.stdin.isatty():
+            print_warn("First launch detected on a non-interactive session — skipping onboarding wizard.")
+            return
+
+        if not _os.path.exists(_sentinel) and _queued_command:
+            print_warn(
+                "First launch detected while running a queued -c command — skipping onboarding wizard."
+                " Run the shell interactively once to complete setup."
+            )
+            return
+
         if not _os.path.exists(_sentinel):
             # ── First run ────────────────────────────────────────────────────
             try:

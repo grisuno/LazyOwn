@@ -190,6 +190,16 @@ class AutoCryptoEngine:
         key = self._derive_key(password, salt)
         cipher = Fernet(key)
         legacy_cipher = self._build_legacy_cipher(salt)
+        alternate_ciphers: list[Fernet] = []
+        try:
+            from core.crypto import candidate_master_passwords
+
+            for candidate in candidate_master_passwords(self._config.sessions_dir, include_legacy=False):
+                if candidate == password:
+                    continue
+                alternate_ciphers.append(Fernet(self._derive_key(candidate, salt)))
+        except Exception:
+            alternate_ciphers = []
 
         sessions = Path(self._config.sessions_dir)
         if not sessions.exists():
@@ -219,7 +229,15 @@ class AutoCryptoEngine:
                 try:
                     decrypted_data = cipher.decrypt(encrypted_data)
                 except InvalidToken:
-                    decrypted_data = self._decrypt_legacy(legacy_cipher, encrypted_data, path)
+                    decrypted_data = None
+                    for alternate in alternate_ciphers:
+                        try:
+                            decrypted_data = alternate.decrypt(encrypted_data)
+                            break
+                        except InvalidToken:
+                            continue
+                    if decrypted_data is None:
+                        decrypted_data = self._decrypt_legacy(legacy_cipher, encrypted_data, path)
                     if decrypted_data is None:
                         if str(path) not in _UNREADABLE_WARNED:
                             _UNREADABLE_WARNED.add(str(path))
@@ -358,9 +376,12 @@ def build_password_provider_from_cli_login(
     """Return the at-rest password provider for session encryption.
 
     Resolution is delegated to :func:`core.crypto.resolve_master_password`:
-    ``LAZYOWN_MASTER_PASSWORD`` env, then the OS keyring, then a device-bound
-    random secret, then ``None`` (encryption skipped, with an explicit
-    warning). The key is never derived from the public operator username; the
+    ``LAZYOWN_MASTER_PASSWORD`` env, then the device-bound shared random
+    secret, then the OS keyring, then ``None`` (encryption skipped, with an
+    explicit warning). The device secret wins over the keyring because it is
+    shared by every account reading the engagement directory (root launcher
+    panes and the operator shell). The key is never derived from the public
+    operator username; the
     removed ``lazyown:<operator>`` scheme survives only as a read-only legacy
     fallback (see :func:`build_legacy_password_provider`).
 

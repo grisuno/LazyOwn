@@ -125,9 +125,16 @@ def resolve_master_password(
 
     Resolution order:
         1. ``LAZYOWN_MASTER_PASSWORD`` environment variable (portable, strongest).
-        2. OS keyring random secret (when ``keyring`` is installed).
-        3. Device-bound random secret in ``<sessions_dir>/.state_secret``.
+        2. Device-bound random secret in ``<sessions_dir>/.state_secret``.
+        3. OS keyring random secret (when ``keyring`` is installed).
         4. ``None`` - encryption is skipped and the caller is warned.
+
+    The device secret wins over the keyring because it is shared by every
+    account that can read the engagement directory: privileged and
+    unprivileged processes (root launcher panes, the operator shell) must
+    seal and read the same world state, and a per-OS-user keyring secret
+    makes each side unreadable to the other (seal flip-flop). Keyring-held
+    state stays readable through :func:`candidate_master_passwords`.
 
     A key is NEVER derived from a public value such as the operator username.
     The device-secret and no-key paths emit a one-time explicit warning so a
@@ -145,19 +152,19 @@ def resolve_master_password(
     env = os.environ.get(MASTER_PASSWORD_ENV)
     if env:
         return env
-    if allow_keyring:
-        secret = _keyring_secret(create=create)
-        if secret:
-            return secret
     if allow_device:
         secret = machine_secret(sessions_dir, create=create)
         if secret:
             _warn_once(
                 "device",
-                f"crypto: {MASTER_PASSWORD_ENV} unset and no OS keyring; using the "
-                f"device-bound secret {sessions_dir}/{STATE_SECRET_FILE} (local-disk "
+                f"crypto: {MASTER_PASSWORD_ENV} unset; using the device-bound "
+                f"shared secret {sessions_dir}/{STATE_SECRET_FILE} (local-disk "
                 f"security only). Set {MASTER_PASSWORD_ENV} for portable at-rest encryption.",
             )
+            return secret
+    if allow_keyring:
+        secret = _keyring_secret(create=create)
+        if secret:
             return secret
     _warn_once(
         "none",
@@ -166,6 +173,42 @@ def resolve_master_password(
         "to enable encryption.",
     )
     return None
+
+
+def candidate_master_passwords(
+    sessions_dir: str | os.PathLike[str],
+    *,
+    include_legacy: bool = True,
+) -> list[str]:
+    """Return every at-rest key candidate for READ paths, ordered by strength.
+
+    Write paths use :func:`resolve_master_password` (single key); read paths
+    try every key any writer of this engagement may have used so state sealed
+    by a privileged pane (device secret) stays readable by the operator
+    shell (and vice versa), plus state written before the key scheme change.
+
+    Args:
+        sessions_dir: Directory for the device-bound secret.
+        include_legacy: Append the deprecated ``lazyown:<operator>`` key when
+            an authenticated operator is known.
+
+    Returns:
+        Ordered, de-duplicated password candidates (possibly empty).
+    """
+    candidates: list[str] = []
+    for source in (os.environ.get(MASTER_PASSWORD_ENV), machine_secret(sessions_dir, create=False), _keyring_secret(create=False)):
+        if source and source not in candidates:
+            candidates.append(source)
+    if include_legacy:
+        try:
+            from modules.cli_auth import get_current_operator
+
+            legacy = legacy_master_password(get_current_operator())
+        except Exception:
+            legacy = None
+        if legacy and legacy not in candidates:
+            candidates.append(legacy)
+    return candidates
 
 
 def legacy_master_password(operator: str | None) -> str | None:

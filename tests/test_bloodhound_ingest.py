@@ -225,3 +225,63 @@ def test_c2_upload_route_fuses_through_shared_ingestor():
     source = (Path(__file__).resolve().parents[1] / "lazyc2.py").read_text(encoding="utf-8")
     assert "return _process_bloodhound_zip(zip_filepath)" in source
     assert "fusion = _merge_bloodhound_data(" in source
+
+
+def test_find_golden_paths_walks_membership_chains():
+    """The BFS returns the fewest-hop route from a principal to Domain Admins."""
+    from modules.bloodhound_ingest import find_golden_paths
+
+    nodes = [
+        {"id": "S-1-USER", "label": "alice@example.local", "type": "user"},
+        {"id": "S-1-HELPDESK", "label": "Helpdesk", "type": "group"},
+        {"id": "S-1-DA", "label": "Domain Admins@example.local", "type": "group"},
+    ]
+    edges = [
+        {"from": "S-1-USER", "to": "S-1-HELPDESK", "label": "MemberOf", "origin": "primary_group"},
+        {"from": "S-1-DA", "to": "S-1-HELPDESK", "label": "AddMember", "origin": "ace"},
+    ]
+    paths = find_golden_paths(nodes, edges)
+    assert paths, "expected a path alice -> Helpdesk -> DA"
+    shortest = paths[0]
+    assert shortest["entry"]["label"] == "alice@example.local"
+    assert shortest["hops"] == 2
+    assert shortest["labels"] == ["MemberOf", "AddMember"]
+
+
+def test_find_golden_paths_empty_without_high_value_targets():
+    """A collection without an admin group yields no paths."""
+    from modules.bloodhound_ingest import find_golden_paths
+
+    nodes = [{"id": "S-1", "label": "a@example.local", "type": "user"}]
+    assert find_golden_paths(nodes, []) == []
+
+
+def test_attack_vectors_include_roast_candidates():
+    """Kerberoastable and AS-REP-roastable users become explicit vectors."""
+    from modules.bloodhound_ingest import extract_attack_vectors
+
+    nodes = [
+        {
+            "id": "S-1-SPN",
+            "label": "svc_sql@example.local",
+            "type": "users",
+            "title": json.dumps({"enabled": True, "hasspn": True, "dontreqpreauth": False}),
+        },
+        {
+            "id": "S-1-ASREP",
+            "label": "legacy@example.local",
+            "type": "users",
+            "title": json.dumps({"enabled": True, "hasspn": False, "dontreqpreauth": True}),
+        },
+        {
+            "id": "S-1-KRB",
+            "label": "krbtgt@example.local",
+            "type": "users",
+            "title": json.dumps({"enabled": False, "hasspn": True, "dontreqpreauth": False}),
+        },
+    ]
+    ad_data = extract_attack_vectors(nodes, [])
+    methods = {(row["label"], row["method"]) for row in ad_data["roast_candidates"]}
+    assert ("svc_sql@example.local", "kerberoast") in methods
+    assert ("legacy@example.local", "asreproast") in methods
+    assert all(row["label"] != "krbtgt@example.local" for row in ad_data["roast_candidates"])

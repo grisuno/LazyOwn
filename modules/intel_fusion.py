@@ -258,7 +258,9 @@ def _fuse_bloodhound(world: dict, nodes: dict, add_node, add_edge, tag_source, c
         "privileged_accounts": 0,
         "dangerous_permissions": 0,
         "attack_paths": 0,
+        "golden_paths": 0,
         "misconfigurations": 0,
+        "roast_candidates": 0,
         "vectors": {},
     }
     if not isinstance(collections, dict) or not collections:
@@ -268,7 +270,14 @@ def _fuse_bloodhound(world: dict, nodes: dict, add_node, add_edge, tag_source, c
     domain_ids: dict[str, str] = {}
     domain_names: set[str] = set()
     collection_list: list[dict] = []
-    vector_keys = ("privileged_accounts", "dangerous_permissions", "potential_attack_paths", "misconfigurations")
+    vector_keys = (
+        "privileged_accounts",
+        "dangerous_permissions",
+        "potential_attack_paths",
+        "golden_paths",
+        "misconfigurations",
+        "roast_candidates",
+    )
     vectors: dict[str, list] = {key: [] for key in vector_keys}
     seen_vectors: dict[str, set[str]] = {key: set() for key in vector_keys}
     edge_keys: set[tuple[str, str, str]] = set()
@@ -444,6 +453,8 @@ def _fuse_bloodhound(world: dict, nodes: dict, add_node, add_edge, tag_source, c
         "privileged_accounts": len(vectors["privileged_accounts"]),
         "dangerous_permissions": len(vectors["dangerous_permissions"]),
         "attack_paths": len(vectors["potential_attack_paths"]),
+        "golden_paths": len(vectors["golden_paths"]),
+        "roast_candidates": len(vectors["roast_candidates"]),
         "misconfigurations": len(vectors["misconfigurations"]),
         "vectors": vectors,
     }

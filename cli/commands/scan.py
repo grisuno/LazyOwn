@@ -34,6 +34,8 @@ import cmd2
 
 import utils as _lazy_utils
 from cli.commands._base import LazyOwnCommandSet
+from core.credential_vault import unseal_value
+from modules.bloodhound_ingest import ingest_changed_bloodhound_zips, snapshot_zip_state
 from utils import (
     CYAN,
     GREEN,
@@ -875,9 +877,8 @@ class ScanMigratedCommandSet(LazyOwnCommandSet):
                 return
             with open(path_cred) as file:
                 for file_line in file:
-                    params = file_line.split(":")
-                    user = params[0]
-                    passwd = params[1].replace("\n", "")
+                    user, _, raw_passwd = file_line.partition(":")
+                    passwd = unseal_value(raw_passwd.strip())
                     dc = self.ask(f"    [!] enter DC subdomain example dc01: (Default: {subdomain})", subdomain)
 
                     if dc:
@@ -885,11 +886,20 @@ class ScanMigratedCommandSet(LazyOwnCommandSet):
                     else:
                         sub = " "
                     print_msg(
-                        f"    {GREEN}[*] Try... bloodhound-python -u '{user}' -p '{passwd}' -d '{self.params['domain']}' {sub} -ns {self.params['rhost']} -c all --zip"
+                        f"    {GREEN}[*] Try... bloodhound-python -u '{user}' -p '***' -d '{self.params['domain']}' {sub} -ns {self.params['rhost']} -c all --zip"
                     )
                     command = f"cd sessions && bloodhound-python -u '{user}' -p '{passwd}' -d '{self.params['domain']}' {sub} -ns {self.params['rhost']} -c all --zip"
+                    zip_state = snapshot_zip_state("sessions")
                     self.cmd(command)
-                    self.logcsv(f"ldapsearch {command}")
+                    for fusion in ingest_changed_bloodhound_zips(zip_state, "sessions", target=rhost):
+                        artifact = os.path.basename(fusion.get("path", ""))
+                        if fusion.get("ok"):
+                            print_msg(
+                                f"BloodHound {artifact}: {fusion['nodes']} nodes, {fusion['edges']} edges fused into world_model"
+                            )
+                        else:
+                            print_warn(f"BloodHound {artifact} ingestion failed: {fusion.get('error', 'unknown error')}")
+                    self.logcsv(f"ldapsearch bloodhound-python -u '{user}' -p '***' -d '{self.params['domain']}'")
         return
 
     @cmd2.with_category("02. Scanning & Enumeration")

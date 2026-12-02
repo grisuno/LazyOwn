@@ -144,14 +144,18 @@ def test_attack_menu_entry_and_routes() -> None:
         "IntelGraph Bundles",
         "attack_bundle_view",
         "AttackGraph Bundles",
+        "world3d_view",
+        "WorldModel 3D",
     ):
         assert token in base, token
     source = (_ROOT / "lazyc2.py").read_text()
     for token in (
         '"/attack3d"',
         '"/attack_bundle"',
+        '"/world3d"',
         '"/api/attack_graph"',
         '"/api/attack_bundle"',
+        '"/api/world_graph"',
         '"/intel_bundle"',
         '"/api/intel_bundle"',
         "attack3d.html",
@@ -175,10 +179,12 @@ def test_new_endpoints_require_login_and_decoy() -> None:
         "intel_bundle_view",
         "attack3d_view",
         "attack_bundle_view",
+        "world3d_view",
         "api_intel_graph",
         "api_intel_bundle",
         "api_attack_graph",
         "api_attack_bundle",
+        "api_world_graph",
     ):
         idx = next(i for i, line in enumerate(lines) if line.startswith(f"def {view}("))
         preceding = "\n".join(lines[max(0, idx - 4) : idx])

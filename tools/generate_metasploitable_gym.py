@@ -141,7 +141,7 @@ VULNERABILITIES = [
                 "timeout": 20,
             }
         ],
-        "shell_indicators": ["ANSWER SECTION"],
+        "shell_indicators": [],
         "requires": ["dig"],
     },
     {

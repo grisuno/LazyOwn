@@ -72,6 +72,7 @@ PASSTHROUGH_KEYS: tuple[str, ...] = (
     "gyms",
     "target",
     "phase_updated_at",
+    "bloodhound",
 )
 
 
@@ -1236,6 +1237,37 @@ class WorldModel:
                 )
             )
             self._save()
+
+    def merge_relations(self, relations: list[NetworkRelation]) -> int:
+        """Merge new graph relations in one persistence operation.
+
+        Relation identity is ``(source, target, relation)``. Existing edges
+        and duplicates inside the input are ignored, which makes repeated
+        intelligence imports idempotent without changing ``add_relation``'s
+        multi-graph behavior for interactive callers.
+
+        Args:
+            relations: Typed relations to add to the network graph.
+
+        Returns:
+            Number of relations actually inserted.
+        """
+        with self._lock:
+            existing = {
+                (row["source"], row["target"], row["relation"])
+                for row in self._graph.to_dict().get("relations", [])
+            }
+            added = 0
+            for relation in relations:
+                key = (relation.source, relation.target, relation.relation)
+                if key in existing:
+                    continue
+                self._graph.add_relation(relation)
+                existing.add(key)
+                added += 1
+            if added:
+                self._save()
+            return added
 
     def pivot_candidates(self, top_k: int = 5) -> list[dict]:
         """

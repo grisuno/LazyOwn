@@ -15,6 +15,7 @@ from collections.abc import Iterable
 from modules.selection.adversary import AdversarySelector
 from modules.selection.atomic import AtomicSelector
 from modules.selection.base import ActionDecision, SelectionContext, Selector
+from modules.selection.bloodhound import BloodhoundSelector
 from modules.selection.bridge import BridgeSelector
 from modules.selection.chain import ChainSelector
 from modules.selection.cred_spray import CredentialSpraySelector
@@ -44,11 +45,13 @@ def all_selectors() -> list[Selector]:
     a named actor. The list grows one file at a time as strategies migrate
     into the package.
 
-    Two environment knobs govern the generic chain selector so a single owner
-    honours them for every runtime that consumes this cascade:
+    Two knobs govern the generic chain selector so a single owner honours
+    them for every runtime that consumes this cascade:
     ``AUTO_CHAIN_SELECTOR`` (default on) drops the chain selector entirely when
     falsey, and ``AUTO_CHAIN_SELECTOR_LAB`` (default on) includes lab/gym
-    chains. Real engagements set both to ``0``.
+    chains. Each resolves from an explicit process export first, then from
+    ``orchestrator.environment`` in the YAML profile and payload. Real
+    engagements set both to false.
 
     The parquet and bridge selectors are the last, fallback tier: parquet
     replays the command that most often succeeded before, then bridge offers a
@@ -58,10 +61,18 @@ def all_selectors() -> list[Selector]:
     """
     import os
 
+    from modules.orchestrator_config import environment
+
+    configured = environment()
     falsey = ("0", "false", "no", "off")
-    allow_lab = os.environ.get("AUTO_CHAIN_SELECTOR_LAB", "1").strip().lower() not in falsey
-    chain_enabled = os.environ.get("AUTO_CHAIN_SELECTOR", "1").strip().lower() not in falsey
+    allow_lab = os.environ.get(
+        "AUTO_CHAIN_SELECTOR_LAB", configured.get("AUTO_CHAIN_SELECTOR_LAB", "1")
+    ).strip().lower() not in falsey
+    chain_enabled = os.environ.get(
+        "AUTO_CHAIN_SELECTOR", configured.get("AUTO_CHAIN_SELECTOR", "1")
+    ).strip().lower() not in falsey
     cascade: list[Selector] = [
+        BloodhoundSelector(),
         CredentialSpraySelector(),
         PlaybookSelector(),
         AdversarySelector(),

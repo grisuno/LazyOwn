@@ -12,8 +12,10 @@ built-in fallback table keeps it running.
 
 from __future__ import annotations
 
+import contextlib
 import copy
 import logging
+import os
 import re
 import threading
 import time
@@ -225,6 +227,21 @@ FALLBACK_PLANNER: dict[str, Any] = {
     "bridge_enabled": True,
 }
 
+FALLBACK_ENVIRONMENT: dict[str, str] = {
+    "LAZYOWN_AUTONOMOUS": "0",
+    "AUTO_CHAIN_SELECTOR": "1",
+    "AUTO_CHAIN_SELECTOR_LAB": "1",
+    "AD_LAB_INSTALL_PATH": "sessions/ad-training-lab",
+}
+
+_ENVIRONMENT_BOOL_KEYS = frozenset(
+    {
+        "LAZYOWN_AUTONOMOUS",
+        "AUTO_CHAIN_SELECTOR",
+        "AUTO_CHAIN_SELECTOR_LAB",
+    }
+)
+
 FALLBACK_MODE: str = "redteam"
 
 ENGAGEMENT_MODES: tuple[str, ...] = ("pentest", "redteam", "ctf")
@@ -331,6 +348,7 @@ def _fallback_profile() -> dict[str, Any]:
         "limits": dict(FALLBACK_LIMITS),
         "budget": dict(FALLBACK_BUDGET),
         "pacing": copy.deepcopy(FALLBACK_PACING),
+        "environment": dict(FALLBACK_ENVIRONMENT),
         "chain": "apt_chain",
         "playbook": "rocke",
         "sinks": dict(FALLBACK_SINKS),
@@ -363,7 +381,7 @@ def _merge_profile(parent: dict, child: dict) -> dict:
     for name, override in (child.get("stages") or {}).items():
         stages[name] = _merge_stage(stages.get(name, {}), override)
     merged["stages"] = stages
-    for key in ("limits", "budget", "sinks", "findings", "progress", "pacing"):
+    for key in ("limits", "budget", "sinks", "findings", "progress", "pacing", "environment"):
         value = dict(merged.get(key) or {})
         value.update(child.get(key) or {})
         merged[key] = value
@@ -724,6 +742,77 @@ def planner_config() -> dict[str, Any]:
     merged.update(_section().get("planner") or {})
     merged["bridge_enabled"] = bool(merged.get("bridge_enabled", True))
     return merged
+
+
+def environment(profile: str = "") -> dict[str, str]:
+    """Return normalized process-environment knobs for one loop profile.
+
+    Precedence is module fallback < YAML profile ``environment`` < payload
+    ``orchestrator.environment``. Explicit process-environment variables are
+    applied later by :func:`applied_environment` and retain highest priority.
+
+    Args:
+        profile: Optional profile name; blank uses the active profile.
+
+    Returns:
+        Normalized string values suitable for ``os.environ``.
+    """
+    merged = dict(FALLBACK_ENVIRONMENT)
+    merged.update(profile_config(profile).get("environment") or {})
+    merged.update(_section().get("environment") or {})
+    normalized: dict[str, str] = {}
+    for key, fallback in FALLBACK_ENVIRONMENT.items():
+        value = merged.get(key, fallback)
+        if key in _ENVIRONMENT_BOOL_KEYS:
+            normalized[key] = "0" if str(value).strip().lower() in ("0", "false", "no", "off") else "1"
+            continue
+        text = str(value or fallback).strip()
+        normalized[key] = text or fallback
+    return normalized
+
+
+def ad_lab_install_path(profile: str = "") -> Path:
+    """Resolve the configurable AD lab installation root.
+
+    Relative paths are repository-rooted; absolute paths, including operator
+    mounted drives, are preserved.
+
+    Args:
+        profile: Optional profile name; blank uses the active profile.
+
+    Returns:
+        Absolute installation path without creating it.
+    """
+    raw = os.environ.get("AD_LAB_INSTALL_PATH", environment(profile)["AD_LAB_INSTALL_PATH"])
+    configured = Path(raw).expanduser()
+    return configured if configured.is_absolute() else BASE_DIR / configured
+
+
+@contextlib.contextmanager
+def applied_environment(profile: str = ""):
+    """Apply configured environment values without overriding explicit exports.
+
+    Only variables absent from the process are inserted, and every inserted
+    value is removed on exit. Nested loop runs therefore preserve the outer
+    run and an operator's pre-existing environment always wins.
+
+    Args:
+        profile: Optional profile name; blank uses the active profile.
+
+    Yields:
+        The normalized configured mapping.
+    """
+    configured = environment(profile)
+    inserted: list[str] = []
+    for key, value in configured.items():
+        if key not in os.environ:
+            os.environ[key] = value
+            inserted.append(key)
+    try:
+        yield configured
+    finally:
+        for key in inserted:
+            os.environ.pop(key, None)
 
 
 def ss_cve_config() -> dict[str, Any]:
@@ -1436,7 +1525,7 @@ def validate_config(data: Any) -> list[str]:
         parent = str(profile.get("extends", "") or "")
         if parent and parent not in profiles:
             errors.append(f"profile {name} extends unknown profile {parent!r}")
-        for key in ("limits", "budget", "sinks", "findings", "progress", "pacing"):
+        for key in ("limits", "budget", "sinks", "findings", "progress", "pacing", "environment"):
             if key in profile and not isinstance(profile[key], dict):
                 errors.append(f"profile {name} {key} must be a mapping")
         for key in (
@@ -1462,6 +1551,19 @@ def validate_config(data: Any) -> list[str]:
             and not isinstance(planner["bridge_enabled"], bool)
         ):
             errors.append(f"profile {name} planner bridge_enabled must be a boolean")
+        environment_values = profile.get("environment") or {}
+        if isinstance(environment_values, dict):
+            for key in environment_values:
+                if key not in FALLBACK_ENVIRONMENT:
+                    errors.append(f"profile {name} environment has unknown key {key!r}")
+            for key in _ENVIRONMENT_BOOL_KEYS:
+                if key in environment_values and not isinstance(environment_values[key], bool):
+                    errors.append(f"profile {name} environment {key} must be a boolean")
+            install_path = environment_values.get("AD_LAB_INSTALL_PATH")
+            if install_path is not None and (
+                not isinstance(install_path, str) or not install_path.strip() or "\x00" in install_path
+            ):
+                errors.append(f"profile {name} environment AD_LAB_INSTALL_PATH must be a non-empty path")
         termination = profile.get("termination") or {}
         if isinstance(termination, dict):
             tmode = str(termination.get("mode", "") or "")
@@ -1594,6 +1696,7 @@ __all__ = [
     "FALLBACK_BOUNDARY",
     "FALLBACK_BUDGET",
     "FALLBACK_EVIDENCE",
+    "FALLBACK_ENVIRONMENT",
     "FALLBACK_FINDINGS",
     "FALLBACK_LEASES",
     "FALLBACK_LIMITS",
@@ -1611,12 +1714,15 @@ __all__ = [
     "STAGE_DEFS",
     "TERMINATION_MODES",
     "active_profile",
+    "ad_lab_install_path",
+    "applied_environment",
     "boundary_config",
     "budget",
     "chain_defaults",
     "effective_verbs",
     "evidence_config",
     "engagement_mode",
+    "environment",
     "findings_config",
     "leases_config",
     "limits",

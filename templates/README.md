@@ -21,6 +21,9 @@ and follow the naming convention validated by `validate_template_name`
 | `terminal.html` | `/terminal` | xterm.js terminal proxied over Socket.IO `/terminal` namespace. |
 | `banners.html` | `/banners` | Target service banner aggregation view. |
 | `surface.html` | `/surface` | D3.js network graph of discovered hosts and Bloodhound relationships. |
+| `attack3d.html` | `/attack3d`, `/world3d` | ReadMenator 2D/3D explorer. Attack mode loads `/api/attack_graph`; world mode detects `/world3d` and loads `/api/world_graph`. |
+| `intel.html` | `/intel` | ReadMenator 2D/3D fused intel graph, including BloodHound AD objects. |
+| `attack_bundle.html` / `intel_bundle.html` | `/attack_bundle`, `/intel_bundle` | Circular 2D / spherical 3D bundle views for the attack and intel graphs. |
 | `bots.html` | `/bots` | AI bot chat interface (chatbot, vuln bot, task bot). |
 | `campaigns.html` | `/campaigns` | Phishing campaign list and status overview. |
 | `cve.html` / `cves.html` | `/cve`, `/cves` | CVE detail and CVE search views. |

@@ -3847,7 +3847,8 @@ class Planner:
         self._record_selector_decision(ctx, decision, command)
         self.activity.emit("planner", decision.source, f"action {command}: {decision.reason}")
         anchors = [asset.asset_id for asset in self.assets.list() if (asset.value or "").strip() == target][:1]
-        return [(f"{marker}{command}", anchors, [], max(1, int(decision.priority)))]
+        queue_priority = decision.queue_priority if decision.queue_priority is not None else decision.priority
+        return [(f"{marker}{command}", anchors, [], max(1, int(queue_priority)))]
 
     def _record_selector_decision(self, ctx, decision, command: str) -> None:
         """Append a deterministic selector choice to the decision ledger.

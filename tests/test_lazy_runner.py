@@ -10,6 +10,7 @@ approval wake-ups, archive restore parity and detached bash fallback.
 from __future__ import annotations
 
 import ast
+import os
 import threading
 import time
 from pathlib import Path
@@ -1680,3 +1681,33 @@ def test_lazy_view_command_registered():
     assert hasattr(LazyQueueCommandSet, "do_lazy_view")
     assert hasattr(LazyQueueCommandSet, "do_lazy_monitor")
     assert hasattr(LazyQueueCommandSet, "do_lazy_fleet")
+
+
+def test_run_loop_applies_configured_environment(monkeypatch):
+    """Given configured knobs, When run_loop starts, Then its profile environment is applied."""
+    import modules.lazy_runner as runner
+    from modules import orchestrator_config as config
+
+    configured = {
+        "LAZYOWN_AUTONOMOUS": "1",
+        "AUTO_CHAIN_SELECTOR": "0",
+        "AUTO_CHAIN_SELECTOR_LAB": "0",
+        "AD_LAB_INSTALL_PATH": "/mnt/ad-lab",
+    }
+    seen: list[tuple[str, dict[str, str | None]]] = []
+    for key in config.FALLBACK_ENVIRONMENT:
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.setattr(config, "environment", lambda profile="": configured)
+    monkeypatch.setattr(
+        runner,
+        "_run_loop",
+        lambda shell, params, run_config: seen.append(
+            (run_config.profile, {key: os.environ.get(key) for key in configured})
+        )
+        or {"ok": True},
+    )
+
+    summary = runner.run_loop(None, {}, runner.LoopRunConfig(profile="lab"))
+    assert summary == {"ok": True}
+    assert seen == [("lab", configured)]
+    assert all(key not in os.environ for key in configured)

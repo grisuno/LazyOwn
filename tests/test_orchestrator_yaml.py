@@ -7,6 +7,7 @@ resolved view.
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import pytest
@@ -201,3 +202,72 @@ def test_payload_sink_toggles_override_profile(payload_store):
     assert resolved["killchain"] is False
     assert resolved["attack_graph"] is False
     assert resolved["world_model"] is True
+
+
+def test_environment_resolution_applies_and_restores(payload_store, monkeypatch, tmp_path):
+    """Given profile and payload values, When applied, Then explicit exports win and are restored."""
+    from modules import orchestrator_config as config
+
+    install_root = tmp_path / "ad-lab"
+    payload_store["payload"].setdefault("orchestrator", {})["environment"] = {
+        "LAZYOWN_AUTONOMOUS": True,
+        "AUTO_CHAIN_SELECTOR": False,
+        "AD_LAB_INSTALL_PATH": str(install_root),
+    }
+    config.reload()
+    resolved = config.environment()
+    assert resolved["LAZYOWN_AUTONOMOUS"] == "1"
+    assert resolved["AUTO_CHAIN_SELECTOR"] == "0"
+    assert resolved["AUTO_CHAIN_SELECTOR_LAB"] == "1"
+    assert config.ad_lab_install_path() == install_root
+
+    for key in config.FALLBACK_ENVIRONMENT:
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.setenv("AUTO_CHAIN_SELECTOR_LAB", "0")
+    with config.applied_environment() as applied:
+        assert os.environ["AUTO_CHAIN_SELECTOR"] == applied["AUTO_CHAIN_SELECTOR"] == "0"
+        assert os.environ["AUTO_CHAIN_SELECTOR_LAB"] == "0"
+        assert os.environ["AD_LAB_INSTALL_PATH"] == str(install_root)
+        with config.applied_environment():
+            assert os.environ["AUTO_CHAIN_SELECTOR"] == "0"
+        assert os.environ["AUTO_CHAIN_SELECTOR"] == "0"
+    assert "AUTO_CHAIN_SELECTOR" not in os.environ
+    assert "AD_LAB_INSTALL_PATH" not in os.environ
+    assert os.environ["AUTO_CHAIN_SELECTOR_LAB"] == "0"
+
+
+def test_ad_lab_install_path_honours_explicit_export(payload_store, monkeypatch, tmp_path):
+    """Given an exported AD path, When resolved, Then the operator export wins."""
+    from modules import orchestrator_config as config
+
+    payload_store["payload"].setdefault("orchestrator", {})["environment"] = {
+        "AD_LAB_INSTALL_PATH": str(tmp_path / "configured")
+    }
+    config.reload()
+    exported = tmp_path / "exported"
+    monkeypatch.setenv("AD_LAB_INSTALL_PATH", str(exported))
+    assert config.ad_lab_install_path() == exported
+
+
+def test_validate_config_rejects_bad_environment(payload_store):
+    """Given malformed environment knobs, When validated, Then the profile is rejected."""
+    from modules import orchestrator_config as config
+
+    errors = config.validate_config(
+        {
+            "version": 1,
+            "default_profile": "x",
+            "profiles": {
+                "x": {
+                    "environment": {
+                        "AUTO_CHAIN_SELECTOR": "yes",
+                        "AD_LAB_INSTALL_PATH": " ",
+                        "UNKNOWN_KNOB": True,
+                    }
+                }
+            },
+        }
+    )
+    assert any("AUTO_CHAIN_SELECTOR" in error for error in errors)
+    assert any("AD_LAB_INSTALL_PATH" in error for error in errors)
+    assert any("UNKNOWN_KNOB" in error for error in errors)

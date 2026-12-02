@@ -45,6 +45,7 @@ except ImportError:  # minimal envs without the cmd2-based cli package
     SurfaceGraphBuilder = _MOD.SurfaceGraphBuilder
     SurfaceGraphConfig = _MOD.SurfaceGraphConfig
 from modules.intel_fusion import (
+    AD_EDGE_COLORS,
     DOC_MAX_CHARS,
     SYMBOLS_PER_NODE,
     TYPE_COLORS,
@@ -72,6 +73,15 @@ KIND_TO_LAYER = {
     "cve": "testing",
     "objective": "utility",
     "task": "utility",
+    "ad-domain": "infrastructure",
+    "ad-user": "utility",
+    "ad-group": "utility",
+    "ad-computer": "presentation",
+    "ad-ou": "infrastructure",
+    "ad-gpo": "infrastructure",
+    "ad-container": "infrastructure",
+    "ad-object": "utility",
+    "bh-collection": "infrastructure",
 }
 
 LAYER_COLORS = {
@@ -96,6 +106,7 @@ EDGE_COLORS = {
     "member_of": "rgba(167,139,250,.22)",
     "layered_as": "rgba(52,211,153,.16)",
 }
+EDGE_COLORS.update({f"bloodhound:{label}": color for label, color in AD_EDGE_COLORS.items()})
 
 
 def _family_color(name: str) -> str:
@@ -153,7 +164,14 @@ def build_attack_graph(
     nodes: dict[str, dict] = {}
     edges: list[dict] = []
 
-    def add_edge(src: str, dst: str, kind: str, evidence: str = "", weight: float = 1.0) -> None:
+    def add_edge(
+        src: str,
+        dst: str,
+        kind: str,
+        evidence: str = "",
+        weight: float = 1.0,
+        color: str = "",
+    ) -> None:
         """Append one provenance-tagged relation between known nodes."""
         if src in nodes and dst in nodes and src != dst:
             if not any(e["source"] == src and e["target"] == dst and e["type"] == kind for e in edges):
@@ -163,7 +181,7 @@ def build_attack_graph(
                         "target": dst,
                         "type": kind,
                         "evidence": (evidence or "")[:200],
-                        "color": EDGE_COLORS.get(kind, "#808080"),
+                        "color": color or EDGE_COLORS.get(kind, "#808080"),
                         "weight": weight,
                     }
                 )
@@ -250,7 +268,30 @@ def build_attack_graph(
                     "community": str(inode.get("community_label") or inode.get("community") or "misc"),
                     "sources": list(inode.get("sources", [])),
                 }
-                for field in ("severity", "status", "goal", "port", "service", "version", "os", "log_hits", "log_only"):
+                for field in (
+                    "severity",
+                    "status",
+                    "goal",
+                    "port",
+                    "service",
+                    "version",
+                    "os",
+                    "log_hits",
+                    "log_only",
+                    "ad_type",
+                    "object_id",
+                    "domain",
+                    "distinguishedname",
+                    "highvalue",
+                    "enabled",
+                    "admincount",
+                    "collection",
+                    "target",
+                    "sha256",
+                    "node_count",
+                    "edge_count",
+                    "ingested_at",
+                ):
                     if inode.get(field) is not None:
                         nodes[nid][field] = inode[field]
             key_to_id[(ikind, ivalue.lower())] = nid
@@ -294,6 +335,7 @@ def build_attack_graph(
                 str(edge.get("type", "observed_in")),
                 evidence=str(edge.get("evidence", "")),
                 weight=float(edge.get("weight", 1.0)),
+                color=str(edge.get("color", "")),
             )
 
     try:
@@ -350,10 +392,20 @@ def build_attack_graph(
         "ports": sum(1 for n in nodes.values() if n.get("kind") == "port"),
         "services": sum(1 for n in nodes.values() if n.get("kind") == "service"),
         "findings": sum(1 for n in nodes.values() if str(n.get("kind", "")).startswith("finding")),
+        "ad_nodes": sum(
+            1 for n in nodes.values() if str(n.get("kind", "")).startswith("ad-") or n.get("kind") == "bh-collection"
+        ),
+        "ad_edges": sum(1 for e in edges if str(e.get("type", "")).startswith("bloodhound:")),
+        "bloodhound_collections": intel.get("bloodhound", {}).get("collections", 0),
         "communities": communities,
         "generated": time.time(),
     }
-    return {"nodes": list(nodes.values()), "edges": edges, "stats": stats}
+    return {
+        "nodes": list(nodes.values()),
+        "edges": edges,
+        "bloodhound": intel.get("bloodhound", {}) or {},
+        "stats": stats,
+    }
 
 
 def _intel_id_map(intel: dict, key_to_id: dict) -> dict[str, str]:
@@ -372,6 +424,12 @@ def _doc(node: dict) -> str:
     """Bounded purpose string for the inspector."""
     bits = [str(node.get("label", node.get("id", "")))]
     meta = node.get("meta", {})
+    if node.get("ad_type"):
+        bits.append(f"AD {node['ad_type']}")
+    if node.get("domain"):
+        bits.append(f"domain {node['domain']}")
+    if node.get("highvalue"):
+        bits.append("high value")
     for field in ("os", "user", "hostname", "service", "version", "protocol", "severity", "status", "state"):
         val = node.get(field, meta.get(field))
         if val:
@@ -405,6 +463,12 @@ def _symbols(node: dict) -> list[dict]:
         out.append({"n": str(meta.get("service") or node.get("service"))[:60], "k": "service", "l": 1})
     if meta.get("user") or node.get("user"):
         out.append({"n": str(meta.get("user") or node.get("user"))[:60], "k": "user", "l": 2})
+    if node.get("ad_type"):
+        out.append({"n": str(node["ad_type"])[:60], "k": "ad", "l": 1})
+    if node.get("domain"):
+        out.append({"n": str(node["domain"])[:60], "k": "domain", "l": 2})
+    if node.get("distinguishedname"):
+        out.append({"n": str(node["distinguishedname"])[:100], "k": "dn", "l": 3})
     return out[:SYMBOLS_PER_NODE]
 
 
@@ -429,7 +493,8 @@ def _enrich(nodes: dict[str, dict], edges: list[dict]) -> None:
         layer = KIND_TO_LAYER.get(kind, "unknown")
         meta = node.get("meta", {})
         language = str(
-            node.get("os")
+            node.get("ad_type")
+            or node.get("os")
             or meta.get("os")
             or node.get("service")
             or meta.get("service")

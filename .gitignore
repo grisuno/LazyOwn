@@ -75,6 +75,8 @@ graphify-out/
 modules.order
 Module.symvers
 **/.*.cmd
+external/Active-Directory-Lab
+external/Active-Directory-Lab/*
 
 # local editor and MCP configuration (copy the .example template)
 opencode.json

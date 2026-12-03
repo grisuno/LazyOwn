@@ -7439,7 +7439,7 @@ def upload_zip_file():
             logger.info(f"Nodes extracted: {len(nodes)}")
             logger.info(f"Edges extracted: {len(edges)}")
             logger.info(f"Attack vectors extracted: {len(ad_data)}")
-        return redirect(url_for("world3d_view"))
+        return render_template("surface.html", nodes=nodes, edges=edges, ad_data=ad_data)
 
     except Exception:
         if os.path.exists(filepath):

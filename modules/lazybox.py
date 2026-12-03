@@ -175,6 +175,12 @@ def _vm_lab_rows() -> list[dict[str, Any]]:
     external = _external_lab_row()
     if external:
         rows.append(external)
+    try:
+        from modules.voidbox_gym import status as voidbox_status
+
+        rows.append({k: v for k, v in voidbox_status().items()})
+    except Exception:
+        pass
     return rows
 
 

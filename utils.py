@@ -463,8 +463,10 @@ def _retry_sudo_gate() -> bool:
     """Return True while a session-bound retry sudo askpass is armed.
 
     Reads only environment markers set by ``modules.retry_session`` and
-    verifies both on-disk files exist, so no stale environment can claim
-    elevation. Import-free by design (``utils`` stays stand-alone).
+    verifies both on-disk files exist with owner-only modes, so no stale
+    or tampered environment can claim elevation. Import-free by design
+    (``utils`` stays stand-alone); the canonical gate lives in
+    ``modules.retry_session.sudo_gate_open``.
     """
     if os.environ.get("LAZYOWN_RETRY_SUDO") != "1":
         return False
@@ -472,7 +474,17 @@ def _retry_sudo_gate() -> bool:
     if not helper or not os.path.isfile(helper):
         return False
     session_dir = os.path.dirname(os.path.abspath(helper))
-    return os.path.isfile(os.path.join(session_dir, "sudo.secret"))
+    secret_path = os.path.join(session_dir, "sudo.secret")
+    if not os.path.isfile(secret_path):
+        return False
+    import stat as _stat
+
+    try:
+        helper_mode = _stat.S_IMODE(os.stat(helper).st_mode)
+        secret_mode = _stat.S_IMODE(os.stat(secret_path).st_mode)
+    except OSError:
+        return False
+    return helper_mode & 0o077 == 0 and secret_mode & 0o077 == 0
 
 
 def parse_ip_mac(input_string):

@@ -67,6 +67,26 @@ def _check_root_shell(output: str) -> str:
     return match.group(0).strip() if match else ""
 
 
+COMMAND_EXEC_RE = re.compile(r"\buid=\d+\([^)]*\)")
+
+
+def _check_command_exec(output: str) -> str:
+    """Return POSIX ``id`` evidence of any user shell, or empty string.
+
+    Daemon-user vectors (distccd on Metasploitable 2, service accounts)
+    execute commands without ever reaching uid=0; the root_shell checker
+    would leave them uncapturable by design.
+
+    Args:
+        output: Raw command/exploit output text.
+
+    Returns:
+        The matched evidence string, or "".
+    """
+    match = COMMAND_EXEC_RE.search(output or "")
+    return match.group(0).strip() if match else ""
+
+
 def _check_shadow_dump(output: str) -> str:
     """Return a password-hash dump evidence line, or empty string.
 
@@ -223,6 +243,7 @@ def _check_dns_recursion(output: str) -> str:
 
 CHECKERS: tuple[tuple[str, Callable[[str], str]], ...] = (
     ("root_shell", _check_root_shell),
+    ("command_exec", _check_command_exec),
     ("shadow_dump", _check_shadow_dump),
     ("credentials", _check_credentials),
     ("windows_os_enum", _check_windows_os_enum),

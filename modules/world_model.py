@@ -76,12 +76,29 @@ PASSTHROUGH_KEYS: tuple[str, ...] = (
 )
 
 
-def _derive_crypto_key(password: str, salt: bytes) -> bytes:
-    """Derive a Fernet key from a password and salt (PBKDF2HMAC/SHA256)."""
+def _derive_crypto_key(password: str, salt: bytes, iterations: int | None = None) -> bytes:
+    """Derive a Fernet key from a password and salt (PBKDF2HMAC/SHA256).
+
+    Args:
+        password: Key material password.
+        salt: Persisted PBKDF2 salt.
+        iterations: KDF iteration count; defaults to the shared hardening
+            constant from ``core.crypto``.
+
+    Returns:
+        Base64-encoded Fernet key bytes.
+    """
     from cryptography.hazmat.primitives import hashes
     from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
 
-    kdf = PBKDF2HMAC(algorithm=hashes.SHA256(), length=32, salt=salt, iterations=100_000)
+    from core.crypto import PBKDF2_LEGACY_ITERATIONS, _PBKDF2_ITERATIONS
+
+    kdf = PBKDF2HMAC(
+        algorithm=hashes.SHA256(),
+        length=32,
+        salt=salt,
+        iterations=iterations or _PBKDF2_ITERATIONS,
+    )
     return base64.urlsafe_b64encode(kdf.derive(password.encode()))
 
 
@@ -107,8 +124,8 @@ def _master_password() -> str | None:
     """Return the shared master password for state-at-rest protection.
 
     Delegates to :func:`core.crypto.resolve_master_password`, which resolves
-    ``LAZYOWN_MASTER_PASSWORD`` env, then the OS keyring, then the device-bound
-    ``sessions/.state_secret`` secret, then ``None``. The predictable
+    ``LAZYOWN_MASTER_PASSWORD`` env, then the device-bound
+    ``sessions/.state_secret`` secret, then the OS keyring, then ``None``. The predictable
     ``lazyown:<operator>`` scheme has been removed from write resolution and
     survives only as a READ-only fallback (see :func:`_legacy_master_password`).
     This order is identical to the auto-crypto engine, so either writer's output
@@ -143,13 +160,18 @@ def _load_or_create_salt(salt_path: Path) -> bytes:
     """Read a persisted 16-byte salt or create one with restricted mode.
 
     Mirrors ``cli.auto_crypto.AutoCryptoEngine._load_or_create_salt`` so
-    both writers derive keys from the same material.
+    both writers derive keys from the same material. An ephemeral salt that
+    never reaches disk would seal state under an unrecoverable key, so
+    persistence failures raise instead of degrading silently.
 
     Args:
         salt_path: Destination of the salt bytes.
 
     Returns:
-        Salt bytes (at least 16 bytes); empty when salt persistence failed.
+        Salt bytes (at least 16 bytes).
+
+    Raises:
+        OSError: When the salt cannot be durably read or created.
     """
     salt_path = Path(salt_path)
     try:
@@ -159,7 +181,7 @@ def _load_or_create_salt(salt_path: Path) -> bytes:
     except FileNotFoundError:
         pass
     except OSError as exc:
-        log.warning("world_model: cannot read salt: %s", exc)
+        raise OSError(f"world_model: cannot read salt: {exc}") from exc
     salt = secrets.token_bytes(16)
     try:
         salt_path.parent.mkdir(parents=True, exist_ok=True)
@@ -175,11 +197,10 @@ def _load_or_create_salt(salt_path: Path) -> bytes:
             if len(raw) >= 16:
                 return raw[:16]
         except OSError as exc:
-            log.warning("world_model: cannot re-read salt: %s", exc)
+            raise OSError(f"world_model: cannot re-read salt: {exc}") from exc
         return salt
     except OSError as exc:
-        log.warning("world_model: cannot write salt: %s", exc)
-        return salt
+        raise OSError(f"world_model: cannot write salt: {exc}") from exc
 
 
 def _encrypt_payload(payload: bytes, password: str, salt: bytes) -> str:
@@ -221,10 +242,16 @@ def _decrypt_payload_text(text: str, password: str, salt: bytes) -> dict:
     current = text
     for _ in range(_MAX_TOKEN_WRAP_DEPTH):
         try:
-            from cryptography.fernet import Fernet
+            from cryptography.fernet import Fernet, InvalidToken
+
+            from core.crypto import PBKDF2_LEGACY_ITERATIONS
 
             cipher = Fernet(_derive_crypto_key(password, salt))
-            decrypted = cipher.decrypt(current.encode("ascii"))
+            try:
+                decrypted = cipher.decrypt(current.encode("ascii"))
+            except InvalidToken:
+                legacy = Fernet(_derive_crypto_key(password, salt, PBKDF2_LEGACY_ITERATIONS))
+                decrypted = legacy.decrypt(current.encode("ascii"))
         except Exception as exc:
             if current not in _DECRYPT_WARNED:
                 _DECRYPT_WARNED.add(current)
@@ -268,7 +295,11 @@ def _read_encrypted_dict(path: Path) -> dict:
     if not candidates:
         log.warning("world_model: %s encrypted but no key material available", path)
         return {}
-    salt = _load_or_create_salt(path.parent / _SALT_RELATIVE)
+    try:
+        salt = _load_or_create_salt(path.parent / _SALT_RELATIVE)
+    except OSError as exc:
+        log.warning("world_model: %s", exc)
+        return {}
     if not salt:
         log.warning("world_model: no salt available to decrypt state %s", path)
         return {}

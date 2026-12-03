@@ -36,7 +36,7 @@ _TTL_PATTERNS = (
 )
 
 _WINDOWS_STRONG_MARKERS = ("microsoft windows", "windows", "iis/", "microsoft-iis", "remote desktop")
-_WINDOWS_WEAK_MARKERS = (
+_WINDOWS_SERVICE_MARKERS = (
     "msrpc",
     "netbios-ssn",
     "netbios-ns",
@@ -47,20 +47,12 @@ _WINDOWS_WEAK_MARKERS = (
     "winrm",
     "smb",
 )
-_LINUX_MARKERS = (
-    "linux",
-    "ubuntu",
-    "debian",
-    "centos",
-    "fedora",
-    "gentoo",
-    "unix",
-    "openssh",
-    "apache",
-    "nginx",
-    "postfix",
-    "samba",
-)
+_LINUX_STRONG_MARKERS = ("linux", "ubuntu", "debian", "centos", "fedora", "gentoo", "unix")
+_LINUX_SERVICE_MARKERS = ("postfix", "samba")
+_CROSS_PLATFORM_PRODUCT_MARKERS = ("openssh", "apache", "nginx")
+
+_RECON_COMMAND_RE = re.compile(r"(?i)(?:^|[\s;|&])(?:sudo\s+)?(?:\S*[/\s])?(ping6?|nmap)(?:\s|$)")
+_NMAP_OS_LINE_RE = re.compile(r"(?im)^(?:Service Info:|OS details:|Running(?: guesses)?:).*$")
 
 _ASSET_OS_CACHE: dict[str, dict] = {}
 
@@ -85,7 +77,7 @@ def infer_from_ttl(ttl: int | None) -> str:
         return OS_UNKNOWN
     if 61 <= value <= 64 or 33 <= value <= 60:
         return OS_LINUX
-    if 125 <= value <= 128 or 65 <= value <= 124:
+    if 125 <= value <= 128:
         return OS_WINDOWS
     return OS_UNKNOWN
 
@@ -115,8 +107,29 @@ def infer_from_ping_output(output: str) -> dict:
     return {"os": os_name, "ttl": ttl, "reason": f"ping ttl {ttl}"}
 
 
+def _marker_score(markers: tuple[str, ...], lowered: str) -> str | None:
+    """Return the first matched marker of one family, or None.
+
+    Args:
+        markers: Candidate markers, strongest first.
+        lowered: Lower-cased banner text.
+
+    Returns:
+        The matched marker or None.
+    """
+    for marker in markers:
+        if marker in lowered:
+            return marker
+    return None
+
+
 def infer_from_banner(text: str) -> dict:
     """Infer the OS family from service names or banner text.
+
+    Scoring instead of first-match ordering so cross-platform products
+    (OpenSSH, Apache, Nginx) carry no family evidence: a Windows host
+    running OpenSSH must not be classified Linux. SMB products stay
+    family-specific (``samba`` is Linux, ``microsoft-ds`` is Windows).
 
     Args:
         text: Concatenated service names / banners for one host.
@@ -127,15 +140,18 @@ def infer_from_banner(text: str) -> dict:
     lowered = str(text or "").lower()
     if not lowered.strip():
         return {"os": OS_UNKNOWN, "reason": ""}
-    for marker in _WINDOWS_STRONG_MARKERS:
-        if marker in lowered:
-            return {"os": OS_WINDOWS, "reason": f"banner marker '{marker}'"}
-    for marker in _LINUX_MARKERS:
-        if marker in lowered:
-            return {"os": OS_LINUX, "reason": f"banner marker '{marker}'"}
-    for marker in _WINDOWS_WEAK_MARKERS:
-        if marker in lowered:
-            return {"os": OS_WINDOWS, "reason": f"service marker '{marker}'"}
+    windows_strong = _marker_score(_WINDOWS_STRONG_MARKERS, lowered)
+    windows_service = _marker_score(_WINDOWS_SERVICE_MARKERS, lowered)
+    linux_strong = _marker_score(_LINUX_STRONG_MARKERS, lowered)
+    linux_service = _marker_score(_LINUX_SERVICE_MARKERS, lowered)
+    windows_score = 3 if windows_strong else 1 if windows_service else 0
+    linux_score = 3 if linux_strong else 2 if linux_service else 0
+    if windows_score > linux_score:
+        marker = windows_strong or windows_service
+        return {"os": OS_WINDOWS, "reason": f"banner marker '{marker}'"}
+    if linux_score > windows_score:
+        marker = linux_strong or linux_service
+        return {"os": OS_LINUX, "reason": f"banner marker '{marker}'"}
     return {"os": OS_UNKNOWN, "reason": ""}
 
 
@@ -421,10 +437,11 @@ def probe_target_os(target: str, timeout: float = 4.0) -> dict:
 
 
 def learn_from_transcripts(target: str, transcripts: list[tuple[str, str]]) -> dict:
-    """Infer and remember the host OS from executed step outputs.
+    """Infer and remember the host OS from targeted recon transcripts only.
 
-    Reads every transcript pair looking for ping TTLs and nmap OS
-    lines; the strongest inference wins and is persisted.
+    Only ping/nmap outputs addressed by their own command line are trusted:
+    a tool error mentioning "windows" must never poison the host OS hint.
+    Priority: explicit nmap OS lines over ping TTLs over nmap banner lines.
 
     Args:
         target: Host address the steps ran against.
@@ -433,22 +450,30 @@ def learn_from_transcripts(target: str, transcripts: list[tuple[str, str]]) -> d
     Returns:
         The inferred record ``{"os", "ttl", "reason"}`` (os "" when unknown).
     """
-    best: dict = {"os": OS_UNKNOWN, "ttl": None, "reason": ""}
-    for _cmd, output in transcripts or []:
+    best: dict = {"os": OS_UNKNOWN, "ttl": None, "reason": "", "weight": 0}
+
+    def _consider(inferred: dict, weight: int) -> None:
+        if inferred.get("os") and weight > best.get("weight", 0):
+            best.clear()
+            best.update({**inferred, "weight": weight})
+
+    for cmd, output in transcripts or []:
+        if not _RECON_COMMAND_RE.search(str(cmd or "")):
+            continue
         text = str(output or "")
         if not text:
             continue
+        os_lines = _NMAP_OS_LINE_RE.findall(text)
+        if os_lines:
+            _consider(infer_from_banner("\n".join(os_lines)), 3)
         if "ttl=" in text.lower() or "ttl " in text.lower()[:200]:
-            inferred = infer_from_ping_output(text)
-            if inferred["os"] and not best["os"]:
-                best = inferred
+            _consider(infer_from_ping_output(text), 2)
         if not best["os"]:
-            banner = infer_from_banner(text[:4000])
-            if banner["os"]:
-                best = {**banner, "ttl": None}
-    if best["os"] and target:
-        remember_host_os(target, best["os"], best.get("reason", ""))
-    return best
+            _consider(infer_from_banner(text[:4000]), 1)
+    result = {k: best.get(k) for k in ("os", "ttl", "reason")}
+    if result["os"] and target:
+        remember_host_os(target, result["os"], result.get("reason", ""))
+    return result
 
 
 __all__ = [

@@ -11,8 +11,11 @@ import hashlib
 import json
 import logging
 import zipfile
+from collections import deque
 from datetime import UTC, datetime
 from pathlib import Path
+
+from modules.dacl_abuse import ABUSE_TECHNIQUES
 
 log = logging.getLogger(__name__)
 
@@ -80,13 +83,15 @@ def find_golden_paths(
 
     adjacency: dict[str, list[tuple[str, str]]] = {}
     reverse: dict[str, list[tuple[str, str]]] = {}
+    abusable = frozenset(ABUSE_TECHNIQUES) | {"MemberOf"}
     for edge in edges:
         source_id, target_id = edge_endpoints(edge)
         if source_id not in node_index or target_id not in node_index:
             continue
         label = str(edge.get("label", "") or "")
         adjacency.setdefault(source_id, []).append((target_id, label))
-        reverse.setdefault(target_id, []).append((source_id, label))
+        if label in abusable:
+            reverse.setdefault(target_id, []).append((source_id, label))
 
     target_ids: list[str] = []
     for node in nodes:
@@ -98,9 +103,9 @@ def find_golden_paths(
 
     distance: dict[str, int] = {tid: 0 for tid in target_ids}
     parent: dict[str, tuple[str, str]] = {}
-    frontier = list(target_ids)
+    frontier = deque(target_ids)
     while frontier:
-        current = frontier.pop(0)
+        current = frontier.popleft()
         for neighbour, label in reverse.get(current, ()):
             if neighbour in distance:
                 continue

@@ -227,6 +227,25 @@ def _tls_certificate_info(tls_sock: Any) -> dict[str, Any]:
     return info
 
 
+def _fingerprint_client_context() -> ssl.SSLContext:
+    """Build the client context used to fingerprint target TLS stacks.
+
+    Verification stays disabled (the probe inspects certificates, it does
+    not trust them), but the floor never negotiates below TLS 1.2.
+
+    Args:
+        None.
+
+    Returns:
+        Configured ``ssl.SSLContext``.
+    """
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    context.check_hostname = False
+    context.verify_mode = ssl.CERT_NONE
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    return context
+
+
 def _tls_probe(host: str, port: int, timeout: float) -> tuple[dict[str, Any], Any]:
     """Attempt a TLS handshake and return (info, wrapped socket or None).
 
@@ -239,9 +258,7 @@ def _tls_probe(host: str, port: int, timeout: float) -> tuple[dict[str, Any], An
         ``(info, socket_or_None)`` where ``info`` carries version,
         cipher and certificate traits (empty mapping on failure).
     """
-    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-    context.check_hostname = False
-    context.verify_mode = ssl.CERT_NONE
+    context = _fingerprint_client_context()
     try:
         raw = socket.create_connection((host, port), timeout=timeout)
         tls_sock = context.wrap_socket(raw, server_hostname=host)
@@ -386,9 +403,7 @@ def probe_service(
             _close_socket(tls_sock)
             if tls_info:
                 report["tls"] = tls_info
-            client_ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-            client_ctx.check_hostname = False
-            client_ctx.verify_mode = ssl.CERT_NONE
+            client_ctx = _fingerprint_client_context()
             http_report = _probe_http_behavior(host, int(port), timeout, tls_context=client_ctx)
             if http_report:
                 report["http"] = http_report

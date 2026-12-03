@@ -1,0 +1,27 @@
+id: voidbox_triage
+name: VoidBox behavioural triage
+scenario: voidbox
+chain: gym_voidbox_triage
+objective: Run the dropped sample through VoidBox on the Windows host and
+  ingest the behaviour export so the gym captures the verdict and MITRE
+  evidence.
+difficulty: medium
+phases:
+- c2
+- postexp
+required_techniques:
+- sandbox_export
+- verdict_capture
+bonus_techniques:
+- mitre_heuristics
+- network_evidence
+max_points: 1200
+speed_bonus_max: 300
+stealth_bonus_max: 200
+technique_diversity_bonus: 200
+hints:
+- voidbox status shows whether a Windows-host export is available
+- voidbox ingest <run_id> turns report.json/events.jsonl into gym records
+- point orchestrator.environment.GYM_INSTALL_PATH at the sandbox share so heavy exports live on another disk
+success_check: verdict captured from the VoidBox report with at least one MITRE hit
+elo_bonus: 250

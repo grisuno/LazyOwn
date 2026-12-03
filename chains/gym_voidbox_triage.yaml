@@ -1,0 +1,33 @@
+name: gym_voidbox_triage
+version: 1
+description: 'VoidBox gym chain: confirm an export is present, ingest it once,
+  then surface the scoreboard.'
+enabled: true
+tags:
+- gym
+- voidbox
+- analysis
+platforms:
+- windows
+defaults:
+  lhost: 127.0.0.1
+  lport: '4444'
+  port: '-'
+  exploit: ''
+  vuln: ''
+steps:
+- id: status
+  phase: recon
+  description: Check that a Windows-host VoidBox export is available.
+  run: voidbox status
+  timeout: 60
+- id: ingest
+  phase: c2
+  description: Ingest the newest export into gym CTF records.
+  run: voidbox ingest --latest
+  timeout: 120
+- id: scoreboard
+  phase: postexp
+  description: Print the aggregated VoidBox scoreboard.
+  run: voidbox scoreboard
+  timeout: 60

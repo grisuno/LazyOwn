@@ -9,7 +9,6 @@ from __future__ import annotations
 import base64
 import logging
 import os
-import random
 import secrets
 import stat
 from pathlib import Path
@@ -23,7 +22,8 @@ _AES_GCM_NONCE_LENGTH = 12
 _AES_GCM_TAG_LENGTH = 16
 
 _FERNET_KEY_LENGTH = 32
-_PBKDF2_ITERATIONS = 100_000
+_PBKDF2_ITERATIONS = 600_000
+PBKDF2_LEGACY_ITERATIONS = 100_000
 
 MASTER_PASSWORD_ENV = "LAZYOWN_MASTER_PASSWORD"
 STATE_SECRET_FILE = ".state_secret"
@@ -61,12 +61,30 @@ def machine_secret(sessions_dir: str | os.PathLike[str], create: bool = True) ->
     secret_path = Path(sessions_dir) / STATE_SECRET_FILE
     try:
         if secret_path.exists():
-            mode = stat.S_IMODE(secret_path.stat().st_mode)
-            if mode & 0o022:
-                _log.warning("crypto: %s has unsafe mode; refusing device key", secret_path)
+            info = secret_path.stat()
+            mode = stat.S_IMODE(info.st_mode)
+            if not stat.S_ISREG(info.st_mode):
+                _log.warning("crypto: %s is not a regular file; refusing device key", secret_path)
+                return None
+            if info.st_uid != os.getuid():
+                _log.warning("crypto: %s is owned by uid %d; refusing device key", secret_path, info.st_uid)
+                return None
+            if mode & 0o077:
+                try:
+                    os.chmod(secret_path, _RESTRICTED_FILE_MODE)
+                    _log.warning("crypto: tightened unsafe mode on %s", secret_path)
+                except OSError as exc:
+                    _log.warning("crypto: %s has unsafe mode and cannot be tightened: %s", secret_path, exc)
+                    return None
+            if stat.S_IMODE(Path(sessions_dir).stat().st_mode) & 0o077:
+                _log.warning("crypto: %s has an unsafe parent directory; refusing device key", secret_path)
                 return None
             value = secret_path.read_text(encoding="utf-8").strip()
-            return value if len(value) >= _STATE_SECRET_BYTES else None
+            try:
+                return value if len(bytes.fromhex(value)) >= _STATE_SECRET_BYTES else None
+            except ValueError:
+                _log.warning("crypto: %s is not a valid hex secret; refusing device key", secret_path)
+                return None
         if not create:
             return None
         Path(sessions_dir).mkdir(parents=True, exist_ok=True)
@@ -273,6 +291,37 @@ def derive_key(password: str, salt: bytes) -> bytes:
     return base64.urlsafe_b64encode(kdf.derive(password.encode()))
 
 
+def derive_key_legacy(password: str, salt: bytes) -> bytes:
+    """Derive the pre-hardening Fernet key (legacy 100k PBKDF2 iterations).
+
+    Read path only: files sealed before the iteration hardening stay
+    decryptable and are transparently re-sealed on the next save. Never use
+    this to encrypt new data.
+
+    Args:
+        password: Master password.
+        salt: Persisted PBKDF2 salt.
+
+    Returns:
+        Base64-encoded Fernet key bytes.
+
+    Raises:
+        ValueError: if ``password`` is empty.
+    """
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
+
+    if not password:
+        raise ValueError("derive_key_legacy requires a non-empty password")
+    kdf = PBKDF2HMAC(
+        algorithm=hashes.SHA256(),
+        length=_FERNET_KEY_LENGTH,
+        salt=salt,
+        iterations=PBKDF2_LEGACY_ITERATIONS,
+    )
+    return base64.urlsafe_b64encode(kdf.derive(password.encode()))
+
+
 def xor_encrypt_decrypt(data: ByteLike, key: str) -> bytearray:
     """Return ``bytearray`` produced by XOR-ing each byte of ``data`` with ``key``.
 
@@ -300,8 +349,7 @@ def generate_xor_key(length: int) -> str:
     """
     if length <= 0:
         raise ValueError("The length must be longer than 0")
-    key_bytes = [random.randint(0, 255) for _ in range(length)]
-    return "".join(f"{byte:02X}" for byte in key_bytes)
+    return secrets.token_bytes(length).hex().upper()
 
 
 def AESencrypt(plaintext: bytes, key: bytes) -> tuple[bytes, bytes]:

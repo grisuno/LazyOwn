@@ -7,6 +7,8 @@ bus mechanics and use temporary session directories for the real sinks.
 from __future__ import annotations
 
 import json
+import logging
+import os
 from pathlib import Path
 
 from modules.outcome_bus import DEFAULT_SINKS, OutcomeBus, OutcomeEvent
@@ -421,3 +423,37 @@ def test_campaign_db_sink_is_nonblocking_and_persists(tmp_path: Path):
     workspace = database.default_workspace("default")
     hosts = database.host_list(workspace)
     assert any(host["address"] == "10.0.0.9" for host in hosts)
+
+
+def test_ledger_scrubs_secrets_from_output_and_command(tmp_path):
+    from modules.outcome_bus import OutcomeBus, OutcomeEvent
+
+    bus = OutcomeBus(ledger_path=tmp_path / "outcomes.jsonl", sink_map={})
+    bus.record(
+        OutcomeEvent(
+            source="test",
+            title="shell gained",
+            command="curl -u admin:Sup3rS3cret!",
+            output="password=Hunter2 was harvested",
+        )
+    )
+    row = (tmp_path / "outcomes.jsonl").read_text(encoding="utf-8")
+    assert "Sup3rS3cret!" not in row
+    assert "Hunter2" not in row
+    assert tmp_path / "outcomes.jsonl" != ""
+    mode = os.stat(tmp_path / "outcomes.jsonl").st_mode & 0o777
+    assert mode == 0o600
+
+
+def test_sink_failure_counted_and_logged_as_warning(tmp_path, caplog):
+    from modules.outcome_bus import OutcomeBus, OutcomeEvent, _SINK_FAILURES
+
+    def broken(_event):
+        raise RuntimeError("boom")
+
+    bus = OutcomeBus(ledger_path=tmp_path / "outcomes.jsonl", sink_map={"findings": broken})
+    before = _SINK_FAILURES.get("findings", 0)
+    with caplog.at_level(logging.WARNING, logger="outcome_bus"):
+        bus.record(OutcomeEvent(source="test", title="t"))
+    assert _SINK_FAILURES["findings"] >= before + 1
+    assert any("sink findings failed" in r.message for r in caplog.records)

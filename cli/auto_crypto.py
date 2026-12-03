@@ -39,12 +39,19 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from core.atomic_store import file_lock
+
 _log = logging.getLogger(__name__)
 _UNREADABLE_WARNED: set[str] = set()
 
 SALT_FILE: str = ".auto_crypto_salt"
+LOCK_FILE: str = ".auto_crypto.lock"
 ENCRYPTED_SUFFIX: str = ".encrypted"
 DEFAULT_SESSIONS_DIR: str = "sessions"
+
+
+class AutoCryptoSaltError(RuntimeError):
+    """Raised when the PBKDF2 salt cannot be durably loaded or created."""
 
 
 @dataclass
@@ -57,7 +64,6 @@ class AutoCryptoConfig:
         password_provider: Callable that returns the operator's password
             (or None when unauthenticated).
         auto_enabled: When False the engine is a no-op.
-        pbkdf2_iterations: Iteration count for PBKDF2 key derivation.
     """
 
     sessions_dir: str = DEFAULT_SESSIONS_DIR
@@ -67,12 +73,15 @@ class AutoCryptoConfig:
             "hash*.txt",
             "world_model.json",
             "*.pem",
+            "outcomes.jsonl",
+            "*.bin",
+            "retry/*.secret",
+            "captured_images/*",
         ]
     )
     password_provider: Callable[[], str | None] | None = None
     legacy_password_provider: Callable[[], str | None] | None = None
     auto_enabled: bool = True
-    pbkdf2_iterations: int = 100_000
 
 
 class AutoCryptoEngine:
@@ -125,6 +134,9 @@ class AutoCryptoEngine:
     def encrypt_session(self) -> bool:
         """Encrypt all protected session files.
 
+        The whole pass runs under a cross-process flock so concurrent
+        shells cannot interleave plaintext and ciphertext writes.
+
         Returns True when at least one file was encrypted, False when no
         password is available or no files exist to protect.
         """
@@ -133,10 +145,25 @@ class AutoCryptoEngine:
         password = self._get_password()
         if not password:
             return False
+        with file_lock(Path(self._config.sessions_dir) / LOCK_FILE):
+            return self._encrypt_pass(password)
 
+    def _encrypt_pass(self, password: str) -> bool:
+        """Run one encrypt pass while the session lock is held.
+
+        Args:
+            password: Resolved master password.
+
+        Returns:
+            True when at least one file was encrypted.
+        """
         from cryptography.fernet import Fernet
 
-        salt = self._load_or_create_salt()
+        try:
+            salt = self._load_or_create_salt()
+        except AutoCryptoSaltError as exc:
+            _log.warning("auto_crypto: encryption skipped (%s)", exc)
+            return False
         key = self._derive_key(password, salt)
         cipher = Fernet(key)
 
@@ -159,6 +186,8 @@ class AutoCryptoEngine:
                     tmp_path = encrypted_path.with_name(f"{encrypted_path.name}.{os.getpid()}.tmp")
                     with open(tmp_path, "wb") as fh:
                         fh.write(encrypted_data)
+                        fh.flush()
+                        os.fsync(fh.fileno())
                     tmp_path.replace(encrypted_path)
                     os.remove(path)
                     encrypted_count += 1
@@ -175,6 +204,9 @@ class AutoCryptoEngine:
     def decrypt_session(self) -> bool:
         """Decrypt all protected session files.
 
+        The whole pass runs under a cross-process flock so concurrent
+        shells cannot interleave plaintext and ciphertext writes.
+
         Returns True when at least one file was decrypted, False when no
         encrypted files exist or the password is wrong/absent.
         """
@@ -183,14 +215,35 @@ class AutoCryptoEngine:
         password = self._get_password()
         if not password:
             return False
+        with file_lock(Path(self._config.sessions_dir) / LOCK_FILE):
+            return self._decrypt_pass(password)
 
+    def _decrypt_pass(self, password: str) -> bool:
+        """Run one decrypt pass while the session lock is held.
+
+        Args:
+            password: Resolved master password.
+
+        Returns:
+            True when at least one file was decrypted.
+        """
         from cryptography.fernet import Fernet, InvalidToken
 
-        salt = self._load_or_create_salt()
+        try:
+            salt = self._load_or_create_salt()
+        except AutoCryptoSaltError as exc:
+            _log.warning("auto_crypto: decryption skipped (%s)", exc)
+            return False
         key = self._derive_key(password, salt)
         cipher = Fernet(key)
         legacy_cipher = self._build_legacy_cipher(salt)
         alternate_ciphers: list[Fernet] = []
+        try:
+            from core.crypto import derive_key_legacy
+
+            alternate_ciphers.append(Fernet(derive_key_legacy(password, salt)))
+        except Exception as exc:
+            _log.debug("legacy-iterations alternate unavailable: %s", exc)
         try:
             from core.crypto import candidate_master_passwords
 
@@ -251,7 +304,13 @@ class AutoCryptoEngine:
                 tmp_path = Path(f"{original_path}.{os.getpid()}.tmp")
                 with open(tmp_path, "wb") as fh:
                     fh.write(decrypted_data)
+                    fh.flush()
+                    os.fsync(fh.fileno())
                 tmp_path.replace(original_path)
+                try:
+                    os.chmod(original_path, 0o600)
+                except OSError:
+                    pass
                 if path.name.endswith(ENCRYPTED_SUFFIX):
                     os.remove(path)
                 decrypted_count += 1
@@ -334,6 +393,21 @@ class AutoCryptoEngine:
             return None
 
     def _load_or_create_salt(self) -> bytes:
+        """Load the persisted PBKDF2 salt or create it durably, fail-closed.
+
+        An ephemeral in-memory salt would seal files under a key that is
+        unrecoverable after the process exits, so every persistence failure
+        raises instead of silently degrading.
+
+        Args:
+            None.
+
+        Returns:
+            The 16-byte salt.
+
+        Raises:
+            AutoCryptoSaltError: When the salt cannot be durably read or created.
+        """
         try:
             raw = self._salt_path.read_bytes()
             if len(raw) >= 16:
@@ -341,7 +415,7 @@ class AutoCryptoEngine:
         except FileNotFoundError:
             pass
         except OSError as exc:
-            _log.warning("auto_crypto: cannot read salt: %s", exc)
+            raise AutoCryptoSaltError(f"cannot read salt: {exc}") from exc
         salt = secrets.token_bytes(16)
         self._salt_path.parent.mkdir(parents=True, exist_ok=True)
         try:
@@ -356,12 +430,11 @@ class AutoCryptoEngine:
                 raw = self._salt_path.read_bytes()
                 if len(raw) >= 16:
                     return raw[:16]
-            except OSError:
-                pass
+            except OSError as exc:
+                raise AutoCryptoSaltError(f"cannot re-read salt: {exc}") from exc
             return salt
         except OSError as exc:
-            _log.warning("auto_crypto: cannot write salt: %s", exc)
-            return salt
+            raise AutoCryptoSaltError(f"cannot write salt: {exc}") from exc
 
     @staticmethod
     def _derive_key(password: str, salt: bytes) -> bytes:

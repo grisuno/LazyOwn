@@ -1,0 +1,49 @@
+version: 1
+target: sandbox
+vulnerabilities:
+- id: voidbox_malicious_verdict
+  name: VoidBox flags the dropped sample as malicious
+  mitre: T1204
+  port: '-'
+  service: behavior
+  severity: high
+  cve: ''
+  evidence_keys:
+  - final_verdict=malicious
+- id: voidbox_mitre_hit
+  name: MITRE ATT&CK heuristic hits captured from the sandbox
+  mitre: T1059
+  port: '-'
+  service: behavior
+  severity: medium
+  cve: ''
+  evidence_keys:
+  - mitre=
+- id: voidbox_dropped_process
+  name: Dropped process observed by the behaviour engine
+  mitre: T1105
+  port: '-'
+  service: behavior
+  severity: medium
+  cve: ''
+  evidence_keys:
+  - process=
+- id: voidbox_network_beacon
+  name: Network beacon or DNS query observed by the sandbox
+  mitre: T1071
+  port: '-'
+  service: behavior
+  severity: medium
+  cve: ''
+  evidence_keys:
+  - connection=
+  - dns=
+- id: voidbox_event_stream
+  name: Behaviour event stream captured from the sandbox
+  mitre: T1562
+  port: '-'
+  service: behavior
+  severity: low
+  cve: ''
+  evidence_keys:
+  - event=

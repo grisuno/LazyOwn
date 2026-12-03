@@ -13,7 +13,7 @@ description: 'BlackSandBeacon is a Linux-native, memory-resident C2 beacon with 
   the legacy aes_key_hex; optional TLS cert_fingerprint_sha256 pinning).
 
   Operator flow:
-    1. Run `blacksandbeacon` — git restore + git pull + make beacon; stages the
+    1. Run `blacksandbeacon` — make beacon; stages the
        binary at sessions/temp_uploads/blacksandbeacon.
     2. Run `bsb_stage` — aligns the runtime config with the LazyOwn C2 (poll
        /command/<id>, master key from sessions/key.aes), stages the /s/
@@ -54,7 +54,7 @@ tool:
   repo_url: https://github.com/grisuno/blacksandbeacon.git
   install_path: external/.exploit/blacksandbeacon
   install_command: make
-  execute_command: git restore . ; git pull ; make beacon && cp build/beacon ../../../sessions/temp_uploads/blacksandbeacon
+  execute_command: make beacon && cp build/beacon ../../../sessions/temp_uploads/blacksandbeacon
     && cp build/config.json ../../../sessions/temp_uploads/blacksandbeacon_config &&
     echo "[blacksandbeacon] beacon + config staged at sessions/temp_uploads/"
   lazycommand: bsb_stage

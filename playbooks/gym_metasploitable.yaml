@@ -203,6 +203,8 @@ vulnerabilities:
   service: distcc
   severity: critical
   confidence: 0.6
+  checkers:
+  - command_exec
   exploit: ms2_distcc_exec
   chain: gym_metasploitable_ms2_distcc_exec
 - id: ms2_proftpd_anon

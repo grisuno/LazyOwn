@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import os
 import secrets
+import stat
 import tempfile
 from pathlib import Path
 
@@ -48,11 +49,20 @@ class TestMachineSecret:
         first = machine_secret(tmp_sessions)
         assert machine_secret(tmp_sessions) == first
 
-    def test_rejects_world_writable_secret(self, tmp_sessions):
-        from core.crypto import STATE_SECRET_FILE, machine_secret
+    def test_unsafe_mode_on_owned_secret_is_tightened(self, tmp_sessions):
+        from core.crypto import STATE_SECRET_FILE, machine_secret, _RESTRICTED_FILE_MODE
 
-        machine_secret(tmp_sessions)
+        value = machine_secret(tmp_sessions)
+        assert value is not None
         os.chmod(tmp_sessions / STATE_SECRET_FILE, 0o666)
+        assert machine_secret(tmp_sessions) == value
+        assert stat.S_IMODE((tmp_sessions / STATE_SECRET_FILE).stat().st_mode) == _RESTRICTED_FILE_MODE
+
+    def test_rejects_foreign_owned_secret(self, tmp_sessions, monkeypatch):
+        from core.crypto import machine_secret
+
+        monkeypatch.setattr(os, "getuid", lambda: 424242)
+        machine_secret(tmp_sessions)
         assert machine_secret(tmp_sessions) is None
 
     def test_no_create_returns_none_when_absent(self, tmp_sessions):
@@ -161,3 +171,49 @@ class TestRoundTrips:
         )
         assert engine.decrypt_session() is True
         assert (tmp_sessions / "credentials_old.txt").read_bytes() == b"admin:legacy-pass"
+
+
+class TestMachineSecretHardening:
+    def test_world_readable_secret_is_tightened_in_place(self, tmp_path):
+        from core import crypto
+
+        secret_path = tmp_path / crypto.STATE_SECRET_FILE
+        secret_path.write_text(crypto.secrets.token_hex(32), encoding="utf-8")
+        os.chmod(secret_path, 0o644)
+        value = crypto.machine_secret(tmp_path, create=False)
+        assert value is not None
+        assert len(bytes.fromhex(value)) >= crypto._STATE_SECRET_BYTES
+        assert stat.S_IMODE(secret_path.stat().st_mode) == 0o600
+
+    def test_short_hex_secret_is_refused(self, tmp_path):
+        from core import crypto
+
+        secret_path = tmp_path / crypto.STATE_SECRET_FILE
+        secret_path.write_text("abcd", encoding="utf-8")
+        os.chmod(secret_path, 0o600)
+        assert crypto.machine_secret(tmp_path, create=False) is None
+
+    def test_non_hex_secret_is_refused(self, tmp_path):
+        from core import crypto
+
+        secret_path = tmp_path / crypto.STATE_SECRET_FILE
+        secret_path.write_text("z" * 64, encoding="utf-8")
+        os.chmod(secret_path, 0o600)
+        assert crypto.machine_secret(tmp_path, create=False) is None
+
+
+def test_generate_xor_key_uses_the_csp_rng():
+    from core import crypto
+
+    assert getattr(crypto, "random", None) is None
+    key = crypto.generate_xor_key(16)
+    assert len(key) == 32
+    assert key == key.upper()
+    int(key, 16)
+
+
+def test_pbkdf2_hardening_constant():
+    from core import crypto
+
+    assert crypto._PBKDF2_ITERATIONS >= 600_000
+    assert crypto.PBKDF2_LEGACY_ITERATIONS == 100_000

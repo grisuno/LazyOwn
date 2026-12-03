@@ -79,6 +79,36 @@ def _publish_command_event(command: str, output: str, operator: str, target: str
         pass
 
 
+def _target_scope_violation(cfg: dict[str, Any]) -> str:
+    """Return the out-of-scope rhost, or empty string when execution may proceed.
+
+    Args:
+        cfg: Loaded payload mapping.
+
+    Returns:
+        The violating target, or "" when no target is set, the scope is
+        empty/dormant, or the target is authorized.
+    """
+    target = str(cfg.get("rhost", "") or "").strip()
+    if not target:
+        return ""
+    entries_raw = cfg.get("scope", [])
+    if isinstance(entries_raw, (list, tuple)):
+        entries = tuple(str(item).strip() for item in entries_raw if str(item).strip())
+    else:
+        entries = ()
+    if not entries or str(cfg.get("scope_enforcement", "") or "").strip().lower() == "off":
+        return ""
+    try:
+        from lazyown_policy import _default_in_scope
+
+        if _default_in_scope(target, entries):
+            return ""
+    except Exception:
+        return target
+    return target
+
+
 async def handle(arguments: dict[str, Any], tool_name: str, ctx: MCPContext) -> list:
     """Pre-flight, confirm, execute and record one or more shell commands."""
     from lazyown_mcp_helpers import needs_confirmation, preflight_command
@@ -94,19 +124,32 @@ async def handle(arguments: dict[str, Any], tool_name: str, ctx: MCPContext) -> 
     if needs_confirmation(tool_name, arguments):
         return ctx.text(
             tool_name,
-            f"CONFIRMATION REQUIRED for command: {command}\n"
-            f"Re-call with confirm=true to execute. "
-            f"This command appears destructive (rm -rf, exfil, wipe, encrypt-file).",
+            f"DESTRUCTIVE COMMAND FLAGGED: {command}\n"
+            f"This heuristic gate is agent self-service friction, NOT a human "
+            f"checkpoint: an agent may re-call with confirm=true by its own "
+            f"decision. A human operator must review the plan before this "
+            f"command runs if it was not explicitly requested.",
+        )
+
+    scope_violation = _target_scope_violation(ctx.load_payload())
+    if scope_violation:
+        return ctx.text(
+            tool_name,
+            f"SCOPE VIOLATION: rhost {scope_violation} is not inside the "
+            f"authorized scope in payload.json. Command refused without "
+            f"execution. Update the scope entries or rhost first.",
         )
 
     def _run_with_fallback(cmd: str, to: int) -> str:
-        c2_result = ctx.c2_request("/api/run", method="POST", body={"command": cmd})
-        if "_error" in c2_result or "error" in c2_result:
-            return f"[via subprocess]\n{ctx.run_command(cmd, to)}"
+        try:
+            c2_result = ctx.c2_request("/api/run", method="POST", body={"command": cmd})
+        except Exception as exc:
+            return f"[C2 transport error: {exc}; via subprocess]\n{ctx.run_command(cmd, to)}"
+        if isinstance(c2_result, dict) and (c2_result.get("_error") or c2_result.get("error")):
+            detail = c2_result.get("_error") or c2_result.get("error")
+            return f"[C2 error: {detail}; via subprocess]\n{ctx.run_command(cmd, to)}"
         output = c2_result.get("output", c2_result.get("result", ""))
-        if not output:
-            return f"[via subprocess]\n{ctx.run_command(cmd, to)}"
-        return f"[via C2 /api/run]\n{output}"
+        return f"[via C2 /api/run]\n{output if output else '(no output)'}"
 
     output = await asyncio.get_event_loop().run_in_executor(None, lambda: _run_with_fallback(command, timeout))
 

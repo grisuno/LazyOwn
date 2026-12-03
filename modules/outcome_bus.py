@@ -17,9 +17,10 @@ import hashlib
 import importlib
 import json
 import logging
+import os
 import threading
 import time
-from collections import OrderedDict
+from collections import Counter, OrderedDict
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -30,6 +31,9 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 SESSIONS_DIR = BASE_DIR / "sessions"
 LEDGER_FILENAME = "outcomes.jsonl"
 MAX_SEEN = 5000
+
+SINK_FAILURE_METRIC: bool = True
+_SINK_FAILURES: Counter[str] = Counter()
 
 SINK_LOADERS: dict[str, tuple[str, str]] = {
     "world_model": ("modules.sinks.world_model", "apply"),
@@ -237,7 +241,8 @@ class OutcomeBus:
                 try:
                     statuses[name] = bool(sink(event))
                 except Exception as exc:
-                    log.debug("sink %s failed: %s", name, exc)
+                    _SINK_FAILURES[name] += 1
+                    log.warning("outcome bus: sink %s failed: %s", name, exc)
                     statuses[name] = False
             self._append_ledger(event, statuses)
             with self._lock:
@@ -251,18 +256,42 @@ class OutcomeBus:
                 self._inflight.discard(key)
 
     def _append_ledger(self, event: OutcomeEvent, statuses: dict[str, bool]) -> None:
-        """Append one auditable row without raising."""
+        """Append one auditable row without raising.
+
+        The on-disk row is the cold copy of the engagement: command and
+        output are scrubbed with the shared secret-redaction patterns so
+        harvested credentials and loot never land in the plaintext ledger.
+        Sinks still receive the full event in memory.
+
+        Args:
+            event: The outcome event.
+            statuses: Per-sink delivery statuses.
+        """
+        try:
+            from core.text import redact_command_line
+
+            row_event = event.to_dict()
+            for field_name in ("output", "command"):
+                value = row_event.get(field_name)
+                if isinstance(value, str) and value:
+                    row_event[field_name] = redact_command_line(value)
+        except Exception:
+            row_event = event.to_dict()
         try:
             with self._ledger_lock:
                 self.ledger_path.parent.mkdir(parents=True, exist_ok=True)
                 row = {
                     "ts": time.time(),
                     "ts_iso": time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime()),
-                    "event": event.to_dict(),
+                    "event": row_event,
                     "sinks": dict(statuses),
                 }
+                line = json.dumps(row, ensure_ascii=False, default=str) + "\n"
+                if not self.ledger_path.exists():
+                    fd = os.open(self.ledger_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+                    os.close(fd)
                 with self.ledger_path.open("a", encoding="utf-8") as handle:
-                    handle.write(json.dumps(row, ensure_ascii=False, default=str) + "\n")
+                    handle.write(line)
         except Exception as exc:
             log.debug("outcome ledger write failed: %s", exc)
 

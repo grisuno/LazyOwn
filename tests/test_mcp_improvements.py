@@ -18,6 +18,7 @@ evidence_grep, session_diff) that monkey-patch SESSIONS_DIR onto a tmp_path.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import sys
@@ -440,3 +441,66 @@ def test_evidence_grep_handler_ignores_binaries(tmp_path):
     (s / "credentials.txt").write_text("admin:admin\n")
     out = evidence_grep("admin", s, scope="loot")
     assert all(not m["path"].endswith(".png") for m in out["matches"])
+
+
+def test_run_command_scope_violation_blocks_execution():
+    from mcp_tools.run_command import _target_scope_violation
+
+    out_of_scope = {"rhost": "10.9.9.9", "scope": ["10.10.0.0/24"]}
+    assert _target_scope_violation(out_of_scope) == "10.9.9.9"
+    in_scope = {"rhost": "10.10.0.5", "scope": ["10.10.0.0/24"]}
+    assert _target_scope_violation(in_scope) == ""
+    no_scope = {"rhost": "10.9.9.9", "scope": []}
+    assert _target_scope_violation(no_scope) == ""
+    dormant = {"rhost": "10.9.9.9", "scope": ["10.10.0.0/24"], "scope_enforcement": "off"}
+    assert _target_scope_violation(dormant) == ""
+
+
+def test_run_command_empty_success_is_not_retried_locally(monkeypatch):
+    from mcp_tools import run_command as rc
+
+    calls = {"subprocess": 0, "c2": 0}
+
+    class FakeCtx:
+        def load_payload(self):
+            return {}
+
+        def c2_request(self, path, method="GET", body=None):
+            calls["c2"] += 1
+            return {"output": ""}
+
+        def run_command(self, cmd, to):
+            calls["subprocess"] += 1
+            return "local output"
+
+        def text(self, tool, content):
+            return content
+
+        def get_policy(self):
+            return None
+
+    sentinel = {"raised": False}
+
+    async def runner():
+        result = await rc.handle({"command": "list", "timeout": 5}, "lazyown_run_command", FakeCtx())
+        return result
+
+    monkeypatch.setattr(rc.asyncio, "get_event_loop", lambda: _FakeLoop())
+
+    class _Done:
+        def __init__(self, value):
+            self._value = value
+
+        def __await__(self):
+            if False:
+                yield
+            return self._value
+
+    class _FakeLoop:
+        def run_in_executor(self, _pool, fn):
+            return _Done(fn())
+
+    result = asyncio.run(runner())
+    assert calls["subprocess"] == 0
+    assert calls["c2"] == 1
+    assert "(no output)" in str(result)

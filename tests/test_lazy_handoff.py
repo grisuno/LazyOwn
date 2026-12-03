@@ -12,6 +12,8 @@ Covers:
 from __future__ import annotations
 
 import json
+import os
+import pathlib
 import subprocess
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -704,3 +706,61 @@ def test_winrm_delivery_falls_back_without_credentials(tmp_path, monkeypatch):
     payload = {"c2_bind_address": "192.168.122.1"}
     ok = lazy_handoff._deploy_windows_beacon_winrm(payload, lambda text: None, tmp_path, "192.168.56.10")
     assert ok is False
+
+
+def test_undecryptable_sealed_pass_refuses_winrm_auth(tmp_path, monkeypatch):
+    """A ciphertext start_pass never reaches netexec as a literal password."""
+    from core.credential_vault import CredentialVaultError
+
+    calls = []
+    monkeypatch.setattr(
+        lazy_handoff,
+        "_winrm_exec",
+        lambda target, user, password, command, timeout: calls.append(command) or (True, ""),
+    )
+
+    def boom(_sealed):
+        raise CredentialVaultError("sealed value could not be decrypted")
+
+    monkeypatch.setattr("core.credential_vault.unseal_value", boom)
+    payload = {"start_user": "Administrator", "start_pass": "LAZYOWN_VAULT_V1:broken"}
+    ok = lazy_handoff._deploy_windows_beacon_winrm(payload, lambda text: None, tmp_path, "192.168.56.10")
+    assert ok is False
+    assert calls == []
+
+
+def test_winrm_exec_never_carries_the_password_in_argv(monkeypatch):
+    """The secret travels through an owner-only file, not the command line."""
+    seen = {}
+
+    def fake_run(argv, timeout=0, capture_output=False, reason=""):
+        seen["argv"] = argv
+        seen["file"] = argv[argv.index("-p") + 1]
+        seen["mode"] = os.stat(seen["file"]).st_mode & 0o777
+
+        class Completed:
+            returncode = 0
+            stdout = "Executed command via netexec"
+            stderr = ""
+
+        return Completed()
+
+    monkeypatch.setattr(lazy_handoff.shutil, "which", lambda tool: "/usr/bin/nxc")
+    monkeypatch.setattr("core.hardening.safe_subprocess_run", fake_run)
+    ok, output = lazy_handoff._winrm_exec("192.168.56.10", "Administrator", "S3cret!Pass", "tasklist", 30)
+    assert ok is True
+    argv = seen["argv"]
+    assert "S3cret!Pass" not in " ".join(argv)
+    assert argv[argv.index("-p") + 1].endswith(".pw")
+    assert seen["mode"] == 0o600
+    assert not os.path.exists(seen["file"])
+    assert "Executed command" in output
+
+
+def test_password_file_is_owner_only_and_self_cleaning():
+    with lazy_handoff._password_file("TopSecret!123") as path:
+        handle = pathlib.Path(path)
+        assert handle.is_file()
+        assert handle.stat().st_mode & 0o777 == 0o600
+        assert handle.read_text(encoding="utf-8") == "TopSecret!123\n"
+    assert not handle.exists()

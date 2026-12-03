@@ -77,6 +77,11 @@ CONFIG_FIELDS = (
         "AD lab install path",
         "sessions/ad-training-lab",
     ),
+    ConfigField(
+        "orchestrator.environment.GYM_INSTALL_PATH",
+        "Gym storage path (heavy exports on another disk)",
+        "sessions/gym-storage",
+    ),
 )
 
 

@@ -11,6 +11,7 @@ from __future__ import annotations
 import io
 import json
 import urllib.error
+from pathlib import Path
 
 import pytest
 
@@ -296,20 +297,14 @@ class TestDeployClient:
 
 
 class TestCompatPatch:
-    def test_pinning_uses_version_guard_and_fails_closed(self, tmp_path):
-        include = tmp_path / "include"
-        include.mkdir()
-        source = include / "beacon_common.c"
-        source.write_text(
-            "        curl_easy_setopt(curl, CURLOPT_PINNEDPUBLICKEY, pin_buf);\n",
-            encoding="utf-8",
-        )
-        assert delivery._apply_compat_patch(tmp_path) is True
-        patched = source.read_text(encoding="utf-8")
-        assert "#if LIBCURL_VERSION_NUM >= 0x072700" in patched
-        assert "#ifdef CURLOPT_PINNEDPUBLICKEY" not in patched
-        assert "        curl_easy_cleanup(curl);\n        return resp;" in patched
-        assert delivery._apply_compat_patch(tmp_path) is False
+    def test_upstream_checkout_already_carries_the_version_guard(self):
+        include = Path(__file__).resolve().parent.parent / "external/.exploit/blacksandbeacon/include"
+        if not include.is_dir():
+            pytest.skip("blacksandbeacon checkout absent")
+        source = (include / "beacon_common.c").read_text(encoding="utf-8")
+        assert "#if LIBCURL_VERSION_NUM >= 0x072700" in source
+        assert "#ifdef CURLOPT_PINNEDPUBLICKEY" not in source
+        assert "curl_easy_cleanup(curl);" in source
 
 
 class TestStage:

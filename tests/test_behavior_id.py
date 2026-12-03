@@ -283,3 +283,14 @@ class SsCveIntegrationSpec(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_fingerprint_client_context_enforces_tls12_floor():
+    import ssl
+
+    from modules.behavior_id import _fingerprint_client_context
+
+    context = _fingerprint_client_context()
+    assert context.minimum_version == ssl.TLSVersion.TLSv1_2
+    assert context.check_hostname is False
+    assert context.verify_mode == ssl.CERT_NONE

@@ -37,6 +37,8 @@ from modules.chain_state import list_checkpoints, load_checkpoint
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SESSION_DIR = REPO_ROOT / "sessions" / "retry"
+_SECRET_FILE_NAME = "sudo.secret"
+_HELPER_FILE_NAME = "sudo_askpass.sh"
 
 SUDO_WARNING = """Pay attention: elevated retry mode.
 The provided password enables sudo for this shell session (this process
@@ -64,16 +66,69 @@ def secret_enabled_path() -> Path:
     return Path(path) if path else Path()
 
 
-def _verify_askpass_layout(helper: Path, secret_file: Path) -> bool:
-    """Check the on-disk askpass pair exists with correct permissions."""
-    if not (helper.is_file() and secret_file.is_file()):
-        return False
+def runtime_dir() -> Path:
+    """Return the per-session custody directory for the askpass pair.
+
+    Memory-backed ``/dev/shm`` is preferred so the plaintext sudo password
+    never touches a persistent disk; the sessions subdirectory is the
+    fallback when memory-backed storage is unavailable.
+
+    Args:
+        None.
+
+    Returns:
+        An existing (created on demand) directory with owner-only mode.
+    """
+    uid = os.getuid() if hasattr(os, "getuid") else 0
+    shm = Path(os.path.join(os.sep, "dev", "shm", f"lazyown-retry-{uid}"))
     try:
-        helper_mode = stat.S_IMODE(helper.stat().st_mode)
-        secret_mode = stat.S_IMODE(secret_file.stat().st_mode)
+        shm.mkdir(parents=True, exist_ok=True)
+        os.chmod(shm, 0o700)
+        return shm
+    except OSError:
+        SESSION_DIR.mkdir(parents=True, exist_ok=True)
+        os.chmod(SESSION_DIR, 0o700)
+        return SESSION_DIR
+
+
+def _canonical_helper(secret_path: Path) -> str:
+    """Return the exact askpass helper script body for one secret path."""
+    return f"#!/bin/sh\ncat '{secret_path}'\n"
+
+
+def _verify_askpass_layout(helper: Path, secret_file: Path) -> bool:
+    """Check the on-disk askpass pair exists and cannot be tampered with.
+
+    Soundness means: regular files, owner-only modes (group/other bits
+    clear), owned by this uid, the helper resolves inside the custody
+    directory, and the helper body cats exactly the custody secret path.
+
+    Args:
+        helper: Askpass helper path.
+        secret_file: Expected secret path.
+
+    Returns:
+        True when the layout is sound.
+    """
+    try:
+        if not (helper.is_file() and secret_file.is_file()):
+            return False
+        helper_info = helper.stat()
+        secret_info = secret_file.stat()
+        if not stat.S_ISREG(helper_info.st_mode) or not stat.S_ISREG(secret_info.st_mode):
+            return False
+        if helper_info.st_uid != os.getuid() or secret_info.st_uid != os.getuid():
+            return False
+        helper_mode = stat.S_IMODE(helper_info.st_mode)
+        secret_mode = stat.S_IMODE(secret_info.st_mode)
+        if helper_mode & 0o077 or secret_mode & 0o077:
+            return False
+        custody = secret_file.parent.resolve()
+        if not helper.resolve().is_relative_to(custody):
+            return False
+        return helper.read_text(encoding="utf-8") == _canonical_helper(secret_file)
     except OSError:
         return False
-    return helper_mode & 0o022 == 0 and secret_mode & 0o022 == 0
 
 
 def sudo_gate_open() -> bool:
@@ -83,12 +138,20 @@ def sudo_gate_open() -> bool:
     chain runners) use it instead of a passwordless probe while a retry
     session is active. Soundness is re-checked on disk so a stale or
     tampered environment cannot claim elevation.
+
+    Args:
+        None.
+
+    Returns:
+        True when the elevated session may use sudo.
     """
     if not is_active():
         return False
     helper = secret_enabled_path()
-    secret_file = SESSION_DIR / "sudo.secret"
-    return bool(helper) and _verify_askpass_layout(helper, secret_file)
+    if not helper:
+        return False
+    secret_file = helper.parent / _SECRET_FILE_NAME
+    return _verify_askpass_layout(helper, secret_file)
 
 
 def set_sudo_secret(secret: str) -> Path:
@@ -107,14 +170,15 @@ def set_sudo_secret(secret: str) -> Path:
     secret = str(secret or "")
     if not secret.strip() or len(secret.encode("utf-8")) > _ASKPASS_MAX_BYTES:
         raise ValueError("sudo secret must be 1-4096 bytes")
-    SESSION_DIR.mkdir(parents=True, exist_ok=True)
-    os.chmod(SESSION_DIR, 0o700)
-    secret_file = SESSION_DIR / "sudo.secret"
-    helper = SESSION_DIR / "sudo_askpass.sh"
-    single_rendered = secret.replace("'", "'\\''")
-    secret_file.write_bytes(secret.encode("utf-8"))
-    os.chmod(secret_file, 0o600)
-    helper.write_text(f"#!/bin/sh\ncat '{SESSION_DIR / 'sudo.secret'}'\n", encoding="utf-8")
+    custody = runtime_dir()
+    secret_file = custody / _SECRET_FILE_NAME
+    helper = custody / _HELPER_FILE_NAME
+    fd = os.open(secret_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    try:
+        os.write(fd, secret.encode("utf-8"))
+    finally:
+        os.close(fd)
+    helper.write_text(_canonical_helper(secret_file), encoding="utf-8")
     os.chmod(helper, 0o700)
     os.environ["SUDO_ASKPASS"] = str(helper)
     os.environ[_SESSION_SECRET_MARKER_ENV] = "1"
@@ -123,8 +187,18 @@ def set_sudo_secret(secret: str) -> Path:
 
 
 def clear_sudo_secret() -> None:
-    """Disarm the elevated retry session and wipe the secret from disk."""
-    for path in (SESSION_DIR / "sudo.secret", SESSION_DIR / "sudo_askpass.sh"):
+    """Disarm the elevated retry session and wipe the secret from disk.
+
+    Both the current custody directory and the legacy sessions location
+    are swept so an armed session can never leave the plaintext secret
+    behind.
+
+    Args:
+        None.
+    """
+    candidates = [runtime_dir() / _SECRET_FILE_NAME, runtime_dir() / _HELPER_FILE_NAME]
+    candidates.extend([SESSION_DIR / _SECRET_FILE_NAME, SESSION_DIR / _HELPER_FILE_NAME])
+    for path in candidates:
         try:
             path.chmod(0o600)
             path.unlink()

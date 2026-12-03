@@ -10,6 +10,7 @@ import (
     "crypto/rand"
     "crypto/sha256"
     "crypto/tls"
+    "crypto/x509"
     "compress/gzip"
     "archive/tar"
     "encoding/base64"
@@ -1729,6 +1730,25 @@ func initTLSProfile() {
     tlsHelloChoice = choices[mathrand.Intn(len(choices))]
 }
 
+var c2CertPin = "{c2_cert_sha256}"
+
+func verifyServerPin(rawCerts [][]byte, _ [][]*x509.Certificate) error {
+    if c2CertPin == "" {
+        return nil
+    }
+    for _, der := range rawCerts {
+        cert, err := x509.ParseCertificate(der)
+        if err != nil {
+            continue
+        }
+        sum := sha256.Sum256(cert.RawSubjectPublicKeyInfo)
+        if strings.EqualFold(hex.EncodeToString(sum[:]), c2CertPin) {
+            return nil
+        }
+    }
+    return fmt.Errorf("c2 certificate pin mismatch")
+}
+
 func dialTLS(ctx context.Context, network, addr string) (net.Conn, error) {
     rawConn, err := (&net.Dialer{Timeout: 30 * time.Second}).DialContext(ctx, network, addr)
     if err != nil {
@@ -1738,7 +1758,7 @@ func dialTLS(ctx context.Context, network, addr string) (net.Conn, error) {
     if splitErr != nil {
         host = addr
     }
-    uconn := utls.UClient(rawConn, &utls.Config{InsecureSkipVerify: true, ServerName: host}, tlsHelloChoice)
+    uconn := utls.UClient(rawConn, &utls.Config{InsecureSkipVerify: true, ServerName: host, VerifyPeerCertificate: verifyServerPin}, tlsHelloChoice)
     if err := uconn.HandshakeContext(ctx); err != nil {
         rawConn.Close()
         return nil, err

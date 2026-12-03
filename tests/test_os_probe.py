@@ -67,10 +67,80 @@ def test_probe_falls_back_to_banner_when_ping_has_no_ttl(monkeypatch, tmp_path):
     remembered: list[tuple[str, str]] = []
     monkeypatch.setattr(lazy_osinfer, "remember_host_os", lambda t, o, r="": remembered.append((t, o)) or True, raising=False)
     out = probe_target_os("10.0.0.9")
-    assert out["os"] == "linux"
+    assert out["os"] == "windows"
     assert out["ttl"] is None
-    assert "openssh" in out["reason"]
-    assert remembered == [("10.0.0.9", "linux")]
+    assert "microsoft-ds" in out["reason"]
+    assert remembered == [("10.0.0.9", "windows")]
+
+
+def test_cross_platform_banner_alone_never_claims_a_family(monkeypatch, tmp_path):
+    _patch_ping(monkeypatch, "From 10.0.0.1 icmp_seq=1 Destination Host Unreachable\n")
+    monkeypatch.setattr(
+        lazy_osinfer,
+        "banner_evidence_for",
+        lambda target: "OpenSSH 9.6p1 ssh",
+        raising=False,
+    )
+    remembered: list[tuple[str, str]] = []
+    monkeypatch.setattr(lazy_osinfer, "remember_host_os", lambda t, o, r="": remembered.append((t, o)) or True, raising=False)
+    out = probe_target_os("10.0.0.9")
+    assert out["os"] in ("", lazy_osinfer.OS_UNKNOWN)
+    assert remembered == []
+
+
+def test_windows_host_running_openssh_stays_windows(monkeypatch, tmp_path):
+    _patch_ping(monkeypatch, "From 10.0.0.1 icmp_seq=1 Destination Host Unreachable\n")
+    monkeypatch.setattr(
+        lazy_osinfer,
+        "banner_evidence_for",
+        lambda target: "OpenSSH for Windows 9.5, Microsoft Windows Server 2019",
+        raising=False,
+    )
+    remembered: list[tuple[str, str]] = []
+    monkeypatch.setattr(lazy_osinfer, "remember_host_os", lambda t, o, r="": remembered.append((t, o)) or True, raising=False)
+    out = probe_target_os("10.0.0.9")
+    assert out["os"] == "windows"
+
+
+def test_samba_product_keeps_linux(monkeypatch, tmp_path):
+    _patch_ping(monkeypatch, "From 10.0.0.1 icmp_seq=1 Destination Host Unreachable\n")
+    monkeypatch.setattr(
+        lazy_osinfer,
+        "banner_evidence_for",
+        lambda target: "445/tcp microsoft-ds Samba smbd 4.15",
+        raising=False,
+    )
+    out = probe_target_os("10.0.0.9")
+    assert out["os"] == "linux"
+
+
+def test_midrange_ttl_is_unknown_not_windows():
+    assert lazy_osinfer.infer_from_ttl(100) in ("", lazy_osinfer.OS_UNKNOWN)
+    assert lazy_osinfer.infer_from_ttl(127) == "windows"
+    assert lazy_osinfer.infer_from_ttl(63) == "linux"
+
+
+def test_learn_from_transcripts_only_trusts_targeted_recon():
+    poisoned = [
+        ("curl http://x", "this exploit only works on windows"),
+        ("hydra -l a -p b", "samba detected here too"),
+        ("ping -c 1 10.0.0.9", "64 bytes: ttl=63 time=0.1 ms"),
+    ]
+    out = lazy_osinfer.learn_from_transcripts("10.0.0.9", poisoned)
+    assert out["os"] == "linux"
+    assert out["ttl"] == 63
+
+
+def test_learn_from_transcripts_prefers_explicit_nmap_os_lines():
+    transcripts = [
+        (
+            "nmap -sV 10.0.0.9",
+            "Service Info: OS: Linux; CPE: cpe:/o:linux:linux_kernel\n80/tcp open http Apache",
+        ),
+        ("ping -c 1 10.0.0.9", "ttl=127"),
+    ]
+    out = lazy_osinfer.learn_from_transcripts("10.0.0.9", transcripts)
+    assert out["os"] == "linux"
 
 
 def test_probe_windows_via_445_only_when_linux_markers_absent(monkeypatch):

@@ -161,11 +161,32 @@ def redact_secrets(text: str) -> str:
     return redacted
 
 
+def redact_command_line(text: str) -> str:
+    """Mask credentials in CLI forms for cold copies of command lines.
+
+    Composes :func:`redact_secrets` and :func:`redact_text`, then masks the
+    tool-auth forms no generic pattern covers: ``-u user:pass`` pairs and
+    ``-p pass`` password flags (netexec/ssh/psql style). Only for
+    persistence or audit surfaces where over-masking is the safe failure.
+
+    Args:
+        text: Command line or captured output.
+
+    Returns:
+        Text with secret values replaced by ``***`` markers.
+    """
+    value = redact_secrets(redact_text(str(text or "")))
+    value = re.sub(r"(?i)(\s-u\s+['\"]?)([\w.\-\\/@$]{1,64}):([^\s'\"]{1,128})", r"\1\2:***", value)
+    value = re.sub(r"(?i)(\s-p\s+['\"]?)([^\s'\"]{6,})", r"\1***", value)
+    return value
+
+
 __all__ = [
     "contains_emoji",
     "escape_html_content",
     "escape_powershell_single_quoted",
     "iter_emoji_spans",
+    "redact_command_line",
     "redact_secrets",
     "redact_text",
 ]

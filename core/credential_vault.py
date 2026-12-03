@@ -34,6 +34,11 @@ from core.crypto import AESdecrypt, AESencrypt
 
 log = logging.getLogger("credential_vault")
 
+
+class CredentialVaultError(RuntimeError):
+    """Raised when a sealed value cannot be decrypted."""
+
+
 SENSITIVE_KEYS: tuple[str, ...] = (
     "c2_pass",
     "email_password",
@@ -127,6 +132,28 @@ def unseal_value(sealed: str, key: bytes | None = None) -> str:
     marker = b64encode(_VAULT_MARKER).decode("ascii")
     if not sealed.startswith(marker):
         return sealed
+    return unseal_strict(sealed, key)
+
+
+def unseal_strict(sealed: str, key: bytes | None = None) -> str:
+    """Decrypt a sealed credential value, failing closed.
+
+    Args:
+        sealed: Sealed credential string (must carry the vault marker).
+        key: AES key (auto-resolved if None).
+
+    Returns:
+        Decrypted plaintext string.
+
+    Raises:
+        CredentialVaultError: When the value is not a sealed vault value or
+            decryption fails; the ciphertext is never returned as data.
+    """
+    if not sealed:
+        raise CredentialVaultError("empty sealed value")
+    marker = b64encode(_VAULT_MARKER).decode("ascii")
+    if not sealed.startswith(marker):
+        raise CredentialVaultError("value is not a sealed vault value")
     k = key or _get_aes_key()
     encoded = sealed[len(marker) :]
     try:
@@ -135,7 +162,7 @@ def unseal_value(sealed: str, key: bytes | None = None) -> str:
         return plaintext.decode("utf-8")
     except Exception as exc:
         log.debug("unseal failed (%s chars): %s", len(sealed), type(exc).__name__)
-        return sealed
+        raise CredentialVaultError("sealed value could not be decrypted") from exc
 
 
 def seal_payload(payload: dict[str, Any], key: bytes | None = None) -> dict[str, Any]:

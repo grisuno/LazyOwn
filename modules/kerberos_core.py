@@ -35,6 +35,7 @@ def _md4_digest(data: bytes) -> bytes:
         The 16-byte MD4 digest.
     """
     try:
+        # codeql[py/weak-sensitive-data-hashing] MD4 is mandated by RFC 4757/[MS-KILE] as the RC4-HMAC (etype 23) NT-hash string-to-key; usedforsecurity=False marks the non-security use.
         return hashlib.new("md4", data, usedforsecurity=False).digest()
     except (ValueError, TypeError):
         return _pure_md4(data)
@@ -389,7 +390,7 @@ class KerberosCrypto:
             iterations = 4096
             key_len = 16
 
-        tkey = _md4_digest(password_bytes) if iterations <= 4096 else password_bytes
+        tkey = password_bytes
 
         result = PBKDF2HMAC(
             algorithm=hashes.SHA1(),

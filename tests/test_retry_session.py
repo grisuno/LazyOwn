@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 from pathlib import Path
 
 import pytest
@@ -268,3 +269,51 @@ class TestRetryStatus:
         assert not snapshot["sudo_armed"]
         task = last_loop_task()
         assert hasattr(task, "known")
+
+
+class TestGateHardening:
+    def test_read_bits_close_the_gate(self, tmp_path, monkeypatch):
+        from modules import retry_session
+
+        helper = retry_session.set_sudo_secret("LabPass1!")
+        monkeypatch.setenv("SUDO_ASKPASS", str(helper))
+        monkeypatch.setenv(retry_session._SESSION_SECRET_MARKER_ENV, "1")
+        assert retry_session.sudo_gate_open() is True
+        os.chmod(helper, 0o644)
+        assert retry_session.sudo_gate_open() is False
+
+    def test_foreign_custody_dir_closes_the_gate(self, tmp_path, monkeypatch):
+        from modules import retry_session
+
+        helper = retry_session.set_sudo_secret("LabPass1!")
+        monkeypatch.setenv("SUDO_ASKPASS", str(helper))
+        monkeypatch.setenv(retry_session._SESSION_SECRET_MARKER_ENV, "1")
+        foreign = tmp_path / "evil"
+        foreign.mkdir()
+        shutil.copy(helper, foreign / "sudo_askpass.sh")
+        os.chmod(foreign / "sudo_askpass.sh", 0o700)
+        shutil.copy(helper.parent / retry_session._SECRET_FILE_NAME, foreign / "sudo.secret")
+        os.chmod(foreign / "sudo.secret", 0o600)
+        monkeypatch.setenv("SUDO_ASKPASS", str(foreign / "sudo_askpass.sh"))
+        assert retry_session.sudo_gate_open() is False
+
+    def test_tampered_helper_body_closes_the_gate(self, monkeypatch):
+        from modules import retry_session
+
+        helper = retry_session.set_sudo_secret("LabPass1!")
+        monkeypatch.setenv("SUDO_ASKPASS", str(helper))
+        monkeypatch.setenv(retry_session._SESSION_SECRET_MARKER_ENV, "1")
+        helper.write_text("#!/bin/sh\ncat '/etc/shadow'\n", encoding="utf-8")
+        os.chmod(helper, 0o700)
+        assert retry_session.sudo_gate_open() is False
+
+    def test_secret_lives_in_memory_backed_storage(self):
+        from modules import retry_session
+
+        helper = retry_session.set_sudo_secret("LabPass1!")
+        try:
+            assert helper.parent == retry_session.runtime_dir()
+            assert str(helper).startswith("/dev/shm/") or helper.parent == retry_session.SESSION_DIR
+        finally:
+            retry_session.clear_sudo_secret()
+        assert not helper.exists()

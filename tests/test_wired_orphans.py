@@ -165,3 +165,21 @@ def test_kerberos_build_asreq_derives_key(tmp_path, monkeypatch):
     assert data["req_body"]["cname"] == "svc_sql"
     assert data["req_body"]["realm"] == "CORP.LOCAL"
     assert len(data["key"]) > 0
+
+
+def test_nt_hash_rfc4757_vector():
+    from modules.kerberos_core import _md4_digest, _pure_md4
+
+    data = "password".encode("utf-16le")
+    expected = bytes.fromhex("8846f7eaee8fb117ad06bdd830b7586c")
+    assert _md4_digest(data) == expected
+    assert _pure_md4(data) == expected
+
+
+def test_aes_string_to_key_uses_rfc3962_prehash():
+    from modules.kerberos_core import KerberosCrypto
+
+    crypto = KerberosCrypto()
+    key_direct = crypto.derive_aes_key("password", "REALM.COMhost", 18)
+    assert len(key_direct) == 32
+    assert crypto.derive_aes_key("password", "REALM.COMhost", 17) != key_direct

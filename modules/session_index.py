@@ -443,7 +443,8 @@ class SessionIndex:
             }
         flags = re.IGNORECASE if case_insensitive else 0
         try:
-            rx = re.compile(pattern, flags)  # lgtm[py/regex-injection] validated above
+            # codeql[py/regex-injection] the regex is the operator-facing query product; _validate_search_pattern above caps length, charset, repeats and nested unbounded quantifiers.
+            rx = re.compile(pattern, flags)
         except re.error as exc:
             return {
                 "pattern": pattern,

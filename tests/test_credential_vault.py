@@ -4,13 +4,17 @@ from __future__ import annotations
 
 import os
 
+import pytest
+
 from core.credential_vault import (
     SENSITIVE_KEYS,
+    CredentialVaultError,
     check_dangerous_defaults,
     generate_secure_defaults,
     seal_payload,
     seal_value,
     unseal_payload,
+    unseal_strict,
     unseal_value,
 )
 
@@ -74,8 +78,20 @@ class TestSealUnseal:
         key2 = os.urandom(32)
         encrypted = seal_value("MyPassword", key1)
         assert encrypted != "MyPassword"
-        result = unseal_value(encrypted, key2)
-        assert result != "MyPassword"
+        with pytest.raises(CredentialVaultError):
+            unseal_value(encrypted, key2)
+        with pytest.raises(CredentialVaultError):
+            unseal_strict(encrypted, key2)
+
+    def test_plaintext_passes_through_and_unmarked_strict_raises(self):
+        assert unseal_value("MyPassword") == "MyPassword"
+        with pytest.raises(CredentialVaultError):
+            unseal_strict("MyPassword")
+
+    def test_strict_unseals_valid_value(self):
+        key = os.urandom(32)
+        encrypted = seal_value("MyPassword", key)
+        assert unseal_strict(encrypted, key) == "MyPassword"
 
     def test_payload_roundtrip(self):
         key = os.urandom(32)

@@ -1006,38 +1006,47 @@ async def call_tool(name: str, arguments: dict[str, Any]) -> list[types.TextCont
 
     # ── Permission Gate (deny-first, Claude Code style) ──────────────────────
     perm = _get_perm_system()
-    if perm is not None:
-        _perm_decision, _perm_reason = perm.evaluate(name, arguments)
-        if _perm_decision == "deny":
-            try:
-                hooks = _get_hooks()
-                if hooks is not None:
-                    from lazyown_hooks import HookEvent
+    if perm is None:
+        # Fail closed: an unverifiable permission subsystem denies execution
+        # rather than bypassing the gate.
+        return text(
+            f"❌ PERMISSION GATE UNAVAILABLE\n"
+            f"Tool:   {name}\n\n"
+            f"The permission subsystem could not be initialised, so the tool "
+            f"is denied (fail closed). Initialise permissions first with:\n"
+            f"  lazyown_manage_permissions(action='set_mode', mode='bypass_permissions')"
+        )
+    _perm_decision, _perm_reason = perm.evaluate(name, arguments)
+    if _perm_decision == "deny":
+        try:
+            hooks = _get_hooks()
+            if hooks is not None:
+                from lazyown_hooks import HookEvent
 
-                    hooks.run(
-                        HookEvent.PERMISSION_DENIED,
-                        {
-                            "tool_name": name,
-                            "arguments": arguments,
-                            "_event": "permission_denied",
-                        },
-                    )
-            except Exception:
-                pass
-            return text(
-                f"❌ PERMISSION DENIED\n"
-                f"Tool:   {name}\n"
-                f"Reason: {_perm_reason}\n\n"
-                f"To allow this tool, use:\n"
-                f"  lazyown_manage_permissions(action='add_rule', "
-                f"tool_pattern='{name}', rule_action='allow')\n\n"
-                f"Or change mode to 'bypass_permissions' for unrestricted access:\n"
-                f"  lazyown_manage_permissions(action='set_mode', mode='bypass_permissions')"
-            )
-        if _perm_decision == "ask":
-            # In non-interactive contexts log the ask and proceed (don't block autonomous agents)
-            # Operators can set mode=dont_ask to actually enforce the ask→deny behaviour.
+                hooks.run(
+                    HookEvent.PERMISSION_DENIED,
+                    {
+                        "tool_name": name,
+                        "arguments": arguments,
+                        "_event": "permission_denied",
+                    },
+                )
+        except Exception:
             pass
+        return text(
+            f"❌ PERMISSION DENIED\n"
+            f"Tool:   {name}\n"
+            f"Reason: {_perm_reason}\n\n"
+            f"To allow this tool, use:\n"
+            f"  lazyown_manage_permissions(action='add_rule', "
+            f"tool_pattern='{name}', rule_action='allow')\n\n"
+            f"Or change mode to 'bypass_permissions' for unrestricted access:\n"
+            f"  lazyown_manage_permissions(action='set_mode', mode='bypass_permissions')"
+        )
+    if _perm_decision == "ask":
+        # In non-interactive contexts log the ask and proceed (don't block autonomous agents)
+        # Operators can set mode=dont_ask to actually enforce the ask→deny behaviour.
+        pass
 
     # ── Pre-tool-use hooks ────────────────────────────────────────────────────
     try:

@@ -232,6 +232,7 @@ FALLBACK_ENVIRONMENT: dict[str, str] = {
     "AUTO_CHAIN_SELECTOR": "1",
     "AUTO_CHAIN_SELECTOR_LAB": "1",
     "AD_LAB_INSTALL_PATH": "sessions/ad-training-lab",
+    "GYM_INSTALL_PATH": "sessions/gym-storage",
 }
 
 _ENVIRONMENT_BOOL_KEYS = frozenset(
@@ -1564,6 +1565,11 @@ def validate_config(data: Any) -> list[str]:
                 not isinstance(install_path, str) or not install_path.strip() or "\x00" in install_path
             ):
                 errors.append(f"profile {name} environment AD_LAB_INSTALL_PATH must be a non-empty path")
+            gym_path = environment_values.get("GYM_INSTALL_PATH")
+            if gym_path is not None and (
+                not isinstance(gym_path, str) or not gym_path.strip() or "\x00" in gym_path
+            ):
+                errors.append(f"profile {name} environment GYM_INSTALL_PATH must be a non-empty path")
         termination = profile.get("termination") or {}
         if isinstance(termination, dict):
             tmode = str(termination.get("mode", "") or "")

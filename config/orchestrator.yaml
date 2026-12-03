@@ -199,6 +199,7 @@ profiles:
       AUTO_CHAIN_SELECTOR: true
       AUTO_CHAIN_SELECTOR_LAB: true
       AD_LAB_INSTALL_PATH: sessions/ad-training-lab
+      GYM_INSTALL_PATH: sessions/gym-storage
     mode: redteam
     chain: apt_chain
     playbook: rocke

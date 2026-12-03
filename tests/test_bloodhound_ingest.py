@@ -285,3 +285,21 @@ def test_attack_vectors_include_roast_candidates():
     assert ("svc_sql@example.local", "kerberoast") in methods
     assert ("legacy@example.local", "asreproast") in methods
     assert all(row["label"] != "krbtgt@example.local" for row in ad_data["roast_candidates"])
+
+
+def test_golden_paths_skip_non_abusable_edges():
+    from modules.bloodhound_ingest import find_golden_paths
+
+    nodes = [
+        {"id": "g1", "label": "DOMAIN ADMINS@CORP", "type": "group"},
+        {"id": "u1", "label": "alice@corp", "type": "user"},
+        {"id": "c1", "label": "SQL01.corp", "type": "computer"},
+    ]
+    edges = [
+        {"label": "Contains", "from": "g1", "to": "u1"},
+        {"label": "GenericAll", "from": "g1", "to": "c1"},
+    ]
+    paths = find_golden_paths(nodes, edges)
+    entries = [p["entry"]["id"] for p in paths]
+    assert "u1" not in entries
+    assert "c1" in entries

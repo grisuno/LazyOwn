@@ -44,7 +44,7 @@ tool:
   repo_url: https://github.com/grisuno/blacksandbeacon.git
   install_path: external/.exploit/blacksandbeacon
   install_command: make
-  execute_command: git restore . ; git pull ; make bofs && mkdir -p ../../../sessions/temp_uploads/bofs
+  execute_command: make bofs && mkdir -p ../../../sessions/temp_uploads/bofs
     && cp build/bof/*.x64.o ../../../sessions/temp_uploads/bofs/ && echo "[blacksandbeacon_bof]
     BOFs staged at sessions/temp_uploads/bofs/"
   lazycommand: bof_catalog

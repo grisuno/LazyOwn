@@ -40,12 +40,13 @@ def _catalogue_modules() -> dict[str, Any]:
     """Import the gym catalogue modules lazily (shell boot cost)."""
     global _CATALOGUES
     if not _CATALOGUES:
-        from modules import ad_gym, metasploitable_gym, winbox_gym
+        from modules import ad_gym, metasploitable_gym, voidbox_gym, winbox_gym
 
         _CATALOGUES = {
             "metasploitable": metasploitable_gym,
             "ad_lab": ad_gym,
             "winbox": winbox_gym,
+            "voidbox": voidbox_gym,
         }
     return _CATALOGUES
 

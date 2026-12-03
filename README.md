@@ -40,6 +40,7 @@ Automated by [readmenator](https://grisuno.github.io/LazyOwn/readmenator-maps/in
 | Capability | LazyOwn | Sliver | Havoc | Mythic | Caldera | Metasploit |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|
 | Linux BOF support | yes | no | no | no | no | no |
+| Source-compatible `datap` BOF API built into the C2 | yes | no | no | no | no | no |
 | YARA + Nuclei marketplace built-in | yes | no | no | no | no | no |
 | MCP server for AI agents (194 tools) | yes | no | no | no | no | no |
 | LLM operator + multi-agent hive | yes | no | no | no | no | no |
@@ -253,9 +254,9 @@ Agent setup details (Claude Code, Hermes, OpenCode, env vars, tool groups): [`do
 3. **Integrated Marketplace**: `yara_marketplace` (10 built-in rules: ransomware, C2, webshells, obfuscation, privesc), `nuclei_marketplace` (500+ templates), `marketplace` for community plugins/addons   all browsable via curses TUI.
 4. **auto_pwn & hunt**: Autonomous exploitation chaining and threat-informed recon   `auto_pwn` walks kill-chain phases automatically, `hunt` executes targeted discovery based on known TTPs.
 5. **Unified Post-Command Tips Engine**: Smart suggestions (kill-chain hints, protips, curiosity, autosuggest) with ELO rating, badges (First Blood, Arsenal Master, Kill Chain Master), and VRI rewards   gamified operator experience.
-6. **Automatic Session Crypto**: `auto_crypto` encrypts sensitive session files on exit and decrypts on startup (PBKDF2HMAC + Fernet), transparent to the operator.
+6. **Automatic Session Crypto**: `auto_crypto` encrypts sensitive session files on exit and decrypts on startup (PBKDF2HMAC-SHA256 600k iterations + Fernet, cross-process flock). Honest threat model: this is **cold-disk-at-rest** protection — the key material lives in the engagement directory (`sessions/.state_secret`, 0600, owner-tightened automatically), so it defeats disk seizure without `sessions/` and local-disk attackers only when combined with `LAZYOWN_MASTER_PASSWORD` for portable sealing; a live compromised teamserver keeps plaintext while running, and the outcome ledger scrubs secrets at the source (`core.text.redact_command_line`).
 7. **AI-Native Architecture**: MoE (Mixture of Experts) router, RL training, SWAN orchestrator, Hive Mind multi-agent system, ACI (Autonomous Campaign Intelligence) planner   the first C2 that plans, executes, and learns autonomously.
-8. **Multi-Stage Obfuscated Go Implants**: Two-stage XOR-encoded beacon delivery with C stubs, AES-256 encrypted C2 channels, VM/sandbox/debugger evasion, polymorphism, and LOLBAS-based stagers. Tested on Kernel 6.12 and Windows 10.0.20348.
+8. **Multi-Stage Obfuscated Go Implants**: Two-stage beacon delivery with SHA-256-pinned stage integrity (mismatch fails closed), TLS 1.2 floor, compile-time VM/sandbox/debugger evasion, polymorphism, and LOLBAS-based stagers. Staging transport is WinHTTP; the C2 wire itself is AES-encrypted and HMAC-signed (implant) / AES-256-CFB + HMAC (BlackSandBeacon Linux). Tested on Kernel 6.12 and Windows 10.0.20348.
 9. **Linux BOF (Beacon Object Files)**: First open-source C2 framework with BOF support for Linux via ELF `dlopen` runtime. Source-compatible `datap` API with Windows BOF contract. Direct syscalls and `io_uring` support.
 10. **Decoy Blue Team Trap**: Flask decoy website records video/audio and captures images of unauthorized visitors (blue team operators probing the C2), stored in `sessions/captured_images`.
 11. **Bloodhound Attack Surface**: Upload Bloodhound ZIP data to render interactive attack surface graphs with filtering and search, augmented by `lazynmap` discovery data.

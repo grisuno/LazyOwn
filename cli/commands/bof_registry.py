@@ -708,7 +708,9 @@ class BofMarketplaceCommandSet(LazyOwnCommandSet):
             _stage_payload_b64,
         )
 
-        lhost = str(self.params.get("lhost", "127.0.0.1") or "127.0.0.1")
+        lhost = str(self.params.get("c2_bind_address", "") or "").strip()
+        if lhost in ("", "0.0.0.0", "::", "*"):
+            lhost = str(self.params.get("lhost", "127.0.0.1") or "127.0.0.1")
         c2_port = str(self.params.get("c2_port", "4444") or "4444")
         stage_payload_b64 = _stage_payload_b64() or ""
         pieces: list[str] = []

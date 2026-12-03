@@ -428,6 +428,15 @@ memfd_creates and execve's the beacon from anonymous memory;
 `modules/bof_delivery.deploy_client` runs the same stager. Wire routes add
 `/api/poll/<id>` and `/report/` to the `/command/` contract.
 
+Windows two-stage (CompressLoader): `loader4.exe` fetches the encrypted
+`stub.exe` stage, decodes it in memory and starts it; the stub fetches the
+beacon from `https://{c2_bind_address}:{c2_port}/s/beacon_windows.enc`.
+Stage URLs bind `c2_bind_address` (fallback `lhost`) everywhere — `lhost`
+can point at a NIC the target never routes to. The stub uses **WinHttp**
+(WinInet is unsupported in session 0: WinRM/WMI delivery silently fails)
+and honours `LZ_ALLOW_VM=1` plus the per-run `AA_SKIP_*` knobs driven from
+`payload.json` `anti_analysis` (see the contracts table in `AGENTS.md`).
+
 ---
 
 ## 15d. Multi-operator collaboration — `collab_bp`

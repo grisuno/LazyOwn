@@ -424,7 +424,12 @@ def _delivery_endpoint(sessions_dir: Path | None) -> tuple[str, str]:
         from core.config import load_payload
 
         payload = load_payload() or {}
-        lhost = str(payload.get("lhost", "") or "127.0.0.1").strip()
+        # The fetch must hit the address the C2 listeners actually bind on
+        # (c2_bind_address); payload lhost may point at a NIC the target
+        # never routes to.
+        lhost = str(payload.get("c2_bind_address", "") or "").strip()
+        if lhost in ("", "0.0.0.0", "::", "*"):
+            lhost = str(payload.get("lhost", "") or "127.0.0.1").strip()
         c2_port = str(payload.get("c2_port", "") or "4444").strip()
         return lhost or "127.0.0.1", c2_port or "4444"
     except Exception:

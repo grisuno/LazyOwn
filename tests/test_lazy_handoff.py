@@ -76,6 +76,32 @@ class TestHandoffStart:
         assert lazy_handoff.maybe_beacon_handoff("10.0.0.7", sessions_dir=tmp_path) is True
         assert len(spawns) == 2
 
+    def test_stale_pending_marker_rearms_when_beacon_is_dead(self, monkeypatch, tmp_path):
+        self._enable(monkeypatch)
+        spawns = []
+        monkeypatch.setattr(subprocess, "Popen", lambda *a, **kw: spawns.append(a))
+        stale = (datetime.now(UTC) - timedelta(seconds=lazy_handoff.HANDOFF_INFLIGHT_S + 60)).isoformat()
+        lazy_handoff._marker_path("10.0.0.9", tmp_path).write_text(
+            json.dumps({"status": "pending", "updated_at": stale}), encoding="utf-8"
+        )
+        monkeypatch.setattr(lazy_handoff, "_beacon_is_live", lambda host, sessions: False)
+        assert not lazy_handoff.already_handed_off("10.0.0.9", sessions_dir=tmp_path)
+        assert lazy_handoff.maybe_beacon_handoff("10.0.0.9", sessions_dir=tmp_path) is True
+        assert len(spawns) == 1
+
+    def test_stale_pending_marker_blocks_when_beacon_is_live(self, monkeypatch, tmp_path):
+        self._enable(monkeypatch)
+        spawns = []
+        monkeypatch.setattr(subprocess, "Popen", lambda *a, **kw: spawns.append(a))
+        stale = (datetime.now(UTC) - timedelta(seconds=lazy_handoff.HANDOFF_INFLIGHT_S + 60)).isoformat()
+        lazy_handoff._marker_path("10.0.0.9", tmp_path).write_text(
+            json.dumps({"status": "pending", "updated_at": stale}), encoding="utf-8"
+        )
+        monkeypatch.setattr(lazy_handoff, "_beacon_is_live", lambda host, sessions: True)
+        assert lazy_handoff.already_handed_off("10.0.0.9", sessions_dir=tmp_path)
+        assert lazy_handoff.maybe_beacon_handoff("10.0.0.9", sessions_dir=tmp_path) is False
+        assert not spawns
+
     def test_deployed_marker_rearms_when_beacon_is_dead(self, monkeypatch, tmp_path):
         self._enable(monkeypatch)
         marker = lazy_handoff._marker_path("10.0.0.8", tmp_path)
@@ -556,6 +582,14 @@ class TestSkipReason:
         lazy_handoff._marker_path("10.0.0.2", tmp_path).write_text(json.dumps({"status": "pending"}), encoding="utf-8")
         lazy_handoff._log_skip_reason("10.0.0.2", tmp_path, lines.append)
         assert any("in flight" in line for line in lines)
+
+    def test_pending_marker_reason_names_live_beacon(self, monkeypatch, tmp_path):
+        self._enable(monkeypatch)
+        lines = []
+        lazy_handoff._marker_path("10.0.0.2", tmp_path).write_text(json.dumps({"status": "pending"}), encoding="utf-8")
+        monkeypatch.setattr(lazy_handoff, "_beacon_is_live", lambda host, sessions: True)
+        lazy_handoff._log_skip_reason("10.0.0.2", tmp_path, lines.append)
+        assert any("still reporting" in line for line in lines)
 
     def test_live_beacon_reason(self, monkeypatch, tmp_path):
         self._enable(monkeypatch)

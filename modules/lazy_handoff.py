@@ -20,7 +20,10 @@ Contract:
       with the kill switch ``LAZYOWN_BEACON_HANDOFF=0``.
     - Disabled under pytest so tests never spawn deployment threads.
     - At most one in-flight handoff per host; a deployed marker re-arms once
-  the beacon stops reporting or its re-arm window expires.
+  the beacon stops reporting or its re-arm window expires, and a pending
+  marker re-arms once its in-flight window expires while no beacon for the
+  host reports to the C2 (a worker that died mid-flight must never wedge
+  the handoff forever).
     - Never raises: every failure path logs and degrades.
 """
 
@@ -51,6 +54,7 @@ POST_FOOTHOLD_GOAL: str = "privilege escalation, situational awareness and exfil
 DEFAULT_DEPLOY_WAIT_S: float = 120.0
 DEFAULT_ROUNDS: int = 8
 HANDOFF_REARM_S: float = 600.0
+HANDOFF_INFLIGHT_S: float = 900.0
 BEACON_LIVENESS_S: float = 120.0
 _MARKER_PREFIX: str = "beacon_handoff_"
 _marker_lock = threading.Lock()
@@ -171,11 +175,43 @@ def _beacon_is_live(target: str, sessions_dir: Path) -> bool:
         return False
 
 
+def _marker_age_seconds(marker: Path, state: dict[str, Any]) -> float | None:
+    """Return the age of one marker in seconds (never raises).
+
+    Prefers the ``updated_at`` ISO stamp, falling back to the file mtime.
+
+    Args:
+        marker: Marker file path (mtime fallback).
+        state: Parsed marker content (``updated_at`` preferred).
+
+    Returns:
+        Age in seconds, or None when neither source is usable.
+    """
+    stamp = str(state.get("updated_at", ""))
+    if stamp:
+        try:
+            moment = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+            if moment.tzinfo is None:
+                moment = moment.replace(tzinfo=UTC)
+            return max(0.0, (datetime.now(UTC) - moment).total_seconds())
+        except ValueError:
+            pass
+    try:
+        return max(0.0, datetime.now(UTC).timestamp() - marker.stat().st_mtime)
+    except OSError:
+        return None
+
+
 def already_handed_off(target: str, sessions_dir: Path = SESSIONS_DIR) -> bool:
     """Return True when a handoff is in flight or still within re-arm grace.
 
-    A pending marker always blocks a second worker. A deployed marker blocks
-    only while the beacon still reports or the re-arm window has not expired.
+    A pending marker blocks a second worker while a beacon for the host
+    still reports to the C2 or the in-flight window has not expired —
+    a running worker needs those minutes to land its check-in. Once the
+    window is stale and no beacon reports, the worker is assumed dead and
+    the handoff re-arms instead of wedging forever. A deployed marker
+    blocks only while the beacon still reports or the re-arm window has
+    not expired.
 
     Args:
         target: Host address.
@@ -193,24 +229,18 @@ def already_handed_off(target: str, sessions_dir: Path = SESSIONS_DIR) -> bool:
         return True
     status = str(state.get("status", "deployed"))
     if status == "pending":
-        return True
+        if _beacon_is_live(target, sessions_dir):
+            return True
+        age = _marker_age_seconds(marker, state)
+        if age is None:
+            return True
+        return age < HANDOFF_INFLIGHT_S
     if status != "deployed":
         return False
-    moment = None
-    stamp = str(state.get("updated_at", ""))
-    if stamp:
-        try:
-            moment = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
-            if moment.tzinfo is None:
-                moment = moment.replace(tzinfo=UTC)
-        except ValueError:
-            moment = None
-    if moment is None:
-        try:
-            moment = datetime.fromtimestamp(marker.stat().st_mtime, tz=UTC)
-        except OSError:
-            return True
-    if (datetime.now(UTC) - moment).total_seconds() < HANDOFF_REARM_S:
+    age = _marker_age_seconds(marker, state)
+    if age is None:
+        return True
+    if age < HANDOFF_REARM_S:
         return True
     return _beacon_is_live(target, sessions_dir)
 
@@ -240,9 +270,9 @@ def _log_skip_reason(host: str, sessions_dir: Path, log: Callable[[str], None]) 
     """Explain to the operator why one handoff attempt was skipped.
 
     Mirrors the ``already_handed_off`` decision table so the console
-    always names the concrete reason: an in-flight handoff, a beacon
-    still reporting to the C2, or the re-arm window of a deployed
-    marker. Never raises.
+    always names the concrete reason: an in-flight handoff (with the
+    marker age), a beacon still reporting to the C2, or the re-arm
+    window of a deployed marker. Never raises.
 
     Args:
         host: Target the shell was confirmed on.
@@ -255,7 +285,12 @@ def _log_skip_reason(host: str, sessions_dir: Path, log: Callable[[str], None]) 
         state = {}
     status = str(state.get("status", "deployed"))
     if status == "pending":
-        log(f"[handoff] skipped for {host}: handoff already in flight (marker pending)")
+        if _beacon_is_live(host, sessions_dir):
+            log(f"[handoff] skipped for {host}: beacon for this host is still reporting to the C2; nothing to deploy")
+            return
+        age = _marker_age_seconds(_marker_path(host, sessions_dir), state)
+        label = f", {age:.0f}s old" if age is not None else ""
+        log(f"[handoff] skipped for {host}: handoff worker in flight (marker pending{label})")
         return
     if _beacon_is_live(host, sessions_dir):
         client = str(state.get("client_id", "") or "beacon")

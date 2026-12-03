@@ -493,7 +493,13 @@ class LazyOwnShell(
             pass
         self.output = ""
         self.custom_prompt = getprompt()
-        self.c2_url = f"https://{lhost}:{c2_port}"
+        # The C2 URL must hit the address the listeners actually bind on
+        # (c2_bind_address); payload lhost may point at a NIC this host
+        # never serves on.
+        bind = str(load_payload().get("c2_bind_address", "") or "").strip()
+        if not bind or bind in ("0.0.0.0", "::", "*"):
+            bind = lhost
+        self.c2_url = f"https://{bind}:{c2_port}"
         self.c2_auth = (c2_user, c2_pass)
         self.c2_tls_verify = self._resolve_c2_tls_verify()
         self.c2_clientid = "no_priv"

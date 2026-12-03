@@ -146,7 +146,14 @@ class TestC2StageEndpoint:
                 for element in node.value.elts
                 if isinstance(element, ast.Constant) and isinstance(element.value, str)
             }
-        for artifact in ("payload.bin", "loader.exe", "loader4.exe", "stub.exe", "beacon.enc"):
+        for artifact in (
+            "payload.bin",
+            "loader.exe",
+            "loader4.exe",
+            "stub.exe",
+            "beacon_windows.enc",
+            "beacon_linux.enc",
+        ):
             assert artifact in allowlist
 
 

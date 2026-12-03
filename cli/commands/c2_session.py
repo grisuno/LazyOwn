@@ -279,13 +279,20 @@ def _tls_verify():
 def _issue(client_id: str, command: str, auth: tuple[str, str], https_port: int) -> bool:
     """POST one command to the C2 issue endpoint (no prompts, ever)."""
     verify = _tls_verify()
-    hosts = ["127.0.0.1"]
+    hosts: list[str] = []
     try:
-        lhost = str(json.loads((_BASE_DIR / "payload.json").read_text()).get("lhost", "") or "")
+        payload = json.loads((_BASE_DIR / "payload.json").read_text())
+        bind = str(payload.get("c2_bind_address", "") or "").strip()
+        if bind and bind not in ("0.0.0.0", "::", "*"):
+            hosts.append(bind)
+        lhost = str(payload.get("lhost", "") or "")
         if lhost and lhost not in hosts:
             hosts.append(lhost)
     except (json.JSONDecodeError, OSError):
         pass
+    for fallback in ("127.0.0.1",):
+        if fallback not in hosts:
+            hosts.append(fallback)
     for host in hosts:
         try:
             session = requests.Session()

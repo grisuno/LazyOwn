@@ -22,7 +22,7 @@ tool:
   repo_url: https://github.com/grisuno/beacon.git
   install_path: external/.exploit/beacon
   install_command: make windows
-  execute_command: git restore . ; git pull ; sed -i 's|/s/beacon.enc"|/s/beacon_windows.enc"|'
+  execute_command: sed -i 's|/s/beacon.enc"|/s/beacon_windows.enc"|'
     gen_beacon.sh ; chmod
     +x *.sh && AES_HEX=$(python3 -c "import json;print(json.load(open('../../../sessions/c2_lab.json')).get('aes_hex',''))")
     && C2U=$(python3 -c "import json;print(json.load(open('../../../sessions/c2_lab.json')).get('user',''))")

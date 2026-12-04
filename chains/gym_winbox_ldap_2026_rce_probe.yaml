@@ -1,0 +1,17 @@
+name: gym_winbox_ldap_2026_rce_probe
+version: 1
+description: 'WinBox: WinBox: Windows LDAP pre-auth RCE posture probe (CVE-2026-119958).'
+enabled: true
+extends: gym_winbox_chain
+tags:
+- gym
+- ldap
+- windows
+- exploit
+- apt
+platforms:
+- windows
+defaults:
+  exploit: win_ldap_2026_rce_probe
+  vuln: win_ldap_2026_rce_probe
+  port: '389'

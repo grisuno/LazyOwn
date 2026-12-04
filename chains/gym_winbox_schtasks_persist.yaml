@@ -1,0 +1,17 @@
+name: gym_winbox_schtasks_persist
+version: 1
+description: 'WinBox: Scheduled-task persistence through a relayed session (T1053.005).'
+enabled: true
+extends: gym_winbox_chain
+tags:
+- gym
+- smb
+- windows
+- persistence
+- apt
+platforms:
+- windows
+defaults:
+  exploit: win_schtasks_persist
+  vuln: win_schtasks_persist
+  port: '5985'

@@ -1,0 +1,26 @@
+name: falcon
+description: 'CrowdStrike Falcon sensor — 15-day trial. The sensor MSI installs
+  unattended on the Windows guest with a trial Customer ID (CID). Request the
+  trial, paste the CID into install_cmd (falcon sensor also needs the
+  customer-cc or parameter form), then run edr install falcon. Primary
+  target of the stealth layer: the benchmark the beacon/loader chains are
+  measured against.'
+author: LazyOwn RedTeam
+version: '1.0'
+enabled: true
+platform: windows
+free_tier: false
+agent_url: https://falcon.crowdstrike.com/support/sensor-downloads
+agent_installer: falcon-sensor.msi
+install_cmd: msiexec.exe /i C:\Windows\Temp\falcon-sensor.msi /q /norestart CID=<paste-your-trial-CID> PROVKEYS="<paste-your-trial-activation-key>"
+service: CSFalconService
+processes:
+- CSFalconService.exe
+- CSFalconContainer.exe
+- csagent.exe
+verify_cmd: sc query CSFalconService
+uninstall_cmd: msiexec.exe /x falcon-sensor /q MAINTENANCE_TOKEN=<paste-uninstall-token>
+notes: 'Detection visibility: behavioral IOAs, sensor ML, OverWatch (if trialed).
+  The installer MSI must be pulled from your Falcon console (sensor downloads
+  page) into the guest manually or via winbox upload; agent_url documents
+  where. Uninstall needs the maintenance token from the console.'

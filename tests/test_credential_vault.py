@@ -14,6 +14,7 @@ from core.credential_vault import (
     seal_payload,
     seal_value,
     unseal_payload,
+    unseal_soft,
     unseal_strict,
     unseal_value,
 )
@@ -92,6 +93,32 @@ class TestSealUnseal:
         key = os.urandom(32)
         encrypted = seal_value("MyPassword", key)
         assert unseal_strict(encrypted, key) == "MyPassword"
+
+    def test_soft_roundtrip(self):
+        key = os.urandom(32)
+        encrypted = seal_value("MyPassword", key)
+        assert unseal_soft(encrypted, key) == "MyPassword"
+
+    def test_soft_plaintext_passthrough(self):
+        assert unseal_soft("MyPassword") == "MyPassword"
+        assert unseal_soft("") == ""
+
+    def test_soft_degrades_to_empty_on_wrong_key(self):
+        encrypted = seal_value("MyPassword", os.urandom(32))
+        assert unseal_soft(encrypted, os.urandom(32)) == ""
+        assert unseal_soft(encrypted, os.urandom(32)) != encrypted
+
+    def test_soft_skips_orphaned_credential_line(self):
+        """A rotated key must skip the line, never crash or leak ciphertext."""
+        from unittest.mock import patch
+
+        encrypted = seal_value("MyPassword", os.urandom(32))
+        line = f"Administrator:{encrypted}\n"
+        user, _, raw = line.partition(":")
+        assert unseal_soft(raw.strip(), os.urandom(32)) == ""
+        with patch("core.credential_vault.log") as mocked_log:
+            unseal_soft(raw.strip(), os.urandom(32))
+        mocked_log.warning.assert_called_once()
 
     def test_payload_roundtrip(self):
         key = os.urandom(32)

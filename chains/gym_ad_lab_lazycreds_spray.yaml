@@ -1,0 +1,17 @@
+name: gym_ad_lab_lazycreds_spray
+version: 1
+description: 'AD lab: Frequency-ranked lazycreds spray (T1110.003).'
+enabled: true
+extends: gym_ad_lab_chain
+tags:
+- gym
+- smb
+- ad
+- credentials
+- creds
+platforms:
+- linux
+defaults:
+  exploit: win_lazycreds_spray
+  vuln: win_lazycreds_spray
+  port: '445'

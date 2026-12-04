@@ -1,0 +1,19 @@
+name: gym_winbox_adcs_esc8_relay
+version: 1
+description: 'WinBox: ADCS web-enrollment relay ESC8 (T1550.002).'
+enabled: true
+extends: gym_winbox_chain
+tags:
+- gym
+- ad
+- smb
+- windows
+- relay
+- credentials
+- persistence
+platforms:
+- windows
+defaults:
+  exploit: win_adcs_esc8_relay
+  vuln: win_adcs_esc8_relay
+  port: '80'

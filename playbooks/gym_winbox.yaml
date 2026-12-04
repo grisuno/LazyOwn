@@ -53,3 +53,193 @@ vulnerabilities:
   confidence: 0.8
   exploit: winbox_eventlogs_evidence
   chain: gym_winbox_eventlogs_evidence
+- id: win_llmnr_poison_capture
+  name: LLMNR/NBT-NS poisoning and NTLMv2 capture
+  cve: ''
+  mitre: T1557.001
+  port: '445'
+  service: microsoft-ds
+  severity: high
+  confidence: 0.65
+  exploit: win_llmnr_poison_capture
+  chain: gym_winbox_llmnr_poison_capture
+- id: win_coerce_auth
+  name: Forced-authentication coercion (MS-RPRN/EFSRPC/MS-WSP)
+  cve: ''
+  mitre: T1187
+  port: '445'
+  service: microsoft-ds
+  severity: high
+  confidence: 0.7
+  exploit: win_coerce_auth
+  chain: gym_winbox_coerce_auth
+- id: win_ntlm_relay_smb
+  name: NTLM relay to SMB for SAM extraction
+  cve: ''
+  mitre: T1550.002
+  port: '445'
+  service: microsoft-ds
+  severity: critical
+  confidence: 0.6
+  exploit: win_ntlm_relay_smb
+  chain: gym_winbox_ntlm_relay_smb
+- id: win_ntlm_relay_winrm
+  name: NTLM relay to WinRM for SYSTEM execution
+  cve: ''
+  mitre: T1550.002
+  port: '5985'
+  service: winrm
+  severity: critical
+  confidence: 0.6
+  exploit: win_ntlm_relay_winrm
+  chain: gym_winbox_ntlm_relay_winrm
+- id: win_ntlm_relay_ldap_rbcd
+  name: NTLM relay to LDAP for RBCD takeover
+  cve: ''
+  mitre: T1550.002
+  port: '389'
+  service: ldap
+  severity: critical
+  confidence: 0.55
+  exploit: win_ntlm_relay_ldap_rbcd
+  chain: gym_winbox_ntlm_relay_ldap_rbcd
+- id: win_mitm6_relay_ldap
+  name: IPv6 DNS takeover (mitm6) feeding an LDAP relay
+  cve: ''
+  mitre: T1557.006
+  port: '389'
+  service: ldap
+  severity: critical
+  confidence: 0.55
+  exploit: win_mitm6_relay_ldap
+  chain: gym_winbox_mitm6_relay_ldap
+- id: win_adcs_esc8_relay
+  name: ADCS web-enrollment relay (ESC8) to a DC-grade certificate
+  cve: ''
+  mitre: T1550.002
+  port: '80'
+  service: http
+  severity: critical
+  confidence: 0.55
+  exploit: win_adcs_esc8_relay
+  chain: gym_winbox_adcs_esc8_relay
+- id: win_asreproast_anon
+  name: Credential-less AS-REP roasting
+  cve: ''
+  mitre: T1558.004
+  port: '389'
+  service: ldap
+  severity: high
+  confidence: 0.6
+  exploit: win_asreproast_anon
+  chain: gym_winbox_asreproast_anon
+- id: win_lazycreds_spray
+  name: Frequency-ranked lazycreds credential spray
+  cve: ''
+  mitre: T1110.003
+  port: '5985'
+  service: winrm
+  severity: high
+  confidence: 0.6
+  exploit: win_lazycreds_spray
+  chain: gym_winbox_lazycreds_spray
+- id: win_schtasks_persist
+  name: Scheduled-task persistence through a relayed session
+  cve: ''
+  mitre: T1053.005
+  port: '5985'
+  service: winrm
+  severity: high
+  confidence: 0.6
+  exploit: win_schtasks_persist
+  chain: gym_winbox_schtasks_persist
+- id: win_ldap_2026_rce_probe
+  name: Windows LDAP pre-auth RCE posture probe
+  cve: 'CVE-2026-119958'
+  mitre: T1210
+  port: '389'
+  service: ldap
+  severity: critical
+  confidence: 0.5
+  exploit: win_ldap_2026_rce_probe
+  chain: gym_winbox_ldap_2026_rce_probe
+- id: win_ads_2026_authz_probe
+  name: AD DS incorrect-authorization posture probe
+  cve: 'CVE-2026-118146'
+  mitre: T1210
+  port: '389'
+  service: ldap
+  severity: critical
+  confidence: 0.5
+  exploit: win_ads_2026_authz_probe
+  chain: gym_winbox_ads_2026_authz_probe
+- id: win_schannel_2026_rce_probe
+  name: Windows Schannel pre-auth RCE posture probe
+  cve: 'CVE-2026-119952'
+  mitre: T1210
+  port: '5986'
+  service: https
+  severity: critical
+  confidence: 0.5
+  exploit: win_schannel_2026_rce_probe
+  chain: gym_winbox_schannel_2026_rce_probe
+- id: win_srvnet_2026_rce_probe
+  name: Windows SMB srvnet.sys RCE posture probe
+  cve: 'CVE-2026-113825'
+  mitre: T1210
+  port: '445'
+  service: microsoft-ds
+  severity: critical
+  confidence: 0.5
+  exploit: win_srvnet_2026_rce_probe
+  chain: gym_winbox_srvnet_2026_rce_probe
+- id: win_kerberos_replay_2026
+  name: Windows Kerberos capture-replay posture probe
+  cve: 'CVE-2026-69676'
+  mitre: T1558
+  port: '88'
+  service: kerberos-sec
+  severity: critical
+  confidence: 0.5
+  exploit: win_kerberos_replay_2026
+  chain: gym_winbox_kerberos_replay_2026
+- id: win_rras_2026_rce_probe
+  name: Windows RRAS heap-overflow posture probe
+  cve: 'CVE-2026-69852'
+  mitre: T1210
+  port: '3389'
+  service: ms-wbt-server
+  severity: critical
+  confidence: 0.5
+  exploit: win_rras_2026_rce_probe
+  chain: gym_winbox_rras_2026_rce_probe
+- id: win_updatestack_2026_privesc
+  name: Windows Update Stack SYSTEM privesc check
+  cve: 'CVE-2026-81963'
+  mitre: T1068
+  port: '0'
+  service: winbox-agent
+  severity: critical
+  confidence: 0.6
+  exploit: win_updatestack_2026_privesc
+  chain: gym_winbox_updatestack_2026_privesc
+- id: win_alpc_2026_privesc
+  name: Windows ALPC SYSTEM privesc check
+  cve: 'CVE-2026-85880'
+  mitre: T1068
+  port: '0'
+  service: winbox-agent
+  severity: critical
+  confidence: 0.6
+  exploit: win_alpc_2026_privesc
+  chain: gym_winbox_alpc_2026_privesc
+- id: win_rdp_pipe_hijack
+  name: RDP named-pipe session hijack check
+  cve: 'CVE-2022-21893'
+  mitre: T1563.001
+  port: '3389'
+  service: ms-wbt-server
+  severity: high
+  confidence: 0.5
+  exploit: win_rdp_pipe_hijack
+  chain: gym_winbox_rdp_pipe_hijack

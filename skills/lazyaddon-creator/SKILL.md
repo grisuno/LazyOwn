@@ -145,6 +145,19 @@ tool:
     declared params for values the command NEEDS to be complete.
   - Optional static fallbacks live in a top-level `args:` mapping in the addon
     YAML (`args: {arg1: "0"}`); CLI values always win.
+  - **A declared param is NOT a runtime token.** `{myparam}` does not resolve from
+    the addon's own `params:` block (defaults are documentation only) — this is the
+    `ntlm_relay_kit {exec}` defect: it renders literally and
+    `tests/test_placeholder_coverage.py::test_addon_tokens_resolve_at_runtime` fails
+    with `offenders == []`. Replace undeclared `{token}` knobs with `{argN}` plus an
+    `args:` fallback (`args: {arg1: whoami}`).
+  - **No positional args from the loop.** When a selection
+    (`modules/selection/*.py`) proposes the addon command, the runtime appends any
+    trailing text verbatim after `execute_command` — an argparse-based script then
+    dies on the positional. Propose the bare verb (`horuseye`, not
+    `horuseye <target>`) and bind target/domain inside `execute_command` from
+    payload keys (`{rhost}`, `{domain}`); per-run input goes through `--argN` or
+    `--` free args only.
 
   ```yaml
   # template (no declaration needed)
@@ -203,6 +216,7 @@ c2_csrf_enabled c2_https_redirect c2_max_upload_size_mb c2_operator_ip_allowlist
 c2_register_limit c2_reverse_shell_password c2_trusted_proxy_count loop_beacon_handoff
 loop_windows_hyperloader
 beacon_docker_escape
+anti_analysis
 loop_blindspot_enabled loop_c2_autostart loop_deterministic loop_guard_rules
 loop_lazymode_first loop_lazymode_max_tokens loop_lazymode_max_vectors loop_lazymode_timeout
 loop_planner_temperature loop_technique_deterministic loop_triage_enabled loop_wire_capture
@@ -276,7 +290,20 @@ with a YAML `default:`. Fix it the right way:
 
 Plus these manual assertions — every one must hold:
 
-1. `enabled: true` present. 2. `name` matches `^[a-z][a-z0-9_]{0,63}$` and file is `lazyaddons/<name>.yaml`. 3. `version` is digits-and-dots. 4. `repo_url` ends with `.git` (unless archetype E, which omits `repo_url` + `install_path`). 5. No `{{`/`}}` anywhere. 6. Every `{token}` resolves from live shell params (`payload.json` ∪ `params/*.yaml`) — verify with `python3 -c "import json,yaml,glob; live=set(json.load(open('payload.json'))); [live.update((yaml.safe_load(open(f)) or {}).keys()) for f in glob.glob('params/*.yaml')]; print('cloud_region' in live)"`. 7. Every `required: true` param without `default:` exists in live params. 8. `execute_command` is the tool's primary usage, complete without free args. 9. No commas inside any single `lazycommand`/`upload_file`/`download_file` entry. 10. `description` documents first-time setup + the `assign <key>` flow (only for keys that exist) + free-args examples. 11. `install_command` is non-interactive and idempotent enough for a fresh clone. 12. `category`/`os`/`trigger` match the Step 8 tables. 13. No secrets as placeholders — env vars or free args only. 14. No branded placeholder: every token is a builtin key, a shared registry parameter, or a concept name (`url`, `target`, `profile`) — never a tool name.
+1. `enabled: true` present. 2. `name` matches `^[a-z][a-z0-9_]{0,63}$` and file is `lazyaddons/<name>.yaml`. 3. `version` is digits-and-dots. 4. `repo_url` ends with `.git` (unless archetype E, which omits `repo_url` + `install_path`). 5. No `{{`/`}}` anywhere. 6. Every `{token}` resolves from live shell params (`payload.json` ∪ `params/*.yaml`) — verify with `python3 -c "import json,yaml,glob; live=set(json.load(open('payload.json'))); [live.update((yaml.safe_load(open(f)) or {}).keys()) for f in glob.glob('params/*.yaml')]; print('cloud_region' in live)"`. 7. Every `required: true` param without `default:` exists in live params. 8. `execute_command` is the tool's primary usage, complete without free args. 9. No commas inside any single `lazycommand`/`upload_file`/`download_file` entry. 10. `description` documents first-time setup + the `assign <key>` flow (only for keys that exist) + free-args examples. 11. `install_command` is non-interactive and idempotent enough for a fresh clone. 12. `category`/`os`/`trigger` match the Step 8 tables. 13. No secrets as placeholders — env vars or free args only. 14. No branded placeholder: every token is a builtin key, a shared registry parameter, or a concept name (`url`, `target`, `profile`) — never a tool name. 15. No undeclared `{token}` knob anywhere: `{argN}` + `args:` fallback instead (assertion 6 catches this, the offenders list names the file). 16. If a loop selector will propose this addon: the command survives a verbatim trailing token — positional-argless primary usage.
+
+## Sibling catalogue: when the tool is an EDR, use `edrs/` not `lazyaddons/`
+
+EDRs follow their own zero-code contract (`edrs/README.md`,
+`modules/edr_catalog.py`): required fields `name, agent_url, agent_installer,
+install_cmd, service, verify_cmd, uninstall_cmd`; optional `manager` (Docker image
+for the operator host), `processes`, `notes`, `free_tier`; the only runtime
+placeholder is `{manager_host}` (orchestrator `edr.manager_host` or `--host`).
+Trial enrolment tokens (Falcon CID, SentinelOne SITE_TOKEN, Fleet enrollment
+token) are pasted into `install_cmd` by the operator — never payload keys. Drop
+`edrs/<name>.yaml` and `edr list` picks it up; verify with
+`python3 -c "from modules.edr_catalog import load_catalog; print(sorted(load_catalog()))"`
+(`tests/test_edr_catalog.py` covers the contract).
 
 ## Step 10 — Write and register
 

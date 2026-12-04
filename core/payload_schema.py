@@ -1963,6 +1963,20 @@ SCHEMA: dict[str, FieldSpec] = {
             category="ai",
         ),
         _spec(
+            "anti_analysis",
+            FieldKind.OPAQUE,
+            {},
+            "Beacon and CompressLoader anti-analysis contract (skip checks, jitter, VM build).",
+            long_help=(
+                "Single configuration home for the beacon stub and CompressLoader "
+                "checks: skip_debugger, skip_bios, skip_uptime, skip_ram, "
+                "pre_stage_jitter_sec, bios_blacklist, allow_vm_build and "
+                "lab_insecure_tls. The beacon addon build exports the AA_* knobs "
+                "into gen_beacon.sh; caller env wins over payload."
+            ),
+            category="c2",
+        ),
+        _spec(
             "local_llm",
             FieldKind.STRING,
             "none",

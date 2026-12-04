@@ -155,6 +155,23 @@ class LabCommandSet(LazyOwnCommandSet):
         print_msg("Use: lab start <scenario> to spin one up.")
         if not self._docker_available():
             print_warn("Docker not detected. Install Docker to use lab scenarios.")
+        self._print_external_labs()
+
+    def _print_external_labs(self):
+        """Show the labs configured through orchestrator install paths."""
+        try:
+            from modules import external_labs
+
+            lines = external_labs.render()
+        except Exception as exc:
+            print_warn(f"External lab probe failed: {exc}")
+            return
+        if not lines:
+            return
+        print_msg("\nExternal labs (lazy_orchestrator install paths):\n")
+        for line in lines:
+            print_msg(line)
+        print_msg("")
 
     def _lab_start(self, scenario: str):
         """Spin up a lab scenario container."""

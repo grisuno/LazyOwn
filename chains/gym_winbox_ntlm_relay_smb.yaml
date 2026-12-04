@@ -1,0 +1,18 @@
+name: gym_winbox_ntlm_relay_smb
+version: 1
+description: 'WinBox: NTLM relay to SMB for SAM extraction (T1550.002).'
+enabled: true
+extends: gym_winbox_chain
+tags:
+- gym
+- smb
+- windows
+- relay
+- lateral
+- credentials
+platforms:
+- windows
+defaults:
+  exploit: win_ntlm_relay_smb
+  vuln: win_ntlm_relay_smb
+  port: '445'

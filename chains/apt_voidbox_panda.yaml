@@ -1,0 +1,61 @@
+name: apt_voidbox_panda
+version: 2
+description: 'Wicked Panda (APT41, alias Barium / Winnti) emulation in the VoidBox
+  behavioural gym: ingest a Windows-host export, score the sandbox verdict,
+  and validate the Winnti-family supply-chain and webshell playbook against
+  the captured MITRE telemetry.'
+enabled: true
+tags:
+- apt
+- panda
+- apt41
+- voidbox
+- gym
+platforms:
+- windows
+defaults:
+  lhost: 127.0.0.1
+  lport: '4444'
+  port: '-'
+  exploit: ''
+  vuln: ''
+steps:
+- id: scope
+  phase: recon
+  description: Bind the gym target.
+  run: assign target {target}
+- id: status
+  phase: recon
+  description: Check that a Windows-host VoidBox export is available.
+  run: voidbox status
+  timeout: 60
+- id: ingest
+  phase: c2
+  description: Ingest the newest export into gym CTF records.
+  run: voidbox ingest --latest
+  timeout: 120
+- id: scoreboard
+  phase: postexp
+  description: Print the aggregated VoidBox scoreboard.
+  run: voidbox scoreboard
+  timeout: 60
+- id: playbook_validate
+  phase: report
+  description: Validate the Winnti-family playbook against captured MITRE telemetry.
+  run: apt_playbook validate apt41
+- id: playbook_run
+  phase: report
+  description: Emulate the Winnti-family technique set for detector scoring.
+  run: apt_playbook run apt41
+  timeout: 900
+  continue_on_error: true
+- id: sync
+  phase: report
+  description: Mirror the loop graphs into world model and objectives.
+  run: lazy_sync
+  continue_on_error: true
+- id: session
+  phase: report
+  description: Refresh the C2 session report.
+  run: create_session_json
+  continue_on_error: true

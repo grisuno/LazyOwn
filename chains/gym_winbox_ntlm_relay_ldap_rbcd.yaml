@@ -1,0 +1,19 @@
+name: gym_winbox_ntlm_relay_ldap_rbcd
+version: 1
+description: 'WinBox: NTLM relay to LDAP for RBCD takeover (T1550.002).'
+enabled: true
+extends: gym_winbox_chain
+tags:
+- gym
+- ad
+- smb
+- windows
+- relay
+- lateral
+- credentials
+platforms:
+- windows
+defaults:
+  exploit: win_ntlm_relay_ldap_rbcd
+  vuln: win_ntlm_relay_ldap_rbcd
+  port: '389'

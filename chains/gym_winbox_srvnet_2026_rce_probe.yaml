@@ -1,0 +1,17 @@
+name: gym_winbox_srvnet_2026_rce_probe
+version: 1
+description: 'WinBox: WinBox: Windows SMB srvnet.sys RCE posture probe (CVE-2026-113825).'
+enabled: true
+extends: gym_winbox_chain
+tags:
+- gym
+- smb
+- windows
+- exploit
+- apt
+platforms:
+- windows
+defaults:
+  exploit: win_srvnet_2026_rce_probe
+  vuln: win_srvnet_2026_rce_probe
+  port: '445'

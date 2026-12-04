@@ -126,6 +126,10 @@ def unseal_value(sealed: str, key: bytes | None = None) -> str:
 
     Returns:
         Decrypted plaintext string.
+
+    Raises:
+        CredentialVaultError: When the value carries the vault marker but
+            cannot be decrypted; the ciphertext is never returned as data.
     """
     if not sealed:
         return ""
@@ -133,6 +137,34 @@ def unseal_value(sealed: str, key: bytes | None = None) -> str:
     if not sealed.startswith(marker):
         return sealed
     return unseal_strict(sealed, key)
+
+
+def unseal_soft(sealed: str, key: bytes | None = None) -> str:
+    """Decrypt a sealed credential value, degrading to empty on failure.
+
+    Soft surface for file-iteration readers (credential dumps, loops over
+    ``sessions/credentials*.txt``): a single orphaned sealed line (rotated
+    or lost key) must not crash the whole command. Never degrades into the
+    ciphertext; the caller receives an empty string and a logged warning.
+
+    Args:
+        sealed: Possibly encrypted credential string.
+        key: AES key (auto-resolved if None).
+
+    Returns:
+        Decrypted plaintext string, the original plaintext when the value
+        is not sealed, or an empty string when decryption fails.
+    """
+    if not sealed:
+        return ""
+    marker = b64encode(_VAULT_MARKER).decode("ascii")
+    if not sealed.startswith(marker):
+        return sealed
+    try:
+        return unseal_strict(sealed, key)
+    except CredentialVaultError as exc:
+        log.warning("sealed value could not be decrypted (%s); skipping entry", exc)
+        return ""
 
 
 def unseal_strict(sealed: str, key: bytes | None = None) -> str:
@@ -261,6 +293,7 @@ __all__ = [
     "check_dangerous_defaults",
     "seal_value",
     "unseal_value",
+    "unseal_soft",
     "seal_payload",
     "unseal_payload",
     "rotate_aes_key",

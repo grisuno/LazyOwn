@@ -1,0 +1,21 @@
+name: heimdal
+description: 'Heimdal NEXT-GEN Endpoint Protection — trial. The agent MSI
+  installs unattended on the Windows guest with a tenant key. Paste your
+  tenant key into install_cmd, then run edr install heimdal.'
+author: LazyOwn RedTeam
+version: '1.0'
+enabled: true
+platform: windows
+free_tier: false
+agent_url: https://cdn-cloud.heimdalsecurity.com/heimdal-agent-installer.exe
+agent_installer: heimdal-agent-installer.exe
+install_cmd: C:\Windows\Temp\heimdal-agent-installer.exe /qn KEY="<paste-your-tenant-key>"
+service: HeimdallService
+processes:
+- HeimdallService.exe
+- HeimdalGuard.exe
+verify_cmd: sc query HeimdallService
+uninstall_cmd: msiexec.exe /x heimdal-agent /q
+notes: 'Detection visibility: Next-Gen AV (Signatureless engine) + Threat
+  Prevention. Trial console issues the tenant key; paste it into
+  install_cmd before edr install.'

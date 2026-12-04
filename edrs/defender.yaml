@@ -1,0 +1,24 @@
+name: defender
+description: 'Microsoft Defender for Endpoint — onboarding on a Microsoft 365
+  E5 trial. The onboarding package (ConfigSchema onboarding script) enrolls
+  the Windows guest against MDE; Defender engine is already resident in
+  Windows. Download the onboarding script from the trial MDE console,
+  paste its C: path, then run edr install defender.'
+author: LazyOwn RedTeam
+version: '1.0'
+enabled: true
+platform: windows
+free_tier: false
+agent_url: https://security.microsoft.com/onboardingdownload
+agent_installer: WindowsDefenderATPLocalOnboardingScript.cmd
+install_cmd: cmd.exe /c C:\Windows\Temp\WindowsDefenderATPLocalOnboardingScript.cmd
+service: WinDefend
+processes:
+- MsSense.exe
+- MsMpEng.exe
+verify_cmd: sc query WinDefend
+uninstall_cmd: cmd.exe /c powershell -NoProfile -Command "Set-MpPreference -DisableRealtimeMonitoring $true; Remove-Item 'C:\Program Files\Windows Defender Advanced Threat Protection' -Recurse -Force"
+notes: 'Detection visibility: MDE alerts (EDR telemetry via MsSense.exe)
+  plus the resident Defender AV engine. Onboarding script comes from the
+  MDE console (Settings > Endpoints > Onboarding); upload it to the guest
+  with winbox upload first.'

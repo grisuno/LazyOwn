@@ -1,0 +1,18 @@
+name: gym_ad_lab_ntlm_relay_smb
+version: 1
+description: 'AD lab: NTLM relay to the Samba SMB service (T1550.002).'
+enabled: true
+extends: gym_ad_lab_chain
+tags:
+- gym
+- smb
+- ad
+- relay
+- lateral
+- credentials
+platforms:
+- linux
+defaults:
+  exploit: win_ntlm_relay_smb
+  vuln: win_ntlm_relay_smb
+  port: '445'

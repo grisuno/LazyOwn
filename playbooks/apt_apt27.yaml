@@ -1,0 +1,114 @@
+apt_name: APT27
+aliases:
+- Emissary Panda
+- Double Dragon
+- Bronze Union
+- Twin Tiger
+source_urls:
+- https://www.crowdstrike.com/global-threat-report/
+- https://www.cisa.gov/news-events/cybersecurity-advisories
+description: 'APT27 (Emissary Panda / Double Dragon) is a Chinese state-sponsored
+
+  actor targeting government, defense and aerospace organizations across the
+
+  Middle East, Europe and Asia. Known for exploiting public-facing web
+
+  applications (vBulletin forums, Microsoft SharePoint), deploying the
+
+  SYSCON/backspace family of backdoors and maintaining long-term access
+
+  through cron-based persistence on Linux servers and web shells.
+
+  '
+platforms:
+- linux
+- windows
+phases:
+- name: initial_access
+  technique_id: T1190
+  technique_name: Exploit Public-Facing Application
+  description: APT27 exploits vulnerable public web applications such as vBulletin
+    and SharePoint for initial access.
+  atomic_tests:
+  - atomic_id: T1190
+    name: Exploit Public-Facing Application
+    manual: true
+  detection_hints:
+  - Unexpected POST bodies to forum or CMS endpoints
+  - Web requests with encoded exploit payloads from new geolocations
+- name: execution
+  technique_id: T1059.004
+  technique_name: Unix Shell
+  description: Command execution on Linux servers through the compromised web
+    application.
+  atomic_tests:
+  - atomic_id: T1059.004
+    name: Unix Shell
+    manual: true
+  detection_hints:
+  - Web server processes spawning /bin/sh
+  - shell history written by www-data or httpd accounts
+- name: persistence
+  technique_id: T1505.003
+  technique_name: Web Shell
+  description: Web shells planted in the web root keep persistent access alongside
+    the backdoor channel.
+  atomic_tests:
+  - atomic_id: T1505.003
+    name: Web Shell Written to Disk
+    manual: true
+  detection_hints:
+  - New .php/.jsp/.aspx files in web roots
+  - POST requests to web shells with unusual parameters
+- name: persistence
+  technique_id: T1053.003
+  technique_name: Cron
+  description: SYSCON/backspace backdoors retrieve tasks through crontab entries
+    that download staging content from the C2.
+  atomic_tests:
+  - atomic_id: T1053.003
+    name: Cron
+    manual: false
+  detection_hints:
+  - New crontab entries under user crontabs or /etc/cron.d
+  - curl or wget invoked from cron pointing at unknown hosts
+- name: credential_access
+  technique_id: T1003.008
+  technique_name: /etc/passwd and /etc/shadow
+  description: Shadow password file collection to crack service account hashes.
+  atomic_tests:
+  - atomic_id: T1003.008
+    name: /etc/passwd and /etc/shadow
+    manual: true
+  detection_hints:
+  - Unexpected reads of /etc/shadow by non-root processes
+- name: discovery
+  technique_id: T1082
+  technique_name: System Information Discovery
+  description: Host posture and privilege state checks right after foothold.
+  atomic_tests:
+  - atomic_id: T1082
+    name: System Information Discovery
+    manual: false
+  detection_hints:
+  - Bursts of uname, id and df invocations from the web shell process
+- name: collection
+  technique_id: T1005
+  technique_name: Data from Local System
+  description: Documents and configuration archives staged from the file system.
+  atomic_tests:
+  - atomic_id: T1005
+    name: Data from Local System
+    manual: true
+  detection_hints:
+  - Archive utilities (tar, zip) executed by web server accounts
+- name: exfiltration
+  technique_id: T1041
+  technique_name: Exfiltration Over C2 Channel
+  description: Staged data exits over the backdoor C2 channel.
+  atomic_tests:
+  - atomic_id: T1041
+    name: Exfiltration Over C2 Channel
+    manual: true
+  detection_hints:
+  - Long-lived encrypted connections from web server accounts

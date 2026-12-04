@@ -1,0 +1,78 @@
+name: apt_ad_kitten
+version: 2
+description: 'Charming Kitten (Fox Kitten, APT35, alias Pioneer Kitten) emulation
+  against the AD Lab Samba DC gym: LDAP enumeration, SMB share discovery,
+  user-description secret scraping, controlled password spraying and default
+  credential validation with the Fox Kitten playbook.'
+enabled: true
+tags:
+- apt
+- kitten
+- apt35
+- ad-lab
+- samba
+- gym
+platforms:
+- linux
+defaults:
+  lhost: 127.0.0.1
+  lport: '4444'
+steps:
+- id: scope
+  phase: recon
+  description: Bind the lab target.
+  run: assign target {target}
+- id: scan
+  phase: recon
+  description: Scan once and reuse the XML on later runs.
+  run: lazynmap {target}
+  skip_if_exists: sessions/scan_{target}.nmap.xml
+  timeout: 900
+- id: ldap
+  phase: discovery
+  description: LDAP domain enumeration (naming contexts and users).
+  run: python3 modules/atomic_exploit_bridge.py run --id ad_lab_ldap_enum --rhost
+    {target} --lhost {lhost} --lport {lport} --port 389 --feed
+  timeout: 120
+  continue_on_error: true
+- id: shares
+  phase: discovery
+  description: SMB share discovery (T1135).
+  run: python3 modules/atomic_exploit_bridge.py run --id ad_lab_smb_shares --rhost
+    {target} --lhost {lhost} --lport {lport} --port 445 --feed
+  timeout: 120
+  continue_on_error: true
+- id: desc_secrets
+  phase: credential_access
+  description: Secrets in user description fields (T1552.001).
+  run: python3 modules/atomic_exploit_bridge.py run --id ad_lab_user_desc_secrets
+    --rhost {target} --lhost {lhost} --lport {lport} --port 389 --feed
+  timeout: 120
+  continue_on_error: true
+- id: default_creds
+  phase: credential_access
+  description: Lab default credential validation against SMB (T1078).
+  run: python3 modules/atomic_exploit_bridge.py run --id ad_lab_default_creds --rhost
+    {target} --lhost {lhost} --lport {lport} --port 445 --feed
+  timeout: 120
+  continue_on_error: true
+- id: playbook_validate
+  phase: credential_access
+  description: Validate the Fox Kitten playbook against discovered facts.
+  run: apt_playbook validate fox_kitten
+- id: playbook_run
+  phase: credential_access
+  description: Emulate Fox Kitten appliance exploitation and access-brokering
+    tradecraft.
+  run: apt_playbook run fox_kitten
+  timeout: 900
+- id: sync
+  phase: report
+  description: Mirror the loop graphs into world model and objectives.
+  run: lazy_sync
+  continue_on_error: true
+- id: session
+  phase: report
+  description: Refresh the C2 session report.
+  run: create_session_json
+  continue_on_error: true

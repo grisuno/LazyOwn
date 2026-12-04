@@ -1,0 +1,18 @@
+name: gym_winbox_coerce_auth
+version: 1
+description: 'WinBox: Forced-authentication coercion (T1187).'
+enabled: true
+extends: gym_winbox_chain
+tags:
+- gym
+- smb
+- windows
+- coercion
+- credentials
+- lateral
+platforms:
+- windows
+defaults:
+  exploit: win_coerce_auth
+  vuln: win_coerce_auth
+  port: '445'

@@ -1,0 +1,96 @@
+apt_name: APT36
+aliases:
+- Mythic Leopard
+- Transparent Tribe
+- ProjectM
+- C-Major
+source_urls:
+- https://www.cisa.gov/news-events/cybersecurity-advisories
+- https://unit42.paloaltonetworks.com/tag/transparent-tribe/
+description: 'APT36 (Mythic Leopard / Transparent Tribe) is a Pakistan-aligned
+
+  actor focused on Indian military, government and diplomatic targets. Known
+
+  for Crimson RAT, CapraRAT and hijacked Android Trojan campaigns delivered
+
+  through spoofed mobile apps, RTF lures and spearphishing over third-party
+
+  messaging platforms.
+
+  '
+platforms:
+- windows
+- linux
+phases:
+- name: initial_access
+  technique_id: T1566.001
+  technique_name: Spearphishing Attachment
+  description: Military-themed RTF and macro documents deliver the Crimson RAT
+    loader.
+  atomic_tests:
+  - atomic_id: T1566.001
+    name: Download Phishing Attachment
+    manual: true
+  detection_hints:
+  - Documents sent to personnel in military or diplomatic mail domains
+  - Attachments named after defense paperwork or meeting invitations
+- name: defense_evasion
+  technique_id: T1036.002
+  technique_name: Right-to-Left Override
+  description: Executables disguise themselves as documents using RTLO characters.
+  atomic_tests:
+  - atomic_id: T1036.002
+    name: Right-to-Left Override
+    manual: false
+  detection_hints:
+  - Filenames containing U+202E hidden extension reversal
+- name: execution
+  technique_id: T1059.005
+  technique_name: Visual Basic
+  description: Script stages launch the Crimson RAT payload.
+  atomic_tests:
+  - atomic_id: T1059.005
+    name: Visual Basic Script Execution
+    manual: false
+  detection_hints:
+  - Script hosts executed from document or download directories
+- name: persistence
+  technique_id: T1547.001
+  technique_name: Registry Run Keys
+  description: Crimson RAT keeps itself running through autostart registry entries.
+  atomic_tests:
+  - atomic_id: T1547.001
+    name: Reg Key Run
+    manual: false
+  detection_hints:
+  - Run keys referencing executables in ProgramData or Temp
+- name: discovery
+  technique_id: T1057
+  technique_name: Process Discovery
+  description: The RAT enumerates running processes before staging collection.
+  atomic_tests:
+  - atomic_id: T1057
+    name: Process Discovery
+    manual: false
+  detection_hints:
+  - tasklist or wmi queries from RAT processes
+- name: collection
+  technique_id: T1005
+  technique_name: Data from Local System
+  description: Document stores staged for the C2 from workstations and servers.
+  atomic_tests:
+  - atomic_id: T1005
+    name: Data from Local System
+    manual: true
+  detection_hints:
+  - Bulk reads of document directories by non-user processes
+- name: exfiltration
+  technique_id: T1041
+  technique_name: Exfiltration Over C2 Channel
+  description: Collected files leave through the RAT channel.
+  atomic_tests:
+  - atomic_id: T1041
+    name: Exfiltration Over C2 Channel
+    manual: true
+  detection_hints:
+  - Encrypted sessions to low-reputation infrastructure

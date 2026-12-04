@@ -1,0 +1,38 @@
+name: horuseye_diff
+description: |
+  HorusEye retest drift — compares the fresh analysis against the previous
+  run's sessions/horuseye_findings.json: new/fixed/unchanged findings,
+  reopened attack routes and exposure change. Fails (exit 2/4) on HIGH
+  findings, reopened routes or rising exposure, so an auto_loop retest run
+  flags a fix that did not hold. Retest JSON lands at
+  sessions/horuseye_retest.json.
+
+  Severity gate is a runtime knob: horuseye_diff --arg1 critical
+  (default high). Baseline path is fixed to sessions/horuseye_findings.json
+  — the output of the horuseye addon; run that first.
+
+  Prerequisite: a fresh BloodHound collection from the retest pass in
+  sessions/ (run `bloodhound` again, then this addon).
+author: Omar Tamer
+version: "1.0"
+enabled: true
+update: true
+params: []
+os: any
+trigger: [ldap, microsoft-ds]
+category: "02. Scanning & Enumeration"
+module_type: scanner
+tool:
+  name: HorusEye Retest Diff
+  repo_url: https://github.com/Omar-tamerr/HorusEye.git
+  install_path: external/.exploit/HorusEye
+  execute_command: >-
+    mkdir -p ../../../sessions/bloodhound &&
+    for z in ../../../sessions/*{domain}*.zip; do [ -e "$z" ] && unzip -oq "$z" -d ../../../sessions/bloodhound; done;
+    python3 horuseye.py --bloodhound ../../../sessions/bloodhound
+    --domain {domain} --dc {rhost}
+    --diff ../../../sessions/horuseye_findings.json
+    --json ../../../sessions/horuseye_retest.json
+    --fail-on {arg1}
+  args:
+    arg1: "high"

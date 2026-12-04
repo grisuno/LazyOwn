@@ -1,0 +1,16 @@
+name: gym_winbox_alpc_2026_privesc
+version: 1
+description: 'WinBox: WinBox: Windows ALPC SYSTEM privesc check (CVE-2026-85880).'
+enabled: true
+extends: gym_winbox_chain
+tags:
+- gym
+- windows
+- privesc
+- apt
+platforms:
+- windows
+defaults:
+  exploit: win_alpc_2026_privesc
+  vuln: win_alpc_2026_privesc
+  port: '0'

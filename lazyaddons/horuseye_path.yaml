@@ -1,0 +1,35 @@
+name: horuseye_path
+description: |
+  HorusEye attack-path planning — prints the shortest route from a foothold
+  to Domain Admin (or --target) as an ordered step list with the command for
+  each hop, plus remediation options that break every route, and writes the
+  Markdown plan (Mermaid diagrams) to sessions/horuseye_path.md.
+
+  Default run plans from any domain user; pass the foothold as a runtime
+  argument: horuseye_path --arg1 'bob@corp.local'. Required access the
+  plan must never propose to cut goes as free args after a --:
+  horuseye_path --arg1 bob@corp.local -- --keep 'JDOE@CORP.LOCAL->HELPDESK@CORP.LOCAL'.
+
+  Prerequisite: horuseye addon run first (BloodHound export under
+  sessions/bloodhound) so both read the same collection.
+author: Omar Tamer
+version: "1.0"
+enabled: true
+update: true
+params: []
+os: any
+trigger: [ldap, microsoft-ds, kerberos-sec]
+category: "02. Scanning & Enumeration"
+module_type: scanner
+tool:
+  name: HorusEye Attack Paths
+  repo_url: https://github.com/Omar-tamerr/HorusEye.git
+  install_path: external/.exploit/HorusEye
+  execute_command: >-
+    mkdir -p ../../../sessions/bloodhound &&
+    for z in ../../../sessions/*{domain}*.zip; do [ -e "$z" ] && unzip -oq "$z" -d ../../../sessions/bloodhound; done;
+    python3 horuseye.py --bloodhound ../../../sessions/bloodhound
+    --domain {domain} --dc {rhost} --graph --max-paths {arg1}
+    --markdown ../../../sessions/horuseye_path.md
+  args:
+    arg1: "5"

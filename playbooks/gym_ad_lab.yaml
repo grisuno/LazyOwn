@@ -143,3 +143,43 @@ vulnerabilities:
   confidence: 0.8
   exploit: ad_lab_dcsync_validation
   chain: gym_ad_lab_dcsync_validation
+- id: win_coerce_auth
+  name: Forced-authentication coercion against the Samba DC
+  cve: ''
+  mitre: T1187
+  port: '445'
+  service: smb
+  severity: high
+  confidence: 0.7
+  exploit: win_coerce_auth
+  chain: gym_ad_lab_coerce_auth
+- id: win_ntlm_relay_smb
+  name: NTLM relay to the Samba SMB service (capture-then-relay)
+  cve: ''
+  mitre: T1550.002
+  port: '445'
+  service: smb
+  severity: critical
+  confidence: 0.6
+  exploit: win_ntlm_relay_smb
+  chain: gym_ad_lab_ntlm_relay_smb
+- id: win_asreproast_anon
+  name: Credential-less AS-REP roasting over anonymous LDAP
+  cve: ''
+  mitre: T1558.004
+  port: '389'
+  service: ldap
+  severity: high
+  confidence: 0.6
+  exploit: win_asreproast_anon
+  chain: gym_ad_lab_asreproast_anon
+- id: win_lazycreds_spray
+  name: Frequency-ranked lazycreds spray against SMB and WinRM surfaces
+  cve: ''
+  mitre: T1110.003
+  port: '445'
+  service: smb
+  severity: high
+  confidence: 0.6
+  exploit: win_lazycreds_spray
+  chain: gym_ad_lab_lazycreds_spray

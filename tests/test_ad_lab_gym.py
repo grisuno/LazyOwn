@@ -24,6 +24,10 @@ VECTOR_IDS = (
     "ad_gmsa_enum",
     "ad_delegation_enum",
     "ad_dcsync_validation",
+    "win_coerce_auth",
+    "win_ntlm_relay_smb",
+    "win_asreproast_anon",
+    "win_lazycreds_spray",
 )
 
 

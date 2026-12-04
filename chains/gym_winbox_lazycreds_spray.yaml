@@ -1,0 +1,17 @@
+name: gym_winbox_lazycreds_spray
+version: 1
+description: 'WinBox: Frequency-ranked lazycreds spray (T1110.003).'
+enabled: true
+extends: gym_winbox_chain
+tags:
+- gym
+- smb
+- windows
+- credentials
+- creds
+platforms:
+- windows
+defaults:
+  exploit: win_lazycreds_spray
+  vuln: win_lazycreds_spray
+  port: '5985'

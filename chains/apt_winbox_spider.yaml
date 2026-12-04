@@ -1,0 +1,117 @@
+name: apt_winbox_spider
+version: 2
+description: 'Scattered Spider (UNC3944, alias Octo Tempest / Muddled Libra)
+  emulation against the WinBox Windows gym: name-resolution poisoning probes,
+  coercion discovery, valid-account access, hands-on-keyboard VNC capture and
+  the living-off-the-land playbook emulation.'
+enabled: true
+tags:
+- apt
+- spider
+- unc3944
+- windows
+- winbox
+- gym
+platforms:
+- windows
+defaults:
+  playbook: scattered_spider
+  lhost: 127.0.0.1
+  lport: '4444'
+steps:
+- id: scope
+  phase: recon
+  description: Bind the gym target.
+  run: assign target {target}
+- id: vm_up
+  phase: recon
+  description: Ensure the WinBox lab VM is running (full idempotent bootstrap).
+  run: winbox up
+  timeout: 3600
+- id: bind
+  phase: recon
+  description: Mirror the lab VM address into rhost.
+  run: winbox resolve
+  capture_regex: '(?P<vm_ip>\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})'
+- id: bind_rhost
+  phase: recon
+  description: Point rhost at the lab VM when the operator left it empty.
+  run: assign rhost {vm_ip}
+  when: not rhost
+  continue_on_error: true
+- id: scan
+  phase: recon
+  description: Service scan once and reuse the XML on later runs.
+  run: lazynmap {target}
+  skip_if_exists: sessions/scan_{target}.nmap.xml
+  timeout: 900
+- id: smb_enum
+  phase: discovery
+  description: SMB enumeration and share mapping (T1135).
+  run: python3 modules/atomic_exploit_bridge.py run --id winbox_smb_enum --rhost
+    {target} --lhost {lhost} --lport {lport} --port 445 --feed
+  timeout: 180
+  continue_on_error: true
+- id: llmnr_probe
+  phase: discovery
+  description: LLMNR name-resolution exposure probe (T1557.001).
+  run: python3 modules/atomic_exploit_bridge.py run --id win_llmnr_probe --rhost
+    {target} --lhost {lhost} --lport {lport} --port 5355 --feed
+  timeout: 120
+  continue_on_error: true
+- id: coercion_probe
+  phase: discovery
+  description: Remote SMB coercion surface discovery (T1557.001).
+  run: python3 modules/atomic_exploit_bridge.py run --id win_coercer_scan --rhost
+    {target} --lhost {lhost} --lport {lport} --port 445 --feed
+  timeout: 240
+  continue_on_error: true
+- id: winrm_access
+  phase: initial_access
+  description: WinRM valid account access (T1021.006 and T1078).
+  run: python3 modules/atomic_exploit_bridge.py run --id winbox_winrm_valid_accounts
+    --rhost {target} --lhost {lhost} --lport {lport} --port 5985 --feed
+  timeout: 180
+  continue_on_error: true
+- id: system_exec
+  phase: execution
+  description: Guest-agent command execution proof as SYSTEM (T1569).
+  run: winbox exec --timeout 120 whoami
+  timeout: 180
+- id: account_discovery
+  phase: discovery
+  description: Local account inventory inside the session (T1087.001).
+  run: winbox exec --timeout 120 net user
+  timeout: 180
+  continue_on_error: true
+- id: playbook_validate
+  phase: credential_access
+  description: Validate the Scattered Spider playbook against discovered facts.
+  run: apt_playbook validate scattered_spider
+- id: playbook_run
+  phase: credential_access
+  description: Emulate living-off-the-land credential access and persistence.
+  run: apt_playbook run scattered_spider
+  timeout: 900
+- id: eventlogs
+  phase: report
+  description: Collect what the guest logged about the run (hygiene evidence).
+  run: winbox eventlogs --since 1h --max 50
+  timeout: 120
+  continue_on_error: true
+- id: sync
+  phase: report
+  description: Mirror the loop graphs into world model and objectives.
+  run: lazy_sync
+  continue_on_error: true
+- id: session
+  phase: report
+  description: Refresh the C2 session report.
+  run: create_session_json
+  continue_on_error: true
+- id: snapshot
+  phase: report
+  description: Snapshot the guest for rollback after the engagement.
+  run: winbox snapshot post-engagement
+  timeout: 600
+  continue_on_error: true

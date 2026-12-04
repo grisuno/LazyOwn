@@ -34,7 +34,7 @@ import cmd2
 
 import utils as _lazy_utils
 from cli.commands._base import LazyOwnCommandSet
-from core.credential_vault import unseal_value
+from core.credential_vault import unseal_soft
 from modules.bloodhound_ingest import ingest_changed_bloodhound_zips, snapshot_zip_state
 from utils import (
     CYAN,
@@ -878,7 +878,16 @@ class ScanMigratedCommandSet(LazyOwnCommandSet):
             with open(path_cred) as file:
                 for file_line in file:
                     user, _, raw_passwd = file_line.partition(":")
-                    passwd = unseal_value(raw_passwd.strip())
+                    user = user.strip()
+                    passwd = unseal_soft(raw_passwd.strip())
+                    if not user or not passwd:
+                        if raw_passwd.strip():
+                            print_warn(
+                                f"    [!] credentials line for '{user or '?'}' skipped: sealed value "
+                                "cannot be decrypted (sessions/key.aes rotated); re-add it as "
+                                "user:password or remove the line"
+                            )
+                        continue
                     dc = self.ask(f"    [!] enter DC subdomain example dc01: (Default: {subdomain})", subdomain)
 
                     if dc:

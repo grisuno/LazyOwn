@@ -1,0 +1,16 @@
+name: gym_ad_lab_asreproast_anon
+version: 1
+description: 'AD lab: Credential-less AS-REP roasting (T1558.004).'
+enabled: true
+extends: gym_ad_lab_chain
+tags:
+- gym
+- ad
+- credentials
+- creds
+platforms:
+- linux
+defaults:
+  exploit: win_asreproast_anon
+  vuln: win_asreproast_anon
+  port: '389'

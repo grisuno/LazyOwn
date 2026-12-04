@@ -1,0 +1,101 @@
+name: apt_winbox_kitten
+version: 2
+description: 'Magnificent Kitten (APT33, alias Elfin / Refined Kitten) emulation
+  against the WinBox Windows gym: RDP and WinRM valid-account access, exploit
+  sweep, defense posture review and wiper playbook emulation with rollback
+  snapshot.'
+enabled: true
+tags:
+- apt
+- kitten
+- apt33
+- windows
+- winbox
+- gym
+platforms:
+- windows
+defaults:
+  playbook: apt33
+  lhost: 127.0.0.1
+  lport: '4444'
+steps:
+- id: scope
+  phase: recon
+  description: Bind the gym target.
+  run: assign target {target}
+- id: vm_up
+  phase: recon
+  description: Ensure the WinBox lab VM is running (full idempotent bootstrap).
+  run: winbox up
+  timeout: 3600
+- id: bind
+  phase: recon
+  description: Mirror the lab VM address into rhost.
+  run: winbox resolve
+  capture_regex: '(?P<vm_ip>\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})'
+- id: bind_rhost
+  phase: recon
+  description: Point rhost at the lab VM when the operator left it empty.
+  run: assign rhost {vm_ip}
+  when: not rhost
+  continue_on_error: true
+- id: scan
+  phase: recon
+  description: Service scan once and reuse the XML on later runs.
+  run: lazynmap {target}
+  skip_if_exists: sessions/scan_{target}.nmap.xml
+  timeout: 900
+- id: rdp_probe
+  phase: discovery
+  description: RDP fingerprint and NLA posture probe (T1021.001).
+  run: python3 modules/atomic_exploit_bridge.py run --id winbox_rdp_probe --rhost
+    {target} --lhost {lhost} --lport {lport} --port 3389 --feed
+  timeout: 180
+  continue_on_error: true
+- id: winrm_access
+  phase: initial_access
+  description: WinRM valid account access (T1021.006 and T1078).
+  run: python3 modules/atomic_exploit_bridge.py run --id winbox_winrm_valid_accounts
+    --rhost {target} --lhost {lhost} --lport {lport} --port 5985 --feed
+  timeout: 180
+  continue_on_error: true
+- id: sweep
+  phase: initial_access
+  description: YAML exploit sweep from scan triggers (T1190).
+  run: atomic_exploit
+  timeout: 600
+- id: guest_exec
+  phase: execution
+  description: Guest-agent command execution proof (T1569).
+  run: winbox exec --timeout 120 whoami
+  timeout: 180
+- id: posture
+  phase: defense_evasion
+  description: Report Defender and HVCI posture before impact testing (T1518.001).
+  run: winbox av status
+  timeout: 180
+- id: playbook_validate
+  phase: credential_access
+  description: Validate the Magnificent Kitten playbook against discovered facts.
+  run: apt_playbook validate apt33
+- id: playbook_run
+  phase: credential_access
+  description: Emulate PowerShell staging, LSASS dumping and SMB propagation.
+  run: apt_playbook run apt33
+  timeout: 900
+- id: sync
+  phase: report
+  description: Mirror the loop graphs into world model and objectives.
+  run: lazy_sync
+  continue_on_error: true
+- id: session
+  phase: report
+  description: Refresh the C2 session report.
+  run: create_session_json
+  continue_on_error: true
+- id: snapshot
+  phase: report
+  description: Snapshot the guest for rollback after the engagement.
+  run: winbox snapshot post-engagement
+  timeout: 600
+  continue_on_error: true

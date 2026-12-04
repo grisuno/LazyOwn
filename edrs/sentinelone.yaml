@@ -1,0 +1,23 @@
+name: sentinelone
+description: 'SentinelOne Singularity agent — trial. The agent MSI installs
+  unattended on the Windows guest with a site token from the trial console.
+  Paste your site token into install_cmd, then run edr install sentinelone.'
+author: LazyOwn RedTeam
+version: '1.0'
+enabled: true
+platform: windows
+free_tier: false
+agent_url: https://your-trial-console.sentinelone.net/api/v2/agents/installer
+agent_installer: sentinel-agent.msi
+install_cmd: msiexec.exe /i C:\Windows\Temp\sentinel-agent.msi /q SITE_TOKEN="<paste-your-site-token>"
+service: SentinelAgent
+processes:
+- SentinelAgent.exe
+- SentinelServiceHost.exe
+- SentinelStaticEngine.exe
+verify_cmd: sc query SentinelAgent
+uninstall_cmd: msiexec.exe /x sentinel-agent /q
+notes: 'Detection visibility: static AI, behavioral AI, Storyline process
+  lineage. The installer MSI must be downloaded from your trial console
+  (agent installer wizard); agent_url is the console path. Uninstall
+  typically needs the console anti-tamper password.'

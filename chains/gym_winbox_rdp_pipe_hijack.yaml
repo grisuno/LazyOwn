@@ -1,0 +1,17 @@
+name: gym_winbox_rdp_pipe_hijack
+version: 1
+description: 'WinBox: WinBox: RDP named-pipe session hijack check (CVE-2022-21893/24533).'
+enabled: true
+extends: gym_winbox_chain
+tags:
+- gym
+- rdp
+- lateral
+- windows
+- apt
+platforms:
+- windows
+defaults:
+  exploit: win_rdp_pipe_hijack
+  vuln: win_rdp_pipe_hijack
+  port: '3389'

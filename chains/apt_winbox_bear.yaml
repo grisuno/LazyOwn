@@ -1,0 +1,100 @@
+name: apt_winbox_bear
+version: 2
+description: 'Fancy Bear (APT28, alias Strontium / Sofacy / PawnStorm) emulation
+  against the WinBox Windows gym: SMB/RDP mapping, exploit sweep, SYSTEM
+  execution, credential dumping and lateral-movement playbook emulation with
+  event-log evidence.'
+enabled: true
+tags:
+- apt
+- bear
+- apt28
+- windows
+- winbox
+- gym
+platforms:
+- windows
+defaults:
+  playbook: apt28
+  lhost: 127.0.0.1
+  lport: '4444'
+steps:
+- id: scope
+  phase: recon
+  description: Bind the gym target.
+  run: assign target {target}
+- id: vm_up
+  phase: recon
+  description: Ensure the WinBox lab VM is running (full idempotent bootstrap).
+  run: winbox up
+  timeout: 3600
+- id: bind
+  phase: recon
+  description: Mirror the lab VM address into rhost.
+  run: winbox resolve
+  capture_regex: '(?P<vm_ip>\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})'
+- id: bind_rhost
+  phase: recon
+  description: Point rhost at the lab VM when the operator left it empty.
+  run: assign rhost {vm_ip}
+  when: not rhost
+  continue_on_error: true
+- id: scan
+  phase: recon
+  description: Service scan once and reuse the XML on later runs.
+  run: lazynmap {target}
+  skip_if_exists: sessions/scan_{target}.nmap.xml
+  timeout: 900
+- id: smb_map
+  phase: discovery
+  description: SMB and RDP fingerprint (T1087.001 over network enumeration).
+  run: nmap -Pn -sV -p445,139,3389 --script smb-os-discovery.nse,rdp-ntlm-info {target}
+  timeout: 300
+- id: smb_enum
+  phase: discovery
+  description: SMB enumeration and share mapping (T1135).
+  run: python3 modules/atomic_exploit_bridge.py run --id winbox_smb_enum --rhost
+    {target} --lhost {lhost} --lport {lport} --port 445 --feed
+  timeout: 180
+  continue_on_error: true
+- id: sweep
+  phase: initial_access
+  description: YAML exploit sweep from scan triggers (T1190).
+  run: atomic_exploit
+  timeout: 600
+- id: guest_exec
+  phase: execution
+  description: Guest-agent command execution proof (T1569).
+  run: winbox exec --timeout 120 whoami
+  timeout: 180
+- id: playbook_validate
+  phase: credential_access
+  description: Validate the Fancy Bear playbook against discovered facts.
+  run: apt_playbook validate apt28
+- id: playbook_run
+  phase: credential_access
+  description: Emulate LSASS dumping, run-key persistence and SMB propagation.
+  run: apt_playbook run apt28
+  timeout: 900
+- id: eventlogs
+  phase: report
+  description: Collect what the guest logged about the run (hygiene evidence).
+  run: winbox eventlogs --since 1h --max 50
+  timeout: 120
+  continue_on_error: true
+- id: sync
+  phase: report
+  description: Mirror the loop graphs into world model and objectives.
+  run: lazy_sync
+  continue_on_error: true
+- id: session
+  phase: report
+  description: Refresh the C2 session report.
+  run: create_session_json
+  continue_on_error: true
+- id: snapshot
+  phase: report
+  description: Snapshot the guest for rollback after the engagement.
+  run: winbox snapshot post-engagement
+  timeout: 600
+  continue_on_error: true

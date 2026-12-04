@@ -21,6 +21,21 @@ _CAPABILITIES: dict[str, dict[str, object]] = {
         "requires_tty": True,
         "fallback": "nmap -Pn -sT -sV -p 21,22,23,25,80,111,445,1433,2121,2375,2376,3389,3306,5432,5900,5985,6000,8009",
     },
+    "responder": {
+        "requires_root": True,
+        "requires_tty": False,
+        "fallback": "timeout 45 tcpdump -nn -c 40 'udp port 5355 or udp port 137'",
+    },
+    "impacket-ntlmrelayx": {
+        "requires_root": True,
+        "requires_tty": False,
+        "fallback": "timeout 60 impacket-ntlmrelayx --help 2>&1 | head -20",
+    },
+    "mitm6": {
+        "requires_root": True,
+        "requires_tty": False,
+        "fallback": "nmap -6 -T4 -Pn -p 389,445",
+    },
 }
 
 
@@ -74,5 +89,8 @@ def downgrade_for_unattended(command: str, target: str = "") -> tuple[str, str]:
     except (ValueError, IndexError):
         args = []
     host = target or next((arg for arg in args if not arg.startswith("-")), "")
-    rewritten = f"{fallback} -oA sessions/scan_{host}.nmap {host}".strip()
+    if fallback.split()[0] in ("nmap", "masscan", "rustscan"):
+        rewritten = f"{fallback} -oA sessions/scan_{host}.nmap {host}".strip()
+    else:
+        rewritten = fallback
     return rewritten, f"{verb} needs root/tty; unattended downgrade to {fallback.split()[0]}"

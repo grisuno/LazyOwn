@@ -128,6 +128,88 @@ exploit into a multiplexed session usable by emulation; without it the exploit c
 sweep but never emulate. Confidence above 0.7 without a proven run is a violation of
 the no-guessing rule.
 
+Product-matching lessons that cost a debug round:
+
+- `match_score` (modules/atomic_exploit/ranking.py) filters by `products` BEFORE the
+  service token match: every declared product must appear in the scan combo string.
+  nmap product strings do NOT contain vendor words like `windows`, `activedirectory`
+  or `winbox` — a spec with `products: [windows]` matches almost nothing. When the
+  service name is the real targeting signal, set `products: []` and `versions: []`
+  and let `services` + `platforms` do the work (the `win_*` relay/CVE family works
+  this way).
+- `rank()` reads the nmap-XML row key `service["name"]` (the XML `name=` attribute),
+  not `service["service"]`. Test inputs must use `{"name": ..., "port": ...}` or the
+  sweep silently returns product-only matches.
+- `services: [all]` bypasses the service-name check (matches any service) — use it
+  only for agent-based probes (winbox-agent) and posture specs; the platform filter
+  still applies.
+- A plain YAML scalar must not contain `: ` (breaks the parser into a dict). In
+  inline python writers, build dict literals with `dict(k=v)`, never `{'k': v}`.
+
+## Gym wiring (index + per-vector chains)
+
+A gym vector is three files, never one:
+
+1. `exploits/<id>.yaml` — the technique spec (File 3).
+2. `chains/gym_<gym>_<vector>.yaml` — a six-line chain that `extends:` the gym base
+   (`gym_winbox_chain`, `gym_ad_lab_chain`, ...) and only pins `defaults:`
+   `{exploit, vuln, port}` plus `tags:`. The base provides vm-up/scan/bridge steps.
+3. One `- id:` row in `playbooks/gym_<gym>.yaml` under `vulnerabilities:` binding
+   `exploit:` and `chain:` to those ids.
+
+Tags decide when the autonomous loop proposes the chain — they are a vocabulary, not
+free text:
+
+- Service tokens copied from the nmap name (`smb`, `ldap`, `winrm`, `rdp`,
+  `https`, `kerberos-sec`): a chain only scores when a discovered service matches,
+  with aliases (`microsoft-ds` -> smb, `kerberos-sec`/`ldap` -> ad).
+- Phase-affinity tokens so a phase wants it: `cred` wants `{credentials, ad, creds}`,
+  `lateral` wants `{ad, lateral, smb, winbox}`, `exploit` wants
+  `{web, http, exploit, ad}`, `postexp` wants `{persistence, exfil, apt}`.
+- `gym` + platform token always.
+
+Check the surfacing, not just the load:
+
+```bash
+python3 - <<'EOF'
+from modules.chain_registry import load_all
+from modules.chain_match import best_chain
+from modules.atomic_exploit import ranking
+print(best_chain(phase="exploit", os_hint="windows", services=["ldap","kerberos-sec"]))
+print(best_chain(phase="lateral", os_hint="windows", services=["ms-wbt-server","rdp"]))
+svcs = [{"address":"1","port":"445","name":"microsoft-ds","product":"Samba","version":"4.13"}]
+ids = [r["id"] for r in ranking.rank(svcs, exploits_dir="exploits", os_hint="windows")]
+print([i for i in ids if i.startswith("win_")])
+EOF
+```
+
+Windows-gym count contracts: `tests/test_winbox_gym.py` hard-codes the catalogue
+size in `test_summary_shape` (`summary()["vulnerabilities"]`) and
+`test_run_matrix_dry_run` (`len(result["runs"])`) — update both numbers when the
+index grows. `tests/test_ad_lab_gym.py` checks `len(VECTOR_IDS)` — append the new
+ids to that tuple. `winbox_gym.validate_matrix()` must stay `[]`.
+
+Observational gyms (VoidBox) ingest exports and index entries declare
+`evidence_keys`; the scoreboard invariant `captured == total` means every index
+entry MUST be capturable from the export evidence. A posture/probe vector without
+`evidence_keys` is kept as exploit + chain only — never indexed, or the invariant
+breaks (this cost a debug round).
+
+AD-lab reality check: the Samba DC does not exhibit Windows CVEs. Windows-component
+probe specs (LDAP/Schannel/srvnet/Kerberos 2026 family) belong to the WinBox gym
+only; the ad-lab index takes cred-less AD vectors (relay/coerce/roast/spray) whose
+binaries genuinely target Samba.
+
+## Other wiring surfaces (one contract each)
+
+| Surface | File | Lesson |
+|---------|------|--------|
+| Loop verb surface | `config/verbs.yaml` via `modules.verb_catalog.set_enabled(name, True)` | 1002 verbs ship off; enable curated killchain verbs in bulk, run `tests/test_verb_catalog.py` after. |
+| EDR catalogue | `edrs/<name>.yaml` | Zero-code: `name, agent_url, agent_installer, install_cmd, service, verify_cmd, uninstall_cmd` required; only `{manager_host}` placeholder; trial tokens are pasted into `install_cmd` by the operator (secrets never travel as payload keys). Check with `modules.edr_catalog.load_catalog()`. |
+| Loop selector | `modules/selection/<name>.py` + one entry in `modules/selection/registry.py` cascade | Proposed commands must take NO positional free args: the loop appends text verbatim after `execute_command` and argparse scripts reject it — bind target/domain via payload keys inside the addon instead. Progression patterns off `ctx.exclude` taken-verbs (bloodhound -> horuseye -> horuseye_diff). Verify with `propose_next(SelectionContext(...))`. |
+| Handoff guidance | `modules/lazy_handoff.py` fallback branch | Delivery alternatives for non-lab Windows targets are one `tlog` line in the not-the-lab-VM branch, referencing the exploit id. |
+| Builtin payload key | 4 places | `params/extended.yaml`, `core/payload_schema.py` `_spec(...)`, `lazyc2/addon_creator.py` `payload_placeholders`, `skills/lazyaddon-creator/SKILL.md` key list — all four or `test_placeholder_coverage` fails. |
+
 ## One-shot self-check (run before declaring done)
 
 ```bash
@@ -140,7 +222,9 @@ python3 -m pytest tests/test_placeholder_coverage.py -q
 
 All four must pass. A failing chain file never loads: the loop silently loses the
 path; the bridge refuses the exploit; the playbook engine warns and skips the file.
-Do not paper over schema errors with defaults — fix the YAML.
+Do not paper over schema errors with defaults — fix the YAML. Then run the gym
+wiring checks above and the count-contract tests
+(`test_winbox_gym.py`, `test_ad_lab_gym.py`, `test_chain_registry.py`).
 
 ## Completion contract
 

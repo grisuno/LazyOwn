@@ -1,0 +1,52 @@
+name: gym_voidbox_anti_analysis
+version: 1
+description: 'VoidBox: sandbox-evasion posture probe over the anti_analysis contract
+  and the GYM_INSTALL_PATH export directory (T1497).'
+enabled: true
+tags:
+- gym
+- voidbox
+- analysis
+- evasion
+platforms:
+- windows
+defaults:
+  lhost: 127.0.0.1
+  lport: '4444'
+  port: '-'
+  exploit: voidbox_anti_analysis_probe
+  vuln: voidbox_anti_analysis_probe
+steps:
+- id: status
+  phase: recon
+  description: Check that a Windows-host VoidBox export is available.
+  run: voidbox status
+  timeout: 60
+- id: probe
+  phase: exploit
+  description: Run the anti-analysis posture probe and stamp the evidence artefact.
+  run: python3 modules/atomic_exploit_bridge.py run --id voidbox_anti_analysis_probe
+    --rhost {target} --lhost {lhost} --lport {lport} --port 0 --feed
+  timeout: 120
+  continue_on_error: true
+- id: ingest
+  phase: c2
+  description: Ingest the newest export into gym CTF records.
+  run: voidbox ingest --latest
+  timeout: 120
+  continue_on_error: true
+- id: scoreboard
+  phase: postexp
+  description: Print the aggregated VoidBox scoreboard.
+  run: voidbox scoreboard
+  timeout: 60
+- id: sync
+  phase: report
+  description: Mirror the loop graphs into world model and objectives.
+  run: lazy_sync
+  continue_on_error: true
+- id: session
+  phase: report
+  description: Refresh the C2 session report.
+  run: create_session_json
+  continue_on_error: true

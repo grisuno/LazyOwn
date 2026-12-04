@@ -1,0 +1,18 @@
+name: gym_winbox_kerberos_replay_2026
+version: 1
+description: 'WinBox: WinBox: Windows Kerberos capture-replay posture probe (CVE-2026-69676).'
+enabled: true
+extends: gym_winbox_chain
+tags:
+- gym
+- credentials
+- ad
+- windows
+- exploit
+- apt
+platforms:
+- windows
+defaults:
+  exploit: win_kerberos_replay_2026
+  vuln: win_kerberos_replay_2026
+  port: '88'

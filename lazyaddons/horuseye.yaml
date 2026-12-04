@@ -1,0 +1,41 @@
+name: horuseye
+description: |
+  HorusEye — turn the AD data LazyOwn already collects into an ordered,
+  evidence-backed attack/fix report. Unzips every BloodHound collection
+  from sessions/ into sessions/bloodhound, then runs the full analysis
+  (13 misconfiguration classes, domain exposure, choke points) and writes
+  the offline explorer, JSON and CSV to sessions/.
+
+  First-time setup: the first run clones Omar-tamerr/HorusEye into
+  external/.exploit/HorusEye and pip-installs its requirements (rich).
+
+  Prerequisite data: run `bloodhound` in the LazyOwn shell first (writes
+  sessions/<...>.zip). Optional extra inputs passed as free args, appended
+  verbatim: --certipy sessions/certipy.json, --nxc sessions/nxc.txt,
+  --ldap sessions/ldapdump/.
+
+  Attack-path planning lives in the horuseye_path addon; retest drift in
+  horuseye_diff. Example: horuseye --certipy sessions/certipy.json
+author: Omar Tamer
+version: "1.0"
+enabled: true
+update: true
+params: []
+os: any
+trigger: [ldap, microsoft-ds, kerberos-sec, kpasswd5, domain]
+category: "02. Scanning & Enumeration"
+module_type: scanner
+tool:
+  name: HorusEye
+  repo_url: https://github.com/Omar-tamerr/HorusEye.git
+  install_path: external/.exploit/HorusEye
+  install_command: >-
+    (pip install -r requirements.txt || pip install -r requirements.txt --break-system-packages)
+  execute_command: >-
+    mkdir -p ../../../sessions/bloodhound &&
+    for z in ../../../sessions/*{domain}*.zip; do [ -e "$z" ] && unzip -oq "$z" -d ../../../sessions/bloodhound; done;
+    python3 horuseye.py --bloodhound ../../../sessions/bloodhound
+    --domain {domain} --dc {rhost}
+    --explorer ../../../sessions/horuseye_report.html
+    --json ../../../sessions/horuseye_findings.json
+    --csv ../../../sessions/horuseye_findings.csv

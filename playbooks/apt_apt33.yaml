@@ -1,0 +1,87 @@
+apt_name: APT33
+aliases:
+- Magnificent Kitten
+- Refined Kitten
+- Elfin
+source_urls:
+- https://www.cisa.gov/news-events/cybersecurity-advisories
+- https://www.secureworks.com/research/threat-profile-apt33
+description: 'APT33 (Magnificent Kitten / Elfin) is an Iranian government-aligned
+
+  actor targeting aviation, energy and defense sectors. Known for spearphishing
+
+  campaigns, exploitation of Citrix and file-transfer appliances, and the 2016
+
+  to 2017 deployment of the Shamoon wiper through stolen legitimate credentials
+
+  and internal SMB propagation.
+
+  '
+platforms:
+- windows
+phases:
+- name: initial_access
+  technique_id: T1566.001
+  technique_name: Spearphishing Attachment
+  description: Aviation and energy organizations receive document lures delivering
+    custom implants.
+  atomic_tests:
+  - atomic_id: T1566.001
+    name: Download Phishing Attachment
+    manual: true
+  detection_hints:
+  - Documents from suppliers of the aviation supply chain
+  - Macro-enabled files invoking PowerShell downloaders
+- name: initial_access
+  technique_id: T1190
+  technique_name: Exploit Public-Facing Application
+  description: Edge and remote-access appliances (Citrix, VPN gateways) exploited
+    for entry.
+  atomic_tests:
+  - atomic_id: T1190
+    name: Exploit Public-Facing Application
+    manual: true
+  detection_hints:
+  - Exploit-class traffic against appliance login or RPC endpoints
+- name: execution
+  technique_id: T1059.001
+  technique_name: PowerShell
+  description: Encoded PowerShell downloaders fetch the second-stage implants.
+  atomic_tests:
+  - atomic_id: T1059.001
+    name: Encoded PowerShell Command
+    manual: false
+  detection_hints:
+  - Base64 PowerShell spawn from office applications
+- name: credential_access
+  technique_id: T1003.001
+  technique_name: LSASS Memory
+  description: Credentials dumped from memory for reuse across the estate.
+  atomic_tests:
+  - atomic_id: T1003.001
+    name: Dump LSASS.exe Memory
+    manual: true
+  detection_hints:
+  - Handle access to lsass.exe from unexpected processes
+- name: lateral_movement
+  technique_id: T1021.002
+  technique_name: SMB/Windows Admin Shares
+  description: The wiper module travels through internal admin shares.
+  atomic_tests:
+  - atomic_id: T1021.002
+    name: SMB/Windows Admin Shares
+    manual: true
+  detection_hints:
+  - PsExec or service creation over SMB between workstations (Event ID 7045)
+- name: impact
+  technique_id: T1485
+  technique_name: Data Destruction
+  description: Shamoon-style wiper rewrites disk boot records and destroys files
+    across the fleet.
+  atomic_tests:
+  - atomic_id: T1485
+    name: Wipe Disk
+    manual: true
+  detection_hints:
+  - Raw disk writes from non-backup processes
+  - Mass file deletion followed by service termination

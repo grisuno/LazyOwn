@@ -1,0 +1,16 @@
+name: gym_winbox_updatestack_2026_privesc
+version: 1
+description: 'WinBox: WinBox: Windows Update Stack SYSTEM privesc check (CVE-2026-81963).'
+enabled: true
+extends: gym_winbox_chain
+tags:
+- gym
+- windows
+- privesc
+- apt
+platforms:
+- windows
+defaults:
+  exploit: win_updatestack_2026_privesc
+  vuln: win_updatestack_2026_privesc
+  port: '0'

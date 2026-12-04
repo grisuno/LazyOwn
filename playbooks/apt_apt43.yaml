@@ -1,0 +1,110 @@
+apt_name: APT43
+aliases:
+- Kimsuky
+- STOLEN COBALT
+- Thallium
+- Velvet Chollima
+- Moonstone Sleet
+source_urls:
+- https://www.cisa.gov/news-events/cybersecurity-advisories/aa22-201a
+- https://news.sophos.com/en-us/2023/11/09/kimsuky-moonstone-sleet/
+description: 'APT43 (Kimsuky / Velvet Chollima) is a North Korean intelligence
+
+  actor collecting strategic intelligence on South Korean and international
+
+  policy, security and think-tank personnel. Known for highly targeted
+
+  spearphishing with links and hijacked conversations, BabyShark and
+
+  GoldDragon malware families, cloud token theft and persistence through
+
+  Run keys and scheduled tasks.
+
+  '
+platforms:
+- windows
+phases:
+- name: initial_access
+  technique_id: T1566.002
+  technique_name: Spearphishing Link
+  description: Highly personalized links leading to credential harvesting and
+    payload drops.
+  atomic_tests:
+  - atomic_id: T1566.002
+    name: Spearphishing Link
+    manual: true
+  detection_hints:
+  - Links to lookalike domains of mail providers and document portals
+  - Conversations continuing threads with mismatched sender identity
+- name: initial_access
+  technique_id: T1566.001
+  technique_name: Spearphishing Attachment
+  description: HWP and document templates carrying the GoldDragon loader.
+  atomic_tests:
+  - atomic_id: T1566.001
+    name: Download Phishing Attachment
+    manual: true
+  detection_hints:
+  - Hangul Word Processor attachments from unknown senders
+- name: execution
+  technique_id: T1059.001
+  technique_name: PowerShell
+  description: PowerShell stages decode and run the implant.
+  atomic_tests:
+  - atomic_id: T1059.001
+    name: Encoded PowerShell Command
+    manual: false
+  detection_hints:
+  - Encoded PowerShell executed from user-clicked documents
+- name: persistence
+  technique_id: T1547.001
+  technique_name: Registry Run Keys
+  description: Implants register autostart entries under HKCU.
+  atomic_tests:
+  - atomic_id: T1547.001
+    name: Reg Key Run
+    manual: false
+  detection_hints:
+  - New HKCU Run keys in user-profile paths
+- name: persistence
+  technique_id: T1053.005
+  technique_name: Scheduled Task
+  description: Scheduled tasks re-run staged loaders after reboot.
+  atomic_tests:
+  - atomic_id: T1053.005
+    name: Scheduled Task Creation
+    manual: false
+  detection_hints:
+  - Tasks executing from AppData or Temp directories
+- name: credential_access
+  technique_id: T1552.001
+  technique_name: Credentials In Files
+  description: Browser stores and configuration files scraped for tokens and
+    saved passwords.
+  atomic_tests:
+  - atomic_id: T1552.001
+    name: Credentials In Files
+    manual: false
+  detection_hints:
+  - Reads of browser credential stores outside the browser process
+- name: collection
+  technique_id: T1114.002
+  technique_name: Remote Email Collection
+  description: Mailboxes accessed for strategic intelligence gathering after
+    credential theft.
+  atomic_tests:
+  - atomic_id: T1114.002
+    name: Remote Email Collection
+    manual: true
+  detection_hints:
+  - IMAP or webmail sessions from new geolocations
+- name: exfiltration
+  technique_id: T1041
+  technique_name: Exfiltration Over C2 Channel
+  description: Staged intelligence leaves through the implant channel.
+  atomic_tests:
+  - atomic_id: T1041
+    name: Exfiltration Over C2 Channel
+    manual: true
+  detection_hints:
+  - Encrypted uploads from document-processing workstations

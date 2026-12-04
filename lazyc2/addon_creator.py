@@ -366,6 +366,7 @@ class AddonCreatorConfig:
             "gym_cleanup_on_exit",
             "rotate_c2_creds_on_boot",
             "orchestrator",
+            "anti_analysis",
             "local_llm",
             "llm_backend",
             "llamacpp_host",

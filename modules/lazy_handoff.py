@@ -998,6 +998,12 @@ def _deploy_windows_beacon_winbox(
             "`apt_chain apt_compressloader_beacon deliver=winrm` and paste the one-liner "
             "in the shell"
         )
+        tlog(
+            f"[handoff] alternative delivery channels for {target}: RDP named-pipe "
+            "session hijack (win_rdp_pipe_hijack, T1563.001 — CVE-2022-21893/24533 "
+            "lineage: hijack a connected session with tscon /dest, or ride the "
+            "TSVCPIPE virtual channel) once an interactive RDP foothold exists"
+        )
         _mark_status(target, sessions_dir, "manual")
         return
     lhost = str(payload.get("lhost", "") or "")

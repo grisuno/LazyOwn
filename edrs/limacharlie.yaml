@@ -1,0 +1,22 @@
+name: limacharlie
+description: 'LimaCharlie (now LevelBlue as-a-service lineage) — free tier for
+  up to 64 endpoints, cloud-managed. The agent MSI installs unattended on
+  the Windows guest with an organization installation key. Paste your org
+  key into install_cmd, then run edr install limacharlie.'
+author: LazyOwn RedTeam
+version: '1.0'
+enabled: true
+platform: windows
+free_tier: true
+agent_url: https://downloads.limacharlie.io/agent/windows/64
+agent_installer: limacharlie-agent.msi
+install_cmd: msiexec.exe /i C:\Windows\Temp\limacharlie-agent.msi /q ORG_INSTALL_KEY="<paste-your-org-key>"
+service: lc_agent
+processes:
+- lc_agent.exe
+- lc_sensor.exe
+verify_cmd: sc query lc_agent
+uninstall_cmd: msiexec.exe /x limacharlie-agent /q
+notes: 'Detection visibility: raw sensor telemetry (EDR data streams) with
+  D&R rules you author — a clean bench for measuring beacon/loader noise
+  against default detections. Free tier: up to 64 sensors.'

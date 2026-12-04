@@ -1,0 +1,18 @@
+name: gym_ad_lab_coerce_auth
+version: 1
+description: 'AD lab: Forced-authentication coercion against the Samba DC (T1187).'
+enabled: true
+extends: gym_ad_lab_chain
+tags:
+- gym
+- smb
+- ad
+- coercion
+- credentials
+- lateral
+platforms:
+- linux
+defaults:
+  exploit: win_coerce_auth
+  vuln: win_coerce_auth
+  port: '445'

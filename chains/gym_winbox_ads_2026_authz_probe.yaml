@@ -1,0 +1,18 @@
+name: gym_winbox_ads_2026_authz_probe
+version: 1
+description: 'WinBox: WinBox: AD DS incorrect-authorization posture probe (CVE-2026-118146).'
+enabled: true
+extends: gym_winbox_chain
+tags:
+- gym
+- ldap
+- ad
+- windows
+- exploit
+- apt
+platforms:
+- windows
+defaults:
+  exploit: win_ads_2026_authz_probe
+  vuln: win_ads_2026_authz_probe
+  port: '389'

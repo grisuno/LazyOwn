@@ -1,0 +1,19 @@
+name: gym_winbox_ntlm_relay_winrm
+version: 1
+description: 'WinBox: NTLM relay to WinRM for SYSTEM execution (T1550.002).'
+enabled: true
+extends: gym_winbox_chain
+tags:
+- gym
+- smb
+- windows
+- relay
+- lateral
+- credentials
+- persistence
+platforms:
+- windows
+defaults:
+  exploit: win_ntlm_relay_winrm
+  vuln: win_ntlm_relay_winrm
+  port: '5985'

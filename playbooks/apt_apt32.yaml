@@ -1,0 +1,112 @@
+apt_name: APT32
+aliases:
+- Ocean Buffalo
+- OceanLotus
+- SeaLotus
+- APT-C-00
+source_urls:
+- https://www.volexity.com/blog/2017/11/06/oceanlotus-attacks-american-companies-in-southeast-asia/
+- https://www.crowdstrike.com/global-threat-report/
+description: 'APT32 (Ocean Buffalo / OceanLotus) is a Vietnam-based state-aligned
+
+  actor conducting long-term espionage against foreign corporations investing
+
+  in Vietnam (automotive, aviation, hospitality) and against dissidents.
+
+  Known for the KerrDown dropper, fake jobs and installer packages, signed
+
+  loaders, macOS malware and COM-based Windows backdoors speaking HTTP C2.
+
+  '
+platforms:
+- windows
+- linux
+- macos
+phases:
+- name: initial_access
+  technique_id: T1566.001
+  technique_name: Spearphishing Attachment
+  description: Fake job offers and document lures deliver the KerrDown dropper.
+  atomic_tests:
+  - atomic_id: T1566.001
+    name: Download Phishing Attachment
+    manual: true
+  detection_hints:
+  - Macro documents sent from job-board domains
+  - Attachments named after CV or offer templates
+- name: initial_access
+  technique_id: T1195.002
+  technique_name: Compromise Software Supply Chain
+  description: Trojized installers for legitimate tools planted on popular download
+    sites.
+  atomic_tests:
+  - atomic_id: T1195.002
+    name: Replace Binary
+    manual: true
+  detection_hints:
+  - Installers signed with valid certificates that are still flagged
+  - Hash mismatch between the downloaded installer and vendor-published hashes
+- name: execution
+  technique_id: T1059.005
+  technique_name: Visual Basic
+  description: VBScript and macro stages decode the second-stage loader.
+  atomic_tests:
+  - atomic_id: T1059.005
+    name: Visual Basic Script Execution
+    manual: false
+  detection_hints:
+  - cscript or wscript spawning from document viewers
+  - Base64 blobs decoded in script host processes
+- name: persistence
+  technique_id: T1053.003
+  technique_name: Cron
+  description: macOS implants reschedule themselves through user crontabs.
+  atomic_tests:
+  - atomic_id: T1053.003
+    name: Cron
+    manual: false
+  detection_hints:
+  - Crontab entries pointing at hidden directories such as ~/.config/.dat
+- name: defense_evasion
+  technique_id: T1027
+  technique_name: Obfuscated Files or Information
+  description: Payloads are delivered encrypted and decoded at runtime to evade
+    file scanning.
+  atomic_tests:
+  - atomic_id: T1027
+    name: Obfuscated Files or Information
+    manual: false
+  detection_hints:
+  - High-entropy resources dropped next to legitimate executables
+- name: command_and_control
+  technique_id: T1071.001
+  technique_name: Web Protocols
+  description: COM-based Windows backdoors beacon over plain HTTP with encoding
+    inside Cookie and Set-Cookie fields.
+  atomic_tests:
+  - atomic_id: T1071.001
+    name: Web Protocols
+    manual: false
+  detection_hints:
+  - Periodic HTTP requests with cookie fields carrying encoded data
+  - Beacons to low-reputation hosting providers in the region
+- name: collection
+  technique_id: T1005
+  technique_name: Data from Local System
+  description: Documents and email stores harvested from victim workstations.
+  atomic_tests:
+  - atomic_id: T1005
+    name: Data from Local System
+    manual: true
+  detection_hints:
+  - Archiving of document directories by non-archiver processes
+- name: exfiltration
+  technique_id: T1041
+  technique_name: Exfiltration Over C2 Channel
+  description: Staged archives leave through the HTTP C2 channel.
+  atomic_tests:
+  - atomic_id: T1041
+    name: Exfiltration Over C2 Channel
+    manual: true
+  detection_hints:
+  - Outbound uploads far above the historical baseline

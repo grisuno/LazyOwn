@@ -20,7 +20,7 @@ class WinboxCatalogueSpec(unittest.TestCase):
 
     def test_summary_shape(self):
         summary = winbox_gym.summary()
-        self.assertEqual(summary["vulnerabilities"], 5)
+        self.assertEqual(summary["vulnerabilities"], 24)
         self.assertIn("winbox-agent", summary["by_service"])
         self.assertEqual(summary["errors"], [])
 
@@ -606,7 +606,7 @@ class WinboxMatrixSpec(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             result = gym_winbox_runner.run_matrix("10.0.0.9", dry_run=True, sessions_dir=tmp)
             self.assertEqual(result["target"], "10.0.0.9")
-            self.assertEqual(len(result["runs"]), 5)
+            self.assertEqual(len(result["runs"]), 24)
             for run in result["runs"]:
                 self.assertEqual(run["capture"], "dry-run")
 

@@ -1,0 +1,19 @@
+name: gym_winbox_mitm6_relay_ldap
+version: 1
+description: 'WinBox: IPv6 DNS takeover feeding an LDAP relay (T1557.006).'
+enabled: true
+extends: gym_winbox_chain
+tags:
+- gym
+- ad
+- smb
+- windows
+- relay
+- lateral
+- credentials
+platforms:
+- windows
+defaults:
+  exploit: win_mitm6_relay_ldap
+  vuln: win_mitm6_relay_ldap
+  port: '389'

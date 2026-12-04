@@ -1,0 +1,30 @@
+name: elastic-defend
+description: 'Elastic Defend (Elastic Security) — free integration on a self-hosted
+  Elastic Stack or Elastic Cloud trial. The Elastic Agent MSI installs unattended
+  on the Windows guest and enrolls with a fleet enrollment token. Deploy the
+  manager (self-hosted Kibana + Fleet) yourself, paste your enrollment token
+  into install_cmd, then run edr install elastic-defend.'
+author: LazyOwn RedTeam
+version: '1.0'
+enabled: true
+platform: windows
+free_tier: true
+agent_url: https://artifacts.elastic.co/downloads/beats/elastic-agent/elastic-agent-8.15.0-windows-x86_64.msi
+agent_installer: elastic-agent.msi
+manager:
+  container_name: lazyown-edr-elastic
+  image: docker.elastic.co/elasticsearch/elasticsearch:8.15.0
+  ports:
+  - '9200:9200'
+  - '5601:5601'
+install_cmd: msiexec.exe /i C:\Windows\Temp\elastic-agent.msi /q ELASTICSEARCH_HOST="{manager_host}:9200" KIBANA_HOST="{manager_host}:5601" ENROLLMENT_TOKEN="<paste-your-fleet-token>"
+service: Elastic Agent
+processes:
+- elastic-agent.exe
+- elastic-endpoint.exe
+verify_cmd: sc query "Elastic Agent"
+uninstall_cmd: msiexec.exe /x elastic-agent /q
+notes: 'Detection visibility: endpoint policy (malware, behavioral) via
+  elastic-endpoint.exe plus host+network streams. Token is per-Fleet
+  enrollment: paste it into install_cmd before edr install. Self-hosted
+  stack is free; Elastic Cloud gives a 14-day trial.'

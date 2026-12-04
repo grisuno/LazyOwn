@@ -1,0 +1,17 @@
+name: gym_winbox_rras_2026_rce_probe
+version: 1
+description: 'WinBox: WinBox: Windows RRAS heap-overflow posture probe (CVE-2026-69852).'
+enabled: true
+extends: gym_winbox_chain
+tags:
+- gym
+- rdp
+- windows
+- exploit
+- apt
+platforms:
+- windows
+defaults:
+  exploit: win_rras_2026_rce_probe
+  vuln: win_rras_2026_rce_probe
+  port: '3389'

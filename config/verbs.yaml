@@ -35,13 +35,13 @@ verbs:
       groups, computers)
     source: cli
   adcs_check:
-    enabled: false
+    enabled: true
     phase: exploit
     risk: safe
     description: Check Active Directory Certificate Services for ESC1-ESC8 vulnerabilities.
     source: cli
   adcs_esc:
-    enabled: false
+    enabled: true
     phase: uncategorized
     risk: safe
     description: Check Active Directory Certificate Services for ESC1-ESC13 vulnerabilities.
@@ -337,7 +337,7 @@ verbs:
       particularly multi-tenant x86 public clouds.
     source: addon
   addon:adcs_attacks:
-    enabled: false
+    enabled: true
     phase: privesc
     risk: safe
     description: Active Directory Certificate Services ESC1-ESC8 attacks via Certipy.
@@ -793,7 +793,7 @@ verbs:
     description: Downloads the community Nuclei template library into
     source: addon
   addon:dpapi_harvester:
-    enabled: false
+    enabled: true
     phase: exfil
     risk: safe
     description: 'DPAPI credential harvester and decryption engine. Extracts master
@@ -1181,7 +1181,7 @@ verbs:
       para Reverse shell con kivi
     source: addon
   addon:laps:
-    enabled: false
+    enabled: true
     phase: lateral
     risk: safe
     description: Dumping LAPS from Python
@@ -1276,7 +1276,7 @@ verbs:
       guardar en un archivo lo encontrado.
     source: addon
   addon:lazymssql:
-    enabled: false
+    enabled: true
     phase: enum
     risk: safe
     description: 'MSSQL surface probe: nmap ms-sql-info and ms-sql-empty-password'
@@ -1289,7 +1289,7 @@ verbs:
       n, integridad, etc."
     source: addon
   addon:lazyrdp:
-    enabled: false
+    enabled: true
     phase: enum
     risk: safe
     description: 'Remote Desktop surface probe: nmap RDP scripts (rdp-ntlm-info,'
@@ -1558,7 +1558,7 @@ verbs:
     description: Generates a comprehensive engagement report from all session data.
     source: addon
   addon:ridenum:
-    enabled: false
+    enabled: true
     phase: lateral
     risk: safe
     description: Bypassing Kerberoast Detections with Modified KDC Options and Encryption
@@ -1613,7 +1613,7 @@ verbs:
       \ 0day"
     source: addon
   addon:smbclientng:
-    enabled: false
+    enabled: true
     phase: enum
     risk: safe
     description: smbclient-ng - fast, user-friendly SMB share interaction shell (Python).
@@ -1765,14 +1765,14 @@ verbs:
       handler with AES encryption and TLS support.
     source: addon
   addon:winbox:
-    enabled: false
+    enabled: true
     phase: exploit
     risk: safe
     description: "WinBox \u2014 isolated Windows vulnerability-research platform for\
       \ Kali and AI agents."
     source: addon
   addon:wspcoerce:
-    enabled: false
+    enabled: true
     phase: lateral
     risk: exploit
     description: wspcoerce coerces a Windows computer account via SMB to an arbitrary
@@ -3074,13 +3074,13 @@ verbs:
     description: Show or override build-time defaults (TOML + payload.json).
     source: cli
   delegation_attack:
-    enabled: false
+    enabled: true
     phase: uncategorized
     risk: safe
     description: Display computed delegation attack paths with exploitation commands.
     source: cli
   delegation_enum:
-    enabled: false
+    enabled: true
     phase: uncategorized
     risk: safe
     description: Enumerate Kerberos delegation configurations.
@@ -3250,7 +3250,7 @@ verbs:
     description: Generate a downloader command for files in the sessions directory.
     source: cli
   dpapi_blob:
-    enabled: false
+    enabled: true
     phase: exfil
     risk: safe
     description: Decrypt a DPAPI blob offline.
@@ -3262,7 +3262,7 @@ verbs:
     description: Harvest all DPAPI-protected credentials from the local machine.
     source: cli
   dpapi_masterkeys:
-    enabled: false
+    enabled: true
     phase: exfil
     risk: safe
     description: List and extract DPAPI master keys.
@@ -3357,7 +3357,7 @@ verbs:
     description: Microsoft Entra ID / Azure AD attack operations.
     source: cli
   enum4linux:
-    enabled: false
+    enabled: true
     phase: enum
     risk: safe
     description: Performs enumeration of information from a target Linux/Unix system
@@ -3780,7 +3780,7 @@ verbs:
     description: Retrieve and display file capabilities on the system.
     source: cli
   getnpusers:
-    enabled: false
+    enabled: true
     phase: enum
     risk: safe
     description: sudo impacket-GetNPUsers mist.htb/ -no-pass -usersfile sessions/users.txt
@@ -3792,7 +3792,7 @@ verbs:
     description: Recover the NT hash from a Kerberos U2U TGS via PKINITtools.
     source: cli
   gets4uticket_py:
-    enabled: false
+    enabled: true
     phase: exploit
     risk: safe
     description: Executes the gets4uticket.py tool from PKINITtools to request an
@@ -3805,7 +3805,7 @@ verbs:
     description: Get the SecLists wordlist from GitHub.
     source: cli
   gettgtpkinit_py:
-    enabled: false
+    enabled: true
     phase: exploit
     risk: safe
     description: Executes the gettgtpkinit.py tool from PKINITtools to request a TGT
@@ -4223,7 +4223,7 @@ verbs:
       one, and run the command
     source: cli
   juicypotato:
-    enabled: false
+    enabled: true
     phase: privesc
     risk: safe
     description: Serve JuicyPotato over HTTP for Windows privilege escalation.
@@ -4273,19 +4273,19 @@ verbs:
       The password can be provided through
     source: cli
   kerberoast:
-    enabled: false
+    enabled: true
     phase: uncategorized
     risk: safe
     description: "Advanced Kerberoasting \u2014 AES-only mode, targeted SPN enumeration."
     source: cli
   kerberos_ticket:
-    enabled: false
+    enabled: true
     phase: uncategorized
     risk: safe
     description: Forge Kerberos tickets for persistence and lateral movement.
     source: cli
   kerbrute:
-    enabled: false
+    enabled: true
     phase: enum
     risk: exploit
     description: Executes the Kerbrute tool to enumerate user accounts against a specified
@@ -4312,7 +4312,7 @@ verbs:
       'c2 client_name'
     source: cli
   krbrelayx_py:
-    enabled: false
+    enabled: true
     phase: exploit
     risk: safe
     description: Executes the krbrelayx.py tool for Kerberos relaying or unconstrained
@@ -4993,14 +4993,14 @@ verbs:
     description: Run LazyOwn webshell server on port 8888.
     source: cli
   ldapdomaindump:
-    enabled: false
+    enabled: true
     phase: enum
     risk: safe
     description: Dumps LDAP information using `ldapdomaindump` with credentials from
       a file.
     source: cli
   ldapsearch:
-    enabled: false
+    enabled: true
     phase: enum
     risk: safe
     description: Executes an LDAP search against a target remote host (self.params['rhost'])
@@ -5131,14 +5131,14 @@ verbs:
     description: Execute a specific LOLBAS technique.
     source: cli
   lookupsid:
-    enabled: false
+    enabled: true
     phase: enum
     risk: safe
     description: Executes the Impacket lookupsid tool to enumerate SIDs on a target
       system.
     source: cli
   lookupsid_py:
-    enabled: false
+    enabled: true
     phase: enum
     risk: safe
     description: Executes the LookupSID tool to perform SID enumeration on a target
@@ -5315,7 +5315,7 @@ verbs:
     description: Generates payloads using MSFvenom Payload Creator (MSFPC).
     source: cli
   msfrpc:
-    enabled: false
+    enabled: true
     phase: c2
     risk: exploit
     description: Connects to the msfrpcd daemon and allows remote control of Metasploit.
@@ -5379,20 +5379,20 @@ verbs:
     description: Show graph neighbors of a node or command from the graphify graph.
     source: cli
   net_rpc_addmem:
-    enabled: false
+    enabled: true
     phase: enum
     risk: safe
     description: Executes the net rpc group addmem command to add a user to a specified
       group in Active Directory.
     source: cli
   netexec:
-    enabled: false
+    enabled: true
     phase: enum
     risk: safe
     description: Executes netexec with various options for network protocol operations.
     source: cli
   netview:
-    enabled: false
+    enabled: true
     phase: enum
     risk: safe
     description: Executes the Impacket netview tool to list network shares on a specified
@@ -5948,14 +5948,14 @@ verbs:
     description: Show prerequisite commands for a verb (the chain's ``prev`` arrow).
     source: cli
   printerbug_py:
-    enabled: false
+    enabled: true
     phase: exploit
     risk: safe
     description: Executes the printerbug.py tool to trigger the SpoolService bug via
       RPC backconnect.
     source: cli
   printspoofer:
-    enabled: false
+    enabled: true
     phase: privesc
     risk: safe
     description: Serve PrintSpoofer over HTTP for Windows privilege escalation.
@@ -5986,14 +5986,14 @@ verbs:
     description: Runs a small proxy server to modify HTTP requests on the fly.
     source: cli
   psexec:
-    enabled: false
+    enabled: true
     phase: exploit
     risk: safe
     description: Executes the Impacket PSExec tool to attempt remote execution on
       the specified target.
     source: cli
   psexec_py:
-    enabled: false
+    enabled: true
     phase: exploit
     risk: safe
     description: Executes the Impacket PSExec tool to attempt remote execution on
@@ -6105,7 +6105,7 @@ verbs:
     description: Automates the execution of pwntomate tools on XML configuration files.
     source: builtin
   pykerbrute:
-    enabled: false
+    enabled: true
     phase: enum
     risk: exploit
     description: 'Command pykerbrute: Automates the installation and execution of
@@ -6137,14 +6137,14 @@ verbs:
     description: Semantic search over session artefacts (scans, logs, notes).
     source: cli
   rdp:
-    enabled: false
+    enabled: true
     phase: persist
     risk: safe
     description: Reads credentials from a file, encrypts the password, and executes
       the RDP connection command.
     source: cli
   rdp_check_py:
-    enabled: false
+    enabled: true
     phase: enum
     risk: safe
     description: Executes the RDP check tool to verify credentials or hash-based authentication
@@ -6171,7 +6171,7 @@ verbs:
       the input with user-specified characters.
     source: cli
   reg_py:
-    enabled: false
+    enabled: true
     phase: exfil
     risk: safe
     description: Query a remote registry hive with impacket-reg.py over hash auth.
@@ -6300,21 +6300,21 @@ verbs:
       <prompt>'
     source: cli
   rpcclient:
-    enabled: false
+    enabled: true
     phase: enum
     risk: safe
     description: Executes the `rpcclient` command to interact with a remote Windows
       system over RPC (Remote Procedure Call) using anonymous credentials.
     source: cli
   rpcdump:
-    enabled: false
+    enabled: true
     phase: enum
     risk: safe
     description: Executes the `rpcdump.py` script to dump RPC services from a target
       host.
     source: cli
   rpcmap_py:
-    enabled: false
+    enabled: true
     phase: enum
     risk: safe
     description: 'Command rpcmap_py: Executes rpcmap.py commands to enumerate MSRPC
@@ -6359,7 +6359,7 @@ verbs:
     description: Run samdump2 against ``sessions/SYSTEM`` and ``sessions/SAM``.
     source: cli
   samrdump:
-    enabled: false
+    enabled: true
     phase: enum
     risk: safe
     description: Run `impacket-samrdump` to dump SAM data from specified ports.
@@ -6641,47 +6641,47 @@ verbs:
       on a small dictionary.
     source: cli
   smb_exfil:
-    enabled: false
+    enabled: true
     phase: exfil
     risk: safe
     description: Exfiltrate files to an SMB share on the attacker machine.
     source: cli
   smbattack:
-    enabled: false
+    enabled: true
     phase: enum
     risk: safe
     description: Scans for hosts with SMB service open on port 445 in the specified
       target network.
     source: cli
   smbclient:
-    enabled: false
+    enabled: true
     phase: enum
     risk: safe
     description: 'Interacts with SMB shares using the `smbclient` command to perform
       the following operations:'
     source: cli
   smbclient_impacket:
-    enabled: false
+    enabled: true
     phase: enum
     risk: safe
     description: 'Interacts with SMB shares using the `smbclient` command to perform
       the following operations:'
     source: cli
   smbclient_py:
-    enabled: false
+    enabled: true
     phase: enum
     risk: safe
     description: 'Interacts with SMB shares using the `smbclient.py` command to perform
       the following operations:'
     source: cli
   smbmap:
-    enabled: false
+    enabled: true
     phase: enum
     risk: safe
     description: smbmap -H 10.10.10.3 [OPTIONS]
     source: cli
   smbserver:
-    enabled: false
+    enabled: true
     phase: privesc
     risk: safe
     description: Stand up an Impacket SMB server with three relay variants.
@@ -7289,20 +7289,20 @@ verbs:
       a PowerShell command or download a file using `self.params['lhost']`.
     source: cli
   winbox:
-    enabled: false
+    enabled: true
     phase: exploit
     risk: safe
     description: Control the WinBox isolated Windows lab from the LazyOwn shell.
     source: cli
   windapsearch:
-    enabled: false
+    enabled: true
     phase: enum
     risk: safe
     description: Execute the windapsearch tool to perform Active Directory Domain
       enumeration through LDAP queries.
     source: cli
   windapsearchscrapeusers:
-    enabled: false
+    enabled: true
     phase: recon
     risk: safe
     description: Extracts usernames from a JSON output generated by go-windapsearch
@@ -7340,7 +7340,7 @@ verbs:
       \ wordlists and more."
     source: cli
   wmi_lateral:
-    enabled: false
+    enabled: true
     phase: persist
     risk: safe
     description: Execute a command on a remote host via WMI.
@@ -7352,7 +7352,7 @@ verbs:
     description: Create WMI Event Subscription persistence (fileless, no disk write).
     source: cli
   wmi_scheduled_task:
-    enabled: false
+    enabled: true
     phase: persist
     risk: safe
     description: Create a scheduled task for persistence via WMI.
@@ -7364,7 +7364,7 @@ verbs:
     description: Execute commands via WMI.
     source: cli
   wmiexecpro:
-    enabled: false
+    enabled: true
     phase: lateral
     risk: safe
     description: Executes wmiexec-pro with various options for WMI operations.

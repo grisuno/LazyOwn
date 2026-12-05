@@ -81,6 +81,9 @@ class BeaconRuntime:
         signature_guard: HMAC beacon guard callable.
         decrypt_payload: AES payload decryptor.
         current_aes_key: Live master key provider.
+        candidate_keys: Key history provider (current + archived).
+        client_key: Pinned key provider for one beacon.
+        remember_client_key: Persist the key that decrypted one report.
         encrypt_for: Per-client command encryptor.
         sanitize_id: Client-id sanitizer.
         sanitize_csv_field: CSV field sanitizer.
@@ -100,6 +103,9 @@ class BeaconRuntime:
     signature_guard: Callable[[], Any]
     decrypt_payload: Callable[..., Any]
     current_aes_key: Callable[[], Any]
+    candidate_keys: Callable[[], list[bytes]]
+    client_key: Callable[[str], bytes | None]
+    remember_client_key: Callable[[str, bytes], None]
     encrypt_for: Callable[[str, bytes], str]
     sanitize_id: Callable[[str], str]
     sanitize_csv_field: Callable[..., str]
@@ -733,21 +739,44 @@ def receive_result(rt: BeaconRuntime, client_id: str) -> Any:
         logging.info(f"Receiving result from client {client_id}")
         encrypted_data = request.get_data()
         data = None
-        try:
-            data = json.loads(rt.decrypt_payload(encrypted_data))
-        except Exception:
-            data = None
+        used_key = None
+        keys: list[bytes] = []
+        pinned = rt.client_key(client_id)
+        if pinned:
+            keys.append(pinned)
+        for key in rt.candidate_keys():
+            if key not in keys:
+                keys.append(key)
+        for key in keys:
+            try:
+                data = json.loads(rt.decrypt_payload(encrypted_data, key=key))
+            except Exception:
+                data = None
+                continue
+            if isinstance(data, dict):
+                used_key = key
+                break
+        if isinstance(data, dict) and used_key:
+            rt.remember_client_key(client_id, used_key)
         if not isinstance(data, dict):
             # BlackSandBeacon protocol: HKDF-derived key + replay envelope.
             from modules.bsb_compat import decrypt_bsb_report
 
-            try:
-                data, bsb_counter, _bsb_ts = decrypt_bsb_report(encrypted_data, rt.current_aes_key())
-            except ValueError as exc:
-                logging.warning(f"BSB report from {client_id} rejected: {type(exc).__name__}: {str(exc)[:120]}")
+            data = None
+            for key in keys:
+                try:
+                    data, bsb_counter, _bsb_ts = decrypt_bsb_report(encrypted_data, key)
+                except ValueError:
+                    continue
+                if isinstance(data, dict):
+                    used_key = key
+                    break
+            if not isinstance(data, dict):
+                logging.warning(f"BSB report from {client_id} rejected: no historical key decrypts it")
                 return jsonify(
                     {"status": "error", "message": "Report could not be decrypted; re-register the beacon"}
                 ), 400
+            rt.remember_client_key(client_id, used_key)
             rt.bsb_clients.add(str(client_id))
             logging.info(f"BSB report from {client_id} (counter={bsb_counter})")
         if client_id not in rt.connected_clients:

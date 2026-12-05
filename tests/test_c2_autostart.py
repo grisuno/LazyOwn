@@ -71,17 +71,19 @@ class TestMaybeStartC2:
         assert runner._maybe_start_c2({"loop_c2_autostart": True, "lhost": "10.0.0.1"}) is True
         assert spawned == []
 
-    def test_spawn_and_wait_success(self, runner, monkeypatch):
+    def test_spawn_and_wait_success(self, runner, monkeypatch, tmp_path):
         spawned = []
         probes = {"n": 0}
 
         _allow_pytest_call(monkeypatch)
+        monkeypatch.setattr("modules.c2_credentials.CREDENTIALS_FILE", tmp_path / ".c2_credentials.txt")
 
         def fake_alive(host, port):
             probes["n"] += 1
             return probes["n"] > 1
 
         monkeypatch.setattr(runner, "_c2_port_alive", fake_alive)
+        monkeypatch.setattr(runner, "_c2_tcp_open", lambda host, port: False)
         monkeypatch.setattr(runner.time, "sleep", lambda *_: None)
         monkeypatch.setattr(
             subprocess,
@@ -164,3 +166,64 @@ class TestMaybeStartC2:
         assert runner._maybe_start_c2(params) is True
         assert any("already listening" in text for text in messages)
         assert not any("loop_beacon_handoff" in text for text in messages)
+
+    def test_occupied_non_c2_port_is_reported(self, runner, monkeypatch):
+        warnings = []
+
+        _allow_pytest_call(monkeypatch)
+        monkeypatch.setattr(runner, "_c2_port_alive", lambda host, port: False)
+        monkeypatch.setattr(runner, "_c2_tcp_open", lambda host, port: True)
+        monkeypatch.setattr(runner, "print_warn", lambda text: warnings.append(text))
+        params = {"loop_c2_autostart": True, "lhost": "10.0.0.1"}
+        assert runner._maybe_start_c2(params) is False
+        assert any("non-C2 service" in text for text in warnings)
+
+
+class TestC2HealthProbe:
+    def test_tcp_alone_is_not_enough(self, runner, monkeypatch):
+        monkeypatch.setattr(runner, "_c2_tcp_open", lambda host, port: True)
+        monkeypatch.setattr(runner, "_c2_http_alive", lambda host, port: False)
+        assert runner._c2_port_alive("10.0.0.1", 4444) is False
+
+    def test_health_json_body_marks_live_c2(self, runner, monkeypatch):
+        class _Response:
+            def read(self, _limit):
+                return b'{"status":"unhealthy"}'
+
+        class _Connection:
+            def __init__(self, *args, **kwargs):
+                pass
+
+            def request(self, *_args, **_kwargs):
+                return None
+
+            def getresponse(self):
+                return _Response()
+
+            def close(self):
+                return None
+
+        monkeypatch.setattr(runner.http.client, "HTTPSConnection", _Connection)
+        assert runner._c2_http_alive("10.0.0.1", 4444) is True
+
+    def test_foreign_http_body_is_rejected(self, runner, monkeypatch):
+        class _Response:
+            def read(self, _limit):
+                return b"<html>not a dashboard</html>"
+
+        class _Connection:
+            def __init__(self, *args, **kwargs):
+                pass
+
+            def request(self, *_args, **_kwargs):
+                return None
+
+            def getresponse(self):
+                return _Response()
+
+            def close(self):
+                return None
+
+        monkeypatch.setattr(runner.http.client, "HTTPSConnection", _Connection)
+        monkeypatch.setattr(runner.http.client, "HTTPConnection", _Connection)
+        assert runner._c2_http_alive("10.0.0.1", 4444) is False

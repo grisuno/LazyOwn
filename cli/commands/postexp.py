@@ -2124,11 +2124,12 @@ class PostexpMigratedCommandSet(LazyOwnCommandSet):
         Returns:
             None
         """
+        from modules.c2_credentials import resolve_credentials
+
         self.params["c2_port"]
         lhost = self.params["lhost"]
         lport = self.params["lport"]
-        USER = self.params["c2_user"]
-        PASS = self.params["c2_pass"]
+        USER, PASS = resolve_credentials(self.params)
         malleable = self.params["c2_malleable_route"]
         path = self.path
         adversaries = load_adversary()
@@ -2569,6 +2570,9 @@ class PostexpMigratedCommandSet(LazyOwnCommandSet):
 
         with open(f"{path}/sessions/key.aes", "rb") as f:
             AES_KEY_hex = f.read().hex()
+        from modules.c2_credentials import resolve_credentials
+
+        c2_user, c2_pass = resolve_credentials(self.params)
 
         id_adversary, confirm = self._parse_adversary_args(line)
         if not (id_adversary or "").isdigit():
@@ -2603,8 +2607,8 @@ class PostexpMigratedCommandSet(LazyOwnCommandSet):
         replacements.update(
             {
                 "lport": self.params["lport"],
-                "username": self.params["c2_user"],
-                "password": self.params["c2_pass"],
+                "username": c2_user,
+                "password": c2_pass,
                 "platform": adversary["target_os"],
                 "sleep": str(adversary["sleep"]),
                 "malleable": self.params["c2_malleable_route"],

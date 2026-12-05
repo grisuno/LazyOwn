@@ -32,6 +32,18 @@ steps:
   run: assign rhost {vm_ip}
   when: not target
   continue_on_error: true
+- id: bind_relay_ip
+  phase: recon
+  description: Resolve the lab bridge address the guest can route back to.
+  run: python3 -c "from modules.winbox_gym import relay_ip; print(relay_ip())"
+  capture_regex: '(?P<relay_ip>\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})'
+  continue_on_error: true
+- id: bind_lhost
+  phase: recon
+  description: Bind relay listeners to the lab bridge, never to loopback.
+  run: assign lhost {relay_ip}
+  when: not lhost or lhost == '127.0.0.1' and relay_ip
+  continue_on_error: true
 - id: scan
   phase: recon
   description: 'Quiet TCP-connect scan once (no sudo, no rescan): produces the nmap XML contract.'

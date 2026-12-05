@@ -105,15 +105,15 @@ class TestOperatorAuthPairs:
         pairs = delivery.operator_auth_pairs(payload, cfg)
         assert pairs[0] == ("op_payload", "pw_payload")
 
-    def test_lab_file_pair_falls_back(self, cfg, tmp_path):
+    def test_live_credentials_file_wins(self, cfg, tmp_path):
+        live = cfg.sessions_dir.parent / ".c2_credentials.txt"
+        live.parent.mkdir(parents=True, exist_ok=True)
+        live.write_text("USERNAME=op_live\nPASSWORD=pw_live\n", encoding="utf-8")
         lab = cfg.sessions_dir / "c2_lab.json"
         lab.parent.mkdir(parents=True, exist_ok=True)
         lab.write_text(json.dumps({"user": "op_lab", "password": "pw_lab"}))
         pairs = delivery.operator_auth_pairs({"c2_user": "op_payload", "c2_pass": "pw_payload"}, cfg)
-        assert ("op_lab", "pw_lab") in pairs
-        assert pairs[0] == ("op_payload", "pw_payload")
-        fallback_only = delivery.operator_auth_pairs({}, cfg)
-        assert fallback_only == [("op_lab", "pw_lab")]
+        assert pairs == [("op_live", "pw_live")]
 
     def test_no_sources_keeps_documented_default(self, cfg, tmp_path):
         pairs = delivery.operator_auth_pairs({}, cfg)

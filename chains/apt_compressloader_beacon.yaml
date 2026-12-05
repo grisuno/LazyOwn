@@ -134,13 +134,13 @@ steps:
 - id: stage_bin
   phase: c2
   description: Stage payload.bin where the C2 stage endpoint serves it.
-  run: cp external/.exploit/CompressLoader/payloads/payload.bin sessions/payload.bin
-    || cp external/.exploit/CompressLoader/payload.bin sessions/payload.bin
+  run: /bin/cp external/.exploit/CompressLoader/payloads/payload.bin sessions/payload.bin
+    || /bin/cp external/.exploit/CompressLoader/payload.bin sessions/payload.bin
   when: mode == 'two_stage'
 - id: stage_loader
   phase: c2
   description: Stage the reflective loader next to payload.bin.
-  run: cp external/.exploit/CompressLoader/{loader} sessions/{loader}
+  run: /bin/cp external/.exploit/CompressLoader/{loader} sessions/{loader}
   when: mode == 'two_stage'
 - id: serve
   phase: c2

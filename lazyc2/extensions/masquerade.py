@@ -151,6 +151,19 @@ class MasqueradeRequestHandler(WSGIRequestHandler):
         """Return a locale-safe RFC 1123 date."""
         return http_date()
 
+    def handle_one_request(self) -> None:
+        """Serve one request; ignore peers that vanish mid-handshake.
+
+        Scanners and one-shot exploit probes routinely reset a TLS
+        connection before the body is written. Werkzeug logs every
+        ``BrokenPipeError``/``SSLError`` as an ERROR even though the server
+        stays healthy, so those disconnects are downgraded to debug noise.
+        """
+        try:
+            super().handle_one_request()
+        except (BrokenPipeError, ConnectionResetError, ssl.SSLError) as exc:
+            log.debug("client disconnected from masqueraded listener: %s", exc)
+
     def _profile_headers(self) -> None:
         """Emit ``Date``/``Server`` in the profile's declared order."""
         emitted_date = False

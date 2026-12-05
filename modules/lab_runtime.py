@@ -26,6 +26,7 @@ RANGE_DIR = BASE_DIR / "deploy" / "range"
 
 REGISTRY_PREFIX = "lazyown-lab-"
 RANGE_PREFIX = "lazyown-range-"
+VM_BACKEND_VIRTUALBOX = "virtualbox"
 
 DOCKER_TIMEOUT_SEC = 10
 DOCKER_SHORT_TIMEOUT_SEC = 5
@@ -53,6 +54,12 @@ LAB_SCENARIOS: dict[str, dict] = {
         "env": {"DOMAIN": "lazylab.local", "DOMAINPASS": LAB_AD_DOMAIN_PASS, "DNSFORWARDER": "1.1.1.1"},
         "privileged": True,
         "description": "Samba Active Directory DC (disposable Docker lab for AD gym chains)",
+        "difficulty": "medium",
+    },
+    "ad-training-lab": {
+        "vm_backend": VM_BACKEND_VIRTUALBOX,
+        "ports": {},
+        "description": "VirtualBox Windows Server AD DC (external host-only lab, headless VM)",
         "difficulty": "medium",
     },
     "metasploitable": {
@@ -363,19 +370,50 @@ def apply_gym_migrations(name: str) -> dict:
         return {}
 
 
-def start(scenario: str) -> dict:
-    """Spin up one lab scenario container.
+def vm_scenarios() -> dict[str, dict]:
+    """Return the scenarios backed by a local hypervisor instead of Docker.
+
+    Returns:
+        Mapping of scenario key to definition for VM-backed labs.
+    """
+    return {key: info for key, info in LAB_SCENARIOS.items() if info.get("vm_backend") == VM_BACKEND_VIRTUALBOX}
+
+
+def vm_status(scenario: str) -> dict:
+    """Return the live status of one VM-backed lab scenario.
 
     Args:
         scenario: Scenario key from :data:`LAB_SCENARIOS`.
 
     Returns:
-        Mapping with ``success``, ``already``, ``container``, ``ip``,
-        ``ports`` and ``error`` keys.
+        The status mapping, or an empty mapping for non-VM scenarios.
+    """
+    if scenario not in vm_scenarios():
+        return {}
+    from modules import ad_training_lab
+
+    return dict(ad_training_lab.status())
+
+
+def start(scenario: str) -> dict:
+    """Spin up one lab scenario container or VM.
+
+    Args:
+        scenario: Scenario key from :data:`LAB_SCENARIOS`.
+
+    Returns:
+        Mapping with ``success``, ``already``, ``container``/``vm``,
+        ``ip``, ``ports`` and ``error`` keys.
     """
     info = LAB_SCENARIOS.get(scenario)
     if info is None:
         return {"success": False, "error": f"unknown scenario: {scenario}", "ports": {}}
+    if info.get("vm_backend") == VM_BACKEND_VIRTUALBOX:
+        from modules import ad_training_lab
+
+        result = dict(ad_training_lab.start())
+        result.setdefault("ports", {})
+        return result
     name = container_name(scenario)
     if name in running_containers():
         ensure_web(scenario, name)
@@ -420,7 +458,7 @@ def start(scenario: str) -> dict:
 
 
 def stop(scenario: str) -> dict:
-    """Stop one lab scenario container.
+    """Stop one lab scenario container or VM.
 
     Args:
         scenario: Scenario key from :data:`LAB_SCENARIOS`.
@@ -428,6 +466,10 @@ def stop(scenario: str) -> dict:
     Returns:
         Mapping with ``success`` and ``error`` keys.
     """
+    if LAB_SCENARIOS.get(scenario, {}).get("vm_backend") == VM_BACKEND_VIRTUALBOX:
+        from modules import ad_training_lab
+
+        return dict(ad_training_lab.stop())
     name = container_name(scenario)
     if name not in running_containers():
         return {"success": False, "error": f"{scenario} is not running"}
@@ -569,6 +611,7 @@ __all__ = [
     "RANGE_PROFILES",
     "RANGE_PREFIX",
     "REGISTRY_PREFIX",
+    "VM_BACKEND_VIRTUALBOX",
     "apply_gym_migrations",
     "lab_product_hint",
     "container_ip",
@@ -582,6 +625,8 @@ __all__ = [
     "running_range_containers",
     "start",
     "start_range",
+    "vm_scenarios",
+    "vm_status",
     "stop",
     "stop_all",
     "stop_range",

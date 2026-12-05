@@ -55,12 +55,13 @@ from modules.bof_registry import (
     BofMarketplace,
     stage_entry_bof,
 )
+from modules.c2_credentials import read_credentials
 
 log = logging.getLogger("bof_delivery")
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 ADDONS_DIR = BASE_DIR / "lazyaddons"
-_C2_LAB_AUTH_FILE = "c2_lab.json"
+_CREDENTIALS_FILE = ".c2_credentials.txt"
 _FALLBACK_OPERATOR = ("LazyOwn", "LazyOwn")
 DEFAULT_SESSIONS_DIR = BASE_DIR / "sessions"
 BOF_STAGING_SUBDIR = "temp_uploads/bofs"
@@ -707,11 +708,10 @@ def operator_auth_pairs(
 ) -> list[tuple[str, str]]:
     """Return the operator credential pairs in authentication try order.
 
-    ``payload.json`` c2_user/c2_pass comes first (the sanctioned store);
-    the headless C2's live pair from ``sessions/c2_lab.json`` follows, so
-    a payload pair rotated or stale against a running C2 child falls
-    back to what the C2 actually accepts instead of failing every
-    authenticated delivery call with a bare 401.
+    ``.c2_credentials.txt`` is the only live source: when it holds a
+    complete pair, it is the sole candidate. Payload credentials are
+    used only before the first C2 boot has created the file, so a
+    rotation can never leave a stale password in a second store.
 
     Args:
         payload: Payload mapping override.
@@ -720,24 +720,16 @@ def operator_auth_pairs(
     Returns:
         Ordered unique ``(user, password)`` pairs (never empty).
     """
-    pairs: list[tuple[str, str]] = []
+    cfg = config or BofDeliveryConfig()
+    credentials_file = Path(cfg.sessions_dir).parent / _CREDENTIALS_FILE
+    user, password = read_credentials(credentials_file)
+    if user and password:
+        return [(user, password)]
     user = str(payload.get("c2_user", "") or "").strip()
     password = str(payload.get("c2_pass", "") or "").strip()
-    if user or password:
-        pairs.append((user or "LazyOwn", password or "LazyOwn"))
-    cfg = config or BofDeliveryConfig()
-    lab_file = Path(cfg.sessions_dir) / _C2_LAB_AUTH_FILE
-    try:
-        lab = json.loads(lab_file.read_text(encoding="utf-8"))
-        lab_user = str(lab.get("user", "") or "").strip()
-        lab_password = str(lab.get("password", "") or "").strip()
-        if lab_user and lab_password and (lab_user, lab_password) not in pairs:
-            pairs.append((lab_user, lab_password))
-    except (OSError, ValueError, TypeError):
-        pass
-    if not pairs:
-        pairs.append(_FALLBACK_OPERATOR)
-    return pairs
+    if user and password:
+        return [(user, password)]
+    return [_FALLBACK_OPERATOR]
 
 
 def _c2_ssl_context() -> ssl.SSLContext:
@@ -899,6 +891,79 @@ def recent_beacons(
     if live_only:
         return []
     return _beacons_from_history(cfg)
+
+
+def connected_clients(
+    config: BofDeliveryConfig | None = None,
+    payload: dict[str, Any] | None = None,
+) -> set[str]:
+    """Return beacon ids the C2 currently has checked in.
+
+    Uses the C2 dashboard payload's ``connected_clients`` set, which is
+    updated on the beacon poll GET before any command result exists. This
+    is the canonical check-in signal for a freshly launched implant that
+    has not reported a command result yet.
+
+    Args:
+        config: Optional delivery configuration override.
+        payload: Optional payload.json mapping override (tests).
+
+    Returns:
+        Sanitized client ids currently connected to the C2; empty when the
+        endpoint is unreachable or unauthenticated.
+    """
+    from core.config import load_payload
+
+    cfg = config or BofDeliveryConfig()
+    data = payload if payload is not None else load_payload()
+    base = _c2_channel_base(cfg, data)
+    url = f"{base}/api/dashboard"
+    try:
+        request = _authed_c2_call(
+            url,
+            "GET",
+            None,
+            {},
+            operator_auth_pairs(data, cfg),
+            cfg.request_timeout,
+        )
+        if request is None:
+            return set()
+        with urllib.request.urlopen(request, timeout=cfg.request_timeout, context=_c2_ssl_context()) as response:
+            body = json.loads(response.read().decode("utf-8", "replace"))
+    except Exception as exc:
+        log.debug("connected-clients query failed at %s: %s", url, exc)
+        return set()
+    rows = body.get("connected_clients") or []
+    clients: set[str] = set()
+    for row in rows:
+        try:
+            clients.add(sanitize_client_id(str(row)))
+        except ValueError:
+            continue
+    return clients
+
+
+def beacon_connected(
+    client_id: str,
+    config: BofDeliveryConfig | None = None,
+    payload: dict[str, Any] | None = None,
+) -> bool:
+    """Return True when the C2 reports ``client_id`` as checked in.
+
+    Args:
+        client_id: Beacon client id (validated).
+        config: Optional delivery configuration override.
+        payload: Optional payload.json mapping override (tests).
+
+    Returns:
+        True when the client is in the C2 live connected set.
+    """
+    try:
+        clean = sanitize_client_id(client_id)
+    except ValueError:
+        return False
+    return clean in connected_clients(config=config, payload=payload)
 
 
 def beacon_last_seen(

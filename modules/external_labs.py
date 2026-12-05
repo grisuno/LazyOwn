@@ -62,8 +62,8 @@ def _ad_vm_row() -> dict[str, Any]:
     if provision is not None:
         found.append(provision.name)
     hint = (
-        "attach the VM disk with your hypervisor (qemu/libvirt) and run the "
-        "provision script once booted; capture stays with `gym collect ad_lab`"
+        "lab start ad-training-lab (or gym start ad-training-lab) boots the registered VirtualBox VM headless; "
+        "bind it with `assign rhost <guest-ip>` from the start output"
         if ready
         else "no VM disk found under vm/ — copy dc01-style disk here or point AD_LAB_INSTALL_PATH at the lab root"
     )

@@ -142,3 +142,11 @@ def test_no_hardcoded_always_ssl_flag():
     """The -ssl flag must be conditional ({ssl_flag}), never hardcoded."""
     for stem, tool in _load_tools().items():
         assert "-ssl {s}" not in tool["command"], f"{stem}: use {{ssl_flag}} so plain ports are not forced through SSL"
+
+
+def test_pwntomate_tool_jobs_are_time_bounded():
+    """Auto-jobs must use the configurable timeout instead of an unbounded tool run."""
+    source = PWNTOMATE_PATH.read_text(encoding="utf-8")
+    assert '"--timeout"' in source
+    assert "pwntomate_tool_timeout_sec" in source
+    assert "timeout=tool_timeout" in source

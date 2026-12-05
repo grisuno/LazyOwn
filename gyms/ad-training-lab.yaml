@@ -1,0 +1,27 @@
+id: ad-training-lab
+name: AD Training Lab - Windows DC01
+description: 'Boot the external VirtualBox Windows Server domain controller on the host-only network and practice AD recon, enumeration and credential attacks against redlab.local.'
+scenario: ad-training-lab
+objective: Bring the VM up headless, bind rhost to the guest IP and enumerate the domain without relying on a Docker container.
+difficulty: medium
+phases:
+- recon
+- enum
+- cred
+required_techniques:
+- ldap_enum
+- smb_enum
+bonus_techniques:
+- rid_cycling
+- default_creds
+max_points: 1500
+speed_bonus_max: 400
+stealth_bonus_max: 250
+technique_diversity_bonus: 350
+hints:
+- gym start ad-training-lab and lab start ad-training-lab both boot the same registered VirtualBox VM headlessly
+- the guest uses the VirtualBox host-only network; assign rhost <guest-ip> from the start output
+- LDAP anonymous rootDSE and SMB null-session enumeration work before credentials are known
+- the provisioning script creates jacktest, webadmin and jeffadmin fixtures in redlab.local
+success_check: domain enumerated and at least one valid credential captured from the Windows DC
+elo_bonus: 250

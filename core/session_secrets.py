@@ -59,6 +59,10 @@ def rotate_session_secrets(
     key_path = Path(sessions_dir) / _KEY_FILENAME
     key_path.parent.mkdir(parents=True, exist_ok=True)
     old_key = key_path.read_bytes() if key_path.exists() else None
+    if old_key:
+        from core.c2_keyring import remember_key
+
+        remember_key(old_key, sessions_dir)
     key_path.write_bytes(aes_bytes)
     os.chmod(key_path, _KEY_FILE_MODE)
     payload = load_payload()

@@ -16,6 +16,7 @@ guidance-only readiness reporting like :mod:`modules.exploitgym_gym`.
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import logging
 import os
@@ -1156,6 +1157,29 @@ def vm_ip() -> str:
     return ""
 
 
+def relay_ip() -> str:
+    """Return the attacker address the WinBox guest can route to.
+
+    QEMU user-mode NAT exposes the operator as the 10.0.2.2 gateway; the
+    configured ``winbox_relay_ip`` wins so a bridged lab can override it.
+
+    Returns:
+        IPv4 literal to bind relay listeners to, empty when unusable.
+    """
+    try:
+        from core.config import load_payload
+
+        payload = dict(load_payload() or {})
+    except Exception:
+        payload = {}
+    value = str(payload.get("winbox_relay_ip", "") or "")
+    try:
+        address = ipaddress.IPv4Address(value)
+    except (ipaddress.AddressValueError, ValueError):
+        return ""
+    return str(address)
+
+
 _NO_VM_STATES = ("", "not found", "unknown")
 
 
@@ -1307,6 +1331,7 @@ __all__ = [
     "get",
     "load_index",
     "record_artifact",
+    "relay_ip",
     "resolve_target",
     "run_cli",
     "summary",

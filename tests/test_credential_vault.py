@@ -167,3 +167,21 @@ class TestSecureDefaults:
     def test_api_key_is_longer(self):
         defaults = generate_secure_defaults()
         assert len(defaults.get("api_key", "")) > 16
+
+
+def test_one_orphaned_sealed_key_does_not_block_other_keys(monkeypatch):
+    from core import config
+    from core import credential_vault as vault
+
+    current_key = b"c" * 32
+    old_key = b"o" * 32
+    orphan = vault.seal_value("old-api-key", key=old_key)
+    valid = vault.seal_value("DomainAdminPassword.", key=current_key)
+    payload = {"api_key": orphan, "start_pass": valid}
+
+    monkeypatch.setattr(config, "_load_raw_payload", lambda *args, **kwargs: dict(payload))
+    monkeypatch.setattr(vault, "_get_aes_key", lambda *args, **kwargs: current_key)
+
+    loaded = config.load_payload("payload.json")
+    assert loaded["api_key"] == orphan
+    assert loaded["start_pass"] == "DomainAdminPassword."

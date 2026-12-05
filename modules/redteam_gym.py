@@ -563,19 +563,20 @@ def start_challenge(
         "started_at": run.get("started_at", 0.0),
         "target": run.get("target", ""),
         "message": (
-            f"Challenge '{chal['name']}' started. Run 'lab range start ad-mini' to spin up the range."
-            if chal["scenario"] == "ad-mini"
+            f"Challenge '{chal['name']}' started. Run 'lab start ad-training-lab' to boot the VM."
+            if chal["scenario"] == "ad-training-lab"
             else (
-                f"Challenge '{chal['name']}' started. Lab VM bootstrapping: deps, ISO, build, up."
-                if chal["scenario"] == "winbox"
-                else f"Challenge '{chal['name']}' started. Run 'lab start {chal['scenario']}' to spin up the target."
+                f"Challenge '{chal['name']}' started. Run 'lab range start ad-mini' to spin up the range."
+                if chal["scenario"] == "ad-mini"
+                else (
+                    f"Challenge '{chal['name']}' started. Lab VM bootstrapping: deps, ISO, build, up."
+                    if chal["scenario"] == "winbox"
+                    else f"Challenge '{chal['name']}' started. Run 'lab start {chal['scenario']}' to spin up the target."
+                )
             )
         ),
         "next_steps": (
-            [
-                "lazynmap",
-            ]
-            + ([f"apt_chain {chal['chain']}"] if chal.get("chain") else [])
+            ["lazynmap"] + ([f"apt_chain {chal['chain']}"] if chal.get("chain") else [])
             if chal["scenario"] == "winbox"
             else (
                 [
@@ -584,12 +585,20 @@ def start_challenge(
                     "lazynmap",
                 ]
                 if chal["scenario"] == "ad-mini"
-                else [
-                    f"lab start {chal['scenario']}",
-                    "assign rhost 127.0.0.1",
-                    "lazynmap",
-                ]
-                + ([f"apt_chain {chal['chain']} <target>"] if chal.get("chain") else [])
+                else (
+                    [
+                        "lab start ad-training-lab",
+                        "assign rhost <guest-ip from lab start output>",
+                        "lazynmap",
+                    ]
+                    if chal["scenario"] == "ad-training-lab"
+                    else [
+                        f"lab start {chal['scenario']}",
+                        "assign rhost 127.0.0.1",
+                        "lazynmap",
+                    ]
+                    + ([f"apt_chain {chal['chain']} <target>"] if chal.get("chain") else [])
+                )
             )
         ),
     }
@@ -625,6 +634,23 @@ def _spin_scenario(scenario: str, notify: Callable[[str], None] | None = None) -
     scenario = str(scenario or "").strip()
     if not scenario or scenario == "ad-mini":
         return {}
+    if scenario == "ad-training-lab":
+        try:
+            from modules import ad_training_lab
+
+            result = dict(ad_training_lab.start(notify=notify))
+            return {
+                "success": bool(result.get("success")),
+                "scenario": scenario,
+                "vm": str(result.get("vm", "")),
+                "state": str(result.get("state", "")),
+                "ip": str(result.get("ip", "")),
+                "message": str(result.get("message", "")),
+                "error": str(result.get("error", "")),
+                "stages": result.get("stages") or {},
+            }
+        except Exception:
+            return {}
     if scenario == "winbox":
         try:
             from modules import winbox_gym

@@ -66,6 +66,10 @@ from werkzeug.utils import secure_filename
 from cli.palette import CommandIndexError as _PaletteIndexError
 from cli.palette import load_index as _palette_load_index
 from cli.palette_command import build_palette_view as _palette_build_view
+from core.c2_keyring import candidate_keys as _candidate_keys
+from core.c2_keyring import client_key as _client_key
+from core.c2_keyring import remember_client_key as _remember_client_key
+from core.c2_keyring import remember_key as _remember_key
 from core.console import print_error
 from core.hardening import (
     is_safe_dir_path as _is_safe_dir_path,
@@ -137,6 +141,7 @@ from lazyc2.security.validators import (
 from modules.bloodhound_ingest import extract_attack_vectors as _extract_bloodhound_attack_vectors
 from modules.bloodhound_ingest import merge_bloodhound_data as _merge_bloodhound_data
 from modules.bloodhound_ingest import process_bloodhound_zip as _process_bloodhound_zip
+from modules.c2_credentials import scrub_lab_credentials as _scrub_lab_credentials
 from modules.colors import retModel
 from modules.listener_manager import ListenerManager
 from modules.live_surface import build_live_graph
@@ -1131,6 +1136,9 @@ def _beacon_runtime():
         signature_guard=_beacon_signature_guard,
         decrypt_payload=decrypt_data,
         current_aes_key=_current_aes_key,
+        candidate_keys=_candidate_aes_keys,
+        client_key=_client_aes_key,
+        remember_client_key=_remember_client_key,
         encrypt_for=_encrypt_command_for,
         sanitize_id=sanitize_client_id,
         sanitize_csv_field=_sanitize_csv_field,
@@ -1813,26 +1821,28 @@ def _current_aes_key():
         if len(key_bytes) != AES_KEY_SIZE_BYTES:
             return AES_KEY
         if key_bytes != AES_KEY:
+            _remember_key(AES_KEY, SESSIONS_DIR)
             AES_KEY = key_bytes
+            _remember_key(AES_KEY, SESSIONS_DIR)
         return AES_KEY
     except OSError:
         return AES_KEY
 
 
-def encrypt_data(data):
+def encrypt_data(data, key=None):
     iv = os.urandom(16)
-    cipher = Cipher(algorithms.AES(_current_aes_key()), modes.CFB(iv), backend=default_backend())
+    cipher = Cipher(algorithms.AES(key or _current_aes_key()), modes.CFB(iv), backend=default_backend())
     encryptor = cipher.encryptor()
     encrypted_data = encryptor.update(data) + encryptor.finalize()
     combined = iv + encrypted_data
     return base64.b64encode(combined).decode("utf-8")
 
 
-def decrypt_data(encrypted_data, is_file=False):
+def decrypt_data(encrypted_data, is_file=False, key=None):
     encrypted_data = base64.b64decode(encrypted_data)
     iv = encrypted_data[:16]
     encrypted_data = encrypted_data[16:]
-    cipher = Cipher(algorithms.AES(_current_aes_key()), modes.CFB(iv), backend=default_backend())
+    cipher = Cipher(algorithms.AES(key or _current_aes_key()), modes.CFB(iv), backend=default_backend())
     decryptor = cipher.decryptor()
     decrypted_data = decryptor.update(encrypted_data) + decryptor.finalize()
     if is_file:
@@ -2813,6 +2823,7 @@ except ValueError:
     logger.warning(f"Existing AES key at {_AES_KEY_PATH} has an invalid length; regenerating.")
     _AES_KEY_PATH.unlink(missing_ok=True)
     AES_KEY = _AESKeyManager(_AES_KEY_PATH).get_or_generate()
+_remember_key(AES_KEY, SESSIONS_DIR)
 
 if not os.path.exists(UPLOAD_FOLDER):
     os.makedirs(UPLOAD_FOLDER)
@@ -2869,6 +2880,7 @@ if _RUN_MAIN and len(sys.argv) > 3:
     print(f"    Password: {PASSWORD}")
     try:
         _write_c2_credentials_file(USERNAME, PASSWORD)
+        _scrub_lab_credentials()
         print("[+] Credentials saved to .c2_credentials.txt (mode 0600)")
     except OSError as cred_exc:
         print(f"[!] Could not save credentials file: {cred_exc}")
@@ -3157,21 +3169,47 @@ def index():
     )
 
 
+def _lab_aes_key() -> bytes | None:
+    """Return the AES snapshot from ``sessions/c2_lab.json``.
+
+    Returns:
+        The 32-byte lab snapshot key, or ``None`` when unavailable.
+    """
+    try:
+        snapshot = json.loads((Path(SESSIONS_DIR) / "c2_lab.json").read_text(encoding="utf-8"))
+        raw = bytes.fromhex(str(snapshot.get("aes_hex", "") or ""))
+    except (OSError, ValueError, TypeError):
+        return None
+    return raw if len(raw) == AES_KEY_SIZE_BYTES else None
+
+
+def _candidate_aes_keys() -> list[bytes]:
+    """Return every key that can decrypt a live beacon report."""
+    return _candidate_keys(_current_aes_key(), SESSIONS_DIR, extra_keys=[_lab_aes_key()])
+
+
+def _client_aes_key(client_id: str) -> bytes | None:
+    """Return the pinned AES key for one beacon."""
+    return _client_key(client_id, SESSIONS_DIR)
+
+
 def _encrypt_command_for(client_id: str, command: bytes) -> str:
-    """Encrypt a queued command under the key family of its beacon.
+    """Encrypt a queued command under the pinned key of its beacon.
 
     BlackSandBeacon beacons derive their AES key via HKDF from the raw C2
     key material, so commands for them must be sealed with the derived
-    key (modules/bsb_compat). Everything else keeps the legacy raw key.
+    key (modules/bsb_compat). A rotated key never changes the key pinned
+    to an already-checked-in beacon.
     """
+    key = _client_aes_key(client_id) or _current_aes_key()
     if client_id in _bsb_beacon_clients:
         try:
             from modules.bsb_compat import encrypt_bsb_command
 
-            return encrypt_bsb_command(command, _current_aes_key())
+            return encrypt_bsb_command(command, key)
         except Exception as exc:
             logging.warning("[bsb_compat] BSB command encrypt failed, raw key fallback: %s", exc)
-    return encrypt_data(command)
+    return encrypt_data(command, key=key)
 
 
 @app.route("/command/<client_id>", methods=["GET"])
@@ -3395,16 +3433,26 @@ def receive_report_bsb():
     if _signature_error is not None:
         return _signature_error
     encrypted_data = request.get_data()
-    try:
-        from modules.bsb_compat import decrypt_bsb_report
+    from modules.bsb_compat import decrypt_bsb_report
 
-        data, _bsb_counter, _bsb_ts = decrypt_bsb_report(encrypted_data, _current_aes_key())
-    except Exception as exc:
-        logging.info(f"BSB /report/ decode rejected: {exc}")
+    data = None
+    used_key = None
+    for key in _candidate_aes_keys():
+        try:
+            data, _bsb_counter, _bsb_ts = decrypt_bsb_report(encrypted_data, key)
+        except ValueError:
+            continue
+        if isinstance(data, dict):
+            used_key = key
+            break
+    if not isinstance(data, dict):
+        logging.info("BSB /report/ decode rejected: no historical key decrypts it")
         return jsonify({"status": "error", "message": "Invalid report"}), 400
     client_id = sanitize_client_id(data.get("client", "") or "")
     if not client_id:
         return jsonify({"status": "error", "message": "Invalid data format"}), 400
+    if used_key:
+        _remember_client_key(client_id, used_key, SESSIONS_DIR)
     _bsb_beacon_clients.add(client_id)
     with app.test_request_context(
         f"/command/{client_id}",
@@ -5578,7 +5626,9 @@ def register():
 
 
 @app.route("/login", methods=["GET", "POST"])
-@limiter.limit(getattr(config, "c2_login_limit", "10 per minute") or "10 per minute")
+@limiter.limit(
+    getattr(config, "c2_login_limit", "10 per minute") or "10 per minute", methods=["POST"]
+)
 def login():
     response = decoy()
     if response:
@@ -7600,6 +7650,7 @@ def api_dashboard():
     payload = {
         "beacon_count": beacon_count,
         "active_beacons": list(results.keys()),
+        "connected_clients": list(connected_clients),
         "recent_events": recent_events,
         "campaign": campaign_summary,
         "facts_by_host": facts_summary,

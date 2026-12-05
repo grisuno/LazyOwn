@@ -17,6 +17,7 @@ import pathlib
 import subprocess
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -530,12 +531,13 @@ class TestBeaconLiveness:
         )
 
     def test_stale_last_seen_never_counts_as_live(self, monkeypatch, tmp_path):
+        monkeypatch.setattr("core.config.load_payload", lambda: {"beacon_client_id": "linux_beacon"})
         history = tmp_path / "linux_beacon.records.jsonl"
         history.write_text(
             json.dumps({"client_id": "linux_beacon", "ips": "172.17.0.2", "timestamp": "2026-11-19T15:29:12+00:00"}),
             encoding="utf-8",
         )
-        monkeypatch.setattr("modules.bof_delivery.beacon_for_target", lambda target, config=None: "linux_beacon")
+        monkeypatch.setattr("modules.bof_delivery.beacon_for_target", lambda target, config=None, payload=None: "linux_beacon")
         monkeypatch.setattr(
             "modules.bof_delivery.beacon_last_seen",
             lambda client_id, config=None, payload=None: "",
@@ -543,12 +545,13 @@ class TestBeaconLiveness:
         assert lazy_handoff._beacon_is_live("172.17.0.2", tmp_path) is False
 
     def test_fresh_last_seen_counts_as_live(self, monkeypatch, tmp_path):
+        monkeypatch.setattr("core.config.load_payload", lambda: {"beacon_client_id": "linux_beacon"})
         history = tmp_path / "linux_beacon.records.jsonl"
         history.write_text(
             json.dumps({"client_id": "linux_beacon", "ips": "172.17.0.2", "timestamp": "2026-11-19T15:29:12+00:00"}),
             encoding="utf-8",
         )
-        monkeypatch.setattr("modules.bof_delivery.beacon_for_target", lambda target, config=None: "linux_beacon")
+        monkeypatch.setattr("modules.bof_delivery.beacon_for_target", lambda target, config=None, payload=None: "linux_beacon")
         fresh = (datetime.now(UTC) - timedelta(seconds=30)).isoformat()
         monkeypatch.setattr(
             "modules.bof_delivery.beacon_last_seen",
@@ -557,12 +560,13 @@ class TestBeaconLiveness:
         assert lazy_handoff._beacon_is_live("172.17.0.2", tmp_path) is True
 
     def test_minutes_old_last_seen_counts_as_dead(self, monkeypatch, tmp_path):
+        monkeypatch.setattr("core.config.load_payload", lambda: {"beacon_client_id": "linux_beacon"})
         history = tmp_path / "linux_beacon.records.jsonl"
         history.write_text(
             json.dumps({"client_id": "linux_beacon", "ips": "172.17.0.2", "timestamp": "2026-11-19T15:29:12+00:00"}),
             encoding="utf-8",
         )
-        monkeypatch.setattr("modules.bof_delivery.beacon_for_target", lambda target, config=None: "linux_beacon")
+        monkeypatch.setattr("modules.bof_delivery.beacon_for_target", lambda target, config=None, payload=None: "linux_beacon")
         stale = (datetime.now(UTC) - timedelta(minutes=27)).isoformat()
         monkeypatch.setattr(
             "modules.bof_delivery.beacon_last_seen",
@@ -657,6 +661,116 @@ class TestC2Preflight:
         assert any("preflight failed" in line for line in lines)
 
 
+class TestHandoffDeliveryOrder:
+    def _patch_shell_probes(self, monkeypatch, sessions):
+        from modules import atomic_exploit_bridge, bof_delivery
+
+        monkeypatch.setattr("core.config.load_payload", lambda *a, **kw: {"lhost": "127.0.0.1"})
+        monkeypatch.setattr(atomic_exploit_bridge, "open_shell", lambda target, lhost: None)
+        pending = list(sessions)
+
+        def _next_session(target, payload=None):
+            return pending.pop(0) if pending else None
+
+        monkeypatch.setattr(lazy_handoff, "_php2shell_session_for", _next_session)
+        monkeypatch.setattr(lazy_handoff, "_webshell_session_for", lambda target, payload=None: None)
+        monkeypatch.setattr(lazy_handoff.time, "sleep", lambda *_: None)
+        monkeypatch.setattr(
+            bof_delivery, "deploy_client", lambda *a, **kw: {"success": False, "reason": "test"}
+        )
+        monkeypatch.setattr(lazy_handoff, "_mark_status", lambda *a, **kw: None)
+
+    def test_exec_channel_is_verified_before_c2_and_deploy(self, monkeypatch, tmp_path):
+        calls = []
+
+        self._patch_shell_probes(monkeypatch, [None, object()])
+        monkeypatch.setattr(
+            lazy_handoff, "_ensure_c2_for_handoff", lambda payload, log: calls.append("c2") or True
+        )
+        from modules import bof_delivery
+
+        monkeypatch.setattr(
+            bof_delivery, "deploy_client", lambda *a, **kw: calls.append("deploy") or {"success": False}
+        )
+        log = []
+        lazy_handoff._handoff_worker("10.0.0.5", "test", log.append, tmp_path, wait_s=10, rounds=1)
+        assert calls.index("c2") == 0
+        assert calls.index("deploy") == 1
+        assert any("retrying" in line for line in log)
+
+    def test_no_exec_channel_never_claims_c2_or_deploy(self, monkeypatch, tmp_path):
+        calls = []
+
+        self._patch_shell_probes(monkeypatch, [None])
+        monkeypatch.setattr(
+            lazy_handoff, "_ensure_c2_for_handoff", lambda payload, log: calls.append("c2") or True
+        )
+        from modules import bof_delivery
+
+        monkeypatch.setattr(
+            bof_delivery, "deploy_client", lambda *a, **kw: calls.append("deploy") or {"success": False}
+        )
+        log = []
+        lazy_handoff._handoff_worker("10.0.0.5", "test", log.append, tmp_path, wait_s=0, rounds=1)
+        assert calls == []
+        assert any("cannot deliver beacon" in line for line in log)
+
+    def test_deploy_without_c2_checkin_is_marked_failed(self, monkeypatch, tmp_path):
+        from modules import bof_delivery
+
+        self._patch_shell_probes(monkeypatch, [object()])
+        monkeypatch.setattr(lazy_handoff, "_ensure_c2_for_handoff", lambda payload, log: True)
+        monkeypatch.setattr(
+            bof_delivery,
+            "deploy_client",
+            lambda *a, **kw: {"success": True, "client_id": "linux_beacon"},
+        )
+        monkeypatch.setattr(lazy_handoff, "_beacon_is_live", lambda host, sessions: False)
+        statuses = []
+        monkeypatch.setattr(
+            lazy_handoff,
+            "_mark_status",
+            lambda target, sessions, status, **kw: statuses.append(status),
+        )
+        log = []
+        lazy_handoff._handoff_worker("10.0.0.5", "test", log.append, tmp_path, wait_s=1, rounds=1)
+        assert statuses == ["failed"]
+        assert any("beacon_loop NOT started" in line for line in log)
+
+    def test_windows_beacon_runs_loop_after_checkin(self, monkeypatch, tmp_path):
+        import modules.beacon_loop as beacon_loop
+        from modules import bof_delivery
+
+        self._patch_shell_probes(monkeypatch, [])
+        shell_spec = SimpleNamespace(platforms=["windows"], id="winbox_ssh_valid_accounts")
+        monkeypatch.setattr("modules.atomic_exploit_bridge.open_shell", lambda *a, **kw: shell_spec)
+        monkeypatch.setattr(lazy_handoff, "_target_os_is_windows", lambda *a, **kw: True)
+        monkeypatch.setattr(lazy_handoff, "_ensure_c2_for_handoff", lambda payload, log: True)
+        monkeypatch.setattr(lazy_handoff, "_deploy_windows_loader", lambda *a, **kw: True)
+        monkeypatch.setattr(lazy_handoff, "_wait_for_beacon_client", lambda *a, **kw: "win_beacon")
+        monkeypatch.setattr(lazy_handoff, "_beacon_is_live", lambda host, sessions: True)
+        statuses = []
+        monkeypatch.setattr(
+            lazy_handoff,
+            "_mark_status",
+            lambda target, sessions, status, **kw: statuses.append(status),
+        )
+        calls = []
+        monkeypatch.setattr(
+            bof_delivery,
+            "deploy_client",
+            lambda *a, **kw: calls.append("deploy") or {"success": False},
+        )
+        report = SimpleNamespace(verdict="ok", commands_queued=["whoami"])
+        monkeypatch.setattr(beacon_loop, "run_beacon_loop", lambda *a, **kw: report)
+        monkeypatch.setattr(beacon_loop, "write_report", lambda *a, **kw: None)
+        log = []
+        lazy_handoff._handoff_worker("10.0.0.5", "test", log.append, tmp_path, wait_s=1, rounds=1)
+        assert statuses[-1] == "deployed"
+        assert calls == []
+        assert any("starting beacon_loop" in line for line in log)
+
+
 def test_target_os_is_windows_reads_os_json(tmp_path):
     """The Windows guard honours the os.json ping record."""
     sessions = tmp_path
@@ -666,15 +780,15 @@ def test_target_os_is_windows_reads_os_json(tmp_path):
     assert lazy_handoff._target_os_is_windows("192.168.56.10", sessions) is False
 
 
-def test_winrm_delivery_uses_bind_address_and_marks_deployed(tmp_path, monkeypatch):
-    """The WinRM path fetches the loader from the C2 bind address and verifies."""
+def test_winrm_delivery_uses_bind_address_and_leaves_status_to_caller(tmp_path, monkeypatch):
+    """The WinRM path fetches the loader from the C2 bind address, caller owns status."""
     calls = []
 
     def fake_exec(target, user, password, command, timeout):
         calls.append(command)
         if "tasklist" in command:
             return True, "Image Name\nloader4.exe"
-        return True, "LOADER:73216"
+        return True, "LOADER:2048"
 
     monkeypatch.setattr(lazy_handoff, "_winrm_exec", fake_exec)
     payload = {
@@ -684,7 +798,9 @@ def test_winrm_delivery_uses_bind_address_and_marks_deployed(tmp_path, monkeypat
         "http_port": 8080,
         "c2_port": 4444,
     }
-    ok = lazy_handoff._deploy_windows_beacon_winrm(payload, lambda text: None, tmp_path, "192.168.56.10")
+    (tmp_path / "loader4.exe").write_bytes(b"L" * 2048)
+    (tmp_path / "payload.bin").write_bytes(b"P" * 16)
+    ok = lazy_handoff._deploy_windows_loader_winrm(payload, lambda text: None, tmp_path, "192.168.56.10")
     assert ok is True
     assert len(calls) == 3
     fetch = calls[0]
@@ -695,16 +811,14 @@ def test_winrm_delivery_uses_bind_address_and_marks_deployed(tmp_path, monkeypat
     assert "LOADER:" in fetch
     assert "/s/payload.bin" in fire
     assert "Start-Process" in fire
-    assert lazy_handoff._marker_path("192.168.56.10", tmp_path).is_file()
-    state = json.loads(lazy_handoff._marker_path("192.168.56.10", tmp_path).read_text())
-    assert state["status"] == "deployed"
+    assert not lazy_handoff._marker_path("192.168.56.10", tmp_path).is_file()
 
 
 def test_winrm_delivery_falls_back_without_credentials(tmp_path, monkeypatch):
     """Missing credentials keep the operator-guidance contract."""
     monkeypatch.setattr(lazy_handoff, "_handoff_credentials", lambda payload: ("", ""))
     payload = {"c2_bind_address": "192.168.122.1"}
-    ok = lazy_handoff._deploy_windows_beacon_winrm(payload, lambda text: None, tmp_path, "192.168.56.10")
+    ok = lazy_handoff._deploy_windows_loader_winrm(payload, lambda text: None, tmp_path, "192.168.56.10")
     assert ok is False
 
 
@@ -724,7 +838,7 @@ def test_undecryptable_sealed_pass_refuses_winrm_auth(tmp_path, monkeypatch):
 
     monkeypatch.setattr("core.credential_vault.unseal_value", boom)
     payload = {"start_user": "Administrator", "start_pass": "LAZYOWN_VAULT_V1:broken"}
-    ok = lazy_handoff._deploy_windows_beacon_winrm(payload, lambda text: None, tmp_path, "192.168.56.10")
+    ok = lazy_handoff._deploy_windows_loader_winrm(payload, lambda text: None, tmp_path, "192.168.56.10")
     assert ok is False
     assert calls == []
 
@@ -764,3 +878,90 @@ def test_password_file_is_owner_only_and_self_cleaning():
         assert handle.stat().st_mode & 0o777 == 0o600
         assert handle.read_text(encoding="utf-8") == "TopSecret!123\n"
     assert not handle.exists()
+
+
+def test_winrm_refuses_without_staged_loader(tmp_path, monkeypatch):
+    """A missing local loader must never be replaced by a C2 404 body."""
+    calls = []
+    monkeypatch.setattr(lazy_handoff, "_handoff_credentials", lambda payload: ("Administrator", "pw"))
+    monkeypatch.setattr(lazy_handoff, "_run_chain_prep", lambda *a, **kw: False)
+    monkeypatch.setattr(
+        lazy_handoff,
+        "_winrm_exec",
+        lambda *a, **kw: calls.append(a) or (True, "LOADER:9999"),
+    )
+    payload = {"c2_bind_address": "192.168.122.1", "http_port": 8080}
+    assert lazy_handoff._deploy_windows_loader_winrm(payload, lambda text: None, tmp_path, "192.168.56.10") is False
+    assert calls == []
+
+
+def test_windows_delivery_requires_checkin_then_falls_back_to_cve(monkeypatch, tmp_path):
+    calls = []
+    monkeypatch.setattr("modules.winbox_gym.vm_status", lambda: {"ip": "10.0.0.99"})
+    monkeypatch.setattr(
+        lazy_handoff, "_deploy_windows_loader_winrm", lambda *a, **kw: calls.append("winrm") or False
+    )
+    monkeypatch.setattr(
+        lazy_handoff, "_deploy_windows_cve22077", lambda *a, **kw: calls.append("cve") or True
+    )
+    monkeypatch.setattr(
+        lazy_handoff, "_deploy_windows_beacon_only", lambda *a, **kw: calls.append("direct") or False
+    )
+    monkeypatch.setattr(lazy_handoff, "_wait_for_beacon_client", lambda *a, **kw: "cid")
+    assert (
+        lazy_handoff._deliver_windows_beacon(
+            {}, lambda text: None, tmp_path, "10.0.0.5", 1
+        )
+        == "cid"
+    )
+    assert calls == ["winrm", "cve"]
+
+
+def test_windows_delivery_falls_back_when_primary_has_no_checkin(monkeypatch, tmp_path):
+    calls = []
+    waits = iter(["", "cid"])
+    monkeypatch.setattr(
+        lazy_handoff, "_deploy_windows_loader", lambda *a, **kw: calls.append("loader") or True
+    )
+    monkeypatch.setattr(
+        lazy_handoff, "_deploy_windows_cve22077", lambda *a, **kw: calls.append("cve") or True
+    )
+    monkeypatch.setattr(lazy_handoff, "_deploy_windows_beacon_only", lambda *a, **kw: False)
+    monkeypatch.setattr(lazy_handoff, "_wait_for_beacon_client", lambda *a, **kw: next(waits))
+    assert (
+        lazy_handoff._deliver_windows_beacon({}, lambda text: None, tmp_path, "10.0.0.5", 1)
+        == "cid"
+    )
+    assert calls == ["loader", "cve"]
+
+
+def test_windows_delivery_falls_back_to_beacon_only(monkeypatch, tmp_path):
+    calls = []
+    monkeypatch.setattr("modules.winbox_gym.vm_status", lambda: {"ip": "10.0.0.99"})
+    monkeypatch.setattr(
+        lazy_handoff, "_deploy_windows_loader_winrm", lambda *a, **kw: calls.append("winrm") or False
+    )
+    monkeypatch.setattr(
+        lazy_handoff, "_deploy_windows_cve22077", lambda *a, **kw: calls.append("cve") or False
+    )
+    monkeypatch.setattr(
+        lazy_handoff, "_deploy_windows_beacon_only", lambda *a, **kw: calls.append("direct") or True
+    )
+    monkeypatch.setattr(lazy_handoff, "_wait_for_beacon_client", lambda *a, **kw: "cid")
+    assert (
+        lazy_handoff._deliver_windows_beacon(
+            {}, lambda text: None, tmp_path, "10.0.0.5", 1
+        )
+        == "cid"
+    )
+    assert calls == ["winrm", "cve", "direct"]
+
+
+def test_cve_fallback_requires_payload_ps1(monkeypatch, tmp_path):
+    monkeypatch.setattr(lazy_handoff, "_handoff_credentials", lambda payload: ("Administrator", "pw"))
+    monkeypatch.setattr(lazy_handoff, "_run_headless_fallback", lambda *a, **kw: True)
+    calls = []
+    monkeypatch.setattr(lazy_handoff, "_winrm_exec", lambda *a, **kw: calls.append(a) or (True, ""))
+    payload = {"c2_bind_address": "192.168.122.1", "http_port": 8080}
+    assert lazy_handoff._deploy_windows_cve22077(payload, lambda text: None, tmp_path, "10.0.0.5") is False
+    assert calls == []

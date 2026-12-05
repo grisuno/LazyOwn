@@ -3201,19 +3201,14 @@ class LazyOwnShell(
         Reads .c2_credentials.txt and updates self.c2_auth + payload.json
         when the C2 has generated stronger credentials than the defaults.
         """
-        import re
+        from modules.c2_credentials import read_credentials
 
         creds_file = os.path.join(self.path, ".c2_credentials.txt")
         if not os.path.isfile(creds_file):
             return
         try:
-            with open(creds_file, "r") as f:
-                content = f.read()
-            user_match = re.search(r"USERNAME=(\S+)", content)
-            pass_match = re.search(r"PASSWORD=(\S+)", content)
-            if user_match and pass_match:
-                new_user = user_match.group(1)
-                new_pass = pass_match.group(1)
+            new_user, new_pass = read_credentials(creds_file)
+            if new_user and new_pass:
                 if new_user != self.c2_auth[0] or new_pass != self.c2_auth[1]:
                     self.c2_auth = (new_user, new_pass)
                     self.params["c2_user"] = new_user

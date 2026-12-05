@@ -183,3 +183,26 @@ def test_full_auto_pwn_breaker_skips_family(monkeypatch, tmp_path):
     assert summary["shells_obtained"] == 0
     hb = (tmp_path / "auto_pwn_heartbeat.json").read_text()
     assert '"status": "completed"' in hb
+
+
+def test_probe_only_and_all_service_specs_do_not_flood_ranking():
+    """A posture probe and a services:all spec must not occupy one slot per port."""
+    eng = AutonomousExploitEngine()
+    profile = TargetProfile(
+        ip="192.168.56.10",
+        os_type="windows",
+        open_ports=(22, 53, 88, 135, 139, 389, 445),
+        services=(
+            {"port": "22", "name": "ssh", "product": "OpenSSH", "version": "7.7"},
+            {"port": "53", "name": "domain", "product": "", "version": ""},
+            {"port": "88", "name": "kerberos-sec", "product": "", "version": ""},
+            {"port": "135", "name": "msrpc", "product": "", "version": ""},
+            {"port": "139", "name": "netbios-ssn", "product": "", "version": ""},
+            {"port": "389", "name": "ldap", "product": "", "version": ""},
+            {"port": "445", "name": "microsoft-ds", "product": "", "version": ""},
+        ),
+    )
+    ranked = eng.rank_exploits(profile)
+    assert not any(c.strategy == "voidbox_anti_analysis_probe" for c in ranked)
+    assert all(c.service != "all" for c in ranked)
+    assert any(c.strategy == "winbox_ssh_valid_accounts" for c in ranked)

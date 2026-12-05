@@ -75,6 +75,21 @@ class LabCommandSet(LazyOwnCommandSet):
             port = list(ports.values())[0] if ports else ""
             print_msg(f"[*] Quick start: ww && gobuster  (url http://127.0.0.1:{port})")
 
+    def _print_vm_target(self, result: dict) -> None:
+        """Print reachability and target bind hints for a VM-backed lab.
+
+        Args:
+            result: Start result from :func:`modules.lab_runtime.start`.
+        """
+        ip = str(result.get("ip", "") or "")
+        print_msg(f"[*] VM: {result.get('vm', '')} [{result.get('state', '')}]")
+        if ip:
+            print_msg(f"[*] Assign target: assign rhost {ip}")
+            print_msg("[*] Native AD ports: 389/636 LDAP, 445 SMB, 3389 RDP")
+        message = str(result.get("message", "") or "")
+        if message:
+            print_msg(f"[*] {message}")
+
     def _lab_migrate(self, scenario: str, container_name: str) -> None:
         """Apply gym migrations to the metasploitable lab container."""
         if scenario != "metasploitable":
@@ -148,9 +163,13 @@ class LabCommandSet(LazyOwnCommandSet):
         for name, info in lab_runtime.LAB_SCENARIOS.items():
             difficulty = info.get("difficulty", "unknown")
             desc = info.get("description", "")
+            backend = info.get("vm_backend", "")
             ports = ", ".join(info.get("ports", {}).keys())
             print_msg(f"  {name:<20} [{difficulty:<8}] {desc}")
-            print_msg(f"  {'':20}  ports: {ports}")
+            if backend:
+                print_msg(f"  {'':20}  vm: {backend} (no Docker required)")
+            else:
+                print_msg(f"  {'':20}  ports: {ports}")
         print_msg("")
         print_msg("Use: lab start <scenario> to spin one up.")
         if not self._docker_available():
@@ -177,6 +196,16 @@ class LabCommandSet(LazyOwnCommandSet):
         """Spin up a lab scenario container."""
         if scenario not in lab_runtime.LAB_SCENARIOS:
             print_error(f"Unknown scenario: {scenario}. Use 'lab list' to see options.")
+            return
+
+        if scenario in lab_runtime.vm_scenarios():
+            result = lab_runtime.start(scenario)
+            if not result.get("success"):
+                print_error(f"Failed to start VM lab '{scenario}': {result.get('error', '')}")
+                return
+            state = "already running" if result.get("already") else "started"
+            print_msg(f"Lab '{scenario}' {state} (VM: {result.get('vm', '')}).")
+            self._print_vm_target(result)
             return
 
         if not self._docker_available():
@@ -471,32 +500,46 @@ class LabCommandSet(LazyOwnCommandSet):
         return result.stdout.strip() if result.returncode == 0 else "unknown"
 
     def _lab_status(self):
-        """Show currently running lab containers."""
-        if not self._docker_available():
-            print_error("Docker is required to check lab status.")
-            return
-
-        running = self._running_containers()
-        if not running:
+        """Show running lab containers and VM-backed labs."""
+        docker = self._docker_available()
+        running = self._running_containers() if docker else []
+        vm_rows = [lab_runtime.vm_status(name) for name in lab_runtime.vm_scenarios()]
+        vm_rows = [row for row in vm_rows if row.get("running")]
+        if not running and not vm_rows:
+            if not docker:
+                print_warn("Docker not detected; container labs are not shown.")
             print_msg("No labs running.")
             print_msg("Use: lab list && lab start <scenario>")
             return
 
-        print_msg("\nRunning labs:\n")
-        for container_name in running:
-            scenario = container_name.replace(lab_runtime.REGISTRY_PREFIX, "")
-            info = lab_runtime.LAB_SCENARIOS.get(scenario, {})
-            ports = info.get("ports", {})
+        if running:
+            print_msg("\nRunning labs:\n")
+            for container_name in running:
+                scenario = container_name.replace(lab_runtime.REGISTRY_PREFIX, "")
+                info = lab_runtime.LAB_SCENARIOS.get(scenario, {})
+                ports = info.get("ports", {})
 
-            status = self._lab_container_state(container_name) or "unknown"
+                status = self._lab_container_state(container_name) or "unknown"
 
-            ip = self._container_ip(container_name)
-            print_msg(f"  {scenario:<20} [{status}] {info.get('description', '')}")
-            print_msg(f"  {'':20}  ip: {ip or 'unavailable'}")
-            if ip:
-                print_msg(f"  {'':20}  assign rhost {ip}")
-            if ports:
-                for container_port, host_port in ports.items():
-                    print_msg(f"  {'':20}  {host_port} -> {container_port}")
+                ip = self._container_ip(container_name)
+                print_msg(f"  {scenario:<20} [{status}] {info.get('description', '')}")
+                print_msg(f"  {'':20}  ip: {ip or 'unavailable'}")
+                if ip:
+                    print_msg(f"  {'':20}  assign rhost {ip}")
+                if ports:
+                    for container_port, host_port in ports.items():
+                        print_msg(f"  {'':20}  {host_port} -> {container_port}")
+        if vm_rows:
+            print_msg("\nRunning VM labs:\n")
+            for row in vm_rows:
+                scenario = str(row.get("id", ""))
+                info = lab_runtime.LAB_SCENARIOS.get(scenario, {})
+                ip = str(row.get("ip", "") or "")
+                state = str(row.get("state", "") or "unknown")
+                reachable = "reachable" if row.get("reachable") else "booting/unreachable"
+                print_msg(f"  {scenario:<20} [{state}] {info.get('description', '')}")
+                print_msg(f"  {'':20}  vm: {row.get('vm', '')} ({reachable})")
+                if ip:
+                    print_msg(f"  {'':20}  assign rhost {ip}")
         print_msg("")
         print_msg("Use: lab stop <scenario> to tear one down.")

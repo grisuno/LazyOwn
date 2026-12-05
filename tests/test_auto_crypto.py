@@ -121,6 +121,27 @@ class TestAutoCryptoEngine:
         assert key_file.exists()
         assert key_file.read_bytes()[:4] == b"\x00\x00\x00\x00"
 
+    def test_operational_artifacts_stay_plaintext(self, crypto_module, tmp_sessions):
+        AutoCryptoConfig, AutoCryptoEngine = crypto_module
+        cfg = AutoCryptoConfig(
+            sessions_dir=str(tmp_sessions),
+            auto_enabled=True,
+            password_provider=lambda: "test-password-123",
+        )
+        engine = AutoCryptoEngine(cfg)
+        payload = tmp_sessions / "payload.bin"
+        payload.write_bytes(b"stage payload")
+        stub = tmp_sessions / "stub.exe"
+        stub.write_bytes(b"MZ stub")
+        secret = tmp_sessions / "credentials_test.txt"
+        secret.write_text("secret")
+
+        assert engine.encrypt_session() is True
+        assert payload.read_bytes() == b"stage payload"
+        assert stub.read_bytes() == b"MZ stub"
+        assert not secret.exists()
+        assert (tmp_sessions / "credentials_test.txt.encrypted").exists()
+
     def test_salt_is_persisted(self, crypto_module, tmp_sessions):
         AutoCryptoConfig, AutoCryptoEngine = crypto_module
         from cli.auto_crypto import SALT_FILE

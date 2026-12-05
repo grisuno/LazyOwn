@@ -32,6 +32,7 @@ Design contract (SOLID):
 
 from __future__ import annotations
 
+import fnmatch
 import logging
 import os
 import secrets
@@ -61,6 +62,8 @@ class AutoCryptoConfig:
     Attributes:
         sessions_dir: Path to the sessions directory.
         protect_globs: Glob patterns matching files to protect.
+        exclude_globs: Operational artefacts that must stay executable or
+            staged for a delivery step (payloads, loaders, stubs).
         password_provider: Callable that returns the operator's password
             (or None when unauthenticated).
         auto_enabled: When False the engine is a no-op.
@@ -77,6 +80,15 @@ class AutoCryptoConfig:
             "*.bin",
             "retry/*.secret",
             "captured_images/*",
+        ]
+    )
+    exclude_globs: Sequence[str] = field(
+        default_factory=lambda: [
+            "payload.bin",
+            "*.lzss",
+            "*.exe",
+            "*.dll",
+            "*.sys",
         ]
     )
     password_provider: Callable[[], str | None] | None = None
@@ -131,6 +143,17 @@ class AutoCryptoEngine:
                 break
         return matched_encrypted
 
+    def _is_excluded(self, path: Path) -> bool:
+        """Return True when an operational artefact must stay plaintext.
+
+        Args:
+            path: Candidate session file.
+
+        Returns:
+            True when the basename matches an exclusion glob.
+        """
+        return any(fnmatch.fnmatch(path.name, pattern) for pattern in self._config.exclude_globs)
+
     def encrypt_session(self) -> bool:
         """Encrypt all protected session files.
 
@@ -176,7 +199,7 @@ class AutoCryptoEngine:
             for path in sessions.glob(pattern):
                 if not path.is_file():
                     continue
-                if path.name.endswith(ENCRYPTED_SUFFIX):
+                if path.name.endswith(ENCRYPTED_SUFFIX) or self._is_excluded(path):
                     continue
                 try:
                     with open(path, "rb") as fh:

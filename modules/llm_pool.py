@@ -192,6 +192,35 @@ class HealthRegistry:
             self._tpd_trip.pop(str(member_id), None)
             self._persist_locked()
 
+    def reset(self, member_id: str = "") -> int:
+        """Clear breaker state for one member or every parked member.
+
+        Args:
+            member_id: Member to clear; empty clears all members.
+
+        Returns:
+            Number of member entries that had state cleared.
+        """
+        with self._lock:
+            keys = [str(member_id)] if member_id else list(
+                set(self._failures) | set(self._last_failure) | set(self._hard_trip) | set(self._tpd_trip)
+            )
+            cleared = 0
+            for key in keys:
+                present = any(
+                    key in state
+                    for state in (self._failures, self._last_failure, self._hard_trip, self._tpd_trip)
+                )
+                if not present:
+                    continue
+                self._failures.pop(key, None)
+                self._last_failure.pop(key, None)
+                self._hard_trip.pop(key, None)
+                self._tpd_trip.pop(key, None)
+                cleared += 1
+            self._persist_locked()
+            return cleared
+
     def report_failure(self, member_id: str, error: str = "") -> None:
         """Record a failure; auth/quota errors trip immediately.
 

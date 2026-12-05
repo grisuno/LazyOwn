@@ -9,15 +9,14 @@ so tests import this module directly.
 from __future__ import annotations
 
 import logging
-import os
 import re
-from datetime import UTC, datetime
 from pathlib import Path
+
+from modules.c2_credentials import write_credentials
 
 log = logging.getLogger(__name__)
 
 CREDENTIALS_FILE = ".c2_credentials.txt"
-_FILE_MODE = 0o600
 _GENERATED_USER_RE = re.compile(r"^operator_[a-z0-9]{8}$")
 
 
@@ -35,15 +34,7 @@ def write_credentials_file(username: str, password: str, path: str | Path = CRED
     Raises:
         OSError: When the file cannot be written.
     """
-    target = Path(path)
-    target.write_text(
-        f"# LazyOwn C2 Credentials - Generated {datetime.now(UTC).isoformat()}\n"
-        f"USERNAME={username}\n"
-        f"PASSWORD={password}\n",
-        encoding="utf-8",
-    )
-    os.chmod(target, _FILE_MODE)
-    return target
+    return write_credentials(username, password, path=Path(path))
 
 
 def resolve_boot_credentials(

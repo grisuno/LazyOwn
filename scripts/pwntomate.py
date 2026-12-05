@@ -36,6 +36,9 @@ greeter = """[31m
 
 cred_path = "sessions/credentials.txt"
 version = "0.0.33#beta"
+DEFAULT_TOOL_TIMEOUT_SEC = 120.0
+MIN_TOOL_TIMEOUT_SEC = 5.0
+MAX_TOOL_TIMEOUT_SEC = 900.0
 
 parser = argparse.ArgumentParser(
     description="pwntomate version " + version + "\nhttps://github.com/honze-net/pwntomate",
@@ -49,6 +52,13 @@ parser.add_argument(
 parser.add_argument("-t", help="path to custom tool directory (default: ./tools)", default="./tools", dest="tooldir")
 parser.add_argument(
     "-x", help="Executes the generated script automatically. (Be careful!)", action="store_true", dest="execute"
+)
+parser.add_argument(
+    "--timeout",
+    help="Per-tool timeout seconds (default: payload pwntomate_tool_timeout_sec or 120)",
+    type=float,
+    default=0.0,
+    dest="timeout",
 )
 parser.add_argument(
     "--strict-domain",
@@ -82,6 +92,12 @@ with open("payload.json", "r") as file:
     dirworlist = config.get("dirwordlist") or config.get("dirworlist") or "/usr/share/wordlists/dirb/common.txt"
     usrwordlist = config.get("usrwordlist") or ""
     dnswordlist = config.get("dnswordlist") or ""
+
+raw_timeout = args.timeout or config.get("pwntomate_tool_timeout_sec", DEFAULT_TOOL_TIMEOUT_SEC)
+try:
+    tool_timeout = max(MIN_TOOL_TIMEOUT_SEC, min(MAX_TOOL_TIMEOUT_SEC, float(raw_timeout)))
+except (TypeError, ValueError):
+    tool_timeout = DEFAULT_TOOL_TIMEOUT_SEC
 
 _SECURITY_CONFIG = build_default_config(config)
 _REDACTOR = CommandRedactor(_SECURITY_CONFIG)
@@ -216,8 +232,10 @@ if args.execute:
             mkdir_argv = shlex.split(parts[0])
             subprocess.run(mkdir_argv, shell=False, capture_output=True, text=True, timeout=30, check=False)
             tool_argv = shlex.split(parts[1])
-            return subprocess.run(tool_argv, shell=False, capture_output=True, text=True, timeout=600, check=False)
-        return subprocess.run(shlex.split(cmd), shell=False, capture_output=True, text=True, timeout=600, check=False)
+            return subprocess.run(tool_argv, shell=False, capture_output=True, text=True, timeout=tool_timeout, check=False)
+        return subprocess.run(
+            shlex.split(cmd), shell=False, capture_output=True, text=True, timeout=tool_timeout, check=False
+        )
 
     with ThreadPoolExecutor(max_workers=4) as executor:
         futures = {executor.submit(_run_tool, cmd): display for cmd, display in zip(cmds, displays, strict=False)}

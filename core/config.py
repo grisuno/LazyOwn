@@ -402,8 +402,12 @@ def load_payload(path: str | os.PathLike[str] = PAYLOAD_FILENAME) -> dict[str, A
 
         for key in SENSITIVE_KEYS:
             value = payload.get(key)
-            if isinstance(value, str) and value.startswith(_VAULT_MARKER_B64):
+            if not isinstance(value, str) or not value.startswith(_VAULT_MARKER_B64):
+                continue
+            try:
                 payload[key] = unseal_value(value)
+            except Exception as exc:
+                logger.debug("vault unseal failed for %s: %s; left sealed value untouched", key, type(exc).__name__)
     except Exception as exc:
         logger.debug("vault unseal skipped on load: %s", type(exc).__name__)
     return _apply_env_overrides(payload)

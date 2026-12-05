@@ -78,3 +78,34 @@ class TestRouting:
         names = {row["name"] for row in rows}
         assert "apt_ad_lab" not in names and "gym_ad_lab_chain" not in names, story
         assert "apt_lazarusgroup" in names, story
+
+
+class TestHorusEyeWiring:
+    def _ctx(self, exclude=()):
+        return SelectionContext(
+            target="10.66.44.7",
+            phase="exploit",
+            os_hint="windows",
+            services=("ldap", "microsoft-ds", "kerberos-sec"),
+            has_creds=True,
+            exclude=frozenset(exclude),
+        )
+
+    def test_analysis_after_bloodhound(self):
+        from modules.selection.horuseye import HorusEyeSelector
+
+        decision = HorusEyeSelector().propose(self._ctx(exclude={"bloodhound"}))
+        assert decision is not None and decision.command == "horuseye"
+
+    def test_diff_after_analysis(self):
+        from modules.selection.horuseye import HorusEyeSelector
+
+        decision = HorusEyeSelector().propose(self._ctx(exclude={"bloodhound", "horuseye"}))
+        assert decision is not None and decision.command == "horuseye_diff"
+
+    def test_analysis_when_collection_already_on_disk(self, monkeypatch):
+        from modules.selection.horuseye import HorusEyeSelector
+
+        monkeypatch.setattr("modules.selection.horuseye._has_collected_graph", lambda: True)
+        decision = HorusEyeSelector().propose(self._ctx(exclude=()))
+        assert decision is not None and decision.command == "horuseye"

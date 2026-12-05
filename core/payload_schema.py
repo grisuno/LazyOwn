@@ -2436,6 +2436,32 @@ SCHEMA: dict[str, FieldSpec] = {
             category="infrastructure",
         ),
         _spec(
+            "pwntomate_tool_timeout_sec",
+            FieldKind.INT,
+            120,
+            "Per-tool timeout for pwntomate auto-jobs; bounds hung enum/spray tools so loops finish.",
+            long_help=(
+                "auto_pwn and pyautomate spawn pwntomate, which runs tool templates in "
+                "parallel. A hung tool (for example enum4linux/polenum) previously kept "
+                "the worker alive past the loop budget and suppressed the final summary."
+            ),
+            example="120",
+            category="infrastructure",
+        ),
+        _spec(
+            "winbox_relay_ip",
+            FieldKind.IP,
+            "10.0.2.2",
+            "Attacker address the WinBox guest can route to during relay chains.",
+            long_help=(
+                "With QEMU user-mode NAT the guest reaches the operator through "
+                "the 10.0.2.2 gateway, not the operator's VPN or loopback address. "
+                "Relay chains bind ntlmrelayx to this address and aim coercion at it."
+            ),
+            example="10.0.2.2",
+            category="infrastructure",
+        ),
+        _spec(
             "exploitgym_model",
             FieldKind.STRING,
             "",

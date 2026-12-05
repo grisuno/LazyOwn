@@ -11,6 +11,7 @@ summary.
 from __future__ import annotations
 
 import contextlib
+import http.client
 import io
 import json
 import os
@@ -18,6 +19,7 @@ import queue
 import re
 import shlex
 import socket
+import ssl
 import subprocess
 import sys
 import threading
@@ -54,6 +56,8 @@ C2_AUTOSTART_TIMEOUT_S = 45.0
 C2_AUTOSTART_POLL_S = 1.0
 C2_AUTOSTART_LOGFILE = "c2_autostart.log"
 C2_PORT_FALLBACK = 4444
+C2_PROBE_TIMEOUT_SEC = 2.0
+C2_HEALTH_MARKERS = ('"status"', '"checks"', '"daemon"')
 _C2_WILDCARD_HOSTS = ("", "0.0.0.0", "::", "*", "::/0")
 _c2_autostart_lock = threading.Lock()
 
@@ -413,8 +417,12 @@ def build_executor(
             return "execution failed: cancelled by operator"
         stream(f">>> {text[:200]}")
         verb_timeout = config.verb_timeout
-        if _resolve_alias(text).startswith("auto_pwn") and verb_timeout < AUTO_PWN_MIN_TIMEOUT_SEC:
-            verb_timeout = AUTO_PWN_MIN_TIMEOUT_SEC
+        if _resolve_alias(text).startswith("auto_pwn"):
+            verb_timeout = max(
+                verb_timeout,
+                AUTO_PWN_MIN_TIMEOUT_SEC,
+                config.timeout if config.timeout > 0 else 0.0,
+            )
         if text.startswith("custom tool "):
             try:
                 from modules.custom_tools import run_custom_tool_line
@@ -568,25 +576,68 @@ def _c2_endpoint(params: dict) -> tuple[str, int]:
     return host, port
 
 
-def _c2_port_alive(host: str, port: int) -> bool:
-    """Report whether the C2 endpoint already accepts TCP connections.
-
-    A plain TCP connect is proxy-free and auth-free; the beacon channel
-    uses exactly this listener, so an open port is the signal the
-    handoff needs.
+def _c2_tcp_open(host: str, port: int) -> bool:
+    """Report whether anything accepts TCP on the C2 endpoint.
 
     Args:
         host: Bind host to probe.
         port: Port to probe.
 
     Returns:
-        True when a connection was accepted within two seconds.
+        True when a connection was accepted within the probe timeout.
     """
     try:
-        with socket.create_connection((host, port), timeout=2.0):
+        with socket.create_connection((host, port), timeout=C2_PROBE_TIMEOUT_SEC):
             return True
     except OSError:
         return False
+
+
+def _c2_http_alive(host: str, port: int) -> bool:
+    """Report whether the endpoint answers with a LazyOwn C2 health body.
+
+    A bare TCP connect is not enough: another service on the port made
+    earlier runs claim the C2 was already up. The health route is
+    unauthenticated and returns a small JSON body even when the daemon
+    is stopped, so a JSON marker proves the dashboard itself answered.
+
+    Args:
+        host: Bind host to probe.
+        port: Port to probe.
+
+    Returns:
+        True when HTTPS or plain HTTP returned a C2 health JSON body.
+    """
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    context.check_hostname = False
+    context.verify_mode = ssl.CERT_NONE
+    for connection in (
+        http.client.HTTPSConnection(host, port, timeout=C2_PROBE_TIMEOUT_SEC, context=context),
+        http.client.HTTPConnection(host, port, timeout=C2_PROBE_TIMEOUT_SEC),
+    ):
+        try:
+            with contextlib.closing(connection):
+                connection.request("GET", "/health")
+                response = connection.getresponse()
+                body = response.read(4096).decode("utf-8", "ignore")
+        except (OSError, http.client.HTTPException, ValueError):
+            continue
+        if any(marker in body for marker in C2_HEALTH_MARKERS):
+            return True
+    return False
+
+
+def _c2_port_alive(host: str, port: int) -> bool:
+    """Report whether the real LazyOwn C2 is already listening.
+
+    Args:
+        host: Bind host to probe.
+        port: Port to probe.
+
+    Returns:
+        True only when the port is open and the health route answers.
+    """
+    return _c2_tcp_open(host, port) and _c2_http_alive(host, port)
 
 
 def _c2_argv(params: dict, port: int) -> list[str]:
@@ -604,9 +655,10 @@ def _c2_argv(params: dict, port: int) -> list[str]:
         Argument vector for ``subprocess.Popen``.
     """
     params = params or {}
-    user = str(params.get("c2_user", "") or "LazyOwn")
-    password = str(params.get("c2_pass", "") or "LazyOwn")
-    return [sys.executable, "-u", "lazyc2.py", str(port), user, password]
+    from modules.c2_credentials import resolve_credentials
+
+    user, password = resolve_credentials(params)
+    return [sys.executable, "-u", "lazyc2.py", str(port), user or "LazyOwn", password or "LazyOwn"]
 
 
 def _maybe_start_c2(params: dict, force: bool = False) -> bool:
@@ -614,8 +666,9 @@ def _maybe_start_c2(params: dict, force: bool = False) -> bool:
 
     Gated on ``loop_c2_autostart`` in payload.json so the foothold
     beacon handoff always finds a live C2 able to queue its check-in
-    probe. A live listener on ``c2_bind_address``/``lhost``:``c2_port``
-    skips the spawn; otherwise ``lazyc2.py`` runs detached with output
+    probe. A live C2 health route on ``c2_bind_address``/``lhost``:``c2_port``
+    skips the spawn; a bare TCP listener is reported as an occupied port
+    instead of a running dashboard. Otherwise ``lazyc2.py`` runs detached with output
     in ``sessions/c2_autostart.log`` and the runner waits up to
     ``c2_autostart_timeout`` seconds for the port to open. Never raises
     and never blocks the loop beyond that timeout.
@@ -645,6 +698,9 @@ def _maybe_start_c2(params: dict, force: bool = False) -> bool:
         if _c2_port_alive(host, port):
             print_msg(f"[*] c2 already listening on {host}:{port}")
             return _c2_autostart_tip(params)
+        if _c2_tcp_open(host, port):
+            print_warn(f"[!] {host}:{port} is occupied by a non-C2 service; not claiming the dashboard is up")
+            return False
         env = {key: value for key, value in os.environ.items() if not key.lower().endswith("_proxy")}
         env["NO_PROXY"] = "*"
         env["no_proxy"] = "*"

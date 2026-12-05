@@ -768,14 +768,17 @@ class CommandAndControlMigratedCommandSet(LazyOwnCommandSet):
                 )
                 return
 
+        from modules.c2_credentials import resolve_credentials
+
+        c2_user, c2_pass = resolve_credentials(self.params)
         builder = C2Builder(
             params=self.params,
             sessions_dir=self.sessions_dir,
             cmd_fn=self.cmd,
             onecmd_fn=self.onecmd,
             toastr_fn=self.display_toastr,
-            c2_user=self.params["c2_user"],
-            c2_pass=self.params["c2_pass"],
+            c2_user=c2_user,
+            c2_pass=c2_pass,
         )
         result = builder.run(line, choice, use_tunnel)
         if not result:

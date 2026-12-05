@@ -76,8 +76,9 @@ def machine_secret(sessions_dir: str | os.PathLike[str], create: bool = True) ->
                 except OSError as exc:
                     _log.warning("crypto: %s has unsafe mode and cannot be tightened: %s", secret_path, exc)
                     return None
-            if stat.S_IMODE(Path(sessions_dir).stat().st_mode) & 0o077:
-                _log.warning("crypto: %s has an unsafe parent directory; refusing device key", secret_path)
+            parent_mode = stat.S_IMODE(Path(sessions_dir).stat().st_mode)
+            if parent_mode & 0o022:
+                _log.warning("crypto: %s has a writable-by-others parent directory; refusing device key", secret_path)
                 return None
             value = secret_path.read_text(encoding="utf-8").strip()
             try:

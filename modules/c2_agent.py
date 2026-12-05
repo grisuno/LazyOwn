@@ -41,6 +41,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+from modules.c2_credentials import write_credentials
 from modules.security_sanitizers import sanitize_client_id
 
 log = logging.getLogger("c2_agent")
@@ -67,16 +68,8 @@ def _sync_credentials_file(user: str, password: str) -> None:
     the running C2". Same format lazyc2 uses, mode 0600. Only called
     for servers this manager started, never for foreign ones.
     """
-    from datetime import UTC, datetime
-
     try:
-        _CREDENTIALS_FILE.write_text(
-            f"# LazyOwn C2 Credentials - Generated {datetime.now(UTC).isoformat()}\n"
-            f"USERNAME={user}\n"
-            f"PASSWORD={password}\n",
-            encoding="utf-8",
-        )
-        os.chmod(_CREDENTIALS_FILE, 0o600)
+        write_credentials(user, password, path=_CREDENTIALS_FILE)
     except OSError as exc:
         log.warning("Could not sync .c2_credentials.txt: %s", exc)
 
@@ -768,38 +761,39 @@ class C2Server:
         """Report server liveness and listener reachability."""
         pid = self._pid()
         info: dict[str, Any] = {"running": pid is not None, "pid": pid, "port": self.port}
-        if pid is not None:
-            import urllib.request
+        import urllib.request
 
-            hosts = ["127.0.0.1"]
-            try:
-                payload = json.loads((_BASE_DIR / "payload.json").read_text())
-                lhost = str(payload.get("lhost", "") or "")
-                if lhost and lhost not in hosts:
-                    hosts.append(lhost)
-            except Exception:
-                pass
-            for scheme in ("https", "http"):
-                up = False
-                for host in hosts:
-                    try:
-                        req = urllib.request.Request(f"{scheme}://{host}:{self.port}/login")
-                        kwargs: dict[str, Any] = {"timeout": 5}
-                        if scheme == "https":
-                            kwargs["context"] = _unverified_context()
-                        with urllib.request.urlopen(req, **kwargs) as resp:
-                            up = resp.status == 200
-                    except Exception:
-                        continue
-                    if up:
-                        break
-                info[f"{scheme}_up"] = up
+        hosts = ["127.0.0.1"]
+        try:
+            payload = json.loads((_BASE_DIR / "payload.json").read_text())
+            for key in ("c2_bind_address", "lhost"):
+                host = str(payload.get(key, "") or "").strip()
+                if host and host not in ("0.0.0.0", "::", "*") and host not in hosts:
+                    hosts.append(host)
+        except Exception:
+            pass
+        for scheme in ("https", "http"):
+            up = False
+            for host in hosts:
+                try:
+                    req = urllib.request.Request(f"{scheme}://{host}:{self.port}/login")
+                    kwargs: dict[str, Any] = {"timeout": 5}
+                    if scheme == "https":
+                        kwargs["context"] = _unverified_context()
+                    with urllib.request.urlopen(req, **kwargs) as resp:
+                        up = resp.status == 200
+                except Exception:
+                    continue
+                if up:
+                    break
+            info[f"{scheme}_up"] = up
         return info
 
     def start(self) -> dict[str, Any]:
         """Start lazyc2 headless (no-op when already running)."""
-        if self._pid() is not None:
-            return {"started": False, "reason": "already running", **self.status()}
+        live = self.status()
+        if live.get("https_up") or live.get("http_up"):
+            return {"started": False, "reason": "already running", **live}
         _restore_key_from_snapshot()
         _SESSIONS_DIR.mkdir(parents=True, exist_ok=True)
         log_file = _C2_LOG.open("ab")
@@ -821,7 +815,6 @@ class C2Server:
                     _ensure_key()
                 except RuntimeError as exc:
                     return {"started": False, "reason": f"listener up but key snapshot failed: {exc}"}
-                _sync_credentials_file(self.user, self.password)
                 return {"started": True, **self.status()}
             time.sleep(2)
         return {"started": False, "reason": "timeout waiting for listener"}

@@ -10,12 +10,12 @@ from __future__ import annotations
 import json
 import time
 from pathlib import Path
-from typing import Any
 
 import cmd2
 import requests
 
 from cli.commands._base import LazyOwnCommandSet
+from modules.c2_credentials import read_credentials, scrub_lab_credentials, write_credentials
 from utils import print_error, print_msg, print_warn
 
 CATEGORY = "10. Command & Control"
@@ -24,23 +24,12 @@ _CHILD_CREDS_POLL_SEC = 10
 
 
 def _creds_from_credentials_file() -> tuple[str, str]:
-    """Parse the USERNAME=/PASSWORD= pair from ``.c2_credentials.txt``.
+    """Parse the single-source live C2 credential file.
 
     Returns:
         ``(user, password)`` or ``("", "")`` when unreadable.
     """
-    try:
-        text = (_BASE_DIR / ".c2_credentials.txt").read_text(encoding="utf-8")
-    except OSError:
-        return "", ""
-    user = password = ""
-    for raw_line in text.splitlines():
-        line = raw_line.strip()
-        if line.startswith("USERNAME="):
-            user = line.split("=", 1)[1].strip()
-        elif line.startswith("PASSWORD="):
-            password = line.split("=", 1)[1].strip()
-    return user, password
+    return read_credentials(_BASE_DIR / ".c2_credentials.txt")
 
 
 def _creds_from_server_log() -> tuple[str, str]:
@@ -148,6 +137,7 @@ def _adopt_child_credentials(srv) -> None:
         for user, password in candidates:
             if user and password and _credentials_work(srv, user, password):
                 srv.user, srv.password = user, password
+                write_credentials(user, password, path=_BASE_DIR / ".c2_credentials.txt")
                 return
         time.sleep(1)
         deadline -= 1
@@ -156,21 +146,22 @@ def _adopt_child_credentials(srv) -> None:
 def _lab_auth() -> tuple[str, str, int, int]:
     """Return (user, password, https_port, http_port) for the lab C2.
 
-    Prefers ``sessions/c2_lab.json`` (written by ``c2_server start``)
-    so lab runs never touch the operator's ``payload.json`` credentials.
+    Credentials come only from ``.c2_credentials.txt``; the lab state
+    file supplies ports and the AES snapshot, never a second password.
     """
     lab_file = _BASE_DIR / "sessions" / "c2_lab.json"
+    https_port = 4444
+    http_port = 8080
     if lab_file.exists():
         try:
             data = json.loads(lab_file.read_text())
-            return (
-                str(data.get("user", "")),
-                str(data.get("password", "")),
-                int(data.get("https_port", 4444)),
-                int(data.get("http_port", 8080)),
-            )
+            https_port = int(data.get("https_port", https_port))
+            http_port = int(data.get("http_port", http_port))
         except (json.JSONDecodeError, OSError, ValueError, KeyError):
             pass
+    user, password = read_credentials(_BASE_DIR / ".c2_credentials.txt")
+    if user and password:
+        return user, password, https_port, http_port
     try:
         payload = json.loads((_BASE_DIR / "payload.json").read_text())
     except (json.JSONDecodeError, OSError):
@@ -178,8 +169,8 @@ def _lab_auth() -> tuple[str, str, int, int]:
     return (
         str(payload.get("c2_user", "")),
         str(payload.get("c2_pass", "")),
-        int(payload.get("c2_port", 4444)),
-        8080,
+        int(payload.get("c2_port", https_port)),
+        http_port,
     )
 
 
@@ -244,15 +235,8 @@ def _server(user: str = "", password: str = "", port: int = 0):
     """Build a C2Server bound to lab auth (generates lab creds when needed)."""
     from modules.c2_agent import C2Server
 
-    lab_file = _BASE_DIR / "sessions" / "c2_lab.json"
     if not user or not password:
-        if lab_file.exists():
-            try:
-                data = json.loads(lab_file.read_text())
-                user = user or str(data.get("user", ""))
-                password = password or str(data.get("password", ""))
-            except (json.JSONDecodeError, OSError):
-                pass
+        user, password = read_credentials(_BASE_DIR / ".c2_credentials.txt")
     if not user or not password:
         user, password = _fresh_lab_creds()
     return C2Server(port=port or 4444, user=user, password=password)
@@ -346,17 +330,16 @@ class C2SessionCommandSet(LazyOwnCommandSet):
         if action == "start":
             result = srv.start()
             print_msg(f"C2 server: {result}")
-            if result.get("started") or result.get("running"):
+            if result.get("started") or result.get("running") or result.get("https_up"):
                 _adopt_child_credentials(srv)
                 lab = _BASE_DIR / "sessions" / "c2_lab.json"
                 try:
                     stored = json.loads(lab.read_text()) if lab.exists() else {}
                 except (json.JSONDecodeError, OSError):
                     stored = {}
-                stored.update(
-                    {"user": srv.user, "password": srv.password, "https_port": srv.port, "http_port": http_port}
-                )
+                stored.update({"https_port": srv.port, "http_port": http_port})
                 lab.write_text(json.dumps(stored, indent=2), encoding="utf-8")
+                scrub_lab_credentials(lab)
                 http_result = srv.ensure_http_listener(http_port, (srv.user, srv.password))
                 print_msg(f"Lab HTTP listener: {http_result.get('ok')}")
             return
@@ -364,11 +347,9 @@ class C2SessionCommandSet(LazyOwnCommandSet):
             print_msg(f"C2 server: {srv.stop()}")
             return
         status = srv.status()
-        try:
-            lab_data: Any = json.loads((_BASE_DIR / "sessions" / "c2_lab.json").read_text())
-            status["live_user"] = lab_data.get("user", "")
-        except (json.JSONDecodeError, OSError):
-            pass
+        live_user, live_password = read_credentials(_BASE_DIR / ".c2_credentials.txt")
+        if live_user and live_password:
+            status["live_user"] = live_user
         print_msg(f"C2 server: {status}")
 
     @cmd2.with_category(CATEGORY)
@@ -423,13 +404,15 @@ class C2SessionCommandSet(LazyOwnCommandSet):
             print_error("C2 reboot failed: server did not come back. See sessions/c2_server.log.")
             return
         _adopt_child_credentials(srv)
+        write_credentials(srv.user, srv.password, path=_BASE_DIR / ".c2_credentials.txt")
         lab = _BASE_DIR / "sessions" / "c2_lab.json"
         try:
             stored = json.loads(lab.read_text()) if lab.exists() else {}
         except (json.JSONDecodeError, OSError):
             stored = {}
-        stored.update({"user": srv.user, "password": srv.password, "https_port": srv.port, "http_port": http_port})
+        stored.update({"https_port": srv.port, "http_port": http_port})
         lab.write_text(json.dumps(stored, indent=2), encoding="utf-8")
+        scrub_lab_credentials(lab)
         http_result = srv.ensure_http_listener(http_port, (srv.user, srv.password))
         try:
             with open(_BASE_DIR / ".c2_credentials.txt", encoding="utf-8") as fh:
@@ -575,7 +558,7 @@ class C2SessionCommandSet(LazyOwnCommandSet):
         port = port or https_port
         user, password, saved_https, _ = _lab_auth()
         if not user or not password:
-            print_error("No C2 credentials found (payload.json c2_user/c2_pass or sessions/c2_lab.json).")
+            print_error("No C2 credentials found (.c2_credentials.txt or payload.json c2_user/c2_pass).")
             return
         token, expires_at = _exchange_c2_session_token(user, password, port or saved_https)
         if not token:

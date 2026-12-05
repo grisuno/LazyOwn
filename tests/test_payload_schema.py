@@ -92,6 +92,16 @@ class TestValidateValue:
         assert issue.severity is Severity.ERROR
         assert "valid IPv4" in issue.message
 
+    def test_hostname_character_class_is_not_a_literal(self):
+        assert validate_value("domain", "smtp.gmail.com") is None
+        assert validate_value("domain", "dc01.corp.local") is None
+        assert validate_value("domain", "target.htb") is None
+
+    def test_hostname_rejects_malformed_labels(self):
+        for bad in ("-dc01.corp", "dc01..corp", "dc01.corp-", "a" * 64 + ".corp", "a." * 127 + "a"):
+            issue = validate_value("domain", bad)
+            assert issue is not None and issue.severity in (Severity.WARNING, Severity.ERROR), bad
+
     def test_port_string_is_accepted(self):
         assert validate_value("c2_port", "4444") is None
 

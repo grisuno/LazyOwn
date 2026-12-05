@@ -661,6 +661,23 @@ def run_beacon_loop(
     if not safe_id:
         report.notes.append("invalid beacon client id")
         return report
+    initial_records = read_records(safe_id, config=_history_config(sessions_dir))
+    connected = False
+    if not initial_records:
+        try:
+            from modules.bof_delivery import beacon_connected
+
+            connected = beacon_connected(safe_id)
+        except Exception:
+            connected = False
+    if not initial_records and not connected:
+        note = "no beacon check-in on the C2; refusing to queue commands"
+        report.notes.append(note)
+        report.verdict = "aborted"
+        log(f"[beacon_loop] {note}")
+        return report
+    if connected and not initial_records:
+        log(f"[beacon_loop] {safe_id} is checked in on the C2; starting live session")
     seen_records = 0
     queued_all: list[str] = []
     advanced_phases: set[str] = set()

@@ -17,6 +17,7 @@ from pathlib import Path
 
 import pytest
 
+import utils
 from modules.loop import paths as loop_paths
 
 
@@ -49,6 +50,31 @@ def test_parse_loop_line_rejects_bad_input():
     for raw in ("", "--target", "--bogus x goal"):
         with pytest.raises(ValueError):
             parse_loop_line(raw)
+
+
+def test_autopwn_timeout_never_shortens_below_minimum(monkeypatch):
+    from modules import auto_registry, lazy_runner
+
+    captured = []
+
+    def _fake_verb(shell, text, timeout_sec, on_output):
+        captured.append(timeout_sec)
+        return "ok"
+
+    monkeypatch.setattr(utils, "resolve_alias", lambda shell, command: command)
+    monkeypatch.setattr(auto_registry, "is_routable_command", lambda text: True)
+    monkeypatch.setattr(auto_registry, "execute_shell_verb", _fake_verb)
+
+    capped = lazy_runner.parse_loop_line("--timeout 600 --plain gain access")
+    capped.verb_timeout = 300.0
+    assert lazy_runner.build_executor(object(), capped, lambda *_: None, {})("auto_pwn 10.0.0.5") == "ok"
+    assert captured == [lazy_runner.AUTO_PWN_MIN_TIMEOUT_SEC]
+
+    captured.clear()
+    unbounded = lazy_runner.parse_loop_line("--plain gain access")
+    unbounded.verb_timeout = 300.0
+    assert lazy_runner.build_executor(object(), unbounded, lambda *_: None, {})("auto_pwn 10.0.0.5") == "ok"
+    assert captured == [lazy_runner.AUTO_PWN_MIN_TIMEOUT_SEC]
 
 
 def test_config_clamps_operating_range():

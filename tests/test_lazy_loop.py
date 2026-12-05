@@ -1055,3 +1055,15 @@ def test_lone_initial_access_goal_survives_foothold_so_killchain_continues(tmp_p
         "a foothold must not prove the sole initial-access goal and end the kill chain"
     )
     assert not engine._goals_met(task_id), "the loop must keep running the kill chain after a lone foothold"
+
+
+def test_os_hint_falls_back_to_world_model(monkeypatch):
+    """Ping-inferred Windows evidence must reach selectors without payload os_id."""
+    import modules.lazy_loop as loop
+
+    monkeypatch.setattr("core.config.load_payload", lambda *a, **kw: {"os_id": ""})
+    monkeypatch.setattr(
+        "modules.world_model.read_state_dict",
+        lambda *a, **kw: {"hosts": {"10.0.0.5": {"os_hint": "windows"}}},
+    )
+    assert loop.Planner._os_hint("10.0.0.5") == "windows"

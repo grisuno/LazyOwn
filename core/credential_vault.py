@@ -139,6 +139,64 @@ def unseal_value(sealed: str, key: bytes | None = None) -> str:
     return unseal_strict(sealed, key)
 
 
+def is_sealed_value(value: str) -> bool:
+    """Return True when a credential value carries the vault marker.
+
+    Args:
+        value: Possible sealed credential string.
+
+    Returns:
+        True for a vault-sealed value, False for plaintext or empty input.
+    """
+    return bool(value) and value.startswith(b64encode(_VAULT_MARKER).decode("ascii"))
+
+
+def read_credentials_file(
+    path: str | Path, repair: bool = True
+) -> tuple[list[tuple[str, str]], list[str]]:
+    """Read credential pairs, dropping sealed lines whose key was rotated.
+
+    Undecryptable sealed entries are removed from the file atomically so a
+    rotated ``sessions/key.aes`` cannot wedge ``bloodhound`` or sprays
+    forever. Plaintext and still-decryptable sealed lines are preserved
+    verbatim; comments and non-credential lines are left untouched.
+
+    Args:
+        path: Credentials file path.
+        repair: Rewrite the file when orphaned sealed lines were dropped.
+
+    Returns:
+        ``(entries, dropped_users)`` where entries are ``(user, password)``
+        pairs ready for offline use and dropped_users names the skipped
+        accounts.
+    """
+    target = Path(path)
+    entries: list[tuple[str, str]] = []
+    dropped: list[str] = []
+    kept: list[str] = []
+    for raw_line in target.read_text(encoding="utf-8").splitlines():
+        user, separator, token = raw_line.partition(":")
+        user = user.strip()
+        token = token.strip()
+        if not separator or not user or not token:
+            kept.append(raw_line)
+            continue
+        password = unseal_soft(token)
+        if not password:
+            if is_sealed_value(token):
+                dropped.append(user)
+                continue
+            kept.append(raw_line)
+            continue
+        kept.append(raw_line)
+        entries.append((user, password))
+    if repair and dropped:
+        temporary = target.with_name(target.name + ".tmp")
+        temporary.write_text("\n".join(kept) + ("\n" if kept else ""), encoding="utf-8")
+        temporary.replace(target)
+    return entries, dropped
+
+
 def unseal_soft(sealed: str, key: bytes | None = None) -> str:
     """Decrypt a sealed credential value, degrading to empty on failure.
 
@@ -167,34 +225,69 @@ def unseal_soft(sealed: str, key: bytes | None = None) -> str:
         return ""
 
 
+def _unseal_keys(key: bytes | None) -> list[bytes]:
+    """Return the keys to try for one sealed value.
+
+    Args:
+        key: Explicit key, or None to use the current key plus the
+            encrypted SQLite key history.
+
+    Returns:
+        Ordered, deduplicated raw keys.
+    """
+    if key is not None:
+        return [key]
+    keys: list[bytes] = []
+    try:
+        current = _get_aes_key()
+    except Exception:
+        current = None
+    if current:
+        keys.append(current)
+    try:
+        from core.c2_keyring import candidate_keys
+
+        for candidate in candidate_keys(current, Path("sessions")):
+            if candidate not in keys:
+                keys.append(candidate)
+    except Exception as exc:
+        log.debug("vault key history unavailable: %s", exc)
+    return keys
+
+
 def unseal_strict(sealed: str, key: bytes | None = None) -> str:
     """Decrypt a sealed credential value, failing closed.
 
     Args:
         sealed: Sealed credential string (must carry the vault marker).
-        key: AES key (auto-resolved if None).
+        key: AES key (current key plus encrypted SQLite history if None).
 
     Returns:
         Decrypted plaintext string.
 
     Raises:
         CredentialVaultError: When the value is not a sealed vault value or
-            decryption fails; the ciphertext is never returned as data.
+            no key in the engagement keyring decrypts it; the ciphertext is
+            never returned as data.
     """
     if not sealed:
         raise CredentialVaultError("empty sealed value")
     marker = b64encode(_VAULT_MARKER).decode("ascii")
     if not sealed.startswith(marker):
         raise CredentialVaultError("value is not a sealed vault value")
-    k = key or _get_aes_key()
     encoded = sealed[len(marker) :]
     try:
-        ct = b64decode(encoded)
-        plaintext = AESdecrypt(ct, k)
-        return plaintext.decode("utf-8")
+        ciphertext = b64decode(encoded)
     except Exception as exc:
-        log.debug("unseal failed (%s chars): %s", len(sealed), type(exc).__name__)
-        raise CredentialVaultError("sealed value could not be decrypted") from exc
+        raise CredentialVaultError("sealed value is not valid base64") from exc
+    for candidate in _unseal_keys(key):
+        try:
+            plaintext = AESdecrypt(ciphertext, candidate)
+            return plaintext.decode("utf-8")
+        except Exception:
+            continue
+    log.debug("unseal failed (%s chars): no key in the engagement keyring matches", len(sealed))
+    raise CredentialVaultError("sealed value could not be decrypted")
 
 
 def seal_payload(payload: dict[str, Any], key: bytes | None = None) -> dict[str, Any]:
@@ -294,6 +387,8 @@ __all__ = [
     "seal_value",
     "unseal_value",
     "unseal_soft",
+    "is_sealed_value",
+    "read_credentials_file",
     "seal_payload",
     "unseal_payload",
     "rotate_aes_key",

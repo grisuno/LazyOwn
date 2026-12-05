@@ -276,12 +276,19 @@ class LazyOwnDB:
         if not value:
             return value
         try:
+            from core.c2_keyring import candidate_keys
             from core.config import resolve_aes_key
             from core.crypto import AESdecrypt
 
-            key = resolve_aes_key({}, sessions_dir=Path("sessions"))
+            sessions = Path("sessions")
+            current = resolve_aes_key({}, sessions_dir=sessions)
             ct = bytes.fromhex(value)
-            return AESdecrypt(ct, key).decode("utf-8")
+            for key in candidate_keys(current, sessions):
+                try:
+                    return AESdecrypt(ct, key).decode("utf-8")
+                except ValueError:
+                    continue
+            raise ValueError("no key in the engagement keyring decrypts this value")
         except (ImportError, ValueError) as exc:
             logger.warning("Credential decryption failed (%s); returning raw value.", type(exc).__name__)
             return value

@@ -2209,6 +2209,10 @@ class LazyCommandSet(LazyOwnCommandSet):
             subs = dict(params)
             subs.setdefault("target", target)
             subs.setdefault("rhost", target)
+            for param in data.get("params", []) or []:
+                param_name = str(param.get("name", "") or "").strip()
+                if param_name and param_name not in subs and "default" in param:
+                    subs[param_name] = param["default"]
             from core.addon_args import extract_cli_args, render_command
 
             yaml_args = data.get("args")
@@ -2235,6 +2239,9 @@ class LazyCommandSet(LazyOwnCommandSet):
                         "(upstream step did not produce it)"
                     )
                     return
+            install_path = str(tool.get("install_path", "") or "").strip()
+            if install_path and _Path(install_path).is_dir():
+                command = f"cd {shlex.quote(str(_Path(install_path).resolve()))} && {command}"
             print_msg(f"[*] lazy_addon run {name}: {command[:200]}")
             try:
                 output = _run_command(command) or ""
@@ -2384,10 +2391,10 @@ class LazyCommandSet(LazyOwnCommandSet):
 
     @cmd2.with_category(ai_category)
     def do_lazy_llm(self, line):
-        """LLM chain: list|add <name> [model] [--priority N]|priority <name> <N>|remove <name>|usage|health|context [N]|record [on|off]|raw [--limit N]|conformance [--role R]|bind <member...> --task T|chain --task T|failover --task T. Usage: lazy_llm ..."""
+        """LLM chain: list|add <name> [model] [--priority N]|priority <name> <N>|remove <name>|usage|health|reset [name]|context [N]|record [on|off]|raw [--limit N]|conformance [--role R]|bind <member...> --task T|chain --task T|failover --task T. Usage: lazy_llm ..."""
         args = shlex.split(line) if line.strip() else []
         if not args:
-            print_error("Usage: lazy_llm list|add|remove|usage|health ...")
+            print_error("Usage: lazy_llm list|add|remove|usage|health|reset [name] ...")
             return
         from modules.lazy_engine import LlmPool
 
@@ -2428,6 +2435,10 @@ class LazyCommandSet(LazyOwnCommandSet):
                 print_msg(f"  {name}: {'healthy' if ok else 'cooldown'}")
             if not pool.members():
                 print_msg("[*] no members — planner/worker stay heuristic (never an error).")
+        elif args[0] == "reset":
+            target = args[1] if len(args) > 1 else ""
+            count = pool.reset_health(target)
+            print_msg(f"[+] cleared {count} breaker entr{'y' if count == 1 else 'ies'}" + (f" for {target}" if target else ""))
         elif args[0] == "context":
             rest = [a for a in args[1:] if not a.startswith("--")]
             if not rest:
@@ -2515,7 +2526,7 @@ class LazyCommandSet(LazyOwnCommandSet):
             return
         else:
             print_error(
-                "Usage: lazy_llm list|add|remove|priority <name> <N>|usage|health|context [N]|conformance [--role R]|"
+                "Usage: lazy_llm list|add|remove|priority <name> <N>|usage|health|reset [name]|context [N]|conformance [--role R]|"
                 "bind <member...> --task T|chain --task T|failover --task T"
             )
 

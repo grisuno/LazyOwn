@@ -34,6 +34,8 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
+from modules.c2_credentials import resolve_credentials
+
 log = logging.getLogger("beacon_config_builder")
 
 C2_PROTOCOL_HTTPS = "https"
@@ -266,14 +268,12 @@ class BeaconConfigBuilder:
         if not malleable.endswith("/"):
             malleable += "/"
         beacon_name = name or str(p.get("line", "beacon"))
-        aes_key_hex = p.get("aes_key", "")
-        if not aes_key_hex:
-            try:
-                from core.config import resolve_aes_key
+        try:
+            from core.config import resolve_aes_key
 
-                aes_key_hex = resolve_aes_key(p, sessions_dir="sessions")
-            except Exception:
-                aes_key_hex = ""
+            aes_key_hex = resolve_aes_key({}, sessions_dir="sessions")
+        except Exception:
+            aes_key_hex = str(p.get("aes_key", "") or "")
         user_agent = p.get(
             "user_agent_win",
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36",
@@ -282,14 +282,15 @@ class BeaconConfigBuilder:
         user_agent_2 = p.get("user_agent_2", "")
         user_agent_3 = p.get("user_agent_3", "")
         sleep_ms = int(p.get("sleep", 6)) * 1000
+        c2_user, c2_pass = resolve_credentials(p)
 
         config = BeaconConfig(
             name=beacon_name,
             c2_url=c2_url,
             c2_host=lhost,
             c2_port=c2_port,
-            c2_user=p.get("c2_user", "LazyOwn"),
-            c2_pass=p.get("c2_pass", "LazyOwn"),
+            c2_user=c2_user or "LazyOwn",
+            c2_pass=c2_pass or "LazyOwn",
             malleable_route=malleable,
             client_id=beacon_name,
             aes_key_hex=aes_key_hex,

@@ -23,6 +23,19 @@ def _taken_verbs(exclude: frozenset[str]) -> set[str]:
     }
 
 
+def _has_collected_graph() -> bool:
+    """Return True when a fused BloodHound collection is already on disk."""
+    try:
+        from modules.outcome_bus import SESSIONS_DIR
+        from modules.world_model import read_state_dict
+
+        state = read_state_dict(SESSIONS_DIR / "world_model.json")
+        section = state.get("bloodhound") or {}
+        return bool(section.get("collections"))
+    except Exception:
+        return False
+
+
 class HorusEyeSelector:
     """Propose HorusEye analysis once a BloodHound collection exists."""
 
@@ -42,7 +55,7 @@ class HorusEyeSelector:
         if not ctx.target or not ctx.has_creds or str(ctx.os_hint).lower() != "windows":
             return None
         taken = _taken_verbs(ctx.exclude)
-        if self.name not in taken and "bloodhound" in taken:
+        if self.name not in taken and ("bloodhound" in taken or _has_collected_graph()):
             return ActionDecision(
                 command="horuseye",
                 source=self.name,

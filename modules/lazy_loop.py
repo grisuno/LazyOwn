@@ -3792,13 +3792,42 @@ class Planner:
             return []
 
     @staticmethod
-    def _os_hint() -> str:
-        """Map ``payload.json`` os_id to a platform hint, blank when unknown."""
+    def _os_hint(target: str = "") -> str:
+        """Resolve the target platform from payload, world model or os.json.
+
+        The payload ``os_id`` is the operator's explicit setting and wins
+        when present. Otherwise the ping-derived evidence (world-model
+        ``os_hint`` for this target, then ``sessions/os.json``) fills the
+        gap, so selectors that gate on Windows (BloodHound, HorusEye) fire
+        on a target whose OS was inferred by the loop rather than written
+        back to payload.json.
+        """
         try:
             from core.config import load_payload
 
             os_id = str((load_payload() or {}).get("os_id", "") or "").strip()
-            return {"1": "linux", "2": "windows"}.get(os_id, "")
+            hint = {"1": "linux", "2": "windows"}.get(os_id, "")
+            if hint:
+                return hint
+        except Exception:
+            pass
+        if target:
+            try:
+                from modules.world_model import read_state_dict
+
+                raw = read_state_dict(SESSIONS_DIR / "world_model.json")
+                entry = (raw.get("hosts", {}) or {}).get(target, {}) or {}
+                hint = str(entry.get("os_hint", "") or "").strip().lower()
+                if "win" in hint:
+                    return "windows"
+                if "lin" in hint or "nix" in hint or "unix" in hint:
+                    return "linux"
+            except Exception:
+                pass
+        try:
+            from modules.beacon_loop import _platform_from_os_json
+
+            return _platform_from_os_json(SESSIONS_DIR) or ""
         except Exception:
             return ""
 
@@ -3832,7 +3861,7 @@ class Planner:
         ctx = SelectionContext(
             target=target,
             phase=self._current_phase(),
-            os_hint=self._os_hint(),
+            os_hint=self._os_hint(target),
             services=tuple(self._target_services(target)),
             has_creds=self._has_creds(),
             exclude=frozenset(taken),
@@ -8123,6 +8152,22 @@ class LlmPool:
             except Exception:
                 out[name] = True
         return out
+
+    def reset_health(self, member: str = "") -> int:
+        """Clear the shared breaker for one member or the whole chain.
+
+        Args:
+            member: Member name; empty clears every parked member.
+
+        Returns:
+            Number of member entries cleared.
+        """
+        if self._health is None:
+            return 0
+        try:
+            return int(self._health.reset(member))
+        except Exception:
+            return 0
 
     def context_budget(self) -> int:
         """Return the prompt context character budget (default 2000)."""

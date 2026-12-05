@@ -506,12 +506,15 @@ def _save_payload(data: dict) -> str:
 
 
 def _c2_creds():
-    """Return (host, port, user, password) from env or payload.json."""
+    """Return (host, port, user, password) from env, live file or payload."""
+    from modules.c2_credentials import resolve_credentials
+
     cfg = _load_payload()
     host = os.environ.get("LAZYOWN_C2_HOST", cfg.get("lhost", "127.0.0.1"))
     port = int(os.environ.get("LAZYOWN_C2_PORT", cfg.get("c2_port", 4444)))
-    user = os.environ.get("LAZYOWN_C2_USER", cfg.get("c2_user", "LazyOwn"))
-    passwd = os.environ.get("LAZYOWN_C2_PASS", cfg.get("c2_pass", "LazyOwn"))
+    file_user, file_password = resolve_credentials(cfg)
+    user = os.environ.get("LAZYOWN_C2_USER", file_user or "LazyOwn")
+    passwd = os.environ.get("LAZYOWN_C2_PASS", file_password or "LazyOwn")
     return host, port, user, passwd
 
 

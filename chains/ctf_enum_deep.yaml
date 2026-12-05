@@ -24,7 +24,7 @@ steps:
     capture: full_ports
   - id: service_versions
     phase: enum
-    run: nmap -Pn -sV -T3 -p {deep_ports} {target}
+    run: nmap -Pn -sV -T3 -p {full_ports} {target}
     description: version probes restricted to the discovered port list
     timeout: 1800
   - id: udp_top

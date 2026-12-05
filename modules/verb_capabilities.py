@@ -41,6 +41,12 @@ _CAPABILITIES: dict[str, dict[str, object]] = {
         "requires_tty": False,
         "fallback": "nmap -6 -T4 -Pn -p 389,445",
     },
+    "relay_capture": {
+        "requires_root": True,
+        "requires_tty": False,
+        "ports": (445, 80),
+        "fallback": "printf 'SKIP relay_capture: unattended relay needs root and port 445/80; no relay attempted\n'",
+    },
 }
 
 
@@ -56,9 +62,21 @@ def _verb_of(command: str) -> str:
     except (ValueError, IndexError):
         return ""
     verb = os.path.basename(head).lower()
-    if verb.endswith(".sh"):
-        verb = verb[: -len(".sh")]
+    for suffix in (".sh", ".py"):
+        if verb.endswith(suffix):
+            verb = verb[: -len(suffix)]
     return verb
+
+
+def _script_verb(command: str) -> str:
+    """Return the capability verb for a ``python3 modules/<name>.py`` call."""
+    try:
+        tokens = shlex.split(command or "")
+    except ValueError:
+        return ""
+    if len(tokens) < 2 or os.path.basename(tokens[0]).lower() not in ("python", "python3"):
+        return ""
+    return _verb_of(tokens[1])
 
 
 def _bridge_exploit_id(command: str) -> str:
@@ -114,11 +132,17 @@ def _bridge_privileged_verb(command: str) -> str:
 
 
 def _resolve_verb(command: str) -> str:
-    """Return the effective verb, unwrapping atomic bridge invocations."""
+    """Return the effective verb, unwrapping bridge and script invocations."""
     verb = _verb_of(command)
     if verb in _CAPABILITIES:
         return verb
-    return _bridge_privileged_verb(command) or verb
+    bridge = _bridge_privileged_verb(command)
+    if bridge:
+        return bridge
+    script = _script_verb(command)
+    if script in _CAPABILITIES:
+        return script
+    return verb
 
 
 def capability_of(command: str) -> dict[str, object]:

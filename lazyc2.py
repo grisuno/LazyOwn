@@ -3202,6 +3202,13 @@ def _encrypt_command_for(client_id: str, command: bytes) -> str:
     to an already-checked-in beacon.
     """
     key = _client_aes_key(client_id) or _current_aes_key()
+    try:
+        from modules.beacon_kinds import kind_for
+
+        if kind_for(client_id, SESSIONS_DIR) == "bsb":
+            _bsb_beacon_clients.add(str(client_id))
+    except Exception:
+        pass
     if client_id in _bsb_beacon_clients:
         try:
             from modules.bsb_compat import encrypt_bsb_command

@@ -54,7 +54,7 @@ steps:
   phase: recon
   description: Bind relay listeners to the lab bridge, never to loopback.
   run: assign lhost {relay_ip}
-  when: not lhost or lhost == '127.0.0.1' and relay_ip
+  when: relay_ip and (not lhost or lhost == '127.0.0.1')
   continue_on_error: true
 - id: scan
   phase: recon

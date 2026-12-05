@@ -130,13 +130,17 @@ def test_desktop_bof_catalog_entries_resolve_their_own_artifact():
     assert linux.client == "blacksandbeacon" and linux.platform.value == "linux"
     windows_artifact = find_client_artifact(windows)
     linux_artifact = find_client_artifact(linux)
-    assert windows_artifact is not None and "beacon" in windows_artifact and "blacksandbeacon" not in windows_artifact
-    assert linux_artifact is not None and "blacksandbeacon" in linux_artifact
+    assert windows_artifact is not None and Path(windows_artifact).name.startswith("desktop_vnc")
+    assert "blacksandbeacon" not in windows_artifact
+    assert linux_artifact is not None and Path(linux_artifact).name.startswith("desktop_vnc_linux")
+    assert Path(windows_artifact).is_file() and Path(linux_artifact).is_file()
 
 
 def test_desktop_bof_sources_carry_all_modes():
     windows_source = Path("external/.exploit/beacon/bof/desktop_vnc/desktop_vnc.c")
     linux_source = Path("external/.exploit/blacksandbeacon/bof/desktop_vnc/bof.c")
+    if not windows_source.is_file() or not linux_source.is_file():
+        pytest.skip("beacon source checkouts absent")
     for source in (windows_source, linux_source):
         text = source.read_text()
         assert "go_snap" in text

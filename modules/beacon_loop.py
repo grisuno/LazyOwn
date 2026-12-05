@@ -115,21 +115,22 @@ CAPABILITY_PREFIXES = (
 FORBIDDEN_COMMANDS = ("terminate", "rm -rf", "shutdown", "reboot", "mkfs", "dd if=")
 
 
-def _wire_command(command: str) -> str:
+def _wire_command(command: str, platform: str = "") -> str:
     """Translate one planned capability into the beacon's wire command.
 
     BlackSandBeacon has no ``exfil:`` verb, so the loop sends the equivalent
-    read-only ``cat <path>`` and still tracks the original command in its
-    report.
+    read-only ``cat <path>`` on Linux. Windows beacons and the Go agent
+    understand ``exfil:`` natively, so the prefix is preserved there.
 
     Args:
         command: Planned command from the heuristic or LLM planner.
+        platform: Resolved beacon platform (``linux``/``windows``).
 
     Returns:
         Command text to queue for the beacon.
     """
     clean = str(command or "").strip()
-    if clean.startswith("exfil:"):
+    if clean.startswith("exfil:") and (platform or "").strip().lower() != "windows":
         return f"cat {shlex.quote(clean.split(':', 1)[1].strip())}"
     return clean
 
@@ -194,6 +195,7 @@ class BeaconLoopConfig:
     round_interval_s: float = DEFAULT_ROUND_INTERVAL_S
     model: str = "auto"
     llm_enabled: bool = True
+    platform: str = ""
 
 
 @dataclass
@@ -310,16 +312,30 @@ def _platform_from_os_json(sessions_dir: Path) -> str:
     return ""
 
 
-def _platform_for(sessions_dir: Path, records: list[dict]) -> str:
-    """Resolve the beacon platform from records first, then ``os.json``.
+def _platform_for(sessions_dir: Path, records: list[dict], client_id: str = "") -> str:
+    """Resolve the beacon platform from kind, records, then ``os.json``.
 
     Args:
         sessions_dir: Sessions directory.
         records: Beacon history records.
+        client_id: Beacon id whose persisted family is checked first.
 
     Returns:
         ``linux``/``windows``/``other``.
     """
+    if client_id:
+        try:
+            from modules.beacon_kinds import kind_for
+
+            kind = kind_for(client_id, sessions_dir)
+            if kind == "bsb":
+                return "linux"
+            if kind in ("go", "linux"):
+                return "linux"
+            if kind in ("c_win", "windows"):
+                return "windows"
+        except Exception:
+            pass
     platform = _platform_from_records(records)
     if platform not in ("linux", "windows"):
         platform = _platform_from_os_json(sessions_dir) or platform
@@ -703,7 +719,9 @@ def run_beacon_loop(
                 note = f"killchain advanced to {phase} via {record_command} on {host or 'unknown host'}"
                 report.notes.append(note)
                 log(f"[beacon_loop] {note}")
-        platform = _platform_for(sessions_dir, records)
+        platform = str(config.platform or "").strip().lower() or _platform_for(sessions_dir, records, safe_id)
+        if platform not in ("linux", "windows"):
+            platform = _platform_for(sessions_dir, records, safe_id)
         history = summarize_history(records)
         plan = []
         if config.llm_enabled:
@@ -726,7 +744,7 @@ def run_beacon_loop(
                 sleep(config.round_interval_s)
             continue
         for command in plan:
-            ok = queue_beacon_command(safe_id, _wire_command(command), sessions_dir=sessions_dir)
+            ok = queue_beacon_command(safe_id, _wire_command(command, platform), sessions_dir=sessions_dir)
             if ok:
                 queued_all.append(command)
                 log(f"[beacon_loop] queued: {command}")

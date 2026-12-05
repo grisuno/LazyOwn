@@ -69,7 +69,7 @@ def test_raw_subprocess_sites_never_regrow():
     per_file: dict[str, int] = {}
     for path in _iter_sources():
         rel = str(path.relative_to(ROOT)).replace("\\", "/")
-        if any(part in rel for part in EXCLUDED_PATH_PARTS):
+        if path.is_symlink() or any(part in rel for part in EXCLUDED_PATH_PARTS):
             continue
         try:
             tree = ast.parse(path.read_text(encoding="utf-8", errors="replace"))

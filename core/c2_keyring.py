@@ -24,6 +24,11 @@ KEY_BYTES = 32
 KEY_ID_CHARS = 24
 MAX_KEYS = 128
 VAULT_SECRET_FILENAME = ".c2_key_vault"
+SCRYPT_SALT_FILENAME = ".c2_key_salt"
+SCRYPT_SALT_BYTES = 16
+SCRYPT_N = 2**14
+SCRYPT_R = 8
+SCRYPT_P = 1
 DB_RELATIVE_PATH = Path("db") / "lazyown.db"
 _FILE_MODE = 0o600
 
@@ -96,22 +101,86 @@ def _connect(sessions_dir: str | os.PathLike[str] | None) -> sqlite3.Connection:
     return connection
 
 
-def _vault_key(sessions_dir: str | os.PathLike[str] | None) -> bytes:
-    """Return the stable key-encryption key for the key archive.
+def _vault_salt(sessions_dir: str | os.PathLike[str] | None) -> bytes:
+    """Return the persistent KDF salt, creating it atomically on first use.
 
     Args:
         sessions_dir: Optional explicit sessions directory.
 
     Returns:
+        The salt bytes stored in ``<sessions>/.c2_key_salt``.
+
+    Raises:
+        OSError: When the salt file cannot be created or read.
+        ValueError: When the existing salt is too short.
+    """
+    directory = _sessions_dir(sessions_dir)
+    salt_path = directory / SCRYPT_SALT_FILENAME
+    try:
+        raw = salt_path.read_bytes()
+    except FileNotFoundError:
+        directory.mkdir(parents=True, exist_ok=True)
+        fresh = os.urandom(SCRYPT_SALT_BYTES)
+        try:
+            descriptor = os.open(salt_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, _FILE_MODE)
+        except FileExistsError:
+            raw = salt_path.read_bytes()
+        else:
+            try:
+                os.write(descriptor, fresh)
+            finally:
+                os.close(descriptor)
+            os.chmod(salt_path, _FILE_MODE)
+            raw = fresh
+    if len(raw) < SCRYPT_SALT_BYTES:
+        raise ValueError(f"{salt_path} is not a valid KDF salt")
+    return raw
+
+
+def _scrypt_key(password: str, salt: bytes) -> bytes:
+    """Derive the primary vault key with salted scrypt.
+
+    Args:
+        password: Resolved master password.
+        salt: Persistent random salt.
+
+    Returns:
+        A 32-byte key-encryption key.
+    """
+    return hashlib.scrypt(
+        password.encode("utf-8"),
+        salt=salt,
+        n=SCRYPT_N,
+        r=SCRYPT_R,
+        p=SCRYPT_P,
+        dklen=KEY_BYTES,
+    )
+
+
+def _legacy_key(password: str) -> bytes:
+    """Derive the legacy unsalted SHA-256 vault key for read compatibility.
+
+    Args:
+        password: Resolved master password.
+
+    Returns:
+        A 32-byte key-encryption key.
+    """
+    return hashlib.sha256(password.encode("utf-8")).digest()
+
+
+def _raw_vault_key(directory: Path) -> bytes:
+    """Return the random file-based vault key used when no password exists.
+
+    Args:
+        directory: Resolved sessions directory.
+
+    Returns:
         A 32-byte key-encryption key.
 
     Raises:
-        OSError: When no stable secret can be created or read.
+        OSError: When the secret cannot be created or read.
     """
-    directory = _sessions_dir(sessions_dir)
-    password = resolve_master_password(directory, create=True)
-    if password:
-        return hashlib.sha256(password.encode("utf-8")).digest()
     secret_path = directory / VAULT_SECRET_FILENAME
     if secret_path.is_file():
         raw = secret_path.read_bytes()
@@ -127,6 +196,56 @@ def _vault_key(sessions_dir: str | os.PathLike[str] | None) -> bytes:
         os.close(descriptor)
     os.chmod(secret_path, _FILE_MODE)
     return raw
+
+
+def _vault_keys(
+    sessions_dir: str | os.PathLike[str] | None,
+) -> list[tuple[str, bytes]]:
+    """Return ordered vault-key candidates for archive reads and writes.
+
+    The scrypt-derived key comes first so new writes use it; the legacy
+    unsalted SHA-256 key follows so archives sealed by older releases stay
+    readable.
+
+    Args:
+        sessions_dir: Optional explicit sessions directory.
+
+    Returns:
+        Ordered ``(source, key)`` pairs, primary first.
+
+    Raises:
+        OSError: When no stable secret can be created or read.
+    """
+    directory = _sessions_dir(sessions_dir)
+    password = resolve_master_password(directory, create=True)
+    if not password:
+        return [("secret", _raw_vault_key(directory))]
+    candidates: list[tuple[str, bytes]] = []
+    try:
+        primary = _scrypt_key(password, _vault_salt(directory))
+    except (OSError, ValueError) as exc:
+        _log.warning("c2 keyring scrypt salt unavailable: %s", exc)
+    else:
+        candidates.append(("scrypt", primary))
+    legacy = _legacy_key(password)
+    if not candidates or candidates[0][1] != legacy:
+        candidates.append(("legacy", legacy))
+    return candidates
+
+
+def _vault_key(sessions_dir: str | os.PathLike[str] | None) -> bytes:
+    """Return the primary key-encryption key for the key archive.
+
+    Args:
+        sessions_dir: Optional explicit sessions directory.
+
+    Returns:
+        A 32-byte key-encryption key, scrypt-derived when possible.
+
+    Raises:
+        OSError: When no stable secret can be created or read.
+    """
+    return _vault_keys(sessions_dir)[0][1]
 
 
 def key_id(key: bytes) -> str:
@@ -172,6 +291,55 @@ def _open_key(ciphertext: str, vault: bytes) -> bytes | None:
     return raw if len(raw) == KEY_BYTES else None
 
 
+def _open_key_with(
+    ciphertext: str, vaults: list[tuple[str, bytes]]
+) -> tuple[bytes | None, str | None]:
+    """Decrypt one archived key, reporting which vault key authenticated it.
+
+    Args:
+        ciphertext: Base64 AES-256-GCM ciphertext.
+        vaults: Ordered ``(source, key)`` candidates.
+
+    Returns:
+        ``(raw_key, source)``; both ``None`` when no candidate authenticates.
+    """
+    for source, vault in vaults:
+        raw = _open_key(ciphertext, vault)
+        if raw is not None:
+            return raw, source
+    return None, None
+
+
+def _reseal_rows(
+    rows: list[tuple[str, bytes]],
+    vault: bytes,
+    sessions_dir: str | os.PathLike[str] | None,
+) -> None:
+    """Re-encrypt archived keys with the primary vault key.
+
+    Args:
+        rows: ``(key_id, raw_key)`` pairs to migrate.
+        vault: Primary key-encryption key.
+        sessions_dir: Optional explicit sessions directory.
+    """
+    if not rows:
+        return
+    try:
+        with _lock:
+            connection = _connect(sessions_dir)
+            try:
+                for row_id, raw in rows:
+                    connection.execute(
+                        "UPDATE c2_keyring SET ciphertext = ? WHERE key_id = ?",
+                        (_seal_key(raw, vault), row_id),
+                    )
+                connection.commit()
+            finally:
+                connection.close()
+    except Exception as exc:
+        _log.warning("c2 keyring re-seal skipped: %s", exc)
+
+
 def remember_key(key: bytes, sessions_dir: str | os.PathLike[str] | None = None) -> None:
     """Archive one AES key in the encrypted SQLite keyring.
 
@@ -190,7 +358,10 @@ def remember_key(key: bytes, sessions_dir: str | os.PathLike[str] | None = None)
             connection = _connect(sessions_dir)
             try:
                 connection.execute(
-                    "INSERT OR IGNORE INTO c2_keyring (key_id, ciphertext) VALUES (?, ?)",
+                    """
+                    INSERT INTO c2_keyring (key_id, ciphertext) VALUES (?, ?)
+                    ON CONFLICT(key_id) DO UPDATE SET ciphertext = excluded.ciphertext
+                    """,
                     (key_id(raw), sealed),
                 )
                 connection.execute(
@@ -232,20 +403,27 @@ def candidate_keys(
         if isinstance(key, (bytes, bytearray)) and len(key) == KEY_BYTES:
             raw_keys.append(bytes(key))
     try:
-        vault = _vault_key(sessions_dir)
+        vaults = _vault_keys(sessions_dir)
+        primary_source, primary_vault = vaults[0]
         with _lock:
             connection = _connect(sessions_dir)
             try:
                 rows = connection.execute(
-                    "SELECT ciphertext FROM c2_keyring ORDER BY created_at DESC, rowid DESC LIMIT ?",
+                    "SELECT key_id, ciphertext FROM c2_keyring "
+                    "ORDER BY created_at DESC, rowid DESC LIMIT ?",
                     (MAX_KEYS,),
                 ).fetchall()
             finally:
                 connection.close()
+        migrate: list[tuple[str, bytes]] = []
         for row in rows:
-            opened = _open_key(str(row["ciphertext"]), vault)
-            if opened:
-                raw_keys.append(opened)
+            opened, source = _open_key_with(str(row["ciphertext"]), vaults)
+            if opened is None:
+                continue
+            raw_keys.append(opened)
+            if source == "legacy" and primary_source == "scrypt":
+                migrate.append((str(row["key_id"]), opened))
+        _reseal_rows(migrate, primary_vault, sessions_dir)
     except Exception as exc:
         _log.warning("c2 keyring read skipped: %s", exc)
     seen: set[bytes] = set()
@@ -312,13 +490,14 @@ def client_key(
     if not clean:
         return None
     try:
-        vault = _vault_key(sessions_dir)
+        vaults = _vault_keys(sessions_dir)
+        primary_source, primary_vault = vaults[0]
         with _lock:
             connection = _connect(sessions_dir)
             try:
                 row = connection.execute(
                     """
-                    SELECT k.ciphertext AS ciphertext
+                    SELECT k.key_id AS key_id, k.ciphertext AS ciphertext
                     FROM c2_client_keys c
                     JOIN c2_keyring k ON k.key_id = c.key_id
                     WHERE c.client_id = ?
@@ -329,7 +508,10 @@ def client_key(
                 connection.close()
         if row is None:
             return None
-        return _open_key(str(row["ciphertext"]), vault)
+        opened, source = _open_key_with(str(row["ciphertext"]), vaults)
+        if opened is not None and source == "legacy" and primary_source == "scrypt":
+            _reseal_rows([(str(row["key_id"]), opened)], primary_vault, sessions_dir)
+        return opened
     except Exception as exc:
         _log.warning("c2 client key read skipped: %s", exc)
         return None

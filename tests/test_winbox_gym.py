@@ -155,7 +155,7 @@ class WinboxReadinessSpec(unittest.TestCase):
                 patch.object(winbox_gym.shutil, "which", return_value=None),
                 patch.object(winbox_gym, "BASE_DIR", Path(tmp)),
                 patch("core.safe_exec.safe_git_clone", return_value=clone) as mock_clone,
-                patch("core.hardening.safe_subprocess_run", return_value=install) as mock_install,
+                patch("core.safe_exec.safe_run_argv", return_value=install) as mock_install,
             ):
                 result = winbox_gym.ensure_installed({"winbox_install_path": str(Path(tmp) / "winbox")})
             self.assertFalse(result["success"])
@@ -201,7 +201,7 @@ class WinboxBootstrapSpec(unittest.TestCase):
             patch.object(winbox_gym.shutil, "which", fake_which),
             patch.object(winbox_gym, "PREREQ_FALLBACK_PATHS", {}),
             patch.object(os, "geteuid", return_value=0),
-            patch("core.hardening.safe_subprocess_run", side_effect=fake_run),
+            patch("core.safe_exec.safe_run_argv", side_effect=fake_run),
         ):
             result = winbox_gym.ensure_prereqs()
         self.assertTrue(result["success"])
@@ -218,7 +218,7 @@ class WinboxBootstrapSpec(unittest.TestCase):
         with (
             patch.object(winbox_gym.shutil, "which", lambda name: None if name == "genisoimage" else "/usr/bin/x"),
             patch.object(os, "geteuid", return_value=1000),
-            patch("core.hardening.safe_subprocess_run", side_effect=fake_run),
+            patch("core.safe_exec.safe_run_argv", side_effect=fake_run),
         ):
             result = winbox_gym.ensure_prereqs()
         self.assertFalse(result["success"])

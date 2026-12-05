@@ -1951,6 +1951,17 @@ SCHEMA: dict[str, FieldSpec] = {
             category="ai",
         ),
         _spec(
+            "ad_training_lab",
+            FieldKind.OPAQUE,
+            {},
+            "VirtualBox AD training lab settings consumed by modules.ad_training_lab.",
+            long_help=(
+                "vm_name, guest_ip, host_interface, disk, iso, provision, "
+                "start_type and stop_mode for the disposable AD training VM."
+            ),
+            category="lab",
+        ),
+        _spec(
             "orchestrator",
             FieldKind.OPAQUE,
             {},

@@ -10,10 +10,13 @@ never disagree about what an implant can do.
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 from pathlib import Path
 from typing import Any
+
+log = logging.getLogger("beacon_kinds")
 
 GO_BINARY_EXTS = ("", ".exe", ".go")
 
@@ -199,3 +202,70 @@ __all__ = [
     "beacon_menu_playbooks",
     "detect_beacon_type",
 ]
+
+
+KIND_STATE_FILE = "beacon_kinds.json"
+
+
+def _kind_state_path(sessions_dir: str | Path) -> Path:
+    """Return the persisted client-kind registry path.
+
+    Args:
+        sessions_dir: Sessions directory.
+
+    Returns:
+        Path to ``beacon_kinds.json``.
+    """
+    return Path(sessions_dir) / KIND_STATE_FILE
+
+
+def remember_kind(client_id: str, kind: str, sessions_dir: str | Path) -> None:
+    """Persist the runtime family of one client before its first report.
+
+    BSB derives its wire keys with HKDF, so the C2 must know a client is a
+    BlackSandBeacon before it serves the first queued command. The staging
+    path writes this marker, and the command encryptor consults it.
+
+    Args:
+        client_id: Sanitized beacon id.
+        kind: ``bsb``, ``go``, ``c_win``, ``linux`` or ``unknown``.
+        sessions_dir: Sessions directory.
+    """
+    clean = str(client_id or "").strip()
+    family = str(kind or "").strip()
+    if not clean or not family:
+        return
+    path = _kind_state_path(sessions_dir)
+    try:
+        state = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+    except (OSError, ValueError):
+        state = {}
+    if not isinstance(state, dict):
+        state = {}
+    state[clean] = family
+    try:
+        path.write_text(json.dumps(state, indent=2, sort_keys=True), encoding="utf-8")
+    except OSError:
+        log.debug("beacon kind marker write skipped for %s", clean)
+
+
+def kind_for(client_id: str, sessions_dir: str | Path) -> str:
+    """Return the persisted runtime family of one client.
+
+    Args:
+        client_id: Beacon id.
+        sessions_dir: Sessions directory.
+
+    Returns:
+        Family string, or ``""`` when unknown.
+    """
+    clean = str(client_id or "").strip()
+    if not clean:
+        return ""
+    try:
+        state = json.loads(_kind_state_path(sessions_dir).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return ""
+    if not isinstance(state, dict):
+        return ""
+    return str(state.get(clean, "") or "")

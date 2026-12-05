@@ -214,8 +214,7 @@ def test_killchain_sink_only_advances_on_proven_outcomes(monkeypatch):
 
     calls: list[tuple[str, str]] = []
     monkeypatch.setattr(
-        sink.KillChain,
-        "advance_phase",
+        "modules.killchain.KillChain.advance_phase",
         staticmethod(lambda phase, host=None: calls.append((phase, host)) or True),
     )
 

@@ -1809,6 +1809,7 @@ class CommandAndControlMigratedCommandSet(LazyOwnCommandSet):
             "goal": str(self.params.get("loop_goal", "") or ""),
             "rounds": "6",
             "timeout": "0",
+            "platform": "",
         }
         key = ""
         for part in parts:
@@ -1842,6 +1843,7 @@ class CommandAndControlMigratedCommandSet(LazyOwnCommandSet):
             goal=values["goal"] or "situational awareness and safe data discovery",
             rounds=rounds,
             round_interval_s=DEFAULT_ROUND_INTERVAL_S,
+            platform=values["platform"],
         )
         report = run_beacon_loop(config, log=print_msg, deadline=deadline)
         path = write_report(report)

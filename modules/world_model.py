@@ -41,6 +41,7 @@ import json
 import logging
 import os
 import secrets
+import shutil
 import threading
 from dataclasses import dataclass, field
 from dataclasses import fields as dataclass_fields
@@ -61,6 +62,7 @@ _FERNET_TOKEN_PREFIX: str = "gAAAAA"
 _MAX_TOKEN_WRAP_DEPTH: int = 3
 _DECRYPT_WARNED: set[str] = set()
 _UNREADABLE_WARNED: set[str] = set()
+_UNREADABLE_ARCHIVED: set[str] = set()
 _SALT_RELATIVE: str = ".auto_crypto_salt"
 _RESTRICTED_FILE_MODE: int = 0o600
 
@@ -91,7 +93,7 @@ def _derive_crypto_key(password: str, salt: bytes, iterations: int | None = None
     from cryptography.hazmat.primitives import hashes
     from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
 
-    from core.crypto import PBKDF2_LEGACY_ITERATIONS, _PBKDF2_ITERATIONS
+    from core.crypto import _PBKDF2_ITERATIONS
 
     kdf = PBKDF2HMAC(
         algorithm=hashes.SHA256(),
@@ -134,8 +136,11 @@ def _master_password() -> str | None:
     Returns None only when no credential source is available, which means
     ``write_state_dict`` must refuse to persist sensitive state.
     """
-    from core.crypto import resolve_master_password
+    from core.crypto import machine_secret, resolve_master_password
 
+    stable = machine_secret(str(_SESSIONS_DIR))
+    if stable:
+        return stable
     return resolve_master_password(str(_SESSIONS_DIR))
 
 
@@ -223,60 +228,68 @@ def _encrypt_payload(payload: bytes, password: str, salt: bytes) -> str:
     return cipher.encrypt(payload).decode("ascii")
 
 
-def _decrypt_payload_text(text: str, password: str, salt: bytes) -> dict:
+def _decrypt_payload_text(text: str, password: str, salt: bytes, passwords: list[str] | None = None) -> dict | None:
     """Decrypt one Fernet token and parse the JSON document inside.
 
     Nested tokens are unwrapped up to ``_MAX_TOKEN_WRAP_DEPTH`` levels so
     documents re-encrypted in place by an external engine (auto-crypto)
-    remain transparently readable. Decryption failures are warned once
-    per process so repeated reads cannot flood the log.
+    remain transparently readable. Every candidate password is tried, so a
+    token re-encrypted under a new key still reveals the old-key payload.
 
     Args:
         text: Fernet token string.
-        password: Key material password candidate.
+        password: Preferred key material password.
         salt: PBKDF2 salt.
+        passwords: Alternate candidates for nested tokens.
 
     Returns:
-        The decoded document, or an empty dict on any failure.
+        The decoded document, or ``None`` on any failure.
     """
+    keys: list[str] = [password]
+    for candidate in passwords or []:
+        if candidate and candidate not in keys:
+            keys.append(candidate)
     current = text
     for _ in range(_MAX_TOKEN_WRAP_DEPTH):
-        try:
-            from cryptography.fernet import Fernet, InvalidToken
-
-            from core.crypto import PBKDF2_LEGACY_ITERATIONS
-
-            cipher = Fernet(_derive_crypto_key(password, salt))
+        decrypted = None
+        for key in keys:
             try:
-                decrypted = cipher.decrypt(current.encode("ascii"))
-            except InvalidToken:
-                legacy = Fernet(_derive_crypto_key(password, salt, PBKDF2_LEGACY_ITERATIONS))
-                decrypted = legacy.decrypt(current.encode("ascii"))
-        except Exception as exc:
+                from cryptography.fernet import Fernet, InvalidToken
+
+                from core.crypto import PBKDF2_LEGACY_ITERATIONS
+
+                cipher = Fernet(_derive_crypto_key(key, salt))
+                try:
+                    decrypted = cipher.decrypt(current.encode("ascii"))
+                except InvalidToken:
+                    legacy = Fernet(_derive_crypto_key(key, salt, PBKDF2_LEGACY_ITERATIONS))
+                    decrypted = legacy.decrypt(current.encode("ascii"))
+                break
+            except Exception:
+                continue
+        if decrypted is None:
             if current not in _DECRYPT_WARNED:
                 _DECRYPT_WARNED.add(current)
                 log.warning(
-                    "world_model: state sealed under a different secret (%s) — starting empty",
-                    type(exc).__name__,
+                    "world_model: state sealed under a different secret; preserving the sealed file",
                 )
             else:
-                log.debug("world_model: failed to decrypt state (%s)", type(exc).__name__)
-            return {}
+                log.debug("world_model: failed to decrypt state with every candidate")
+            return None
         try:
             parsed = json.loads(decrypted.decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError):
-            candidate = decrypted.decode("utf-8", errors="replace")
-            if candidate.startswith(_FERNET_TOKEN_PREFIX):
-                current = candidate
+            candidate_text = decrypted.decode("utf-8", errors="replace")
+            if candidate_text.startswith(_FERNET_TOKEN_PREFIX):
+                current = candidate_text
                 continue
             log.warning("world_model: decrypted payload is neither JSON nor a nested token")
-            return {}
-        return parsed if isinstance(parsed, dict) else {}
+            return None
+        return parsed if isinstance(parsed, dict) else None
     log.warning("world_model: exceeded nested token depth")
-    return {}
+    return None
 
-
-def _read_encrypted_dict(path: Path) -> dict:
+def _read_encrypted_dict(path: Path) -> dict | None:
     """Decrypt an at-rest encrypted state document as ``read_state_dict``.
 
     The plain file containing a Fernet token takes priority, while the
@@ -287,31 +300,34 @@ def _read_encrypted_dict(path: Path) -> dict:
         path: Base path (without ``ENCRYPTED_SUFFIX`` generally).
 
     Returns:
-        The decoded document dict
+        The decoded document dict, or ``None`` when no key authenticates it.
     """
     from core.crypto import candidate_master_passwords
 
     candidates = candidate_master_passwords(_SESSIONS_DIR)
     if not candidates:
         log.warning("world_model: %s encrypted but no key material available", path)
-        return {}
+        return None
     try:
         salt = _load_or_create_salt(path.parent / _SALT_RELATIVE)
     except OSError as exc:
         log.warning("world_model: %s", exc)
-        return {}
+        return None
     if not salt:
         log.warning("world_model: no salt available to decrypt state %s", path)
-        return {}
+        return None
     for attempt, candidate_password in enumerate(candidates):
         for candidate in (path, Path(str(path) + ENCRYPTED_SUFFIX)):
             try:
                 if not candidate.is_file():
                     continue
                 document = _decrypt_payload_text(
-                    candidate.read_text(encoding="ascii", errors="strict"), candidate_password, salt
+                    candidate.read_text(encoding="ascii", errors="strict"),
+                    candidate_password,
+                    salt,
+                    candidates,
                 )
-                if document:
+                if document is not None:
                     if attempt > 0:
                         log.warning(
                             "world_model: %s was sealed under an alternate at-rest key; "
@@ -321,7 +337,55 @@ def _read_encrypted_dict(path: Path) -> dict:
                     return document
             except Exception:
                 continue
-    return {}
+    return None
+
+
+def _archive_unreadable(path: Path) -> Path | None:
+    """Copy an undecryptable state file aside so a later save cannot destroy it."""
+    source = path if path.is_file() else Path(str(path) + ENCRYPTED_SUFFIX)
+    key = str(source)
+    if key in _UNREADABLE_ARCHIVED or not source.is_file():
+        return None
+    _UNREADABLE_ARCHIVED.add(key)
+    archive_dir = path.parent / "archive"
+    try:
+        archive_dir.mkdir(parents=True, exist_ok=True)
+        target = archive_dir / f"{source.name}.unreadable.{datetime.now().strftime('%Y%m%dT%H%M%S')}"
+        shutil.copy2(source, target)
+        os.chmod(target, _RESTRICTED_FILE_MODE)
+        log.warning("world_model: preserved undecryptable state at %s", target)
+        return target
+    except OSError as exc:
+        log.warning("world_model: could not archive undecryptable state %s: %s", source, exc)
+        return None
+
+
+def read_state_dict_status(path: str | Path) -> tuple[dict, bool]:
+    """Read state and report whether the on-disk document was authenticated."""
+    plain = Path(path)
+    if plain.exists():
+        try:
+            return json.loads(plain.read_text(encoding="utf-8")), True
+        except Exception:
+            document = _read_encrypted_dict(plain)
+            if document is not None:
+                return document, True
+            _archive_unreadable(plain)
+            if str(plain) not in _UNREADABLE_WARNED:
+                _UNREADABLE_WARNED.add(str(plain))
+                log.warning(
+                    "world_model.read_state_dict: unreadable state %s; refusing to overwrite it",
+                    plain,
+                )
+            return {}, False
+    encrypted = Path(str(plain) + ENCRYPTED_SUFFIX)
+    if encrypted.is_file():
+        document = _read_encrypted_dict(plain)
+        if document is not None:
+            return document, True
+        _archive_unreadable(plain)
+        return {}, False
+    return {}, True
 
 
 def read_state_dict(path: str | Path) -> dict:
@@ -329,13 +393,12 @@ def read_state_dict(path: str | Path) -> dict:
 
     Priority:
         1. Plain ``world_model.json`` (legacy clear-text JSON).
-        2. Plain ``world_model.json`` holding a Fernet token (written by
-           ``write_state_dict`` since at-rest encryption became default).
-        3. Crypto-encrypted ``world_model.json.encrypted`` (decrypted with
-           ``LAZYOWN_MASTER_PASSWORD`` or the CLI login and the persisted
-           ``.auto_crypto_salt``).
+        2. Plain ``world_model.json`` holding a Fernet token.
+        3. ``world_model.json.encrypted`` written by the auto-crypto engine.
 
-    Returns an empty dict when no readable state exists.
+    An undecryptable document is archived under ``sessions/archive/`` and the
+    caller receives an empty dict; the original file is never overwritten by a
+    later start-empty save.
 
     Args:
         path: Path to the plain state file.
@@ -343,22 +406,8 @@ def read_state_dict(path: str | Path) -> dict:
     Returns:
         The decoded JSON document as a dict.
     """
-    plain = Path(path)
-    if plain.exists():
-        try:
-            return json.loads(plain.read_text(encoding="utf-8"))
-        except Exception:
-            document = _read_encrypted_dict(plain)
-            if document:
-                return document
-            if str(plain) not in _UNREADABLE_WARNED:
-                _UNREADABLE_WARNED.add(str(plain))
-                log.warning("world_model.read_state_dict: unreadable state %s", plain)
-            return {}
-    encrypted = Path(str(plain) + ENCRYPTED_SUFFIX)
-    if encrypted.is_file():
-        return _read_encrypted_dict(plain)
-    return {}
+    return read_state_dict_status(path)[0]
+
 
 
 def write_state_dict(path: str | Path, data: dict) -> bool:
@@ -381,6 +430,11 @@ def write_state_dict(path: str | Path, data: dict) -> bool:
     password = _master_password()
     tmp = plain.with_suffix(".json.tmp")
     try:
+        if plain.is_file():
+            try:
+                shutil.copy2(plain, plain.with_name(plain.name + ".bak"))
+            except OSError:
+                pass
         if not password:
             log.warning("world_model.write_state_dict: refusing clear-text persist of sensitive state at %s", plain)
             return False
@@ -821,6 +875,8 @@ class WorldModel:
         self._graph: NetworkGraph = NetworkGraph()
         self._deriver: _PhaseDeriver = _PhaseDeriver()
         self._passthrough: dict[str, Any] = {}
+        self._load_failed: bool = False
+        self._save_blocked_warned: bool = False
         self._load()
 
     # ── Host management ───────────────────────────────────────────────────────
@@ -1382,6 +1438,11 @@ class WorldModel:
     def _save(self) -> None:
         """Write state to disk. Caller must hold _lock."""
         self._path.parent.mkdir(parents=True, exist_ok=True)
+        if self._load_failed and self._path.exists():
+            if not self._save_blocked_warned:
+                self._save_blocked_warned = True
+                log.warning("WorldModel: refusing to overwrite unreadable state %s", self._path)
+            return
         try:
             data = {
                 "hosts": {ip: h.to_dict() for ip, h in self._hosts.items()},
@@ -1402,7 +1463,10 @@ class WorldModel:
         if not self._path.exists() and not Path(str(self._path) + ENCRYPTED_SUFFIX).is_file():
             return
         try:
-            data = read_state_dict(self._path)
+            data, readable = read_state_dict_status(self._path)
+            self._load_failed = not readable
+            if not readable:
+                return
             self._hosts = {ip: HostEntry.from_dict(h) for ip, h in data.get("hosts", {}).items()}
             self._creds = [CredentialEntry(**c) for c in data.get("credentials", [])]
             self._vulns = [VulnerabilityEntry(**v) for v in data.get("vulnerabilities", [])]
@@ -1442,6 +1506,8 @@ class WorldModel:
             self._domains.clear()
             self._graph = NetworkGraph()
             self._passthrough = {}
+            self._load_failed = False
+            self._save_blocked_warned = False
             self._load()
 
     def reset(self) -> None:
@@ -1452,8 +1518,11 @@ class WorldModel:
             self._vulns.clear()
             self._emails.clear()
             self._domains.clear()
-            if self._path.exists():
-                self._path.unlink()
+            self._load_failed = False
+            self._save_blocked_warned = False
+            for candidate in (self._path, Path(str(self._path) + ENCRYPTED_SUFFIX)):
+                if candidate.exists():
+                    candidate.unlink()
 
     def snapshot(self) -> dict:
         """Return a plain-dict snapshot (for JSON serialisation)."""

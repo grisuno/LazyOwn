@@ -50,3 +50,8 @@ rce_command:
   description: OS command executed by RCE primitives (php2shell chains, webshells,
     command-injection proofs).
   kind: string
+beacon_client_id:
+  category: general
+  default: lazyown_auto
+  description: Client id used when rendering the beacon lazyaddon outside an automated handoff; handoffs override it with a unique runtime id.
+  kind: string

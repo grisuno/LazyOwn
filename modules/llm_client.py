@@ -236,7 +236,7 @@ class LLMClient:
                 data = json.loads(resp.read())
                 return data.get("response", "").strip()
         except Exception as exc:
-            log.warning(f"Ollama request failed: {exc}")
+            log.debug("Ollama request failed: %s", exc)
             return f"[LLM error] Ollama: {exc}"
 
     def _ask_llamacpp(self, prompt: str, model: str | None, system: str = "") -> str:

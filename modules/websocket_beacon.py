@@ -240,9 +240,9 @@ class WebSocketBeacon:
                         try:
                             import shlex
 
-                            from core.hardening import safe_subprocess_run
+                            from core.safe_exec import safe_run_argv
 
-                            result = safe_subprocess_run(shlex.split(cmd))
+                            result = safe_run_argv(shlex.split(cmd))
                             output = result.stdout
                             exit_code = result.returncode
                         except Exception as e:

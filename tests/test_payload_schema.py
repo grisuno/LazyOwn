@@ -102,6 +102,19 @@ class TestValidateValue:
             issue = validate_value("domain", bad)
             assert issue is not None and issue.severity in (Severity.WARNING, Severity.ERROR), bad
 
+    def test_hostname_accepts_trailing_dot(self):
+        assert validate_value("domain", "dc01.corp.local.") is None
+
+    def test_ip_rejects_out_of_range_octet(self):
+        issue = validate_value("rhost", "10.0.0.256")
+        assert issue is not None and issue.severity is Severity.ERROR
+
+    def test_url_requires_http_scheme(self):
+        assert validate_value("url", "http://VariaType.htb") is None
+        for bad in ("VariaType.htb", "ftp://VariaType.htb", "http://"):
+            issue = validate_value("url", bad)
+            assert issue is not None, bad
+
     def test_port_string_is_accepted(self):
         assert validate_value("c2_port", "4444") is None
 

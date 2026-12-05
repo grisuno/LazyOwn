@@ -37,7 +37,7 @@ CHAINS_DIR = _BASE_DIR / "chains"
 
 _NAME_RE = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 _CAPTURE_RE = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
-STEP_TOKEN_RE = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)\}")
+STEP_TOKEN_RE = re.compile(r"(?<!%)\{([A-Za-z_][A-Za-z0-9_]*)\}")
 _MAX_YAML_BYTES = 100_000
 _MAX_WHEN_CHARS = 500
 _MAX_STEP_TIMEOUT = 3600

@@ -351,8 +351,7 @@ def ensure_installed(params: dict[str, Any] | None = None, timeout: int = 600) -
         return {"success": True, "installed": False, "path": existing}
     params = params or {}
     install_path = Path(str(params.get("winbox_install_path") or Path(BASE_DIR / INSTALL_PATH_DEFAULT)))
-    from core.hardening import safe_subprocess_run
-    from core.safe_exec import safe_git_clone
+    from core.safe_exec import safe_git_clone, safe_run_argv
 
     if not install_path.is_dir():
         clone = safe_git_clone(REPO_URL, install_path, timeout=timeout)
@@ -362,18 +361,16 @@ def ensure_installed(params: dict[str, Any] | None = None, timeout: int = 600) -
                 "path": "",
                 "message": f"git clone failed: {(clone.stderr or clone.stdout or '').strip()[-300:]}",
             }
-    install = safe_subprocess_run(
+    install = safe_run_argv(
         ["python3", "-m", "pip", "install", "-e", str(install_path)],
         timeout=timeout,
         capture_output=True,
-        reason="winbox lab pip install -e",
     )
     if install.returncode != 0:
-        install = safe_subprocess_run(
+        install = safe_run_argv(
             ["python3", "-m", "pip", "install", "-e", str(install_path), "--break-system-packages"],
             timeout=timeout,
             capture_output=True,
-            reason="winbox lab pip install -e (PEP 668 externally managed fallback)",
         )
     if install.returncode != 0:
         return {
@@ -470,14 +467,13 @@ def ensure_prereqs(timeout: int = INSTALL_TIMEOUT_SEC) -> dict[str, Any]:
         argv = ["apt-get", "install", "-y", *packages]
     else:
         argv = ["sudo", "-n", "apt-get", "install", "-y", *packages]
-    from core.hardening import safe_subprocess_run
+    from core.safe_exec import safe_run_argv
 
     try:
-        completed = safe_subprocess_run(
+        completed = safe_run_argv(
             argv,
             timeout=timeout,
             capture_output=True,
-            reason="winbox lab host prerequisites",
         )
     except Exception as exc:
         return {
@@ -511,14 +507,13 @@ def _clean_snapshot_present() -> bool | None:
         True/False when the snapshot list is readable, None when libvirt
         cannot be consulted (the caller then treats state as unknown).
     """
-    from core.hardening import safe_subprocess_run
+    from core.safe_exec import safe_run_argv
 
     try:
-        completed = safe_subprocess_run(
+        completed = safe_run_argv(
             ["virsh", "-c", "qemu:///system", "snapshot-list", "winbox"],
             timeout=STATUS_TIMEOUT_SEC,
             capture_output=True,
-            reason="winbox snapshot-list check",
             extra_env=LOCALE_ENV,
         )
     except Exception as exc:
@@ -969,20 +964,18 @@ def run_cli(
             return _stream_command(
                 [binary] + [str(arg) for arg in args],
                 timeout=timeout,
-                reason=f"winbox lab action {action}",
                 artifact=action,
                 notify=notify,
             )
         except Exception as exc:
             return {"ok": False, "code": -1, "output": "", "stderr": str(exc)}
-    from core.hardening import safe_subprocess_run
+    from core.safe_exec import safe_run_argv
 
     try:
-        completed = safe_subprocess_run(
+        completed = safe_run_argv(
             [binary] + [str(arg) for arg in args],
             timeout=timeout,
             capture_output=True,
-            reason=f"winbox lab action {action}",
             extra_env=LOCALE_ENV,
         )
     except Exception as exc:
@@ -1119,14 +1112,13 @@ def vm_status(timeout: int = STATUS_TIMEOUT_SEC) -> dict[str, Any]:
     binary = binary_path()
     if not binary:
         return {}
-    from core.hardening import safe_subprocess_run
+    from core.safe_exec import safe_run_argv
 
     try:
-        completed = safe_subprocess_run(
+        completed = safe_run_argv(
             [binary, "status"],
             timeout=max(MIN_TIMEOUT_SEC, min(MAX_TIMEOUT_SEC, timeout)),
             capture_output=True,
-            reason="winbox vm status",
             extra_env=LOCALE_ENV,
         )
     except Exception as exc:

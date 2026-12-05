@@ -227,11 +227,11 @@ class CloudCommandSet(LazyOwnCommandSet):
             if confirm(f"Run {provider} IAM enumeration?"):
                 import shlex as _shlex
 
-                from core.hardening import safe_subprocess_run
+                from core.safe_exec import safe_run_argv
 
                 try:
                     parts = _shlex.split(cmd)
-                    safe_subprocess_run(parts, reason=f"cloud IAM enum {provider}")
+                    safe_run_argv(parts)
                 except Exception as exc:
                     print_error(f"Failed to run {provider} enumeration: {exc}")
 

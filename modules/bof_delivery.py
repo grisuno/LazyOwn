@@ -1377,6 +1377,12 @@ def deploy_client(
         staged = str(Path(cfg.sessions_dir) / _CLIENT_LOCAL_PATHS[addon.name])
         _raw_stage_for_implant_serving(addon.name, Path(staged), cfg)
     client_id = str(data.get("beacon_client_id", "") or _DEFAULT_BEACON_CLIENT_ID).strip() or _DEFAULT_BEACON_CLIENT_ID
+    try:
+        from modules.beacon_kinds import remember_kind
+
+        remember_kind(client_id, "bsb", cfg.sessions_dir)
+    except Exception:
+        pass
     paths = _deploy_paths(addon)
     stage_payload_b64 = _stage_payload_b64()
     session = session if session is not None else _atomic_session(target)

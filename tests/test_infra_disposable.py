@@ -328,7 +328,10 @@ def test_range_verify_confirms_root(capsys) -> None:
     shell.recv.return_value = b"uid=0(root) gid=0(root)\n"
     shell.__enter__.return_value = shell
 
-    with patch("socket.create_connection", side_effect=[ftp, shell]):
+    def fake_connect(address, timeout=None):
+        return shell if address[1] == 6200 else ftp
+
+    with patch("socket.create_connection", side_effect=fake_connect):
         LabCommandSet()._range_verify("ad-mini")
     assert "Root shell confirmed" in capsys.readouterr().out
 

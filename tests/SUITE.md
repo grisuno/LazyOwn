@@ -1,103 +1,57 @@
 # LazyOwn Test Suite
 
-Production test suite for LazyOwn. One suite, four practices: SDD, TDD,
-BDD, and mutation testing. English only, no emojis.
+Risk-based production suite. The 553-file historical corpus was reduced to
+126 focused modules (about 2,420 tests) so every file protects a live
+contract instead of mirroring implementation details.
 
-## Layout
+## Tiers
 
-| Path | Tier | Command |
-|------|------|---------|
-| `tests/test_*.py` | Unit and regression (TDD) | `python -m pytest tests/ -q` |
-| `tests/contract/` | Specification contracts (SDD) | `python -m pytest tests/contract/ -q` |
-| `tests/test_bdd_*.py` | Behaviour scenarios (BDD) | `bash scripts/test_bdd.sh --all` |
-| `tests/run_mutation_*.py` | Mutation probes | `python scripts/mutation_gate.py --all` |
+| Tier | Scope | Default |
+|------|-------|---------|
+| Core contracts | crypto, credentials, keyring, schema, scope, auth, CSRF, subprocess ratchet | yes |
+| C2 and beacon | credentials, key affinity, handoff, relay, e2e, BOF delivery | yes |
+| Chains and atomic | registry, runner, lint, rendered exploit commands, relay oracle | yes |
+| Loop and orchestrator | leases, tokens, termination, evidence, outcome bus, FSM | yes |
+| CLI and data | command registration, aliases, DB, world model, kill-chain | yes |
+| Gates | chain lint, render snapshot, placeholder coverage, contract manifest | yes |
+| Smoke and lab | real C2 process, WinBox, BOF desktop | `-m smoke` / explicit |
+| Mutation | curated `tests/run_mutation_*.py` probes | `scripts/mutation_gate.py` |
 
-Markers registered in `pyproject.toml`: `unit`, `integration`, `bdd`,
-`contract`, `mutation`, `sdd`, `tdd`, `slow`.
-
-## SDD
-
-Repository design specifications live in `specs/` (orchestrator YAML,
-chain v2, outcome bus, emulation runner, lazyaddon updates, Metasploitable
-gym, gym registry). They precede the contract tests. Example:
-`tests/contract/test_suite_homologation.py` pins suite naming, markers,
-deploy gate, mutation runners, and documentation. `tests/test_boyscout_contracts.py`
-and `tests/test_contract_manifest.py` pin product surfaces.
-
-Workflow:
-
-1. Write the contract test that describes the required behaviour.
-2. Run it and confirm it fails for the right reason.
-3. Implement the smallest change that satisfies the contract.
-4. Keep the contract green afterwards.
-
-## TDD
-
-Every fix ships with a regression test. Baseline first: record `pytest`
-result before edits. Pre-existing failures stay pre-existing; new failures
-block the change. No `skip` or `xfail` without an issue link.
-
-Fast gate:
+## Commands
 
 ```bash
-python -m pytest tests/ -q
-```
-
-Scoped run while working:
-
-```bash
-python -m pytest tests/test_<area>.py -q
-```
-
-## BDD
-
-Behaviour scenarios state Given, When, Then in the test docstring. The
-`scripts/test_bdd.sh` gate discovers modules mentioning BDD.
-
-```bash
-bash scripts/test_bdd.sh --list
-bash scripts/test_bdd.sh --all
-```
-
-Conventions:
-
-- One scenario per test function.
-- Docstring starts with the feature area, then Given, When, Then lines.
-- Assert on observable behaviour and `sessions/` artefacts, never on logs.
-
-## Mutation
-
-A surviving mutant means the tests are too weak. Each curated runner in
-`tests/run_mutation_*.py` introduces targeted faults and requires the
-suite to fail. The consolidated gate runs them uniformly:
-
-```bash
-python scripts/mutation_gate.py --list
+pytest -q
+pytest -q -m "not smoke"
+pytest -q tests/test_chain_lint.py tests/test_rendered_commands.py
+pytest -q tests/test_world_model_key_rotation.py
 python scripts/mutation_gate.py --all
 ```
 
-`mutmut.cfg` scopes stochastic mutation to hardening primitives:
+## SDD
 
-```ini
-[mutmut]
-paths_to_mutate = core/hardening.py
-tests_dir = tests/test_security_hardening_v3.py
-runner = python -m pytest tests/test_security_hardening_v3.py -x -q --no-header
-```
+Specifications live in `specs/`. Contract tests pin public behavior and
+artefact contracts. `tests/contract/test_suite_homologation.py` keeps the
+suite naming, markers, deploy gate, and mutation runners honest.
 
-Threshold: 0 survived mutants on the scoped run. Any survivor opens a
-follow-up task to strengthen the contract tests before release.
+## TDD
 
-## Deploy gate
+Every fixed defect ships with a regression test. High-value examples:
 
-`deploynator.toml` defines the release gate:
+- `test_rendered_commands.py` catches unresolved exploit placeholders.
+- `test_chain_lint.py` catches unsafe `when` precedence and unknown tokens.
+- `test_payload_schema.py` pins hostname, IP, URL, and trailing-dot vectors.
+- `test_world_model_key_rotation.py` proves state survives key rotation and
+  is never overwritten when undecryptable.
+- `test_c2_keyring_kdf.py` and `test_crypto_keyring_quiet.py` pin the
+  at-rest key hierarchy and log behavior.
 
-```toml
-[tests]
-commands = ["python -m pytest tests/ -q"]
-timeout_s = 3600
-```
+## BDD
 
-Timeout is 3600 seconds so large repositories finish without retry loops.
-`python -m deploynator release --type test --project ~/LazyOwn --dry-run`
-validates the gate before a real release.
+Behaviour scenarios state Given, When, Then in docstrings. `bash
+scripts/test_bdd.sh --all` runs the BDD gate.
+
+## Mutation
+
+`scripts/mutation_gate.py` runs curated fault injectors against the
+security, chain, C2, and oracle surfaces. A survivor means the suite is
+too weak; it is a release blocker, not a styling issue.

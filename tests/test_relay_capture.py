@@ -58,10 +58,26 @@ def test_relay_ip_cannot_be_loopback():
 
 
 def test_capture_markers_are_mode_typed():
-    assert rc.evaluate_capture("ldap", "delegation added for host") is True
+    assert rc.evaluate_capture("ldap", "Delegation rights modified successfully!") is True
+    assert rc.evaluate_capture("ldap", "delegation added for host") is False
     assert rc.evaluate_capture("ldap", "SYSTEM") is False
-    assert rc.evaluate_capture("adcs", "certificate issued") is True
+    assert rc.evaluate_capture("adcs", "Certificate saved in /tmp/relay/cert.pfx") is True
+    assert rc.evaluate_capture("adcs", "certificate issued") is False
     assert rc.evaluate_capture("adcs", "SYSTEM") is False
+
+
+def test_loot_artifact_is_the_primary_oracle(tmp_path):
+    loot = tmp_path / "loot"
+    loot.mkdir()
+    (loot / "relay.ccache").write_bytes(b"ccache")
+    assert rc.evaluate_capture("ldap", "starting listener\n", loot, 0.0) is True
+
+
+def test_startup_warning_is_not_capture(tmp_path):
+    loot = tmp_path / "loot"
+    loot.mkdir()
+    warning = "WARNING: delegation is not configured; LDAP session not established\n"
+    assert rc.evaluate_capture("ldap", warning, loot, 0.0) is False
 
 
 def test_start_collect_produces_success_oracle_and_stops_listeners(tmp_path, monkeypatch):
@@ -74,7 +90,7 @@ def test_start_collect_produces_success_oracle_and_stops_listeners(tmp_path, mon
 
     def fake_spawn(argv, log, cwd=None):
         spawned.append(argv)
-        Path(log).write_text("delegation added\n", encoding="utf-8")
+        Path(log).write_text("Delegation rights modified successfully!\n", encoding="utf-8")
         return FakeProcess()
 
     state = rc.start(
@@ -133,6 +149,7 @@ def test_relay_chain_gates_on_listener_artifact():
     assert steps["coerce_auth"].needs_artifacts == ["sessions/relay/ldap_{target}/listener.json"]
     assert steps["relay_rbcd"].needs_artifacts == ["sessions/relay/ldap_{target}/listener.json"]
     assert steps["bind_lhost"].run == "assign lhost {relay_ip}"
+    assert steps["bind_lhost"].when == "relay_ip and (not lhost or lhost == '127.0.0.1')"
     assert steps["relay_start"].when and "127.0.0.1" in steps["relay_start"].when
 
 

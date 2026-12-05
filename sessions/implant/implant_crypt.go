@@ -2041,12 +2041,6 @@ func main() {
             }
             
             handleStealthCommand(command, lazyconf)
-            if stealthModeEnabled {
-                if lazyconf.DebugImplant == "True" {
-                    fmt.Println("[DEBUG] Stealth mode is active. Skipping activity.")
-                }
-                return
-            }   
   
 
             if !strings.Contains(command, "stealth") {

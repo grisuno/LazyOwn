@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from cli.commands._base import LazyOwnCommandSet
-from core.hardening import safe_subprocess_run
+from core.safe_exec import safe_run_argv
 from utils import CYAN, GREEN, RESET, print_error, print_msg, print_succ, print_warn
 
 SESSIONS_DIR = Path("sessions")
@@ -131,10 +131,9 @@ class LazyPocCommandSet(LazyOwnCommandSet):
             return
         print_msg(f"[poc] {' '.join(str(part) for part in rendered.argv)}")
         try:
-            result = safe_subprocess_run(
+            result = safe_run_argv(
                 list(rendered.argv),
                 timeout=verb.timeout_sec,
-                reason=f"lazy_poc run {verb.name}",
             )
         except Exception as exc:
             print_error(f"execution failed: {exc}")

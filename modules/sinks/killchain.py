@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from modules.killchain import KillChain
+from modules import killchain as killchain_module
 from modules.outcome_bus import OutcomeEvent
 
 _PROVEN_KINDS = frozenset({"exploit", "emulation", "chain"})
@@ -34,7 +34,7 @@ def apply(event: OutcomeEvent) -> bool:
     else:
         return False
     try:
-        KillChain().advance_phase(target, host=advance_host)
+        killchain_module.KillChain().advance_phase(target, host=advance_host)
     except Exception:
         return False
     return True

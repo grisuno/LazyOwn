@@ -27,11 +27,13 @@ PBKDF2_LEGACY_ITERATIONS = 100_000
 
 MASTER_PASSWORD_ENV = "LAZYOWN_MASTER_PASSWORD"
 STATE_SECRET_FILE = ".state_secret"
+STATE_SECRET_BACKUP_FILE = ".state_secret.bak"
 _STATE_SECRET_BYTES = 32
 _RESTRICTED_FILE_MODE = 0o600
 _KEYRING_SERVICE = "lazyown-state"
 _KEYRING_ACCOUNT = "master"
 _WARNED: set[str] = set()
+_KEYRING_DISABLED = False
 
 
 def _warn_once(tag: str, message: str) -> None:
@@ -40,6 +42,44 @@ def _warn_once(tag: str, message: str) -> None:
         return
     _WARNED.add(tag)
     _log.warning(message)
+
+
+def _read_secret_file(path: Path) -> str | None:
+    """Read and validate one owner-only hex secret file."""
+    try:
+        info = path.stat()
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) & 0o077:
+            return None
+        value = path.read_text(encoding="utf-8").strip()
+        return value if len(bytes.fromhex(value)) >= _STATE_SECRET_BYTES else None
+    except (OSError, ValueError):
+        return None
+
+
+def _write_secret_file(path: Path, value: str) -> None:
+    """Write one hex secret with owner-only permissions."""
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    try:
+        os.chmod(path.parent, 0o700)
+    except OSError:
+        pass
+    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, _RESTRICTED_FILE_MODE)
+    try:
+        os.write(descriptor, value.encode("utf-8"))
+    finally:
+        os.close(descriptor)
+    os.chmod(path, _RESTRICTED_FILE_MODE)
+
+
+def _ensure_secret_backup(secret_path: Path, value: str) -> None:
+    """Preserve the first device secret so a later rotation stays readable."""
+    backup = secret_path.with_name(STATE_SECRET_BACKUP_FILE)
+    try:
+        if backup.exists():
+            return
+        _write_secret_file(backup, value)
+    except OSError:
+        pass
 
 
 def machine_secret(sessions_dir: str | os.PathLike[str], create: bool = True) -> str | None:
@@ -59,6 +99,7 @@ def machine_secret(sessions_dir: str | os.PathLike[str], create: bool = True) ->
         The hex secret, or ``None`` when it cannot be created or read safely.
     """
     secret_path = Path(sessions_dir) / STATE_SECRET_FILE
+    backup_path = secret_path.with_name(STATE_SECRET_BACKUP_FILE)
     try:
         if secret_path.exists():
             info = secret_path.stat()
@@ -78,24 +119,50 @@ def machine_secret(sessions_dir: str | os.PathLike[str], create: bool = True) ->
                     return None
             parent_mode = stat.S_IMODE(Path(sessions_dir).stat().st_mode)
             if parent_mode & 0o022:
+                try:
+                    os.chmod(sessions_dir, 0o700)
+                    parent_mode = stat.S_IMODE(Path(sessions_dir).stat().st_mode)
+                except OSError:
+                    pass
+            if parent_mode & 0o022:
                 _log.warning("crypto: %s has a writable-by-others parent directory; refusing device key", secret_path)
                 return None
             value = secret_path.read_text(encoding="utf-8").strip()
             try:
-                return value if len(bytes.fromhex(value)) >= _STATE_SECRET_BYTES else None
+                if len(bytes.fromhex(value)) >= _STATE_SECRET_BYTES:
+                    _ensure_secret_backup(secret_path, value)
+                    return value
             except ValueError:
                 _log.warning("crypto: %s is not a valid hex secret; refusing device key", secret_path)
-                return None
+            backup = _read_secret_file(backup_path)
+            if backup:
+                _log.warning("crypto: restoring device key from %s", backup_path)
+                return backup
+            return None
+        backup = _read_secret_file(backup_path)
+        if backup:
+            if create:
+                try:
+                    _write_secret_file(secret_path, backup)
+                except OSError:
+                    pass
+            return backup
         if not create:
             return None
-        Path(sessions_dir).mkdir(parents=True, exist_ok=True)
+        Path(sessions_dir).mkdir(parents=True, exist_ok=True, mode=0o700)
+        try:
+            os.chmod(sessions_dir, 0o700)
+        except OSError:
+            pass
         fd = os.open(secret_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, _RESTRICTED_FILE_MODE)
         try:
             os.write(fd, secrets.token_hex(_STATE_SECRET_BYTES).encode())
         finally:
             os.close(fd)
         os.chmod(secret_path, _RESTRICTED_FILE_MODE)
-        return secret_path.read_text(encoding="utf-8").strip()
+        value = secret_path.read_text(encoding="utf-8").strip()
+        _ensure_secret_backup(secret_path, value)
+        return value
     except Exception as exc:  # noqa: BLE001 - any failure means no device key
         _log.warning("crypto: device key unavailable: %s", exc)
         return None
@@ -115,9 +182,13 @@ def _keyring_secret(create: bool = True) -> str | None:
     Returns:
         The keyring-held secret, or ``None`` when unavailable.
     """
+    global _KEYRING_DISABLED
+    if _KEYRING_DISABLED:
+        return None
     try:
         import keyring
     except Exception:
+        _KEYRING_DISABLED = True
         return None
     try:
         existing = keyring.get_password(_KEYRING_SERVICE, _KEYRING_ACCOUNT)
@@ -129,7 +200,8 @@ def _keyring_secret(create: bool = True) -> str | None:
         keyring.set_password(_KEYRING_SERVICE, _KEYRING_ACCOUNT, new_secret)
         return new_secret
     except Exception as exc:  # noqa: BLE001 - any backend error means no keyring key
-        _log.warning("crypto: keyring unavailable: %s", exc)
+        _KEYRING_DISABLED = True
+        _log.debug("crypto: OS keyring unavailable, using device-bound secret: %s", exc)
         return None
 
 
@@ -174,11 +246,10 @@ def resolve_master_password(
     if allow_device:
         secret = machine_secret(sessions_dir, create=create)
         if secret:
-            _warn_once(
-                "device",
-                f"crypto: {MASTER_PASSWORD_ENV} unset; using the device-bound "
-                f"shared secret {sessions_dir}/{STATE_SECRET_FILE} (local-disk "
-                f"security only). Set {MASTER_PASSWORD_ENV} for portable at-rest encryption.",
+            _log.debug(
+                "crypto: %s unset; using the device-bound secret %s",
+                MASTER_PASSWORD_ENV,
+                Path(sessions_dir) / STATE_SECRET_FILE,
             )
             return secret
     if allow_keyring:
@@ -215,7 +286,14 @@ def candidate_master_passwords(
         Ordered, de-duplicated password candidates (possibly empty).
     """
     candidates: list[str] = []
-    for source in (os.environ.get(MASTER_PASSWORD_ENV), machine_secret(sessions_dir, create=False), _keyring_secret(create=False)):
+    session_path = Path(sessions_dir)
+    backup_secret = _read_secret_file(session_path / STATE_SECRET_BACKUP_FILE)
+    for source in (
+        os.environ.get(MASTER_PASSWORD_ENV),
+        machine_secret(sessions_dir, create=False),
+        backup_secret,
+        _keyring_secret(create=False),
+    ):
         if source and source not in candidates:
             candidates.append(source)
     if include_legacy:

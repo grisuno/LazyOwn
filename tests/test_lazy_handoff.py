@@ -34,6 +34,16 @@ from modules.beacon_loop import (
 )
 
 
+class TestHandoffClientId:
+    def test_ids_are_unique_and_target_scoped(self):
+        first = lazy_handoff._handoff_client_id("192.168.56.10")
+        second = lazy_handoff._handoff_client_id("192.168.56.10")
+        assert first != second
+        assert first.startswith("beacon_192_168_56_10_")
+        assert first.replace("_", "").replace("-", "").isalnum()
+        assert len(first) < 64
+
+
 class TestHandoffGate:
     def test_disabled_under_pytest(self, monkeypatch):
         monkeypatch.setenv("PYTEST_CURRENT_TEST", "1")
@@ -87,7 +97,7 @@ class TestHandoffStart:
         lazy_handoff._marker_path("10.0.0.9", tmp_path).write_text(
             json.dumps({"status": "pending", "updated_at": stale}), encoding="utf-8"
         )
-        monkeypatch.setattr(lazy_handoff, "_beacon_is_live", lambda host, sessions: False)
+        monkeypatch.setattr(lazy_handoff, "_beacon_is_live", lambda host, sessions, client_id="": False)
         assert not lazy_handoff.already_handed_off("10.0.0.9", sessions_dir=tmp_path)
         assert lazy_handoff.maybe_beacon_handoff("10.0.0.9", sessions_dir=tmp_path) is True
         assert len(spawns) == 1
@@ -100,7 +110,7 @@ class TestHandoffStart:
         lazy_handoff._marker_path("10.0.0.9", tmp_path).write_text(
             json.dumps({"status": "pending", "updated_at": stale}), encoding="utf-8"
         )
-        monkeypatch.setattr(lazy_handoff, "_beacon_is_live", lambda host, sessions: True)
+        monkeypatch.setattr(lazy_handoff, "_beacon_is_live", lambda host, sessions, client_id="": True)
         assert lazy_handoff.already_handed_off("10.0.0.9", sessions_dir=tmp_path)
         assert lazy_handoff.maybe_beacon_handoff("10.0.0.9", sessions_dir=tmp_path) is False
         assert not spawns
@@ -118,7 +128,7 @@ class TestHandoffStart:
             ),
             encoding="utf-8",
         )
-        monkeypatch.setattr(lazy_handoff, "_beacon_is_live", lambda host, sessions: False)
+        monkeypatch.setattr(lazy_handoff, "_beacon_is_live", lambda host, sessions, client_id="": False)
         spawns = []
         monkeypatch.setattr(subprocess, "Popen", lambda *a, **kw: spawns.append(a))
         assert lazy_handoff.maybe_beacon_handoff("10.0.0.8", sessions_dir=tmp_path) is True
@@ -137,7 +147,7 @@ class TestHandoffStart:
             ),
             encoding="utf-8",
         )
-        monkeypatch.setattr(lazy_handoff, "_beacon_is_live", lambda host, sessions: True)
+        monkeypatch.setattr(lazy_handoff, "_beacon_is_live", lambda host, sessions, client_id="": True)
         spawns = []
         monkeypatch.setattr(subprocess, "Popen", lambda *a, **kw: spawns.append(a))
         assert lazy_handoff.maybe_beacon_handoff("10.0.0.9", sessions_dir=tmp_path) is False
@@ -335,6 +345,7 @@ class TestRunBeaconLoopSessionsDir:
 
     def test_exfil_capability_uses_beacon_wire_command(self):
         assert _wire_command("exfil:/etc/passwd") == "cat /etc/passwd"
+        assert _wire_command("exfil:%USERPROFILE%\\Desktop", "windows") == "exfil:%USERPROFILE%\\Desktop"
         assert _wire_command("id") == "id"
 
 
@@ -593,7 +604,7 @@ class TestSkipReason:
         self._enable(monkeypatch)
         lines = []
         lazy_handoff._marker_path("10.0.0.2", tmp_path).write_text(json.dumps({"status": "pending"}), encoding="utf-8")
-        monkeypatch.setattr(lazy_handoff, "_beacon_is_live", lambda host, sessions: True)
+        monkeypatch.setattr(lazy_handoff, "_beacon_is_live", lambda host, sessions, client_id="": True)
         lazy_handoff._log_skip_reason("10.0.0.2", tmp_path, lines.append)
         assert any("still reporting" in line for line in lines)
 
@@ -603,7 +614,7 @@ class TestSkipReason:
         lazy_handoff._marker_path("10.0.0.2", tmp_path).write_text(
             json.dumps({"status": "deployed", "client_id": "linux_beacon"}), encoding="utf-8"
         )
-        monkeypatch.setattr(lazy_handoff, "_beacon_is_live", lambda host, sessions: True)
+        monkeypatch.setattr(lazy_handoff, "_beacon_is_live", lambda host, sessions, client_id="": True)
         lazy_handoff._log_skip_reason("10.0.0.2", tmp_path, lines.append)
         assert any("still reporting" in line for line in lines)
 
@@ -613,7 +624,7 @@ class TestSkipReason:
         lazy_handoff._marker_path("10.0.0.2", tmp_path).write_text(
             json.dumps({"status": "deployed", "client_id": "linux_beacon"}), encoding="utf-8"
         )
-        monkeypatch.setattr(lazy_handoff, "_beacon_is_live", lambda host, sessions: False)
+        monkeypatch.setattr(lazy_handoff, "_beacon_is_live", lambda host, sessions, client_id="": False)
         lazy_handoff._log_skip_reason("10.0.0.2", tmp_path, lines.append)
         assert any("re-arm" in line for line in lines)
 
@@ -625,7 +636,7 @@ class TestSkipReason:
         lazy_handoff._marker_path("10.0.0.2", tmp_path).write_text(
             json.dumps({"status": "deployed", "client_id": "linux_beacon"}), encoding="utf-8"
         )
-        monkeypatch.setattr(lazy_handoff, "_beacon_is_live", lambda host, sessions: True)
+        monkeypatch.setattr(lazy_handoff, "_beacon_is_live", lambda host, sessions, client_id="": True)
         assert lazy_handoff.maybe_beacon_handoff("10.0.0.2", sessions_dir=tmp_path, log=lines.append) is False
         assert spawns == []
         assert any("skipped" in line for line in lines)
@@ -725,7 +736,7 @@ class TestHandoffDeliveryOrder:
             "deploy_client",
             lambda *a, **kw: {"success": True, "client_id": "linux_beacon"},
         )
-        monkeypatch.setattr(lazy_handoff, "_beacon_is_live", lambda host, sessions: False)
+        monkeypatch.setattr(lazy_handoff, "_beacon_is_live", lambda host, sessions, client_id="": False)
         statuses = []
         monkeypatch.setattr(
             lazy_handoff,
@@ -748,7 +759,7 @@ class TestHandoffDeliveryOrder:
         monkeypatch.setattr(lazy_handoff, "_ensure_c2_for_handoff", lambda payload, log: True)
         monkeypatch.setattr(lazy_handoff, "_deploy_windows_loader", lambda *a, **kw: True)
         monkeypatch.setattr(lazy_handoff, "_wait_for_beacon_client", lambda *a, **kw: "win_beacon")
-        monkeypatch.setattr(lazy_handoff, "_beacon_is_live", lambda host, sessions: True)
+        monkeypatch.setattr(lazy_handoff, "_beacon_is_live", lambda host, sessions, client_id="": True)
         statuses = []
         monkeypatch.setattr(
             lazy_handoff,
@@ -847,7 +858,7 @@ def test_winrm_exec_never_carries_the_password_in_argv(monkeypatch):
     """The secret travels through an owner-only file, not the command line."""
     seen = {}
 
-    def fake_run(argv, timeout=0, capture_output=False, reason=""):
+    def fake_run(argv, timeout=0, capture_output=False):
         seen["argv"] = argv
         seen["file"] = argv[argv.index("-p") + 1]
         seen["mode"] = os.stat(seen["file"]).st_mode & 0o777
@@ -860,7 +871,7 @@ def test_winrm_exec_never_carries_the_password_in_argv(monkeypatch):
         return Completed()
 
     monkeypatch.setattr(lazy_handoff.shutil, "which", lambda tool: "/usr/bin/nxc")
-    monkeypatch.setattr("core.hardening.safe_subprocess_run", fake_run)
+    monkeypatch.setattr("core.safe_exec.safe_run_argv", fake_run)
     ok, output = lazy_handoff._winrm_exec("192.168.56.10", "Administrator", "S3cret!Pass", "tasklist", 30)
     assert ok is True
     argv = seen["argv"]

@@ -72,6 +72,16 @@ def test_bridge_invocations_resolve_capabilities_from_exploit_spec():
     assert "skip" in note and "no relay attempted" in rewritten
 
 
+def test_relay_capture_script_resolves_to_a_root_capability():
+    """A direct relay_capture.py invocation is gated like the bridge path."""
+    relay = "python3 modules/relay_capture.py start ldap --rhost 10.0.0.5 --relay-ip 10.0.2.2"
+    assert caps.requires_privilege(relay) is True
+    assert caps.capability_of(relay)["requires_root"] is True
+    rewritten, note = caps.downgrade_for_unattended(relay)
+    assert rewritten.startswith("printf 'SKIP relay_capture")
+    assert "skip" in note
+
+
 def test_bridge_unknown_id_fails_open():
     command = "python3 modules/atomic_exploit_bridge.py run --id does_not_exist --rhost 10.0.0.5"
     assert caps.requires_privilege(command) is False

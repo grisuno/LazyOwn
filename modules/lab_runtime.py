@@ -370,6 +370,26 @@ def apply_gym_migrations(name: str) -> dict:
         return {}
 
 
+def _provision_artifacts(scenario: str) -> dict:
+    """Provision any YAML-declared artefacts for one scenario, best effort.
+
+    Args:
+        scenario: Lab scenario key.
+
+    Returns:
+        The :mod:`modules.lab_artifacts` report, or ``{}`` when the
+        scenario declares no artefacts or the provisioner is unavailable.
+    """
+    try:
+        from modules import lab_artifacts
+
+        if not lab_artifacts.has_spec(scenario):
+            return {}
+        return dict(lab_artifacts.provision(scenario))
+    except Exception as exc:
+        return {"success": False, "skipped": True, "error": str(exc)}
+
+
 def vm_scenarios() -> dict[str, dict]:
     """Return the scenarios backed by a local hypervisor instead of Docker.
 
@@ -408,11 +428,13 @@ def start(scenario: str) -> dict:
     info = LAB_SCENARIOS.get(scenario)
     if info is None:
         return {"success": False, "error": f"unknown scenario: {scenario}", "ports": {}}
+    artifacts_report = _provision_artifacts(scenario)
     if info.get("vm_backend") == VM_BACKEND_VIRTUALBOX:
         from modules import ad_training_lab
 
         result = dict(ad_training_lab.start())
         result.setdefault("ports", {})
+        result["artifacts"] = artifacts_report
         return result
     name = container_name(scenario)
     if name in running_containers():
@@ -425,6 +447,7 @@ def start(scenario: str) -> dict:
             "container": name,
             "ip": container_ip(name),
             "ports": dict(info.get("ports", {})),
+            "artifacts": artifacts_report,
             "error": "",
         }
     pull = _docker("pull", info["image"], timeout=600, text=True)
@@ -453,6 +476,7 @@ def start(scenario: str) -> dict:
         "container": name,
         "ip": container_ip(name),
         "ports": dict(info.get("ports", {})),
+        "artifacts": artifacts_report,
         "error": "",
     }
 

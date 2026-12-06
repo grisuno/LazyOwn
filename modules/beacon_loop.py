@@ -1130,12 +1130,19 @@ def run_beacon_loop(
             for command in lateral_plan(config.goal, records, sessions_dir=sessions_dir, client_id=safe_id):
                 if command not in plan:
                     plan.append(command)
-        if not plan and not (pivot_pending and not lateral_started):
+        discovery_pending = (
+            any(str(r.get("command", "")).startswith("discover:") for r in records)
+            and not peers
+        )
+        if not plan and not (pivot_pending and not lateral_started) and not discovery_pending:
             log("[beacon_loop] planner exhausted; finishing")
             report.verdict = "success"
             break
         if not plan:
-            log("[beacon_loop] waiting for pivot tunnel")
+            if discovery_pending and not pivot_pending:
+                log("[beacon_loop] waiting for network discovery")
+            else:
+                log("[beacon_loop] waiting for pivot tunnel")
             report.rounds_run = round_index
             if round_index < config.rounds:
                 sleep(config.round_interval_s)

@@ -31,9 +31,12 @@
 # (Proxmox/Ludus: packer templates + terraform + ansible + ludus/config.yml).
 # The `source_repo` git item clones it under `src/`; modules/ad_training_lab.py
 # reads `src/ludus/config.yml` to enumerate every lab machine (DC01, ADCS, FS,
-# WEB, WS1, WS2, monitoring). The VirtualBox `dc01.vdi` bundle is an optional
-# offline/desktop fallback: leave the disk/iso URLs empty (they are skipped) or
-# point them at a GitHub Releases asset to populate a single-VM DC.
+# WEB, WS1, WS2, monitoring). modules/virtualbox_migrations.py maps that
+# inventory onto a two-machine VirtualBox compatibility profile (DC01 at
+# 192.168.56.10 + WS1 at 192.168.56.50) so lateral movement can be tested
+# without a Proxmox/Ludus node. The VirtualBox `dc01.vdi` bundle is an
+# optional offline/desktop fallback: leave the disk/iso URLs empty (they are
+# skipped) or point them at a GitHub Releases asset to populate a single-VM DC.
 version: 1
 scenarios:
   ad-training-lab:

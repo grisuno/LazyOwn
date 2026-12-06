@@ -62,8 +62,8 @@ def _ad_vm_row() -> dict[str, Any]:
     if provision is not None:
         found.append(provision.name)
     hint = (
-        "lab start ad-training-lab (or gym start ad-training-lab) boots the registered VirtualBox VM headless; "
-        "bind it with `assign rhost <guest-ip>` from the start output"
+        "lab start ad-training-lab (or gym start ad-training-lab) boots DC01 plus the WS1 compatibility "
+        "workstation headless; bind them with `assign rhost <guest-ip>` from the start output"
         if ready
         else "no VM disk found under vm/ — copy dc01-style disk here or point AD_LAB_INSTALL_PATH at the lab root"
     )

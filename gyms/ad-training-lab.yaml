@@ -1,27 +1,33 @@
 id: ad-training-lab
-name: AD Training Lab - Windows DC01
-description: 'Boot the external VirtualBox Windows Server domain controller on the host-only network and practice AD recon, enumeration and credential attacks against redlab.local.'
+name: AD Training Lab - DC01 + WS1
+description: 'Boot the GitHub-sourced VirtualBox compatibility profile (Windows Server DC01 plus a WS1 member server) on the host-only network and practice AD recon, enumeration, credential attacks and lateral movement against redlab.local.'
 scenario: ad-training-lab
-objective: Bring the VM up headless, bind rhost to the guest IP and enumerate the domain without relying on a Docker container.
+objective: Bring both VMs up headless, bind rhost to DC01 and exercise SMB/WinRM lateral movement to WS1 with the Windows and Go beacons.
 difficulty: medium
 phases:
 - recon
 - enum
 - cred
+- lateral
 required_techniques:
 - ldap_enum
 - smb_enum
+- lateral_movement
 bonus_techniques:
 - rid_cycling
 - default_creds
+- winrm_lateral
 max_points: 1500
 speed_bonus_max: 400
 stealth_bonus_max: 250
 technique_diversity_bonus: 350
 hints:
-- gym start ad-training-lab and lab start ad-training-lab both boot the same registered VirtualBox VM headlessly
+- gym start ad-training-lab and lab start ad-training-lab boot DC01 plus the WS1 compatibility workstation
+- lab compat ad-training-lab shows the two-machine VirtualBox compatibility profile and its migrations
+- DC01 is 192.168.56.10; WS1 is 192.168.56.50 (the DHCP server already owns 192.168.56.100)
 - the guest uses the VirtualBox host-only network; assign rhost <guest-ip> from the start output
 - LDAP anonymous rootDSE and SMB null-session enumeration work before credentials are known
 - the provisioning script creates jacktest, webadmin and jeffadmin fixtures in redlab.local
+- lateral movement from DC01 to WS1 on 445/5985 is the beacon e2e path
 success_check: domain enumerated and at least one valid credential captured from the Windows DC
 elo_bonus: 250

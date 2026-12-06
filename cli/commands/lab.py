@@ -86,9 +86,45 @@ class LabCommandSet(LazyOwnCommandSet):
         if ip:
             print_msg(f"[*] Assign target: assign rhost {ip}")
             print_msg("[*] Native AD ports: 389/636 LDAP, 445 SMB, 3389 RDP")
+        workstation = result.get("workstation") or {}
+        if workstation and workstation.get("enabled", True):
+            print_msg(f"[*] Workstation: {workstation.get('vm', '')} [{workstation.get('state', '')}]")
+            ws_ip = str(workstation.get("ip", "") or "")
+            if ws_ip:
+                print_msg(f"[*] WS1 target: assign rhost {ws_ip} (SMB/WinRM lateral movement)")
+            ws_message = str(workstation.get("message", "") or "")
+            if ws_message:
+                print_msg(f"[*] {ws_message}")
         message = str(result.get("message", "") or "")
         if message:
             print_msg(f"[*] {message}")
+
+    def _lab_compat(self, scenario: str) -> None:
+        """Apply and display the VirtualBox compatibility layer for a VM lab.
+
+        Args:
+            scenario: Lab scenario key; only ``ad-training-lab`` is supported.
+        """
+        if scenario != "ad-training-lab":
+            print_error("lab compat currently supports only ad-training-lab")
+            return
+        from modules import ad_training_lab, virtualbox_migrations
+
+        print_msg("[*] Preparing the two-machine VirtualBox compatibility profile ...")
+        report = ad_training_lab.compat_prepare(notify=print_msg)
+        for line in virtualbox_migrations.render_report(report):
+            print_msg(line)
+        if report.get("failed"):
+            print_warn(f"[!] Failed migrations: {', '.join(report['failed'])}")
+        if report.get("pending"):
+            print_msg(f"[*] Pending: {', '.join(report['pending'])} (install/boot still in progress)")
+        status = ad_training_lab.status()
+        for machine in status.get("machines", []):
+            print_msg(
+                f"[*] {machine.get('role', ''):<3} {machine.get('vm', ''):<16} "
+                f"{machine.get('ip', ''):<15} state={machine.get('state', '') or 'unknown'} "
+                f"reachable={machine.get('reachable')}"
+            )
 
     def _lab_migrate(self, scenario: str, container_name: str) -> None:
         """Apply gym migrations to the metasploitable lab container."""
@@ -113,6 +149,7 @@ class LabCommandSet(LazyOwnCommandSet):
             lab start <scenario>         — spin up a vulnerable target
             lab stop <scenario>          — tear down a running scenario
             lab status                   — show running labs
+            lab compat [scenario]        — apply/verify the VirtualBox compatibility layer
             lab range start <profile>    — start a cyber range (ad-mini)
             lab range stop <profile>     — stop a cyber range
             lab range status             — range container status
@@ -154,8 +191,10 @@ class LabCommandSet(LazyOwnCommandSet):
             self._lab_stop(scenario)
         elif action == "status":
             self._lab_status()
+        elif action == "compat":
+            self._lab_compat(scenario or "ad-training-lab")
         else:
-            print_error(f"Unknown action: {action}. Use list, start, stop, status, or range.")
+            print_error(f"Unknown action: {action}. Use list, start, stop, status, compat, or range.")
 
     def _lab_list(self):
         """Display available lab scenarios."""

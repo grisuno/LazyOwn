@@ -47,6 +47,14 @@ DEFAULT_ISO_REL = "iso/autounattend.iso"
 DEFAULT_PROVISION_REL = "provision-dc01.ps1"
 DEFAULT_START_TYPE = "headless"
 DEFAULT_STOP_MODE = "acpi"
+DEFAULT_WS_VM_NAME = "brmkit-ws1"
+DEFAULT_WS_GUEST_IP = "192.168.56.50"
+DEFAULT_WS_DISK_REL = "vm/ws1.vdi"
+DEFAULT_WS_ISO_REL = "iso/ws1-autounattend.iso"
+DEFAULT_WS_PROVISION_REL = "provision-ws1.ps1"
+DEFAULT_WS_ENABLED = True
+WS_START_SETTLE_TIMEOUT_SEC = 240.0
+WS_GUEST_PROBE_PORTS = (5985, 445)
 
 VBOX_TIMEOUT_SEC = 60.0
 START_SETTLE_TIMEOUT_SEC = 120.0
@@ -96,6 +104,10 @@ def config(payload: Mapping[str, Any] | None = None) -> dict[str, Any]:
     vm_name = str(section.get("vm_name", "") or DEFAULT_VM_NAME).strip()
     if not VM_NAME_RE.fullmatch(vm_name):
         raise ValueError(f"invalid ad_training_lab.vm_name: {vm_name!r}")
+    workstation = dict(section.get("workstation") or {})
+    ws_vm_name = str(workstation.get("vm_name", "") or DEFAULT_WS_VM_NAME).strip()
+    if not VM_NAME_RE.fullmatch(ws_vm_name):
+        raise ValueError(f"invalid ad_training_lab.workstation.vm_name: {ws_vm_name!r}")
     return {
         "vm_name": vm_name,
         "guest_ip": str(section.get("guest_ip", "") or DEFAULT_GUEST_IP).strip(),
@@ -105,6 +117,15 @@ def config(payload: Mapping[str, Any] | None = None) -> dict[str, Any]:
         "provision": str(section.get("provision", "") or DEFAULT_PROVISION_REL).strip(),
         "start_type": str(section.get("start_type", "") or DEFAULT_START_TYPE).strip(),
         "stop_mode": str(section.get("stop_mode", "") or DEFAULT_STOP_MODE).strip().lower(),
+        "workstation": {
+            "enabled": bool(workstation.get("enabled", DEFAULT_WS_ENABLED)),
+            "vm_name": ws_vm_name,
+            "guest_ip": str(workstation.get("guest_ip", "") or DEFAULT_WS_GUEST_IP).strip(),
+            "disk": str(workstation.get("disk", "") or DEFAULT_WS_DISK_REL).strip(),
+            "iso": str(workstation.get("iso", "") or DEFAULT_WS_ISO_REL).strip(),
+            "provision": str(workstation.get("provision", "") or DEFAULT_WS_PROVISION_REL).strip(),
+            "start_type": str(workstation.get("start_type", "") or DEFAULT_START_TYPE).strip(),
+        },
     }
 
 
@@ -357,12 +378,218 @@ def _provision_artifacts(notify: Notify | None = None) -> dict[str, Any]:
         return {"ok": False, "detail": detail, "output": detail}
 
 
+def compat_prepare(
+    notify: Notify | None = None,
+    runner: Runner | None = None,
+    probe: Probe | None = None,
+    boot: bool = False,
+    wait_sec: float = 0.0,
+) -> dict[str, Any]:
+    """Apply the VirtualBox compatibility migrations for the GitHub lab.
+
+    Args:
+        notify: Optional progress callback.
+        runner: Optional injected command runner.
+        probe: Optional guest reachability probe (``ip -> bool``).
+        boot: Whether the WS1 boot migration may start the VM.
+        wait_sec: How long the readiness migration may wait for WinRM.
+
+    Returns:
+        The compatibility report from
+        :func:`modules.virtualbox_migrations.prepare`; never raises.
+    """
+    try:
+        from modules import virtualbox_migrations
+
+        def compat_probe(ip: str, port: int, timeout: float) -> bool:
+            """Adapt the single-argument lab probe to the compat probe."""
+            return bool(probe(ip)) if probe is not None else _reachable(ip, WS_GUEST_PROBE_PORTS)
+
+        return virtualbox_migrations.prepare(
+            root=root(),
+            notify=notify,
+            runner=runner,
+            probe=compat_probe if probe is not None else None,
+            boot=boot,
+            wait_sec=wait_sec,
+        )
+    except Exception as exc:
+        return {"root": str(root()), "report": {}, "ok": False, "failed": ["compat"], "pending": [], "error": str(exc)}
+
+
+def _ws_probe(probe: Probe | None) -> Probe:
+    """Return a WS1 reachability probe.
+
+    Args:
+        probe: Optional injected single-argument probe.
+
+    Returns:
+        A probe that checks the WS1 service ports.
+    """
+    return probe or (lambda ip: _reachable(ip, WS_GUEST_PROBE_PORTS))
+
+
+def _start_workstation(
+    cfg: Mapping[str, Any],
+    run: Runner,
+    notify: Notify | None,
+    probe: Probe | None,
+) -> dict[str, Any]:
+    """Start the WS1 compatibility workstation.
+
+    Args:
+        cfg: Configuration mapping from :func:`config`.
+        run: Command runner.
+        notify: Optional progress callback.
+        probe: Optional guest reachability probe.
+
+    Returns:
+        Mapping with ``success``, ``enabled``, ``vm``, ``state``, ``ip``,
+        ``message``, ``error`` and ``stages`` keys; never raises.
+    """
+    stages: dict[str, Any] = {}
+    ws = dict(cfg.get("workstation") or {})
+    if not ws.get("enabled", DEFAULT_WS_ENABLED):
+        return {
+            "success": True,
+            "enabled": False,
+            "vm": "",
+            "state": "disabled",
+            "ip": "",
+            "message": "WS1 workstation disabled in ad_training_lab.workstation.enabled",
+            "error": "",
+            "stages": stages,
+        }
+    name = str(ws.get("vm_name") or DEFAULT_WS_VM_NAME)
+    ip = str(ws.get("guest_ip") or DEFAULT_WS_GUEST_IP)
+    binary = binary_path()
+    if not binary:
+        return {
+            "success": False,
+            "enabled": True,
+            "vm": name,
+            "state": "",
+            "ip": ip,
+            "message": "",
+            "error": "VBoxManage not found; cannot start WS1",
+            "stages": stages,
+        }
+    state = vm_state(name, run)
+    if state in RUNNING_STATES:
+        online = _ws_probe(probe)(ip)
+        stages["guest"] = {"ok": online, "detail": f"tcp probe on {ip}"}
+        return {
+            "success": True,
+            "enabled": True,
+            "already": True,
+            "vm": name,
+            "state": state,
+            "ip": ip,
+            "message": f"WS1 '{name}' already running on {ip}",
+            "error": "",
+            "stages": stages,
+        }
+    if state and state not in STOPPED_STATES:
+        return {
+            "success": False,
+            "enabled": True,
+            "vm": name,
+            "state": state,
+            "ip": ip,
+            "message": "",
+            "error": f"WS1 '{name}' is {state}; stop or save it before starting",
+            "stages": stages,
+        }
+    result = run([binary, "startvm", name, "--type", str(ws.get("start_type") or DEFAULT_START_TYPE)], VBOX_TIMEOUT_SEC)
+    stages["vm"] = {"ok": result.returncode == 0, "detail": (result.stderr or result.stdout or "").strip()[-300:]}
+    if result.returncode != 0:
+        return {
+            "success": False,
+            "enabled": True,
+            "vm": name,
+            "state": state,
+            "ip": ip,
+            "message": "",
+            "error": f"WS1 startvm failed: {(result.stderr or result.stdout or '').strip()[-300:]}",
+            "stages": stages,
+        }
+    if notify:
+        notify(f"WS1 '{name}' started, waiting for it to reach running ...")
+    state = _settle_state(name, RUNNING_STATES, WS_START_SETTLE_TIMEOUT_SEC, run, notify)
+    stages["settle"] = {"ok": state in RUNNING_STATES, "detail": state or "unknown"}
+    online = _ws_probe(probe)(ip) if state in RUNNING_STATES else False
+    stages["guest"] = {"ok": online, "detail": f"tcp probe on {ip}"}
+    message = (
+        f"WS1 '{name}' is up on {ip}. Test lateral movement with: assign rhost {ip}"
+        if online
+        else f"WS1 '{name}' is booting/installing on {ip}; WinRM appears after the unattended install and domain join"
+    )
+    return {
+        "success": state in RUNNING_STATES,
+        "enabled": True,
+        "already": False,
+        "vm": name,
+        "state": state,
+        "ip": ip,
+        "message": message,
+        "error": "" if state in RUNNING_STATES else f"WS1 did not reach running (last: {state or 'unknown'})",
+        "stages": stages,
+    }
+
+
 def start(
     notify: Notify | None = None,
     runner: Runner | None = None,
     probe: Probe | None = None,
 ) -> dict[str, Any]:
-    """Boot the AD training lab VM headlessly.
+    """Boot the AD training lab VM and its WS1 workstation headlessly.
+
+    The GitHub-sourced lab is mapped onto a two-machine VirtualBox
+    compatibility profile: the existing DC01 VM plus a WS1 member server
+    that exercises lateral movement with the Windows and Go beacons.
+
+    Args:
+        notify: Optional progress callback for long stages.
+        runner: Optional injected command runner.
+        probe: Optional guest reachability probe.
+
+    Returns:
+        Mapping with ``success``, ``already``, ``vm``, ``state``, ``ip``,
+        ``message``, ``error``, ``stages`` and ``workstation`` keys.
+    """
+    compatibility = compat_prepare(notify=notify, runner=runner, probe=probe, boot=False)
+    result = _start_dc(notify=notify, runner=runner, probe=probe)
+    result.setdefault("stages", {})
+    result["stages"]["compat"] = {
+        "ok": bool(compatibility.get("ok")),
+        "detail": ", ".join(compatibility.get("failed") or []) or "compatibility profile ready",
+        "report": compatibility.get("report") or {},
+    }
+    if result.get("success"):
+        try:
+            cfg = config()
+            run = runner or _default_runner
+            result["workstation"] = _start_workstation(cfg, run, notify, probe)
+        except Exception as exc:
+            result["workstation"] = {
+                "success": False,
+                "enabled": True,
+                "vm": DEFAULT_WS_VM_NAME,
+                "state": "",
+                "ip": DEFAULT_WS_GUEST_IP,
+                "message": "",
+                "error": str(exc),
+                "stages": {},
+            }
+    return result
+
+
+def _start_dc(
+    notify: Notify | None = None,
+    runner: Runner | None = None,
+    probe: Probe | None = None,
+) -> dict[str, Any]:
+    """Boot the AD training lab DC VM headlessly.
 
     Idempotent: an already running VM is reported without a second start.
     The original VDI is never modified; the registered VM's own disk
@@ -500,24 +727,98 @@ def stop(
     runner: Runner | None = None,
     notify: Notify | None = None,
 ) -> dict[str, Any]:
-    """Stop the AD training lab VM.
-
-    The default ``acpi`` mode asks Windows for a clean shutdown and falls
-    back to a hard poweroff when the guest does not settle in time.
+    """Stop the AD training lab workstation and domain controller.
 
     Args:
         runner: Optional injected command runner.
         notify: Optional progress callback.
 
     Returns:
-        Mapping with ``success``, ``vm``, ``state``, ``message``, ``error``
-        and ``stages`` keys.
+        Mapping with ``success``, ``vm``, ``state``, ``message``, ``error``,
+        ``stages`` and ``workstation`` keys.
     """
     stages: dict[str, Any] = {}
     try:
         cfg = config()
     except ValueError as exc:
         return {"success": False, "vm": "", "state": "", "message": "", "error": str(exc), "stages": stages}
+    run = runner or _default_runner
+    workstation = _stop_workstation(cfg, run, notify)
+    dc = _stop_dc(cfg, run, notify)
+    dc["workstation"] = workstation
+    dc["stages"] = {**dc.get("stages", {}), "workstation": workstation.get("stages", {})}
+    return dc
+
+
+def _stop_workstation(
+    cfg: Mapping[str, Any],
+    run: Runner,
+    notify: Notify | None,
+) -> dict[str, Any]:
+    """Stop the WS1 compatibility workstation.
+
+    Args:
+        cfg: Configuration mapping from :func:`config`.
+        run: Command runner.
+        notify: Optional progress callback.
+
+    Returns:
+        Mapping with ``success``, ``vm``, ``state``, ``message`` and
+        ``error`` keys.
+    """
+    ws = dict(cfg.get("workstation") or {})
+    name = str(ws.get("vm_name") or DEFAULT_WS_VM_NAME)
+    if not ws.get("enabled", DEFAULT_WS_ENABLED):
+        return {"success": True, "vm": name, "state": "disabled", "message": "workstation disabled", "error": ""}
+    binary = binary_path()
+    if not binary:
+        return {"success": False, "vm": name, "state": "", "message": "", "error": "VBoxManage not found"}
+    state = vm_state(name, run)
+    if not state or state in STOPPED_STATES:
+        return {"success": True, "vm": name, "state": state, "message": f"WS1 '{name}' is not running", "error": ""}
+    mode = str(cfg.get("stop_mode") or DEFAULT_STOP_MODE)
+    if mode not in ("acpi", "poweroff", "savestate"):
+        mode = DEFAULT_STOP_MODE
+    action = {"acpi": "acpipowerbutton", "poweroff": "poweroff", "savestate": "savestate"}[mode]
+    result = run([binary, "controlvm", name, action], VBOX_TIMEOUT_SEC)
+    if result.returncode != 0:
+        return {
+            "success": False,
+            "vm": name,
+            "state": state,
+            "message": "",
+            "error": (result.stderr or result.stdout or "").strip()[-300:],
+        }
+    if notify:
+        notify(f"WS1 '{name}' shutdown requested ({action})")
+    state = _settle_state(name, frozenset({"poweroff", "saved"}), STOP_SETTLE_TIMEOUT_SEC, run, notify)
+    ok = state in STOPPED_STATES or state == "saved"
+    return {
+        "success": ok,
+        "vm": name,
+        "state": state,
+        "message": f"WS1 '{name}' stopped ({state or 'unknown'})" if ok else "",
+        "error": "" if ok else f"WS1 '{name}' did not stop (last: {state or 'unknown'})",
+    }
+
+
+def _stop_dc(
+    cfg: Mapping[str, Any],
+    run: Runner,
+    notify: Notify | None,
+) -> dict[str, Any]:
+    """Stop the AD training lab DC VM.
+
+    Args:
+        cfg: Configuration mapping from :func:`config`.
+        run: Command runner.
+        notify: Optional progress callback.
+
+    Returns:
+        Mapping with ``success``, ``vm``, ``state``, ``message``,
+        ``error`` and ``stages`` keys.
+    """
+    stages: dict[str, Any] = {}
     name = str(cfg["vm_name"])
     binary = binary_path()
     if not binary:
@@ -529,7 +830,6 @@ def stop(
             "error": "VBoxManage not found; install VirtualBox to stop the AD training lab",
             "stages": stages,
         }
-    run = runner or _default_runner
     state = vm_state(name, run)
     if not state or state in STOPPED_STATES:
         return {
@@ -585,14 +885,14 @@ def stop(
 
 
 def status(probe: Probe | None = None) -> dict[str, Any]:
-    """Return the readiness row for the AD training lab VM.
+    """Return the readiness row for the AD training lab machines.
 
     Args:
         probe: Optional guest reachability probe.
 
     Returns:
         Mapping with ``id``, ``vm``, ``state``, ``running``, ``ip``,
-        ``reachable`` and ``root`` keys.
+        ``reachable``, ``root``, ``workstation`` and ``machines`` keys.
     """
     try:
         cfg = config()
@@ -600,29 +900,63 @@ def status(probe: Probe | None = None) -> dict[str, Any]:
         cfg = {}
     name = str(cfg.get("vm_name") or DEFAULT_VM_NAME)
     ip = str(cfg.get("guest_ip") or DEFAULT_GUEST_IP)
+    ws = dict(cfg.get("workstation") or {})
+    ws_name = str(ws.get("vm_name") or DEFAULT_WS_VM_NAME)
+    ws_ip = str(ws.get("guest_ip") or DEFAULT_WS_GUEST_IP)
     state = vm_state(name)
     running = state in ACTIVE_STATES
+    ws_state = vm_state(ws_name)
+    ws_running = ws_state in ACTIVE_STATES
     check = probe or _reachable
+    ws_check = _ws_probe(probe)
+    dc_reachable = bool(check(ip)) if running else False
+    ws_reachable = bool(ws_check(ws_ip)) if ws_running else False
     return {
         "id": LAB_ID,
         "vm": name,
         "state": state,
         "running": running,
         "ip": ip,
-        "reachable": bool(check(ip)) if running else False,
+        "reachable": dc_reachable,
         "root": str(root()),
+        "workstation": {
+            "enabled": bool(ws.get("enabled", DEFAULT_WS_ENABLED)),
+            "vm": ws_name,
+            "state": ws_state,
+            "running": ws_running,
+            "ip": ws_ip,
+            "reachable": ws_reachable,
+        },
+        "machines": [
+            {"role": "dc", "vm": name, "ip": ip, "state": state, "reachable": dc_reachable},
+            {
+                "role": "ws1",
+                "vm": ws_name,
+                "ip": ws_ip,
+                "state": ws_state,
+                "reachable": ws_reachable,
+                "enabled": bool(ws.get("enabled", DEFAULT_WS_ENABLED)),
+            },
+        ],
     }
 
 
 __all__ = [
     "LAB_ID",
     "ACTIVE_STATES",
+    "DEFAULT_WS_GUEST_IP",
+    "DEFAULT_WS_VM_NAME",
     "RUNNING_STATES",
     "STOPPED_STATES",
     "artifacts",
     "binary_path",
+    "compat_prepare",
     "config",
+    "machine_addresses",
+    "machines",
     "root",
+    "source_present",
+    "source_root",
     "start",
     "status",
     "stop",

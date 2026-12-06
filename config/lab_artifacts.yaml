@@ -1,0 +1,60 @@
+# Lab artefact sources.
+#
+# `lab start <scenario>` and `gym start <challenge>` call the shared
+# modules/lab_artifacts.py provisioner before booting a VM-backed lab.
+# Docker scenarios pull their image and WinBox bootstraps upstream on its
+# own, so they need no entry here.
+#
+# Schema (per scenario):
+#   root: optional installation root; blank reuses the scenario default
+#         (ad-training-lab -> AD_LAB_INSTALL_PATH / payload ad_training_lab
+#         root, everything else -> sessions/lab_artifacts/<scenario>).
+#   artifacts: list of items
+#     - name:       label shown in the report
+#       source:     http (default) or git
+#       url:        https://... download URL (GitHub Releases / raw), or a
+#                   git repository URL when source: git
+#       dest:       path relative to root; a file, or a directory when the
+#                   artefact is an archive that gets extracted
+#       sha256:     optional lowercase digest; verified when present
+#       extract:    none | auto | zip | tar | gz   (auto detects by suffix)
+#       optional:   true to keep going when this artefact fails
+#       max_bytes:  optional download cap (default 4 GiB)
+#       timeout:    optional read timeout in seconds (default 300)
+#
+# Precedence: this file is the baseline; a payload.json `lab_artifacts`
+# mapping with the same scenario overrides it.
+#
+# NOTE: ad-training-lab boots a VirtualBox Windows Server DC and needs a
+# prebuilt `dc01.vdi` plus its unattended ISO and provisioning script. No
+# public GitHub project ships that exact VirtualBox bundle (the upstream
+# brmkit/ad-training-lab targets Proxmox/Ludus), so the URLs below are
+# intentionally blank. Fill them with a GitHub Releases asset (or point
+# `root` at a local directory) and `gym start ad-training-lab` will fetch,
+# verify and place the artefacts automatically. For AD practice that needs
+# no external artefacts, use the Docker `ad-lab` scenario instead:
+#   lab start ad-lab && gym start ad_lab_apt
+version: 1
+scenarios:
+  ad-training-lab:
+    artifacts:
+      - name: disk
+        source: http
+        url: ""
+        dest: vm/dc01.vdi
+        sha256: ""
+        extract: none
+        max_bytes: 8589934592
+      - name: iso
+        source: http
+        url: ""
+        dest: iso/autounattend.iso
+        sha256: ""
+        extract: none
+        max_bytes: 8589934592
+      - name: provision
+        source: http
+        url: ""
+        dest: provision-dc01.ps1
+        sha256: ""
+        extract: none

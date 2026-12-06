@@ -210,6 +210,26 @@ def _settle_state(name: str, wanted: frozenset[str], timeout: float, run: Runner
     return state
 
 
+def _provision_artifacts(notify: Notify | None = None) -> dict[str, Any]:
+    """Fetch missing lab artefacts through the shared provisioner.
+
+    Args:
+        notify: Optional progress callback forwarded to the downloader.
+
+    Returns:
+        A stage mapping with ``ok`` and ``detail`` keys; never raises.
+    """
+    try:
+        from modules import lab_artifacts
+
+        report = lab_artifacts.provision("ad-training-lab", root=root(), notify=notify)
+        detail = lab_artifacts.summarize(report)
+        return {"ok": bool(report.get("success")), "detail": detail, "output": detail}
+    except Exception as exc:
+        detail = f"artefact provisioning failed: {exc}"
+        return {"ok": False, "detail": detail, "output": detail}
+
+
 def start(
     notify: Notify | None = None,
     runner: Runner | None = None,
@@ -252,6 +272,12 @@ def start(
     run = runner or _default_runner
     paths = artifacts(cfg)
     missing = [label for label, path in paths.items() if not path.is_file()]
+    if missing:
+        provision = _provision_artifacts(notify)
+        stages["artifacts_provision"] = provision
+        if provision.get("ok"):
+            paths = artifacts(cfg)
+            missing = [label for label, path in paths.items() if not path.is_file()]
     stages["artifacts"] = {"ok": not missing, "detail": ", ".join(missing) or "disk, iso and provision script found"}
     if missing:
         return {

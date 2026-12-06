@@ -27,25 +27,30 @@
 # Precedence: this file is the baseline; a payload.json `lab_artifacts`
 # mapping with the same scenario overrides it.
 #
-# NOTE: ad-training-lab boots a VirtualBox Windows Server DC and needs a
-# prebuilt `dc01.vdi` plus its unattended ISO and provisioning script. No
-# public GitHub project ships that exact VirtualBox bundle (the upstream
-# brmkit/ad-training-lab targets Proxmox/Ludus), so the URLs below are
-# intentionally blank. Fill them with a GitHub Releases asset (or point
-# `root` at a local directory) and `gym start ad-training-lab` will fetch,
-# verify and place the artefacts automatically. For AD practice that needs
-# no external artefacts, use the Docker `ad-lab` scenario instead:
-#   lab start ad-lab && gym start ad_lab_apt
+# NOTE: ad-training-lab upstream is https://github.com/brmkit/ad-training-lab
+# (Proxmox/Ludus: packer templates + terraform + ansible + ludus/config.yml).
+# The `source_repo` git item clones it under `src/`; modules/ad_training_lab.py
+# reads `src/ludus/config.yml` to enumerate every lab machine (DC01, ADCS, FS,
+# WEB, WS1, WS2, monitoring). The VirtualBox `dc01.vdi` bundle is an optional
+# offline/desktop fallback: leave the disk/iso URLs empty (they are skipped) or
+# point them at a GitHub Releases asset to populate a single-VM DC.
 version: 1
 scenarios:
   ad-training-lab:
     artifacts:
+      - name: source_repo
+        source: git
+        url: https://github.com/brmkit/ad-training-lab.git
+        dest: src
+        optional: true
+        timeout: 300
       - name: disk
         source: http
         url: ""
         dest: vm/dc01.vdi
         sha256: ""
         extract: none
+        optional: true
         max_bytes: 8589934592
       - name: iso
         source: http
@@ -53,6 +58,7 @@ scenarios:
         dest: iso/autounattend.iso
         sha256: ""
         extract: none
+        optional: true
         max_bytes: 8589934592
       - name: provision
         source: http
@@ -60,3 +66,4 @@ scenarios:
         dest: provision-dc01.ps1
         sha256: ""
         extract: none
+        optional: true

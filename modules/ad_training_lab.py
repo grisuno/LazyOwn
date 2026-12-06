@@ -9,6 +9,7 @@ and ``gym start``; every child process runs in argv form through
 
 from __future__ import annotations
 
+import ipaddress
 import re
 import shutil
 import socket
@@ -18,11 +19,17 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
+import yaml
+
 from core.config import load_payload
 from core.safe_exec import safe_run_argv
 
 LAB_ID = "ad-training-lab"
 CONFIG_KEY = "ad_training_lab"
+REPO_URL = "https://github.com/brmkit/ad-training-lab.git"
+SOURCE_DIR = "src"
+LUDUS_CONFIG_REL = Path("ludus") / "config.yml"
+LUDUS_HOSTS_REL = Path("ludus") / "hosts.yml"
 VM_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 VMSTATE_RE = re.compile(r'^VMState="([^"]+)"', re.MULTILINE)
 
@@ -106,6 +113,126 @@ def root() -> Path:
     from modules.orchestrator_config import ad_lab_install_path
 
     return Path(ad_lab_install_path()).expanduser()
+
+
+def repo_url() -> str:
+    """Return the upstream GitHub repository for the training lab."""
+    return REPO_URL
+
+
+def source_root(lab_root: Path | None = None) -> Path:
+    """Return the directory the GitHub lab source is cloned into."""
+    return Path(lab_root or root()) / SOURCE_DIR
+
+
+def source_present(lab_root: Path | None = None) -> bool:
+    """Return True when the cloned lab source (ludus config/hosts) exists."""
+    base = source_root(lab_root)
+    return (base / LUDUS_CONFIG_REL).is_file() or (base / LUDUS_HOSTS_REL).is_file()
+
+
+def machines(lab_root: Path | None = None) -> list[dict[str, Any]]:
+    """Return the lab machine inventory from the cloned GitHub source.
+
+    Reads ``<root>/src/ludus/config.yml`` (preferred) or ``hosts.yml``. The
+    upstream range addresses use a ``LUDUSRANGENUMBER`` placeholder; callers
+    resolve concrete addresses with :func:`machine_addresses`.
+
+    Args:
+        lab_root: Optional lab root override (tests).
+
+    Returns:
+        One dict per machine with ``vm_name``, ``hostname``, ``template``,
+        ``vlan``, ``ip_last_octet``, ``group`` and ``ansible_host`` keys.
+    """
+    base = source_root(lab_root)
+    config_path = base / LUDUS_CONFIG_REL
+    if config_path.is_file():
+        try:
+            data = yaml.safe_load(config_path.read_text(encoding="utf-8")) or {}
+        except (OSError, yaml.YAMLError):
+            data = {}
+        rows: list[dict[str, Any]] = []
+        for item in data.get("ludus") or []:
+            if not isinstance(item, Mapping):
+                continue
+            rows.append(
+                {
+                    "vm_name": str(item.get("vm_name", "") or ""),
+                    "hostname": str(item.get("hostname", "") or ""),
+                    "template": str(item.get("template", "") or ""),
+                    "vlan": item.get("vlan"),
+                    "ip_last_octet": item.get("ip_last_octet"),
+                    "group": "linux" if item.get("linux") else "windows",
+                    "ansible_host": "",
+                }
+            )
+        if rows:
+            return rows
+    hosts_path = base / LUDUS_HOSTS_REL
+    if not hosts_path.is_file():
+        return []
+    try:
+        data = yaml.safe_load(hosts_path.read_text(encoding="utf-8")) or {}
+    except (OSError, yaml.YAMLError):
+        return []
+    rows = []
+    for group in ("windows", "ubuntu"):
+        section = data.get(group) or {}
+        for name, entry in (section.get("hosts") or {}).items():
+            entry = entry if isinstance(entry, Mapping) else {}
+            rows.append(
+                {
+                    "vm_name": str(name),
+                    "hostname": str(entry.get("dns_domain", name) or name),
+                    "template": "",
+                    "vlan": 10,
+                    "ip_last_octet": None,
+                    "group": group,
+                    "ansible_host": str(entry.get("ansible_host", "") or ""),
+                }
+            )
+    return rows
+
+
+def machine_addresses(subnet: str = "", lab_root: Path | None = None) -> list[str]:
+    """Resolve concrete machine addresses from the inventory.
+
+    Args:
+        subnet: Optional IPv4 network (``192.168.56.0/24``). When given, each
+            machine's ``ip_last_octet`` is placed in that network.
+        lab_root: Optional lab root override.
+
+    Returns:
+        Deduplicated IPv4 literals; entries the inventory cannot resolve are
+        skipped.
+    """
+    network = None
+    if subnet:
+        try:
+            network = ipaddress.ip_network(subnet, strict=False)
+        except ValueError:
+            network = None
+    addresses: list[str] = []
+    for machine in machines(lab_root):
+        candidate = ""
+        host = str(machine.get("ansible_host") or "")
+        if host and "LUDUSRANGENUMBER" not in host:
+            candidate = host
+        elif network is not None and machine.get("ip_last_octet") is not None:
+            try:
+                candidate = str(network.network_address + int(machine["ip_last_octet"]))
+            except (TypeError, ValueError):
+                candidate = ""
+        if not candidate:
+            continue
+        try:
+            ipaddress.ip_address(candidate)
+        except ValueError:
+            continue
+        if candidate not in addresses:
+            addresses.append(candidate)
+    return addresses
 
 
 def artifacts(cfg: Mapping[str, Any], lab_root: Path | None = None) -> dict[str, Path]:

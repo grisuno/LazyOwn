@@ -811,6 +811,7 @@ def heuristic_plan(
     records: list[dict],
     sessions_dir: Path | None = None,
     client_id: str = "",
+    include_lateral: bool = True,
 ) -> list[str]:
     """Build the next command batch without an LLM.
 
@@ -828,6 +829,9 @@ def heuristic_plan(
         records: Beacon history records.
         sessions_dir: Sessions directory for the ``os.json`` platform hint.
         client_id: Beacon id, used to exclude its own address.
+        include_lateral: Append the beacon-native lateral fallback chain.
+            The operator-side pivot sets this False so it does not queue
+            ``lateral:`` commands the implant cannot run.
 
     Returns:
         List of validated command strings (may be empty).
@@ -848,10 +852,11 @@ def heuristic_plan(
     for command in escape_commands:
         if command not in plan:
             plan.append(command)
-    lateral_commands = lateral_plan(goal, records, sessions_dir=sessions_dir, client_id=client_id)
-    for command in lateral_commands:
-        if command not in plan:
-            plan.append(command)
+    if include_lateral:
+        lateral_commands = lateral_plan(goal, records, sessions_dir=sessions_dir, client_id=client_id)
+        for command in lateral_commands:
+            if command not in plan:
+                plan.append(command)
     validated = [c for c in (_validate_candidate(p) for p in plan[:MAX_COMMANDS_PER_ROUND]) if c]
     return validated
 
@@ -1024,20 +1029,35 @@ def run_beacon_loop(
         if platform not in ("linux", "windows"):
             platform = _platform_for(sessions_dir, records, safe_id)
         _record_new_peers(sessions_dir, safe_id, records)
+        peers = _selected_peers(records, safe_id)
+        pivot_active = bool(config.pivot and lateral_runner is not None)
+        pivot_pending = (
+            pivot_active
+            and config.pivot_mode == "reverse"
+            and bool(peers)
+            and not lateral_started
+        )
         history = summarize_history(records)
         plan = []
-        if config.llm_enabled:
-            plan = llm_plan(config.goal, platform, history, config.model)
-            if plan:
-                log(f"[beacon_loop] llm planned {len(plan)} command(s)")
-        if not plan:
-            plan = heuristic_plan(config.goal, platform, records, sessions_dir=sessions_dir, client_id=safe_id)
-            if plan:
-                log(f"[beacon_loop] heuristic planned {len(plan)} command(s)")
-        if config.pivot and lateral_runner is not None:
+        if not pivot_pending:
+            if config.llm_enabled:
+                plan = llm_plan(config.goal, platform, history, config.model)
+                if plan:
+                    log(f"[beacon_loop] llm planned {len(plan)} command(s)")
+            if not plan:
+                plan = heuristic_plan(
+                    config.goal,
+                    platform,
+                    records,
+                    sessions_dir=sessions_dir,
+                    client_id=safe_id,
+                    include_lateral=not pivot_active,
+                )
+                if plan:
+                    log(f"[beacon_loop] heuristic planned {len(plan)} command(s)")
+        if pivot_active:
             from modules.loop import beacon_pivot
 
-            peers = _selected_peers(records, safe_id)
             reverse_used = False
             if config.pivot_mode == "reverse" and peers and not lateral_started:
                 from modules.loop import reverse_pivot
@@ -1082,7 +1102,7 @@ def run_beacon_loop(
                             except Exception as exc:
                                 log(f"[beacon_loop] lateral runner failed: {exc}")
                                 report.notes.append(f"lateral runner failed: {exc}")
-                        elif round_index - pivot_attempt_round >= 2 and pivot_attempts < 2:
+                        elif round_index - pivot_attempt_round >= 4 and pivot_attempts < 2:
                             log(f"[beacon_loop] pivot {pivot_handle.tool} not ready; trying fallback")
                             pivot_handle.cleanup()
                             pivot_handle = None
@@ -1110,10 +1130,16 @@ def run_beacon_loop(
             for command in lateral_plan(config.goal, records, sessions_dir=sessions_dir, client_id=safe_id):
                 if command not in plan:
                     plan.append(command)
-        if not plan:
+        if not plan and not (pivot_pending and not lateral_started):
             log("[beacon_loop] planner exhausted; finishing")
             report.verdict = "success"
             break
+        if not plan:
+            log("[beacon_loop] waiting for pivot tunnel")
+            report.rounds_run = round_index
+            if round_index < config.rounds:
+                sleep(config.round_interval_s)
+            continue
         plan = [c for c in plan if c not in queued_all]
         if not plan:
             log("[beacon_loop] nothing new to queue this round")

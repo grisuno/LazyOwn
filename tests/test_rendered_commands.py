@@ -250,3 +250,11 @@ def test_powershell_bodies_parse_with_pwsh(exploit_specs: dict[str, ExploitSpec]
         check=False,
     )
     assert completed.returncode == 0, completed.stdout + completed.stderr
+
+
+def test_alpc_probe_build_line_is_well_formed(exploit_specs):
+    """Regression: the PowerShell build probe must keep a valid [version] cast."""
+    spec = exploit_specs["win_alpc_2026_privesc"]
+    rendered = "\n".join(command for command, _timeout in _render_commands(spec))
+    assert '$b=[version]("$($v.CurrentBuild).$($v.UBR)")' in rendered
+    assert "$b=version" not in rendered

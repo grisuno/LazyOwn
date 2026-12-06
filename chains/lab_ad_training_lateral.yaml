@@ -1,0 +1,16 @@
+name: lab_ad_training_lateral
+version: 2
+description: 'AD training lab lateral path: reuse the foothold credential over SMB, WinRM, WMI and SSH across the multi-host lab, one peer per run.'
+enabled: true
+extends: apt_lateral_movement
+tags:
+- lab
+- ad-training-lab
+- ad
+- lateral
+- pivot
+- smb
+- winrm
+- credentials
+platforms:
+- windows

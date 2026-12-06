@@ -244,7 +244,9 @@ def run_lateral(
     )
     result = runner.run()
     if log:
-        log(f"[beacon_loop] lateral chain {peer} status={getattr(result, 'status', 'unknown')}")
+        steps = getattr(result, "steps", []) or []
+        ok_steps = sum(1 for step in steps if getattr(step, "status", "") == "ok")
+        log(f"[beacon_loop] lateral chain {peer} ok={getattr(result, 'ok', False)} steps_ok={ok_steps}/{len(steps)}")
     return result
 
 

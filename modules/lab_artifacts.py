@@ -678,9 +678,13 @@ def summarize(report: Mapping[str, Any]) -> str:
     if report.get("skipped"):
         return str(report.get("reason", "no artifacts configured"))
     rows = report.get("artifacts") or []
-    failures = [row for row in rows if not row.get("ok")]
+    failures = [row for row in rows if not row.get("ok") and str(row.get("status")) != "unconfigured"]
     if failures:
         return f"{len(failures)} artefact(s) failed: {report.get('error', '')[:200]}"
+    optional = [row for row in rows if not row.get("ok") and str(row.get("status")) == "unconfigured"]
+    if optional:
+        ready = len(rows) - len(optional)
+        return f"{ready} artefact(s) ready; {len(optional)} optional unconfigured under {report.get('root', '')}"
     return f"{len(rows)} artefact(s) ready under {report.get('root', '')}"
 
 

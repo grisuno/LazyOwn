@@ -271,7 +271,17 @@ def start(
     log_path = LOG_DIR / f"ligolo_{port}.log"
     processes.append(
         _spawn(
-            [str(LIGOLO_PROXY), "-daemon", "-selfcert", "-laddr", f"0.0.0.0:{port}"],
+            [
+                str(LIGOLO_PROXY),
+                "-daemon",
+                "-selfcert",
+                "-config",
+                str(PIVOT_DIR / "ligolo-ng.yaml"),
+                "-selfcert-cache",
+                str(PIVOT_DIR / "selfcerts"),
+                "-laddr",
+                f"0.0.0.0:{port}",
+            ],
             log_path,
         )
     )

@@ -20,6 +20,8 @@
 #       extract:    none | auto | zip | tar | gz   (auto detects by suffix)
 #       optional:   true to keep going when this artefact fails
 #       max_bytes:  optional download cap (default 4 GiB)
+#       max_extract_bytes: optional cumulative extraction cap (default
+#                   max_bytes * 4) so an archive cannot expand without limit
 #       timeout:    optional read timeout in seconds (default 300)
 #
 # Precedence: this file is the baseline; a payload.json `lab_artifacts`

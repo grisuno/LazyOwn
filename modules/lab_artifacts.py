@@ -52,6 +52,8 @@ DEFAULT_TIMEOUT_SEC = 300.0
 DEFAULT_MAX_BYTES = 4 * 1024**3
 CHUNK_BYTES = 1024 * 1024
 HTTP_CONNECT_TIMEOUT_SEC = 30.0
+MAX_REDIRECTS = 5
+EXTRACT_CAP_MULTIPLIER = 4
 
 ALLOWED_SCHEMES = frozenset({"https"})
 SOURCE_KINDS = frozenset({"http", "git"})
@@ -124,6 +126,10 @@ def _normalize_item(raw: Any, index: int) -> dict[str, Any] | None:
         max_bytes = DEFAULT_MAX_BYTES
     if max_bytes <= 0:
         max_bytes = DEFAULT_MAX_BYTES
+    try:
+        max_extract_bytes = int(raw.get("max_extract_bytes", 0) or 0)
+    except (TypeError, ValueError):
+        max_extract_bytes = 0
     return {
         "name": name,
         "source": source if source in SOURCE_KINDS else "http",
@@ -133,6 +139,7 @@ def _normalize_item(raw: Any, index: int) -> dict[str, Any] | None:
         "extract": extract if extract in EXTRACT_KINDS else "auto",
         "optional": bool(raw.get("optional", False)),
         "max_bytes": max_bytes,
+        "max_extract_bytes": max(0, max_extract_bytes),
         "timeout": float(raw.get("timeout", DEFAULT_TIMEOUT_SEC) or DEFAULT_TIMEOUT_SEC),
     }
 
@@ -303,24 +310,31 @@ def _safe_member_path(target_dir: Path, name: str) -> Path:
     return target
 
 
-def _extract_zip(archive: Path, target_dir: Path, notify: Notify | None = None) -> None:
-    """Extract a zip archive with traversal protection."""
+def _extract_zip(archive: Path, target_dir: Path, notify: Notify | None = None, limit: int = 0) -> None:
+    """Extract a zip archive with traversal and expansion protection."""
+    total = 0
     with zipfile.ZipFile(archive) as bundle:
         for info in bundle.infolist():
             member = _safe_member_path(target_dir, info.filename)
             if info.is_dir():
                 member.mkdir(parents=True, exist_ok=True)
                 continue
+            if limit and total + max(0, info.file_size) > limit:
+                raise RuntimeError(f"archive expands past {limit} bytes")
             member.parent.mkdir(parents=True, exist_ok=True)
             with bundle.open(info) as source, member.open("wb") as sink:
                 for block in iter(lambda: source.read(CHUNK_BYTES), b""):
+                    total += len(block)
+                    if limit and total > limit:
+                        raise RuntimeError(f"archive expands past {limit} bytes")
                     sink.write(block)
             if notify:
                 notify(f"extracted {info.filename}")
 
 
-def _extract_tar(archive: Path, target_dir: Path, notify: Notify | None = None) -> None:
-    """Extract a tar archive, refusing links and special members."""
+def _extract_tar(archive: Path, target_dir: Path, notify: Notify | None = None, limit: int = 0) -> None:
+    """Extract a tar archive, refusing links and capping expansion."""
+    total = 0
     with tarfile.open(archive, "r:*") as bundle:
         for info in bundle.getmembers():
             member = _safe_member_path(target_dir, info.name)
@@ -329,6 +343,8 @@ def _extract_tar(archive: Path, target_dir: Path, notify: Notify | None = None) 
                 continue
             if not info.isfile():
                 raise ValueError(f"archive member not a regular file: {info.name!r}")
+            if limit and total + max(0, info.size) > limit:
+                raise RuntimeError(f"archive expands past {limit} bytes")
             member.parent.mkdir(parents=True, exist_ok=True)
             source = bundle.extractfile(info)
             if source is None:
@@ -336,33 +352,46 @@ def _extract_tar(archive: Path, target_dir: Path, notify: Notify | None = None) 
             with source, member.open("wb") as sink:
                 block = source.read(CHUNK_BYTES)
                 while block:
+                    total += len(block)
+                    if limit and total > limit:
+                        raise RuntimeError(f"archive expands past {limit} bytes")
                     sink.write(block)
                     block = source.read(CHUNK_BYTES)
             if notify:
                 notify(f"extracted {info.name}")
 
 
-def _extract_gz(archive: Path, target_dir: Path, notify: Notify | None = None) -> None:
+def _extract_gz(archive: Path, target_dir: Path, notify: Notify | None = None, limit: int = 0) -> None:
     """Decompress a single gzip stream into the target directory."""
     name = archive.name[:-3] if archive.name.lower().endswith(".gz") else f"{archive.name}.out"
     member = _safe_member_path(target_dir, name)
     member.parent.mkdir(parents=True, exist_ok=True)
+    total = 0
     with archive.open("rb") as source, member.open("wb") as sink:
         for block in iter(lambda: source.read(CHUNK_BYTES), b""):
+            total += len(block)
+            if limit and total > limit:
+                raise RuntimeError(f"archive expands past {limit} bytes")
             sink.write(block)
     if notify:
         notify(f"extracted {name}")
 
 
-def _extract_archive(archive: Path, target_dir: Path, kind: str, notify: Notify | None = None) -> None:
+def _extract_archive(
+    archive: Path,
+    target_dir: Path,
+    kind: str,
+    notify: Notify | None = None,
+    limit: int = 0,
+) -> None:
     """Extract one archive into ``target_dir`` by kind."""
     target_dir.mkdir(parents=True, exist_ok=True)
     if kind == "zip":
-        _extract_zip(archive, target_dir, notify)
+        _extract_zip(archive, target_dir, notify, limit)
     elif kind == "tar":
-        _extract_tar(archive, target_dir, notify)
+        _extract_tar(archive, target_dir, notify, limit)
     elif kind == "gz":
-        _extract_gz(archive, target_dir, notify)
+        _extract_gz(archive, target_dir, notify, limit)
 
 
 def _http_fetch(
@@ -375,6 +404,9 @@ def _http_fetch(
 ) -> None:
     """Download one HTTPS URL to ``target`` with a hard byte cap.
 
+    Redirects are followed manually so every hop is re-validated as HTTPS;
+    a ``https`` → ``http`` downgrade is refused before the body is read.
+
     Args:
         url: HTTPS URL.
         target: Destination file path (written in place).
@@ -384,37 +416,50 @@ def _http_fetch(
 
     Raises:
         ValueError: The URL is invalid or uses a disallowed scheme.
-        RuntimeError: The download exceeds ``max_bytes``.
+        RuntimeError: The download exceeds ``max_bytes`` or redirects
+            past :data:`MAX_REDIRECTS`.
         requests.RequestException: Network or HTTP failure.
     """
+    from urllib.parse import urljoin
+
     import requests
 
-    validated = validate_url(url)
-    scheme = validated.split(":", 1)[0].lower()
-    if scheme not in ALLOWED_SCHEMES:
-        raise ValueError(f"refusing non-https artefact URL: {url[:80]}")
+    current = validate_url(url)
     written = 0
-    with requests.get(
-        validated,
-        stream=True,
-        timeout=(HTTP_CONNECT_TIMEOUT_SEC, timeout),
-        allow_redirects=True,
-    ) as response:
-        response.raise_for_status()
-        declared = response.headers.get("Content-Length")
-        if declared and declared.isdigit() and int(declared) > max_bytes:
-            raise RuntimeError(f"artefact exceeds {max_bytes} bytes: {url[:80]}")
-        target.parent.mkdir(parents=True, exist_ok=True)
-        with target.open("wb") as sink:
-            for block in response.iter_content(CHUNK_BYTES):
-                if not block:
+    with requests.Session() as session:
+        for _hop in range(MAX_REDIRECTS + 1):
+            scheme = current.split(":", 1)[0].lower()
+            if scheme not in ALLOWED_SCHEMES:
+                raise ValueError(f"refusing non-https artefact URL: {current[:80]}")
+            with session.get(
+                current,
+                stream=True,
+                timeout=(HTTP_CONNECT_TIMEOUT_SEC, timeout),
+                allow_redirects=False,
+            ) as response:
+                if response.is_redirect or response.status_code in (301, 302, 303, 307, 308):
+                    location = response.headers.get("Location", "")
+                    if not location:
+                        raise RuntimeError(f"redirect without Location from {current[:80]}")
+                    current = validate_url(urljoin(current, location))
                     continue
-                written += len(block)
-                if written > max_bytes:
-                    raise RuntimeError(f"artefact exceeds {max_bytes} bytes: {url[:80]}")
-                sink.write(block)
-    if notify:
-        notify(f"downloaded {written} bytes from {url.split('/')[-1]}")
+                response.raise_for_status()
+                declared = response.headers.get("Content-Length")
+                if declared and declared.isdigit() and int(declared) > max_bytes:
+                    raise RuntimeError(f"artefact exceeds {max_bytes} bytes: {current[:80]}")
+                target.parent.mkdir(parents=True, exist_ok=True)
+                with target.open("wb") as sink:
+                    for block in response.iter_content(CHUNK_BYTES):
+                        if not block:
+                            continue
+                        written += len(block)
+                        if written > max_bytes:
+                            raise RuntimeError(f"artefact exceeds {max_bytes} bytes: {current[:80]}")
+                        sink.write(block)
+                if notify:
+                    notify(f"downloaded {written} bytes from {current.split('/')[-1]}")
+                return
+    raise RuntimeError(f"too many redirects fetching {url[:80]}")
 
 
 def _target_state(target: Path, sha256: str) -> str:
@@ -454,7 +499,13 @@ def _provision_http(
         return {"name": name, "ok": False, "status": "invalid", "error": f"{name}: malformed sha256"}
     if kind != "none":
         if dest.is_dir() and any(dest.iterdir()):
-            return {"name": name, "ok": True, "status": "skipped", "path": str(dest), "verified": True}
+            return {
+                "name": name,
+                "ok": True,
+                "status": "skipped",
+                "path": str(dest),
+                "verified": bool(sha256),
+            }
         state = "missing"
     else:
         state = _target_state(dest, sha256)
@@ -470,6 +521,8 @@ def _provision_http(
     handle, temporary = tempfile.mkstemp(prefix=f".{name}.", dir=str(dest.parent))
     os.close(handle)
     staging = Path(temporary)
+    max_bytes = int(item.get("max_bytes", DEFAULT_MAX_BYTES))
+    extract_limit = int(item.get("max_extract_bytes", 0) or 0) or (max_bytes * EXTRACT_CAP_MULTIPLIER)
     try:
         if notify:
             notify(f"fetching {name} from {url.split('/')[-1]}")
@@ -477,7 +530,7 @@ def _provision_http(
             url,
             staging,
             timeout=float(item.get("timeout", DEFAULT_TIMEOUT_SEC)),
-            max_bytes=int(item.get("max_bytes", DEFAULT_MAX_BYTES)),
+            max_bytes=max_bytes,
             notify=notify,
         )
         verified = False
@@ -486,7 +539,7 @@ def _provision_http(
                 return {"name": name, "ok": False, "status": "checksum", "error": f"{name}: sha256 mismatch"}
             verified = True
         if kind != "none":
-            _extract_archive(staging, dest, kind, notify)
+            _extract_archive(staging, dest, kind, notify, extract_limit)
             return {
                 "name": name,
                 "ok": True,

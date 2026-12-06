@@ -256,3 +256,98 @@ def test_archive_kind_autodetect():
     assert lab_artifacts._archive_kind({"url": "https://e/x.tar.gz", "dest": "images/x.tar.gz"}) == "tar"
     assert lab_artifacts._archive_kind({"url": "https://e/x.zip", "dest": "x.zip"}) == "zip"
     assert lab_artifacts._archive_kind({"url": "https://e/x.vdi", "dest": "x.vdi"}) == "none"
+
+
+def test_archive_skip_verified_reflects_digest(tmp_path):
+    target = tmp_path / "root" / "out"
+    target.mkdir(parents=True)
+    (target / "x").write_text("y")
+    specs = {
+        "lab": {
+            "root": str(tmp_path / "root"),
+            "artifacts": [
+                {"name": "bundle", "url": "https://e/b.zip", "dest": "out", "extract": "zip"}
+            ],
+        }
+    }
+    report = lab_artifacts.provision("lab", specs=specs)
+    row = report["artifacts"][0]
+    assert row["status"] == "skipped"
+    assert row["verified"] is False
+
+
+def test_extract_expansion_cap(tmp_path):
+    bundle = tmp_path / "bomb.zip"
+    with zipfile.ZipFile(bundle, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("big.bin", b"A" * 4096)
+    specs = {
+        "lab": {
+            "root": str(tmp_path / "root"),
+            "artifacts": [
+                {
+                    "name": "bomb",
+                    "url": "https://e/bomb.zip",
+                    "dest": "out",
+                    "extract": "zip",
+                    "max_bytes": 1_000_000,
+                    "max_extract_bytes": 1024,
+                }
+            ],
+        }
+    }
+    report = lab_artifacts.provision(
+        "lab", specs=specs, fetcher=_fetcher(bundle.read_bytes())
+    )
+    assert report["success"] is False
+    assert "expands past" in report["artifacts"][0]["error"]
+    assert not (tmp_path / "root" / "out" / "big.bin").exists()
+
+
+def test_http_fetch_rejects_https_to_http_redirect(tmp_path, monkeypatch):
+    import sys
+    import types
+
+    class _FakeResponse:
+        def __init__(self, status, headers):
+            self.status_code = status
+            self.headers = headers
+            self.is_redirect = status in (301, 302, 303, 307, 308)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def raise_for_status(self):
+            return None
+
+        def iter_content(self, _size):
+            yield b"payload"
+
+    class _FakeSession:
+        def __init__(self):
+            self.calls = []
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def get(self, url, **_kwargs):
+            self.calls.append(url)
+            if len(self.calls) == 1:
+                return _FakeResponse(302, {"Location": "http://evil.example/x"})
+            return _FakeResponse(200, {})
+
+    fake = types.SimpleNamespace(Session=_FakeSession)
+    monkeypatch.setitem(sys.modules, "requests", fake)
+    target = tmp_path / "out.bin"
+    try:
+        lab_artifacts._http_fetch("https://good.example/x", target)
+    except ValueError as exc:
+        assert "non-https" in str(exc)
+    else:
+        raise AssertionError("https->http redirect must be rejected")
+    assert not target.exists()

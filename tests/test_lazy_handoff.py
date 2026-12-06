@@ -976,3 +976,44 @@ def test_cve_fallback_requires_payload_ps1(monkeypatch, tmp_path):
     payload = {"c2_bind_address": "192.168.122.1", "http_port": 8080}
     assert lazy_handoff._deploy_windows_cve22077(payload, lambda text: None, tmp_path, "10.0.0.5") is False
     assert calls == []
+
+
+def test_platform_from_os_json_rejects_other_target(tmp_path):
+    """A Windows detection for another host must not misroute a Linux target."""
+    (tmp_path / "os.json").write_text(
+        '[{"id": "2", "os": "Windows", "ttl": 128, "target": "192.168.56.10"}]',
+        encoding="utf-8",
+    )
+    assert _platform_from_os_json(tmp_path, target="172.17.0.2") == ""
+    assert _platform_from_os_json(tmp_path, target="192.168.56.10") == "windows"
+
+
+def test_linux_deploy_uses_target_scoped_client_id(monkeypatch, tmp_path):
+    """The Linux beacon config must carry the handoff id, not a static payload id."""
+    import modules.beacon_loop as beacon_loop
+    from modules import bof_delivery
+
+    shell_spec = SimpleNamespace(platforms=["linux"], id="vsftpd_backdoor")
+    monkeypatch.setattr("core.config.load_payload", lambda *a, **kw: {"beacon_client_id": "lazyown_auto"})
+    monkeypatch.setattr("modules.atomic_exploit_bridge.open_shell", lambda *a, **kw: shell_spec)
+    monkeypatch.setattr(lazy_handoff, "_target_os_is_windows", lambda *a, **kw: False)
+    monkeypatch.setattr(lazy_handoff, "_ensure_c2_for_handoff", lambda payload, log: True)
+    monkeypatch.setattr(lazy_handoff, "_beacon_is_live", lambda host, sessions, client_id="": True)
+    monkeypatch.setattr(lazy_handoff, "_mark_status", lambda *a, **kw: None)
+    captured = {}
+    expected = "beacon_scope_test"
+    monkeypatch.setattr(lazy_handoff, "_handoff_client_id", lambda target: expected)
+
+    def fake_deploy(client, target, **kwargs):
+        captured.update(kwargs.get("payload") or {})
+        return {"success": True, "client_id": kwargs["payload"]["beacon_client_id"]}
+
+    monkeypatch.setattr(bof_delivery, "deploy_client", fake_deploy)
+    monkeypatch.setattr(
+        beacon_loop,
+        "run_beacon_loop",
+        lambda *a, **kw: SimpleNamespace(verdict="success", commands_queued=[]),
+    )
+    monkeypatch.setattr(beacon_loop, "write_report", lambda *a, **kw: None)
+    lazy_handoff._handoff_worker("10.0.0.5", "test", lambda *_: None, tmp_path, wait_s=1, rounds=1)
+    assert captured["beacon_client_id"] == expected

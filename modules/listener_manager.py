@@ -20,6 +20,7 @@ import ipaddress
 import json
 import os
 import socket
+import ssl
 import threading
 import time
 from collections.abc import Callable
@@ -68,6 +69,44 @@ def _collect_listener_bind_candidates(payload: dict[str, Any] | None) -> list[st
     if _LOOPBACK_BIND_ADDRESS not in seen:
         candidates.append(_LOOPBACK_BIND_ADDRESS)
     return candidates
+
+
+def _flag_enabled(value: Any) -> bool:
+    """Return True for payload truthy strings used by boolean knobs."""
+    if isinstance(value, bool):
+        return value
+    return str(value or "").strip().lower() in ("1", "true", "yes", "on")
+
+
+def _legacy_ssl_context(payload: dict[str, Any] | None) -> ssl.SSLContext | None:
+    """Build a lab-only TLS context that still accepts legacy clients.
+
+    Old targets (Metasploitable 2 ships OpenSSL 0.9.8) cannot negotiate
+    TLS 1.2. The context is only built when the operator opts in with
+    ``c2_legacy_tls``; the default listener keeps Python's secure floor.
+
+    Args:
+        payload: Live payload mapping.
+
+    Returns:
+        A configured server context, or ``None`` when the flag is off or
+        the certificate pair is missing.
+    """
+    if not isinstance(payload, dict) or not _flag_enabled(payload.get("c2_legacy_tls")):
+        return None
+    if not (os.path.exists("cert.pem") and os.path.exists("key.pem")):
+        return None
+    try:
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.minimum_version = ssl.TLSVersion.TLSv1
+        context.maximum_version = ssl.TLSVersion.TLSv1_2
+        context.set_ciphers("ALL:@SECLEVEL=0")
+        context.load_cert_chain("cert.pem", "key.pem")
+    except (OSError, ssl.SSLError) as exc:
+        print_warn(f"[listener] c2_legacy_tls context unavailable: {exc}")
+        return None
+    print_warn("[listener] c2_legacy_tls enabled: TLS 1.0/1.1 accepted (lab only)")
+    return context
 
 
 def _probe_listener_bind(address: str, port: int) -> tuple[bool, int | None]:
@@ -283,7 +322,7 @@ class ListenerManager:
                 cert_path = "cert.pem"
                 key_path = "key.pem"
                 if os.path.exists(cert_path) and os.path.exists(key_path):
-                    ssl_context = (cert_path, key_path)
+                    ssl_context = _legacy_ssl_context(self._payload) or (cert_path, key_path)
                 else:
                     print_warn(
                         f"[listener] SSL requested but cert.pem/key.pem not found. Starting {listener_id} without SSL."

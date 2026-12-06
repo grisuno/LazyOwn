@@ -324,3 +324,18 @@ class TestRunBof:
         result = run_bof("whoami_linux", "beacon01", wait=0, config=cfg, payload=payload)
         assert result["delivered"] is False
         assert result["command"] == "bof:https://127.0.0.1:65534/bof/whoami_linux"
+
+
+def test_bsb_http_transport_rewrites_beacon_channel(tmp_path, cfg):
+    """Legacy labs stage the beacon on the plaintext listener, not TLS."""
+    (Path(cfg.sessions_dir)).mkdir(parents=True, exist_ok=True)
+    (Path(cfg.sessions_dir) / "key.aes").write_bytes(b"k" * 32)
+    payload = {
+        "c2_bind_address": "192.168.122.1",
+        "c2_port": "4444",
+        "http_port": "8080",
+        "beacon_http_transport": "True",
+    }
+    config = delivery.beacon_runtime_config("blacksandbeacon", "lazyown_auto", cfg, payload)
+    assert config["c2"]["url"] == "http://192.168.122.1:8080"
+    assert config["c2"]["port"] == 8080

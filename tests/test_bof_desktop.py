@@ -132,7 +132,9 @@ def test_desktop_bof_catalog_entries_resolve_their_own_artifact():
     linux_artifact = find_client_artifact(linux)
     assert windows_artifact is not None and Path(windows_artifact).name.startswith("desktop_vnc")
     assert "blacksandbeacon" not in windows_artifact
-    assert linux_artifact is not None and Path(linux_artifact).name.startswith("desktop_vnc_linux")
+    assert linux_artifact is not None
+    assert Path(linux_artifact).as_posix().endswith(linux.client_artifact)
+    assert "blacksandbeacon" in Path(linux_artifact).as_posix()
     assert Path(windows_artifact).is_file() and Path(linux_artifact).is_file()
 
 

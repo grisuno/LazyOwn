@@ -1547,6 +1547,33 @@ SCHEMA: dict[str, FieldSpec] = {
             category="c2",
         ),
         _spec(
+            "beacon_http_transport",
+            FieldKind.BOOL,
+            "False",
+            "Bootstrap Linux beacons over the C2 HTTP listener (legacy labs).",
+            long_help=(
+                "Metasploitable 2 ships an OpenSSL that cannot negotiate the "
+                "C2 TLS listener. The same Flask app also listens on "
+                "http_port; enabling this stages the Linux beacon config and "
+                "fallback one-liner on that plaintext listener. Operator API "
+                "calls remain on HTTPS. Default off."
+            ),
+            category="c2",
+        ),
+        _spec(
+            "c2_legacy_tls",
+            FieldKind.BOOL,
+            "False",
+            "Accept TLS 1.0/1.1 clients (legacy lab targets only).",
+            long_help=(
+                "Metasploitable 2 and similarly old guests ship an OpenSSL "
+                "that cannot negotiate TLS 1.2. Enable this only for an "
+                "isolated engagement lab; it lowers the listener TLS floor "
+                "to TLS 1.0 with security level 0. Default off."
+            ),
+            category="c2",
+        ),
+        _spec(
             "c2_https_redirect",
             FieldKind.BOOL,
             "True",

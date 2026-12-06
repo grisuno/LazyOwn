@@ -1,0 +1,17 @@
+name: gym_winbox_lateral
+version: 1
+description: 'WinBox gym: credential-driven WinRM lateral movement against the lab VM (T1021.006).'
+enabled: true
+extends: gym_winbox_chain
+tags:
+- gym
+- winrm
+- windows
+- lateral
+- credentials
+platforms:
+- windows
+defaults:
+  exploit: win_lateral_winrm
+  vuln: win_lateral_winrm
+  port: '5985'

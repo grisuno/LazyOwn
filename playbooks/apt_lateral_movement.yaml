@@ -1,0 +1,64 @@
+apt_name: Lateral Movement
+aliases:
+- lateral
+- pivot
+source_urls:
+- https://attack.mitre.org/tactics/TA0008/
+description: >-
+  Credential-driven lateral movement across a lab or engagement network. Each
+  phase reuses validated domain or local credentials against a discovered peer
+  and proves remote execution before the next transport is attempted.
+platforms:
+- windows
+- linux
+phases:
+- name: discovery
+  technique_id: T1046
+  technique_name: Network Service Discovery
+  description: Enumerate reachable peers and their open lateral services.
+  atomic_tests:
+  - atomic_id: T1046
+    name: Enumerate SMB, WinRM, RDP and SSH services on a peer
+    manual: true
+  detection_hints:
+  - SMB/RPC connection bursts from one host to many
+- name: smb_exec
+  technique_id: T1021.002
+  technique_name: SMB/Windows Admin Shares
+  description: Validate credentials over SMB and run a command via PsExec-style execution.
+  atomic_tests:
+  - atomic_id: T1021.002
+    name: NetExec SMB execution
+    manual: true
+  detection_hints:
+  - Service creation on the target (PSEXESVC)
+- name: winrm_exec
+  technique_id: T1021.006
+  technique_name: Windows Remote Management
+  description: Validate credentials over WinRM and run a command remotely.
+  atomic_tests:
+  - atomic_id: T1021.006
+    name: NetExec WinRM execution
+    manual: true
+  detection_hints:
+  - WSMAN connections to 5985/5986
+- name: wmi_exec
+  technique_id: T1047
+  technique_name: Windows Management Instrumentation
+  description: Create a remote process over WMI without writing a service binary.
+  atomic_tests:
+  - atomic_id: T1047
+    name: Impacket wmiexec
+    manual: true
+  detection_hints:
+  - WmiPrvSE child process spawn
+- name: ssh_exec
+  technique_id: T1021.004
+  technique_name: SSH
+  description: Validate Linux credentials over SSH and run a command remotely.
+  atomic_tests:
+  - atomic_id: T1021.004
+    name: NetExec SSH execution
+    manual: true
+  detection_hints:
+  - Repeated failed SSH authentication then success

@@ -1,0 +1,17 @@
+name: gym_ad_lab_lateral
+version: 1
+description: 'AD lab: credential-driven SMB lateral movement against a discovered peer (T1021.002).'
+enabled: true
+extends: gym_ad_lab_chain
+tags:
+- gym
+- smb
+- ad
+- lateral
+- credentials
+platforms:
+- linux
+defaults:
+  exploit: win_lateral_smbexec
+  vuln: win_lateral_smbexec
+  port: '445'

@@ -1,0 +1,74 @@
+apt_name: AD Training Lab
+aliases:
+- ad-training-lab
+- training-lab
+source_urls:
+- https://github.com/brmkit/ad-training-lab
+description: >-
+  Multi-host Active Directory training lab methodology. After a foothold on
+  the domain controller, enumerate every reachable member server and
+  workstation, reuse the harvested domain credential over SMB, WinRM, WMI and
+  RDP, then validate domain-wide access with a DCSync-style check.
+platforms:
+- windows
+phases:
+- name: discovery
+  technique_id: T1046
+  technique_name: Network Service Discovery
+  description: Sweep the lab subnet and record SMB, WinRM, RDP and LDAP exposure.
+  atomic_tests:
+  - atomic_id: T1046
+    name: Sweep the AD training lab subnet
+    manual: true
+  detection_hints:
+  - One host connecting to many 445/5985/3389 ports
+- name: credential_access
+  technique_id: T1552.001
+  technique_name: Credentials In Files
+  description: Reuse the domain credential harvested during the foothold.
+  atomic_tests:
+  - atomic_id: T1552.001
+    name: Validate harvested domain credential across peers
+    manual: true
+  detection_hints:
+  - Same account logging on to many hosts in minutes
+- name: smb_exec
+  technique_id: T1021.002
+  technique_name: SMB/Windows Admin Shares
+  description: Execute a command on a member server over SMB admin shares.
+  atomic_tests:
+  - atomic_id: T1021.002
+    name: NetExec SMB execution on a member server
+    manual: true
+  detection_hints:
+  - PSEXESVC service creation on the member server
+- name: winrm_exec
+  technique_id: T1021.006
+  technique_name: Windows Remote Management
+  description: Execute a command on a member server over WinRM.
+  atomic_tests:
+  - atomic_id: T1021.006
+    name: NetExec WinRM execution on a member server
+    manual: true
+  detection_hints:
+  - WSMAN logons from the domain controller
+- name: wmi_exec
+  technique_id: T1047
+  technique_name: Windows Management Instrumentation
+  description: Create a remote process on a workstation over WMI.
+  atomic_tests:
+  - atomic_id: T1047
+    name: Impacket wmiexec on a workstation
+    manual: true
+  detection_hints:
+  - WmiPrvSE spawns a child shell
+- name: domain_control
+  technique_id: T1003.006
+  technique_name: DCSync
+  description: Validate domain-wide replication rights with a DCSync check.
+  atomic_tests:
+  - atomic_id: T1003.006
+    name: DCSync validation
+    manual: true
+  detection_hints:
+  - Directory replication requests from a non-DC account

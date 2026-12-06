@@ -1,0 +1,33 @@
+name: nxc_lateral
+description: |
+  NetExec (nxc) lateral-movement wrapper. Bind the peer first, then run the
+  protocol you found and pass auth/action flags as free arguments (they are
+  appended to the default command and parsed by NetExec).
+
+  Examples:
+    assign rhost 10.10.10.20
+    nxc_lateral                  # unauthenticated SMB probe
+    nxc_lateral -u RED/administrator -p 'LabPass!' --shares
+    nxc_lateral -u RED/administrator -p 'LabPass!' -x whoami
+
+  Requirements: NetExec installed as nxc in PATH.
+author: LazyOwn RedTeam
+version: '1.0'
+enabled: true
+params:
+- name: target
+  type: string
+  required: true
+  description: Peer host to move into (usually payload rhost).
+os: windows
+trigger:
+- microsoft-ds
+- smb
+- winrm
+- ms-wbt-server
+- ssh
+category: "08. Lateral Movement"
+module_type: exploit
+tool:
+  name: nxc_lateral
+  execute_command: nxc smb {target}

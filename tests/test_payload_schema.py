@@ -347,3 +347,13 @@ class TestLlmBackendSchema:
         spec = field_for("ollama_host")
         assert spec is not None
         assert spec.default == factory.DEFAULT_OLLAMA_HOST
+
+
+def test_hostname_regex_accepts_fqdn_and_rejects_bad_labels():
+    """Regression: the regex must use a character class, not a literal run."""
+    from core.payload_schema import HOSTNAME_REGEX
+
+    for value in ("smtp.gmail.com", "dc01.corp.local", "localhost", "a-b.example"):
+        assert HOSTNAME_REGEX.match(value), value
+    for value in ("", "-bad", "bad-", "a..b", "bad label"):
+        assert not HOSTNAME_REGEX.match(value), value

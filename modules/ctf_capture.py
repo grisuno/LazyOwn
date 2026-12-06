@@ -21,9 +21,37 @@ log = logging.getLogger(__name__)
 CTF_DIRNAME = "ctf"
 RECORD_NAME = "record.json"
 
-ROOT_SHELL_RE = re.compile(r"uid=0\(([^)]*)\)|uid=0 |nt authority\\system|\buname[^\n]*Linux\s+\w+\s+4\.")
+ROOT_SHELL_RE = re.compile(
+    r"uid=0\(([^)]*)\)|uid=0 |nt authority\\system|\buname[^\n]*Linux\s+\w+\s+4\."
+    r"|\broot@[\w.-]+:[~/][^\n]*#"
+)
 SHADOW_LINE_RE = re.compile(r"^[A-Za-z0-9_.-]+:\$[0-9a-zA-Z]+\$", re.MULTILINE)
-CRED_LINE_RE = re.compile(r"^([A-Za-z0-9_.-]+)\s*[:|]\s*(\S+)\s*$", re.MULTILINE)
+CRED_LINE_RE = re.compile(r"^([A-Za-z0-9_.-]+):(\S+)\s*$", re.MULTILINE)
+_CREDENTIAL_DENY_USERS = frozenset(
+    {
+        "accept",
+        "connection",
+        "content-length",
+        "content-type",
+        "cookie",
+        "date",
+        "disk",
+        "host",
+        "ipc",
+        "location",
+        "namingcontexts",
+        "printer",
+        "protocol",
+        "security",
+        "server",
+        "set-cookie",
+        "sharename",
+        "staged",
+        "trace",
+        "user-agent",
+        "vnc",
+    }
+)
 WINDOWS_OS_ENUM_RE = re.compile(r"(?im)^[\s|]*OS:\s*Windows|^[\s|]*OS Name\s*:")
 NETBIOS_NAME_RE = re.compile(r"(?im)^[\s|]*NetBIOS computer name:\s*\S+")
 _DEFENSE_TOKENS = r"RealTimeProtection\w*|AntivirusEnabled|AppLocker|HVCI"
@@ -34,11 +62,15 @@ DEFENSE_REPORT_RE = re.compile(
 EVENTLOG_CSV_RE = re.compile(r"(?im)^\s*Time\s*,\s*Log\s*,\s*Level\s*,\s*Id\s*,\s*Provider|,\s*Security\s*,")
 KERBEROS_TICKET_RE = re.compile(r"\$krb5(?:tgs|asrep)\$[0-9]+\$")
 DOMAIN_ENUM_RE = re.compile(r"(?im)namingContexts|sAMAccountName|SidType(?:User|Group|Domain)|user:\[")
-SMB_SHARE_RE = re.compile(r"(?im)^\s*\S+:\s+(?:Disk|IPC|Printer)\b|Sharename")
+SMB_SHARE_RE = re.compile(r"(?im)^\s*(?:\S+:\s+(?:Disk|IPC|Printer)\b|(?:Disk|IPC|Printer)\|)|Sharename")
 XSS_REFLECTED_RE = re.compile(
     r"(?i)<script>[^<]*alert\(1\)[^<]*</script>|XSS_EXECUTED|lz_(?:dvwa_dom|mutillidae_xss|twiki|beacon)\?\S+"
 )
 DNS_RECURSION_RE = re.compile(r"(?im)status: NOERROR|;; ANSWER SECTION|;; flags:[^\n]*\bra\b")
+HTTP_TRACE_RE = re.compile(r"(?im)^TRACE\s+\S*\s+HTTP/1\.[01]\s*$")
+VNC_INFO_RE = re.compile(r"(?im)^\|?\s*Protocol version:\s*\d+(?:\.\d+)?|VNC Authentication")
+NFS_EXPORTS_RE = re.compile(r"(?im)^\s*/\S*\s+\(|^Export list for\b")
+SMTP_USER_ENUM_RE = re.compile(r"(?m)^250\s+2\.0\.0\s+\S+")
 
 
 def output_dir(sessions_dir: str | Path | None = None) -> Path:
@@ -67,7 +99,7 @@ def _check_root_shell(output: str) -> str:
     return match.group(0).strip() if match else ""
 
 
-COMMAND_EXEC_RE = re.compile(r"\buid=\d+\([^)]*\)")
+COMMAND_EXEC_RE = re.compile(r"\buid=\d+\([^)]*\)|(?:command shell|meterpreter) session \d+ opened", re.IGNORECASE)
 
 
 def _check_command_exec(output: str) -> str:
@@ -118,9 +150,15 @@ def _check_credentials(output: str) -> str:
     """
     for match in CRED_LINE_RE.finditer(output or ""):
         user, password = match.group(1), match.group(2)
-        if password in ("x", "!", "*", "bin", "root", "daemon"):
+        if user.lower() in _CREDENTIAL_DENY_USERS:
             continue
-        if ":" in password or "@" in password or len(password) >= 4:
+        if password.lower() in ("x", "!", "*", "bin", "root", "daemon", "true", "false", "enabled", "disabled"):
+            continue
+        if any(ch in password for ch in "/\\=,;{}"):
+            continue
+        if password.count(".") == 3 and password.replace(".", "").isdigit():
+            continue
+        if len(password) >= 4:
             return f"{user}:****"
     return ""
 
@@ -225,6 +263,58 @@ def _check_xss_reflected(output: str) -> str:
     return match.group(0).strip() if match else ""
 
 
+def _check_http_trace(output: str) -> str:
+    """Return Apache TRACE method evidence, or empty string.
+
+    Args:
+        output: Raw command/exploit output text.
+
+    Returns:
+        The matched ``TRACE`` request line, or "".
+    """
+    match = HTTP_TRACE_RE.search(output or "")
+    return match.group(0).strip() if match else ""
+
+
+def _check_vnc_info(output: str) -> str:
+    """Return VNC protocol/authentication evidence, or empty string.
+
+    Args:
+        output: Raw command/exploit output text.
+
+    Returns:
+        The matched VNC detail, or "".
+    """
+    match = VNC_INFO_RE.search(output or "")
+    return match.group(0).strip() if match else ""
+
+
+def _check_nfs_exports(output: str) -> str:
+    """Return NFS export-list evidence, or empty string.
+
+    Args:
+        output: Raw command/exploit output text.
+
+    Returns:
+        The matched export line, or "".
+    """
+    match = NFS_EXPORTS_RE.search(output or "")
+    return match.group(0).strip() if match else ""
+
+
+def _check_smtp_user_enum(output: str) -> str:
+    """Return a Postfix VRFY ``250`` success, or empty string.
+
+    Args:
+        output: Raw command/exploit output text.
+
+    Returns:
+        The matched VRFY success line, or "".
+    """
+    match = SMTP_USER_ENUM_RE.search(output or "")
+    return match.group(0).strip() if match else ""
+
+
 def _check_dns_recursion(output: str) -> str:
     """Return DNS recursion evidence from a dig output blob, or empty string.
 
@@ -253,6 +343,10 @@ CHECKERS: tuple[tuple[str, Callable[[str], str]], ...] = (
     ("domain_enum", _check_domain_enum),
     ("smb_shares", _check_smb_shares),
     ("xss_reflected", _check_xss_reflected),
+    ("http_trace", _check_http_trace),
+    ("vnc_info", _check_vnc_info),
+    ("nfs_exports", _check_nfs_exports),
+    ("smtp_user_enum", _check_smtp_user_enum),
     ("dns_recursion", _check_dns_recursion),
 )
 
@@ -299,6 +393,10 @@ _CHECKER_KEYWORDS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("shadow_dump", ("shadow", "hashdump", "secretsdump")),
     ("credentials", ("cred", "password", "login", "default creds")),
     ("xss_reflected", ("xss", "cross-site", "cross site")),
+    ("http_trace", ("trace", "http trace")),
+    ("vnc_info", ("vnc",)),
+    ("nfs_exports", ("nfs", "export")),
+    ("smtp_user_enum", ("smtp", "vrfy")),
     ("dns_recursion", ("recursion", "dns")),
 )
 
@@ -310,9 +408,9 @@ def _expected_checkers(entry: dict) -> tuple[str, ...]:
     vector was trying to satisfy; letting any of the nine checkers stand in for
     any vector is what lets a single recon pass score a whole gym. The binding
     is read from the vector itself: an explicit ``checkers`` list wins, else it
-    is derived from the vector's name, service and technique, and a vector whose
-    objective maps to nothing recognisable defaults to the shell-objective
-    checkers rather than to all of them.
+    is derived from the vector's name, service and technique. A vector whose
+    objective maps to nothing recognisable stays unbound (no checker) instead
+    of inheriting shell-objective evidence from an unrelated run.
 
     Args:
         entry: The gym catalogue entry for the vector.
@@ -329,7 +427,7 @@ def _expected_checkers(entry: dict) -> tuple[str, ...]:
     matched_names = [name for name, keywords in _CHECKER_KEYWORDS if any(key in text for key in keywords)]
     if matched_names:
         return tuple(dict.fromkeys(matched_names))
-    return _SHELL_OBJECTIVE_CHECKERS
+    return ()
 
 
 def capture(

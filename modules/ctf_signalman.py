@@ -137,11 +137,15 @@ def collect(
         except Exception:
             resolved_target = ""
     blob = _gather_evidence(list(search_bases) if search_bases else [sessions_dir])
+    existing = ctf_capture.list_records(sessions_dir=sessions_dir)
     captured: list[str] = []
     missing: list[str] = []
     for entry in entries:
         vuln_id = str(entry.get("id") or "")
         if not vuln_id:
+            continue
+        if (existing.get(vuln_id) or {}).get("status") == "captured":
+            captured.append(vuln_id)
             continue
         try:
             record = ctf_capture.capture(

@@ -114,7 +114,8 @@ class ReconCommandSet(LazyOwnCommandSet):
                 with open(os_json_path) as _f:
                     _data = json.load(_f)
                     if _data and _data[0].get("state") == "active":
-                        os_known = True
+                        recorded_target = str(_data[0].get("target", "") or "").strip()
+                        os_known = not recorded_target or recorded_target == line
         except Exception:
             pass
 
@@ -1024,10 +1025,14 @@ class ReconMigratedCommandSet(LazyOwnCommandSet):
                         print_msg(f"TTL:{ttl_value}")
                     if os_family == "linux":
                         print_msg(f"{GREEN}Host alive {CYAN}likely {BLUE}Linux{RESET}")
-                        os_json.append({"id": "1", "os": "Linux", "ttl": ttl_value, "state": "active"})
+                        os_json.append(
+                            {"id": "1", "os": "Linux", "ttl": ttl_value, "state": "active", "target": rhost}
+                        )
                     elif os_family == "windows":
                         print_msg(f"{GREEN}Host alive {CYAN}likely {RED}Windows{RESET}")
-                        os_json.append({"id": "2", "os": "Windows", "ttl": ttl_value, "state": "active"})
+                        os_json.append(
+                            {"id": "2", "os": "Windows", "ttl": ttl_value, "state": "active", "target": rhost}
+                        )
                     else:
                         print_error("Cannot determine operating system with certainty")
                         os_json.append(
@@ -1036,6 +1041,7 @@ class ReconMigratedCommandSet(LazyOwnCommandSet):
                                 "os": "Unknown",
                                 "ttl": ttl_value if ttl_value is not None else "NULL",
                                 "state": "active" if ttl_value is not None else "inactive",
+                                "target": rhost,
                             }
                         )
                     if os_family:

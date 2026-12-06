@@ -31,6 +31,8 @@ vulnerabilities:
   service: winbox-agent
   severity: critical
   confidence: 0.9
+  checkers:
+  - root_shell
   exploit: winbox_system_exec
   chain: gym_winbox_system_exec
 - id: winbox_defender_posture

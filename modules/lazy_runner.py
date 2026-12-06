@@ -637,7 +637,13 @@ def _c2_port_alive(host: str, port: int) -> bool:
     Returns:
         True only when the port is open and the health route answers.
     """
-    return _c2_tcp_open(host, port) and _c2_http_alive(host, port)
+    if not _c2_tcp_open(host, port):
+        return False
+    for _attempt in range(5):
+        if _c2_http_alive(host, port):
+            return True
+        time.sleep(1.0)
+    return False
 
 
 def _c2_argv(params: dict, port: int) -> list[str]:

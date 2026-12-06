@@ -290,11 +290,17 @@ def _platform_from_records(records: list[dict]) -> str:
     return "other"
 
 
-def _platform_from_os_json(sessions_dir: Path) -> str:
+def _platform_from_os_json(sessions_dir: Path, target: str = "") -> str:
     """Return the target platform hint recorded by the ``ping`` command.
+
+    A record carrying a different ``target`` never answers for another
+    host, so a Windows detection for one lab cannot route a Linux target
+    into the Windows beacon delivery path. Legacy records without a
+    ``target`` stay usable when no better evidence exists.
 
     Args:
         sessions_dir: Sessions directory holding ``os.json``.
+        target: Host whose platform is being resolved.
 
     Returns:
         ``linux``/``windows`` or ``""`` when unknown or unreadable.
@@ -302,6 +308,9 @@ def _platform_from_os_json(sessions_dir: Path) -> str:
     try:
         data = json.loads((Path(sessions_dir) / "os.json").read_text(encoding="utf-8"))
         entry = data[0] if isinstance(data, list) and data else (data if isinstance(data, dict) else {})
+        recorded_target = str(entry.get("target", "") or "").strip()
+        if target and recorded_target and recorded_target != target:
+            return ""
         name = str(entry.get("os", "") or "").lower()
         if "linux" in name:
             return "linux"

@@ -679,3 +679,26 @@ class WinboxMatrixSpec(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class WinboxBrokenEntryPointSpec(unittest.TestCase):
+    """A stale console script on PATH must not masquerade as an install."""
+
+    def test_broken_entry_point_is_not_ready(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fake = Path(tmp) / "winbox"
+            fake.write_text("#!/bin/sh\nexit 1\n")
+            fake.chmod(0o755)
+            with patch.object(winbox_gym.shutil, "which", return_value=str(fake)):
+                self.assertIsNone(winbox_gym.binary_path())
+                status = winbox_gym.check_readiness({})
+        self.assertFalse(status["ready"])
+        self.assertEqual(status["binary"], "")
+
+    def test_runnable_entry_point_is_ready(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fake = Path(tmp) / "winbox"
+            fake.write_text("#!/bin/sh\nexit 0\n")
+            fake.chmod(0o755)
+            with patch.object(winbox_gym.shutil, "which", return_value=str(fake)):
+                self.assertEqual(winbox_gym.binary_path(), str(fake))

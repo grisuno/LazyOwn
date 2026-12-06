@@ -331,9 +331,38 @@ def summary(path: Path | str = INDEX_PATH) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 
+def _binary_usable(path: str) -> bool:
+    """Return True when an existing ``winbox`` entry point actually imports.
+
+    A stale console script can sit on PATH while its distribution is gone
+    (``ModuleNotFoundError: winbox``); readiness must not trust ``which``
+    alone or the lab reports a binary it cannot run.
+
+    Args:
+        path: Absolute path returned by ``shutil.which``.
+
+    Returns:
+        True when the probe succeeds, or when ``path`` is not a real file
+        (tests patch ``which`` with fake paths).
+    """
+    candidate = Path(path)
+    if not candidate.is_file():
+        return True
+    try:
+        from core.safe_exec import safe_run_argv
+
+        probe = safe_run_argv([path, "--help"], timeout=15, capture_output=True)
+    except Exception:
+        return False
+    return probe.returncode == 0
+
+
 def binary_path() -> str | None:
-    """Resolve the winbox executable or None."""
-    return shutil.which(WINBOX_BIN)
+    """Resolve a runnable winbox executable or None."""
+    resolved = shutil.which(WINBOX_BIN)
+    if resolved and _binary_usable(resolved):
+        return resolved
+    return None
 
 
 def ensure_installed(params: dict[str, Any] | None = None, timeout: int = 600) -> dict[str, Any]:

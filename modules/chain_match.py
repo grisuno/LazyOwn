@@ -34,7 +34,7 @@ SERVICE_TAG_ALIASES: dict[str, str] = {
 PHASE_AFFINITY_AFFINITY_WEIGHT = 3
 PHASE_AFFINITY: dict[str, frozenset[str]] = {
     "cred": frozenset({"credentials", "creds", "ad"}),
-    "lateral": frozenset({"ad", "lateral", "smb", "winbox"}),
+    "lateral": frozenset({"ad", "lateral", "smb", "winbox", "winrm", "wmi"}),
     "privesc": frozenset({"privesc", "kernel", "ad"}),
     "exploit": frozenset({"web", "http", "exploit"}),
     "c2": frozenset({"c2", "beacon", "apt"}),

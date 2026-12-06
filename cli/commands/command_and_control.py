@@ -1845,7 +1845,28 @@ class CommandAndControlMigratedCommandSet(LazyOwnCommandSet):
             round_interval_s=DEFAULT_ROUND_INTERVAL_S,
             platform=values["platform"],
         )
-        report = run_beacon_loop(config, log=print_msg, deadline=deadline)
+
+        def run_lateral(peers: list[str], options: dict) -> None:
+            """Run the lateral chain operator-side for each discovered peer."""
+            from pathlib import Path
+
+            from modules.loop import beacon_pivot
+
+            for peer in peers:
+                beacon_pivot.run_lateral(
+                    peer,
+                    sessions_dir=Path("sessions"),
+                    pivot_host=str(options.get("pivot_host", "")),
+                    pivot_port=int(options.get("pivot_port", 0) or 0),
+                    log=print_msg,
+                )
+
+        report = run_beacon_loop(
+            config,
+            log=print_msg,
+            deadline=deadline,
+            lateral_runner=run_lateral,
+        )
         path = write_report(report)
         if path:
             print_msg(f"Report: {path}")

@@ -654,7 +654,26 @@ def _handoff_worker(
             activity("deployed", f"beacon {client_id} checked in on {target}; starting beacon_loop")
             tlog(f"[handoff] beacon {client_id} checked in on {target}; starting beacon_loop")
             config = BeaconLoopConfig(client_id=client_id, goal=POST_FOOTHOLD_GOAL, rounds=rounds)
-            report = run_beacon_loop(config, log=tlog, sessions_dir=sessions_dir)
+
+            def run_lateral(peers: list[str], options: dict) -> None:
+                """Run the operator-side lateral chain for every discovered peer."""
+                from modules.loop import beacon_pivot
+
+                for peer in peers:
+                    beacon_pivot.run_lateral(
+                        peer,
+                        sessions_dir=options.get("sessions_dir", sessions_dir),
+                        pivot_host=str(options.get("pivot_host", "")),
+                        pivot_port=int(options.get("pivot_port", 0) or 0),
+                        log=tlog,
+                    )
+
+            report = run_beacon_loop(
+                config,
+                log=tlog,
+                sessions_dir=sessions_dir,
+                lateral_runner=run_lateral,
+            )
             write_report(report, sessions_dir=sessions_dir)
             tlog(f"[handoff] beacon_loop finished for {client_id} verdict={report.verdict}")
             activity(

@@ -1,0 +1,695 @@
+"""Planner contract helpers: intent normalisation, dedupe, and proof checks.
+
+The planner's tool handlers live with the planner object because they close over
+its graph, assets, store and activity log. The rules they enforce are pure and
+live here so the server-side contract is testable without a running agent.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Iterable
+
+MAX_BATCH = 4
+
+
+def normalize_intent(text: str) -> str:
+    """Return the comparison form of an intent summary.
+
+    Args:
+        text: Raw intent summary.
+
+    Returns:
+        Lowercase, alphanumeric-only text.
+    """
+    return re.sub(r"[^a-z0-9]+", " ", str(text or "").lower()).strip()
+
+
+def intent_signature(text: str, asset_ids: Iterable[int] = (), parent_ids: Iterable[int] = ()) -> tuple:
+    """Return the dedupe key for an intent.
+
+    Args:
+        text: Intent summary.
+        asset_ids: Target asset ids.
+        parent_ids: Upstream fact/finding ids.
+
+    Returns:
+        ``(normalised text, sorted assets, sorted parents)``.
+    """
+    return (
+        normalize_intent(text),
+        tuple(sorted(int(value) for value in asset_ids)),
+        tuple(sorted(int(value) for value in parent_ids)),
+    )
+
+
+def is_duplicate(existing: Iterable[object], text: str, asset_ids=(), parent_ids=()) -> bool:
+    """Return whether an intent with the same summary, assets and lineage exists.
+
+    Args:
+        existing: Iterable of objects with ``text`` and optional ``meta``.
+        text: Candidate summary.
+        asset_ids: Candidate target assets.
+        parent_ids: Candidate upstream nodes.
+
+    Returns:
+        True when an existing intent has the identical signature.
+    """
+    candidate = intent_signature(text, asset_ids, parent_ids)
+    for node in existing:
+        meta = getattr(node, "meta", {}) or {}
+        if intent_signature(
+            str(getattr(node, "text", "")),
+            meta.get("asset_ids", []),
+            meta.get("parent_ids", []),
+        ) == candidate:
+            return True
+    return False
+
+
+def valid_asset_ids(assets, raw: Iterable[object]) -> list[int]:
+    """Filter asset ids to ids that exist in the asset graph.
+
+    Args:
+        assets: Asset graph with ``get(id)``.
+        raw: Candidate ids from the model.
+
+    Returns:
+        Unique existing ids, preserving input order.
+    """
+    out: list[int] = []
+    for value in raw or []:
+        try:
+            asset_id = int(value)
+        except (TypeError, ValueError):
+            continue
+        if asset_id in out:
+            continue
+        try:
+            if assets.get(asset_id) is not None:
+                out.append(asset_id)
+        except Exception:
+            continue
+    return out
+
+
+def valid_parent_ids(graph, raw: Iterable[object]) -> list[int]:
+    """Filter parent ids to existing fact/finding nodes.
+
+    Args:
+        graph: Exploration graph with ``get(id)``.
+        raw: Candidate ids from the model.
+
+    Returns:
+        Unique existing fact/finding ids, preserving input order.
+    """
+    out: list[int] = []
+    for value in raw or []:
+        try:
+            node_id = int(value)
+        except (TypeError, ValueError):
+            continue
+        if node_id in out:
+            continue
+        node = graph.get(node_id)
+        if node is not None and getattr(node, "kind", "") in ("fact", "finding"):
+            out.append(node_id)
+    return out
+
+
+def quantitative_shortfall(goal_text: str, findings: int, coverage_pct: float | None) -> str:
+    """Return why a measurable goal cannot be proven yet.
+
+    Args:
+        goal_text: Goal sentence.
+        findings: Current finding count.
+        coverage_pct: Current coverage percentage, or ``None`` when unknown.
+
+    Returns:
+        A rejection reason, or an empty string when the goal is provable.
+    """
+    flags = re.search(r"(\d+)\s*(?:flags?|findings?|vulnerabilities)", goal_text, re.IGNORECASE)
+    if flags and int(findings or 0) < int(flags.group(1)):
+        return (
+            f"goal requires {flags.group(1)} findings but the graph has {findings}; "
+            "keep dispatching work"
+        )
+    percent = re.search(r"(\d+)\s*%", goal_text)
+    if percent and coverage_pct is not None and coverage_pct < int(percent.group(1)):
+        return f"goal requires coverage {percent.group(1)}% but current coverage is {coverage_pct}%"
+    return ""
+
+
+def build_toolset(planner, created: list, existing: set[str]) -> dict:
+    """Bind planner tools to a planner task graph.
+
+    Args:
+        planner: Planner instance owning graph, assets, store and activity.
+        created: List collecting newly queued intent nodes.
+        existing: Set of already queued summary strings.
+
+    Returns:
+        Tool-name to callable mapping for the planner agent.
+    """
+    from modules import lazy_loop as _core
+
+    MAX_PRIORITY = _core.MAX_PRIORITY
+    _loop_fact_gate = _core._loop_fact_gate
+    _foothold_dependent_intent = _core._foothold_dependent_intent
+    resolve_target = _core.resolve_target
+    _target_foothold_proven = _core._target_foothold_proven
+
+    def graph_overview() -> str:
+        """Return the current graph overview as JSON."""
+        import json as _json
+
+        return _json.dumps(planner.graph.overview(), default=str)[:3500]
+
+    def list_facts(query: str = "", limit: int = 20) -> str:
+        """Return recent facts, optionally keyword-filtered."""
+        return "\n".join(node.text[:220] for node in planner.graph.list_facts(query, limit=max(1, min(50, int(limit or 20)))))
+
+    def list_findings(limit: int = 10) -> str:
+        """Return findings with severity and status."""
+        rows = []
+        for node in planner.graph.list("finding")[-max(1, min(30, int(limit or 10))) :]:
+            meta = node.meta or {}
+            rows.append(f"#{node.node_id} [{meta.get('severity', '')}/{meta.get('status', '')}] {node.text[:220]}")
+        return "\n".join(rows) or "(none)"
+
+    def list_assets(kind: str = "", limit: int = 20) -> str:
+        """Return scoped assets of the engagement."""
+        scope = (planner.store.get(planner.task_id) or {}).get("scope", []) or []
+        rows = [f"{asset.kind}:{asset.value[:120]}" for asset in planner.assets.scoped(scope, kind or "")[: max(1, min(60, int(limit or 20)))]]
+        return "\n".join(rows) or "(none)"
+
+    def list_goals() -> str:
+        """Return the goal tree with state."""
+        return "\n".join(f"#{goal.node_id} [{goal.state}] {goal.text[:200]}" for goal in planner.graph.list("goal")) or "(none)"
+
+    def node_detail(node_id: int = 0) -> str:
+        """Return one node with its anchors and edges."""
+        import json as _json
+
+        return _json.dumps(planner.graph.node_detail(int(node_id)), default=str)[:3000]
+
+
+    def _valid_assets(raw) -> list[int]:
+        return valid_asset_ids(planner.assets, raw)
+
+    def _valid_parents(raw) -> list[int]:
+        return valid_parent_ids(planner.graph, raw)
+
+    def _intent_signature(text: str, asset_ids, parent_ids) -> tuple:
+        return intent_signature(text, asset_ids, parent_ids)
+
+    def _queue_intent(summary: str, priority: int = 6, asset_ids=None, parent_ids=None) -> tuple[int, str]:
+        text = str(summary or "").strip()[:300]
+        if not text:
+            return 0, "rejected: empty intent"
+        if text.lower().startswith("run action:"):
+            return 0, (
+                "rejected: an intent is an exploration direction, not a command; describe what to "
+                "explore/verify/exploit and let the worker choose the tool"
+            )
+        aids = _valid_assets(asset_ids)
+        pids = _valid_parents(parent_ids)
+        signature = _intent_signature(text, aids, pids)
+        for node in planner.graph.list("intent"):
+            meta = node.meta or {}
+            if _intent_signature(node.text, meta.get("asset_ids", []), meta.get("parent_ids", [])) == signature:
+                return 0, "rejected: duplicate intent (same summary, assets and lineage)"
+        denied = planner._denied(text)
+        if denied:
+            return 0, f"blocked by constraint: {denied}"
+        if _loop_fact_gate() and _foothold_dependent_intent(text):
+            target = resolve_target(planner.task_id, planner.store, planner.graph)
+            if target and not _target_foothold_proven(target, planner.task_id):
+                return 0, "deferred: waiting for a foothold"
+        try:
+            node = planner.graph.add_node(
+                "intent",
+                text,
+                priority=max(1, min(MAX_PRIORITY, int(priority or 6))),
+                meta={"asset_ids": aids, "parent_ids": pids},
+            )
+        except Exception as exc:
+            return 0, f"error: {exc}"
+        origin = planner._origin_fact()
+        if origin:
+            planner.graph.add_edge(origin, node.node_id, "spawns")
+        for parent_id in pids:
+            planner.graph.add_edge(parent_id, node.node_id, "derived_from")
+        for asset_id in aids:
+            try:
+                planner.graph.anchor(node.node_id, asset_id)
+            except Exception:
+                continue
+        existing.add(text)
+        created.append(node)
+        planner.activity.emit("planner", "intent", f"#{node.node_id} {text}", intent_id=node.node_id)
+        return node.node_id, ""
+
+    def add_intent(summary: str = "", priority: int = 6, asset_ids=None, intents=None, parent_ids=None) -> str:
+        """Queue one or more exploration directions, at most four per batch."""
+        import json as _json
+
+        batch = isinstance(intents, list) and bool(intents)
+        items = intents if batch else [{"summary": summary, "priority": priority, "asset_ids": asset_ids, "parent_ids": parent_ids}]
+        if batch and len(items) > 4:
+            return "rejected: batch limit is 4 intents"
+        ids: list[int] = []
+        errors: dict[str, str] = {}
+        for index, item in enumerate(items):
+            if not isinstance(item, dict):
+                errors[str(index)] = "rejected: intent must be an object"
+                ids.append(0)
+                continue
+            node_id, error = _queue_intent(
+                str(item.get("summary", "") or ""),
+                int(item.get("priority", priority) or 6),
+                item.get("asset_ids", asset_ids),
+                item.get("parent_ids", parent_ids),
+            )
+            ids.append(node_id)
+            if error:
+                errors[str(index)] = error
+        if not batch:
+            if errors.get("0"):
+                return errors["0"]
+            return f"intent #{ids[0]} queued"
+        payload = {"ids": ids}
+        if errors:
+            payload["errors"] = errors
+        return _json.dumps(payload)
+
+    def todo_read() -> str:
+        """Return the shared todolist persisted across planner wakes."""
+        import json as _json
+
+        return _json.dumps(planner.todos.as_list())[:3000]
+
+    def todo_write(items=None) -> str:
+        """Replace the shared todolist with the planner's serial chain."""
+        if not isinstance(items, list):
+            return "rejected: items must be a list"
+        stored = planner.todos.replace(items)
+        planner.activity.emit("planner", "todo", f"todolist updated ({len(stored)} step(s))")
+        return f"todolist persisted: {len(stored)} step(s)"
+
+    def report_planning_wait(reason: str = "", prerequisite: str = "", prerequisite_ids=None) -> str:
+        """Record why the planner is waiting on existing prerequisites."""
+        body = f"waiting: {str(reason or '').strip()[:200]}"
+        if prerequisite:
+            body += f"; prerequisite: {str(prerequisite).strip()[:160]}"
+        validated: list[int] = []
+        for raw_id in prerequisite_ids or []:
+            try:
+                node_id = int(raw_id)
+            except (TypeError, ValueError):
+                continue
+            node = planner.graph.get(node_id)
+            if node is not None:
+                validated.append(node_id)
+        if prerequisite_ids and not validated:
+            return "rejected: prerequisite_ids must reference existing nodes in this task"
+        if validated:
+            body += "; prerequisites: " + ", ".join(f"#{node_id}" for node_id in validated[:16])
+        node = planner.graph.add_node("hint", body[:300], state="pending", meta={"source": "planning_wait"})
+        planner._planning_wait = body[:300]
+        planner.activity.emit("planner", "wait", body[:300], intent_id=node.node_id)
+        return f"wait #{node.node_id} recorded"
+
+    def list_worker_traces(limit: int = 30) -> str:
+        """List recent worker steps grouped by intent (cross-work memory)."""
+        import json as _json
+
+        grouped: dict[int, list[dict]] = {}
+        for record in planner.activity.read(max(1, min(200, int(limit or 30))))[-60:]:
+            intent_id = int(record.get("intent_id", 0) or 0)
+            if intent_id <= 0:
+                continue
+            grouped.setdefault(intent_id, []).append(
+                {"worker": record.get("worker", ""), "kind": record.get("kind", ""), "text": str(record.get("text", ""))[:160]}
+            )
+        return _json.dumps({str(k): v[-4:] for k, v in grouped.items()})[:3000]
+
+    def get_worker_trace(intent_id: int = 0, limit: int = 20) -> str:
+        """Return one intent's recorded worker steps."""
+        import json as _json
+
+        rows = [
+            {
+                "worker": record.get("worker", ""),
+                "kind": record.get("kind", ""),
+                "text": str(record.get("text", ""))[:300],
+            }
+            for record in planner.activity.read(2000)
+            if int(record.get("intent_id", 0) or 0) == int(intent_id or 0)
+        ]
+        return _json.dumps(rows[-max(1, min(100, int(limit or 20))) :])[:3000] or "no trace"
+
+    def search_all_worker_traces(query: str = "", limit: int = 10) -> str:
+        """Search every worker trace in this task for a keyword."""
+        import json as _json
+
+        hits = planner.activity.search_all(str(query or ""), limit=max(1, min(50, int(limit or 10))))
+        compact = [
+            {
+                "intent_id": hit.get("intent_id", 0),
+                "step": hit.get("step", 0),
+                "text": str(hit.get("text", ""))[:240],
+            }
+            for hit in hits[: max(1, min(50, int(limit or 10)))]
+        ]
+        return _json.dumps(compact) if compact else "no hits"
+
+    def list_untested_assets(kind: str = "", limit: int = 20) -> str:
+        """List scoped assets no worker has tested yet."""
+        scope = (planner.store.get(planner.task_id) or {}).get("scope", []) or []
+        allowed = {(item.get("kind"), item.get("value")) for item in scope if item.get("value")}
+        rows = []
+        for asset in planner.assets.list(kind or ""):
+            if asset.tested:
+                continue
+            if allowed and (asset.kind, asset.value) not in allowed:
+                continue
+            rows.append(f"#{asset.asset_id} {asset.kind}:{asset.value[:120]}")
+            if len(rows) >= max(1, min(80, int(limit or 20))):
+                break
+        return "\n".join(rows) or "(none)"
+
+    def add_task_scope(kind: str = "", value: str = "", reason: str = "") -> str:
+        """Register one explicitly authorized scope item."""
+        body = str(value or "").strip()
+        if not body:
+            return "rejected: empty scope value"
+        try:
+            planner.store.add_scope(planner.task_id, str(kind or "ip"), body, str(reason or "planner"))
+        except Exception as exc:
+            return f"scope rejected: {str(exc)[:160]}"
+        try:
+            planner.assets.insert(str(kind or "ip"), body, task_id=planner.task_id)
+        except Exception:
+            pass
+        planner.activity.emit("planner", "scope", f"{kind}:{body}", intent_id=0)
+        return "scope added"
+
+    def coverage() -> str:
+        """Return tested/total asset coverage for this task."""
+        import json as _json
+
+        scope = (planner.store.get(planner.task_id) or {}).get("scope", []) or []
+        return _json.dumps(planner.assets.coverage(scope))[:1500]
+
+    def steer_work(intent_id: int = 0, message: str = "") -> str:
+        """Send a mid-run course correction to one running intent."""
+        body = str(message or "").strip()
+        if not body:
+            return "rejected: empty message"
+        if not planner.store.steer(planner.task_id, int(intent_id or 0), body[:800]):
+            return "unknown intent"
+        planner.activity.emit("planner", "steer", f"intent #{int(intent_id or 0)}: {body[:200]}", intent_id=int(intent_id or 0))
+        return "steer queued"
+
+    def kill_work(intent_id: int = 0, reason: str = "") -> str:
+        """Stop one running intent whose whole direction is wrong."""
+        if not planner.store.kill(planner.task_id, int(intent_id or 0)):
+            return "unknown intent"
+        planner.activity.emit(
+            "planner",
+            "kill",
+            f"intent #{int(intent_id or 0)} killed: {str(reason or '')[:160]}",
+            intent_id=int(intent_id or 0),
+        )
+        return "intent killed"
+
+    def upsert_hypothesis(text: str = "", status: str = "open") -> str:
+        """Create or update a hypothesis node for a planned test."""
+        import json as _json
+
+        body = str(text or "").strip()
+        if not body:
+            return "rejected: empty hypothesis"
+        state = "open" if str(status or "open").lower() not in ("closed", "rejected", "confirmed") else str(status).lower()
+        for node in planner.graph.list("hypothesis"):
+            if node.text == body[:300]:
+                planner.graph.set_state(node.node_id, state)
+                return _json.dumps({"id": node.node_id, "state": state})
+        node = planner.graph.add_node("hypothesis", body[:300], state=state, meta={"source": "planner"})
+        planner.activity.emit("planner", "hypothesis", f"#{node.node_id} [{state}] {body[:160]}", intent_id=node.node_id)
+        return _json.dumps({"id": node.node_id, "state": state})
+
+    def list_hypotheses() -> str:
+        """List hypothesis nodes with state."""
+        import json as _json
+
+        rows = [{"id": node.node_id, "state": node.state, "text": node.text[:200]} for node in planner.graph.list("hypothesis")]
+        return _json.dumps(rows)[:3000] or "[]"
+
+    def report_finding(name: str = "", evidence: str = "", severity: str = "medium") -> str:
+        """Record a finding the planner itself confirmed during assessment."""
+        proof = str(evidence or "").strip()
+        if not proof:
+            return "rejected: evidence is required"
+        from modules.lazy_loop import FindingService
+
+        finding = FindingService(planner.task_id, planner.graph, planner.activity, planner.store).report(
+            name=name or "planner finding",
+            summary=proof[:400],
+            poc=proof,
+            severity=severity,
+            intent_id=0,
+        )
+        finding.meta["status"] = "identified"
+        finding.meta["evidence"] = proof[:2000]
+        return f"finding #{finding.node_id} [{finding.meta.get('severity')}] recorded"
+
+    def get_worker_output(intent_id: int = 0) -> str:
+        """Return the recorded output lines for one intent."""
+        rows = [
+            str(record.get("text", ""))[:400]
+            for record in planner.activity.read(2000)
+            if int(record.get("intent_id", 0) or 0) == int(intent_id or 0)
+        ]
+        return "\n".join(rows[-40:]) or "no output"
+
+    def add_hint(text: str = "") -> str:
+        """Queue one planner hint."""
+        body = str(text or "").strip()
+        if not body:
+            return "rejected: empty hint"
+        node = planner.graph.add_node("hint", body[:300], state="pending", meta={"source": "agentic_planner"})
+        return f"hint #{node.node_id} queued"
+
+    def prove_goal(goal_id: int = 0, evidence_id: int = 0, evidence: str = "") -> str:
+        """Mark a goal met only with a same-task fact/finding as proof."""
+        node = planner.graph.get(int(goal_id))
+        if node is None or node.kind != "goal":
+            return "unknown goal"
+        proof_node = planner.graph.get(int(evidence_id or 0))
+        if proof_node is None or proof_node.kind not in ("fact", "finding"):
+            return (
+                "rejected: prove_goal needs evidence_id of a fact/finding in this task; "
+                "a text claim cannot close a goal"
+            )
+        if proof_node.kind == "fact":
+            meta = proof_node.meta or {}
+            if str(meta.get("confidence", "")).lower() != "observed":
+                return "rejected: fact confidence is not 'observed'"
+            if not str(meta.get("evidence", "")).strip():
+                return "rejected: fact carries no captured evidence"
+        else:
+            meta = proof_node.meta or {}
+            if str(meta.get("status", "")).lower() in ("false_positive", "duplicate", "ignored"):
+                return "rejected: finding triage status cannot prove a goal"
+            if not str(meta.get("evidence", "")).strip():
+                return "rejected: finding carries no captured evidence"
+        shortfall = planner._quantitative_shortfall(node.text)
+        if shortfall:
+            return f"rejected: {shortfall}"
+        node.meta["evidence_id"] = proof_node.node_id
+        node.meta["evidence"] = str(evidence or proof_node.text)[:1500]
+        planner.graph.set_state(node.node_id, "done")
+        planner.activity.emit(
+            "planner",
+            "goal",
+            f"goal #{node.node_id} proven by {proof_node.kind} #{proof_node.node_id}",
+        )
+        return "goal met"
+
+    def finish_plan(summary: str = "") -> str:
+        """End this planning turn."""
+        return "plan complete"
+
+    return {
+        "graph_overview": graph_overview,
+        "get_situation": graph_overview,
+        "read_situation": graph_overview,
+        "list_facts": list_facts,
+        "list_findings": list_findings,
+        "list_assets": list_assets,
+        "list_goals": list_goals,
+        "node_detail": node_detail,
+        "add_intent": add_intent,
+        "todo_read": todo_read,
+        "todo_write": todo_write,
+        "list_worker_traces": list_worker_traces,
+        "get_worker_trace": get_worker_trace,
+        "search_all_worker_traces": search_all_worker_traces,
+        "list_untested_assets": list_untested_assets,
+        "add_task_scope": add_task_scope,
+        "coverage": coverage,
+        "steer_work": steer_work,
+        "kill_work": kill_work,
+        "report_planning_wait": report_planning_wait,
+        "upsert_hypothesis": upsert_hypothesis,
+        "list_hypotheses": list_hypotheses,
+        "report_finding": report_finding,
+        "get_worker_output": get_worker_output,
+        "add_hint": add_hint,
+        "prove_goal": prove_goal,
+        "finish_plan": finish_plan,
+    }
+
+
+def one_shot_plan(planner, pool, members, tools, coverage_block: str, todo_block: str) -> str:
+    """Ask the planner for one JSON plan with the situation already in prompt.
+
+    A completion-only local model often repeats an inspection tool instead
+    of planning, so the planner tries this single-shot path first: the
+    situation block is complete, inspection tools are disallowed and the
+    model must answer with add_intent, prove_goal, todo_write or
+    finish_plan. Returns the executed tool name, or an empty string.
+    """
+    try:
+        from modules.loop import harness_prompts as _prompts
+        from modules.loop.tool_protocol import parse_tool_call
+
+        overview = planner.graph.overview()
+        record = planner.store.get(planner.task_id) or {}
+        scoped = planner.assets.scoped(record.get("scope", []))
+        situation = (
+            f"Goals: {overview.get('goals', [])}\n"
+            f"Assets: {[(asset.kind, asset.value) for asset in scoped][:20]}\n"
+            f"Open/running intents: {overview.get('intents', [])}\n"
+            f"Facts: {overview.get('facts', 0)} Findings: {overview.get('findings', 0)}\n"
+        )
+        prompt = (
+            f"{_prompts.PLANNER_ONESHOT}\n\n"
+            f"Task goal: {str(record.get('goal', ''))[:300]}\n"
+            f"{situation}\n{coverage_block}\n"
+            f"Shared todolist:\n{todo_block}"
+        )
+        reply = pool.complete(prompt, max_tokens=2400, members=members, task_id=planner.task_id)
+        action = parse_tool_call(
+            reply or "",
+            allowed={"add_intent", "prove_goal", "todo_write", "finish_plan", "finish"},
+        )
+        if not action:
+            planner.activity.emit("planner", "agentic-single-shot", f"no plan action: {str(reply or '')[:300]}")
+            return ""
+        func = tools.get(action["tool"])
+        if func is None:
+            return ""
+        func(**dict(action.get("args") or {}))
+        planner.activity.emit("planner", "agentic-single-shot", f"{action['tool']} executed from one-shot plan")
+        return str(action["tool"])
+    except Exception as exc:
+        planner.activity.emit("planner", "agentic-single-shot", f"failed: {str(exc)[:200]}")
+        return ""
+
+
+def agentic_plan(planner, goals, existing: set[str], triggers) -> list:
+    """Let the LLM planner inspect the graph and queue intents."""
+    from modules.lazy_loop import build_prompt_context
+    if not planner._agentic_enabled():
+        return []
+    try:
+        pool, members = planner._planner_model()
+    except Exception:
+        return []
+    if not members:
+        return []
+    planner._agentic_available = True
+    try:
+        from modules.loop.tool_protocol import run_tool_loop
+    except Exception:
+        return []
+    created: list = []
+    tools = planner._planner_toolset(created, existing)
+    try:
+        context = build_prompt_context(
+            planner.task_id, planner.graph, planner.assets, planner.store, budget=pool.context_budget(), top=8
+        )
+    except Exception:
+        context = ""
+    trigger_text = ", ".join(str(item.get("kind", "")) for item in (triggers or [])) or "heartbeat"
+    goals_block = "\n".join(f"#{g.node_id} [{g.state}] {g.text[:160]}" for g in (goals or [])[:8]) or "(none)"
+    try:
+        from modules.loop import coverage_ledger
+
+        coverage_block = coverage_ledger.render(planner.task_id)
+    except Exception:
+        coverage_block = ""
+    todo_block = "\n".join(
+        f"{item.get('id')}. [{item.get('state', 'pending')}] {item.get('text', '')[:140]}"
+        for item in planner.todos.as_list()[:12]
+    ) or "(empty)"
+    finished = [
+        n
+        for n in planner.graph.list("intent")
+        if n.state in ("done", "blocked", "exhausted", "timeout", "failed")
+    ][-5:]
+    finished_block = "\n".join(
+        f"#{node.node_id} [{node.state}] {node.text[:160]}" for node in finished
+    ) or "(none)"
+    active = [n for n in planner.graph.list("intent") if n.state in ("pending", "open", "running")]
+    stalled_lead = ""
+    if not active:
+        stalled_lead = (
+            " No open or running intent exists: deliver the first useful non-duplicate authorized "
+            "direction now (or finish_plan only if a real prerequisite blocks it)."
+        )
+    user_prompt = (
+        f"Task goal: {str((planner.store.get(planner.task_id) or {}).get('goal', ''))[:300]}\n"
+        f"Trigger(s) this round: {trigger_text}\n"
+        f"Goals:\n{goals_block}\n"
+        f"Open intents already queued: {', '.join(sorted(existing)[:12]) or '(none)'}\n"
+        f"Just-finished intents (read their facts before planning):\n{finished_block}\n"
+        f"Shared todolist (persisted across wakes):\n{todo_block}\n"
+        f"Situation:\n{context[:2800]}\n{coverage_block}\n"
+        "Plan the next step. Intents are exploration directions, never commands. Keep the serial "
+        "attack chain in todo_write and dispatch only the next step whose prerequisite facts exist. "
+        "Most wakes dispatch zero. If all goals are proven, prove_goal and finish_plan."
+        + stalled_lead
+    )
+    plan_action = planner._one_shot_plan(pool, members, tools, coverage_block, todo_block)
+    if plan_action:
+        if created:
+            if all(g.state == "done" for g in planner.graph.list("goal")):
+                return []
+            return created
+        if plan_action.lower() in ("finish_plan", "finish"):
+            return []
+    max_turns, max_tokens = 4, 800
+    try:
+        result = run_tool_loop(
+            pool=pool,
+            members=members,
+            system_prompt=planner._planner_system_prompt(),
+            user_prompt=user_prompt,
+            tools=tools,
+            max_turns=max_turns,
+            max_tokens=max_tokens,
+            task_id=planner.task_id,
+            finish_tools=("finish_plan", "finish"),
+            on_event=lambda kind, text: planner.activity.emit("planner", f"agentic-{kind}", text[:300]),
+        )
+    except Exception:
+        return created
+    if created:
+        planner.activity.emit(
+            "planner", "agentic", f"LLM planner queued {len(created)} intent(s) in {result.get('turns', 0)} turn(s)"
+        )
+    return created

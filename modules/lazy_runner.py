@@ -627,6 +627,32 @@ def _c2_http_alive(host: str, port: int) -> bool:
     return False
 
 
+def _c2_host_candidates(params: dict) -> list[str]:
+    """Return every host that may be serving the C2 for duplicate detection.
+
+    The primary bind address from ``_c2_endpoint`` is not enough: a live
+    C2 may be bound to ``c2_bind_address``, a stale ``lhost`` interface or
+    loopback. Probing all of them keeps the autostart from spawning a
+    duplicate that then fails to bind and exits.
+
+    Args:
+        params: Payload mapping.
+
+    Returns:
+        Deduplicated host list, loopback last.
+    """
+    params = params or {}
+    primary, _ = _c2_endpoint(params)
+    hosts = [primary]
+    for key in ("c2_bind_address", "lhost"):
+        value = str(params.get(key, "") or "").strip()
+        if value and value not in _C2_WILDCARD_HOSTS and value not in hosts:
+            hosts.append(value)
+    if "127.0.0.1" not in hosts:
+        hosts.append("127.0.0.1")
+    return hosts
+
+
 def _c2_port_alive(host: str, port: int) -> bool:
     """Report whether the real LazyOwn C2 is already listening.
 
@@ -694,6 +720,7 @@ def _maybe_start_c2(params: dict, force: bool = False) -> bool:
     if os.environ.get("PYTEST_CURRENT_TEST"):
         return False
     host, port = _c2_endpoint(params)
+    hosts = _c2_host_candidates(params)
     try:
         raw_timeout = float(params.get(C2_AUTOSTART_TIMEOUT_FLAG, C2_AUTOSTART_TIMEOUT_S) or C2_AUTOSTART_TIMEOUT_S)
         timeout = max(5.0, min(300.0, raw_timeout))
@@ -701,10 +728,10 @@ def _maybe_start_c2(params: dict, force: bool = False) -> bool:
         timeout = C2_AUTOSTART_TIMEOUT_S
     root = Path(__file__).resolve().parent.parent
     with _c2_autostart_lock:
-        if _c2_port_alive(host, port):
+        if any(_c2_port_alive(candidate, port) for candidate in hosts):
             print_msg(f"[*] c2 already listening on {host}:{port}")
             return _c2_autostart_tip(params)
-        if _c2_tcp_open(host, port):
+        if any(_c2_tcp_open(candidate, port) for candidate in hosts):
             print_warn(f"[!] {host}:{port} is occupied by a non-C2 service; not claiming the dashboard is up")
             return False
         env = {key: value for key, value in os.environ.items() if not key.lower().endswith("_proxy")}
@@ -727,7 +754,7 @@ def _maybe_start_c2(params: dict, force: bool = False) -> bool:
             return False
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
-        if _c2_port_alive(host, port):
+        if any(_c2_port_alive(candidate, port) for candidate in hosts):
             print_msg(f"[*] c2 autostart: listening on {host}:{port} (sessions/{C2_AUTOSTART_LOGFILE})")
             return _c2_autostart_tip(params)
         time.sleep(C2_AUTOSTART_POLL_S)

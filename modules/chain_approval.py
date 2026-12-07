@@ -1,6 +1,6 @@
 """Human-in-the-loop approval gate for confirm chain steps.
 
-ARTEX intercept doctrine, adapted: every ``confirm`` step surfaces a
+LazyOwn intercept doctrine, adapted: every ``confirm`` step surfaces a
 pending request instead of relying on a lone CLI prompt, a dashboard
 operator decides from the C2 surface, and every transition is audited
 with a SHA-256 command fingerprint. The approver is always

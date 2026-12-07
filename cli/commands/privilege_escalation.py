@@ -108,15 +108,31 @@ def _sessions_directory(base_path: str) -> str:
 def _serve_via_http(shell, binary_name: str, sessions_path: str, lport: int) -> None:
     """Spawn a background HTTP server rooted at ``sessions_path``.
 
+    The staging server must never take the C2 web UI port: it is
+    detached (``start_new_session``) and outlives the shell, so a file
+    server on ``c2_port`` would make the next C2 boot fail to bind.
+
     Args:
-        shell: The bound shell exposing ``cmd``.
+        shell: The bound shell exposing ``cmd`` and ``params``.
         binary_name: Filename being announced. Used only for log clarity.
         sessions_path: Directory served by the HTTP server.
         lport: Listening port copied from ``payload.json``.
     """
-    del shell, binary_name
+    del binary_name
+    try:
+        c2_port = int((getattr(shell, "params", {}) or {}).get("c2_port", 0) or 0)
+    except (TypeError, ValueError):
+        c2_port = 0
+    requested = int(lport or 0)
+    if c2_port and requested == c2_port:
+        from modules.listener_manager import find_staging_port
+
+        requested = find_staging_port(requested + 1, avoid={c2_port})
+        print_warn(
+            f"Payload staging port {lport} is the C2 web UI port; serving on {requested} instead."
+        )
     subprocess.Popen(
-        ["python3", "-m", "http.server", str(lport), "--directory", sessions_path],
+        ["python3", "-m", "http.server", str(requested), "--directory", sessions_path],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
         start_new_session=True,

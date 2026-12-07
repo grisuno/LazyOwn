@@ -146,6 +146,43 @@ class TodoStore:
         """Return all steps."""
         return list(self.items)
 
+    def replace(self, items: list) -> list[dict]:
+        """Replace the whole todo list with a planner-authored plan.
+
+        The planner owns the serial attack chain and rewrites it across wakes,
+        mirroring LazyOwn's shared todolist. Entries may be plain strings or
+        ``{"text", "state"}`` mappings; ids are assigned in order.
+
+        Args:
+            items: Ordered todo entries from the planner tool.
+
+        Returns:
+            The persisted list of normalised todo items.
+        """
+        normalised: list[dict] = []
+        for raw in items or []:
+            if isinstance(raw, dict):
+                text = str(raw.get("text", "") or "").strip()
+                state = str(raw.get("state", "pending") or "pending").strip().lower()
+            else:
+                text = str(raw or "").strip()
+                state = "pending"
+            if not text:
+                continue
+            if state not in ("pending", "in_progress", "done"):
+                state = "pending"
+            normalised.append(
+                {
+                    "id": len(normalised) + 1,
+                    "text": text[:240],
+                    "state": state,
+                    "ts": _now(),
+                }
+            )
+        _save_json(self._path, {"items": normalised})
+        self.items = normalised
+        return list(self.items)
+
 
 class TaskStore:
     """Registry of tasks, goals, constraints, hints, scope, findings."""
@@ -339,6 +376,35 @@ class TaskStore:
         record["updated"] = _now()
         self._persist()
         return dict(state)
+
+    def set_intent_blocked_reason(self, task_id: str, intent_id: int, reason: str) -> dict:
+        """Record why one intent is blocked, without changing its state.
+
+        Args:
+            task_id: Owning task.
+            intent_id: Intent the reason applies to.
+            reason: Short reason token (for example ``llm_quota``).
+
+        Returns:
+            Updated ``{intent_id: reason}`` map; empty when the task is
+            unknown.
+        """
+        self._refresh()
+        record = self.get(task_id)
+        if record is None:
+            return {}
+        blocked = dict(record.get("intent_blocked") or {})
+        blocked[str(int(intent_id))] = str(reason or "")[:80]
+        record["intent_blocked"] = blocked
+        record["updated"] = _now()
+        self._persist()
+        return dict(blocked)
+
+    def intent_blocked_reason(self, task_id: str, intent_id: int) -> str:
+        """Return the recorded blocked reason of one intent (empty if none)."""
+        self._refresh()
+        record = self.get(task_id) or {}
+        return str((record.get("intent_blocked") or {}).get(str(int(intent_id)), ""))
 
     def set_skills(self, task_id: str, names: list[str], auto: bool | None = None) -> dict:
         """Pin skills for prompt injection and optionally toggle auto-match.

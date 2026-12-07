@@ -17,22 +17,17 @@ class EngineTaskMixin:
 
     def create_task(self, goal: str, description: str = "") -> dict:
         """Create task, decompose goals, register scope, return summary."""
-        from modules.lazy_loop import (
-            ActivityLog,
-            ExplorationGraph,
-            _payload_scope_items,
-            decompose_goals,
-            extract_constraint_items,
-            extract_scope_items,
-        )
+        from modules.lazy_loop import ActivityLog, ExplorationGraph, _payload_scope_items
+        from modules.loop.goal_agent import decompose_with_agent
 
         task = self.store.create(goal, description)
         graph = ExplorationGraph(task.task_id)
         ActivityLog(task.task_id).emit("engine", "decompose", f"decomposing goal into verifiable goals: {goal[:160]}")
-        for spec in decompose_goals(goal, description):
+        plan = decompose_with_agent(goal, description, store=self.store, task_id=task.task_id)
+        for spec in plan.goals:
             graph.add_node("goal", spec["text"], state="pending", meta={"vulnclass": spec["vulnclass"]})
         added = 0
-        for item in extract_scope_items(goal, description):
+        for item in plan.scope:
             try:
                 self.store.add_scope(task.task_id, item["kind"], item["value"], item["reason"])
                 try:
@@ -52,13 +47,13 @@ class EngineTaskMixin:
                 added += 1
             except (KeyError, ValueError):
                 continue
-        for item in extract_constraint_items(goal, description):
+        for item in plan.constraints:
             try:
                 self.store.add_constraint(task.task_id, item["type"], item["text"])
             except (KeyError, ValueError):
                 continue
         ActivityLog(task.task_id).emit(
-            "engine", "task", f"created: {goal[:200]} (scope={added}, goals={len(graph.list('goal'))})"
+            "engine", "task", f"created: {goal[:200]} (scope={added}, goals={len(graph.list('goal'))}, source={plan.source})"
         )
         self._sync_c2_board([task.task_id])
         return {"task_id": task.task_id, "goal": task.goal, "goals": len(graph.list("goal")), "scope": added}
@@ -359,16 +354,18 @@ class EngineTaskMixin:
             Dict with admitted flag; queued tasks carry active/cap counts.
         """
         from modules.lazy_loop import ActivityLog
+        from modules.loop.admission import AdmissionController
 
         cap = int(self.max_concurrent or 0)
-        if cap <= 0:
-            return {"admitted": True}
         active = self.store.active_count(exclude=task_id)
-        if active < cap:
-            return {"admitted": True, "active": active, "cap": cap}
+        decision = AdmissionController(cap=cap).decide(task_id, active)
+        if decision["admitted"]:
+            return decision
         self.store.enqueue(task_id)
-        ActivityLog(task_id).emit("engine", "admission", f"queued: {active}/{cap} task(s) running")
-        return {"admitted": False, "queued": True, "active": active, "cap": cap}
+        ActivityLog(task_id).emit(
+            "engine", "admission", f"queued: {active}/{cap} task(s) running"
+        )
+        return decision
 
     def _parts(self, task_id: str) -> tuple[ExplorationGraph, ActivityLog, TrafficLog, Guard]:
         """Build per-task collaborators."""

@@ -106,6 +106,7 @@ class TestMaybeStartC2:
 
         _allow_pytest_call(monkeypatch)
         monkeypatch.setattr(runner, "_c2_port_alive", lambda host, port: False)
+        monkeypatch.setattr(runner, "_c2_tcp_open", lambda host, port: False)
         monotonic_calls: list[float] = []
         real_monotonic = runner.time.monotonic
 
@@ -143,6 +144,7 @@ class TestMaybeStartC2:
             raise OSError("boom")
 
         monkeypatch.setattr(runner, "_c2_port_alive", lambda host, port: False)
+        monkeypatch.setattr(runner, "_c2_tcp_open", lambda host, port: False)
         monkeypatch.setattr(subprocess, "Popen", raising)
         assert runner._maybe_start_c2({"loop_c2_autostart": True, "lhost": "10.0.0.1"}) is False
 
@@ -227,3 +229,21 @@ class TestC2HealthProbe:
         monkeypatch.setattr(runner.http.client, "HTTPSConnection", _Connection)
         monkeypatch.setattr(runner.http.client, "HTTPConnection", _Connection)
         assert runner._c2_http_alive("10.0.0.1", 4444) is False
+
+
+class TestHostCandidates:
+    def test_loopback_always_probed(self, runner):
+        hosts = runner._c2_host_candidates({"c2_bind_address": "10.9.9.9", "lhost": "10.0.0.1"})
+        assert hosts[0] == "10.9.9.9"
+        assert "10.0.0.1" in hosts
+        assert "127.0.0.1" in hosts
+
+    def test_existing_loopback_c2_blocks_spawn_when_lhost_set(self, runner, monkeypatch):
+        spawned = []
+
+        _allow_pytest_call(monkeypatch)
+        monkeypatch.setattr(runner, "_c2_port_alive", lambda host, port: host == "127.0.0.1")
+        monkeypatch.setattr(subprocess, "Popen", lambda *args, **kwargs: spawned.append(args))
+        params = {"loop_c2_autostart": True, "lhost": "10.0.0.1", "c2_port": 4444}
+        assert runner._maybe_start_c2(params) is True
+        assert spawned == []

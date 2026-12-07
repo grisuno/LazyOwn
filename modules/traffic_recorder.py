@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from modules.security_sanitizers import sanitize_client_id
+from modules.traffic.blob_store import BlobIntegrityError, BlobStore
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,6 +66,19 @@ databases are migrated in place by :meth:`TrafficRecorder._ensure_fts`."""
 
 FTS_TEXT_LIMIT = 262144
 
+BLOB_SCHEMA = """
+CREATE TABLE IF NOT EXISTS exchange_blobs (
+  exchange_id TEXT NOT NULL,
+  part TEXT NOT NULL,
+  sha256 TEXT NOT NULL,
+  PRIMARY KEY (exchange_id, part)
+);
+CREATE INDEX IF NOT EXISTS idx_exblob_sha ON exchange_blobs(sha256);
+"""
+"""Blob reference index: one row per recorded body part, so garbage
+collection can tell whether a spilled blob is still referenced by another
+exchange before deleting it (content-addressed bodies are shared)."""
+
 MAX_BODY_BYTES = CONFIG.max_body_bytes
 
 RECORDER_BUSY_TIMEOUT_SEC = 2.0
@@ -103,6 +117,7 @@ class TrafficRecorder:
         (self.base_dir / "bodies").mkdir(parents=True, exist_ok=True)
         self._db_path = self.base_dir / "index.sqlite"
         self._lock = threading.Lock()
+        self.blobs = BlobStore(self.base_dir / "blobs")
         self._fts = False
         with sqlite3.connect(str(self._db_path)) as conn:
             conn.executescript(INDEX_SCHEMA)
@@ -116,6 +131,7 @@ class TrafficRecorder:
                 self._fts = True
             except sqlite3.OperationalError:
                 self._fts = False
+            conn.executescript(BLOB_SCHEMA)
 
     def _migrate_fts(self, conn: sqlite3.Connection) -> None:
         """Upgrade a pre-trigram ``bodies_fts`` table in place.
@@ -145,6 +161,29 @@ class TrafficRecorder:
         conn = sqlite3.connect(str(self._db_path), timeout=RECORDER_BUSY_TIMEOUT_SEC)
         conn.row_factory = sqlite3.Row
         return conn
+
+    def _record_blob_refs(self, conn: sqlite3.Connection, exchange_id: str, *refs) -> None:
+        """Index the blob digests an exchange references.
+
+        The garbage collector uses this index to know whether a spilled
+        content-addressed body is still shared before deleting it. Bodies
+        without a ``sha256`` (legacy inline payloads) index nothing.
+
+        Args:
+            conn: Open index connection inside the exchange transaction.
+            exchange_id: Exchange that owns the body.
+            *refs: Ordered references (``req_ref``, ``resp_ref``).
+        """
+        for part, ref in zip(("req", "resp"), refs, strict=False):
+            if not isinstance(ref, dict):
+                continue
+            sha = str(ref.get("sha256", "") or "").strip().lower()
+            if not sha:
+                continue
+            conn.execute(
+                "INSERT OR REPLACE INTO exchange_blobs (exchange_id, part, sha256) VALUES (?,?,?)",
+                (exchange_id, part, sha),
+            )
 
     def record(
         self,
@@ -193,9 +232,10 @@ class TrafficRecorder:
         resp = bytes(resp_body or b"")[:MAX_BODY_BYTES]
         body_path = self.base_dir / "bodies" / f"{exchange_id}.json"
         payload = {
+            "version": 2,
             "req_head": f"{safe_method} {safe_url}",
-            "req_body": req.decode("utf-8", "replace"),
-            "resp_body": resp.decode("utf-8", "replace"),
+            "req_ref": self.blobs.put(req),
+            "resp_ref": self.blobs.put(resp),
             "status": int(status),
             "scheme": str(scheme or parsed.scheme)[:16],
             "host": resolved_host,
@@ -228,6 +268,7 @@ class TrafficRecorder:
                         str(task or "")[:64],
                     ),
                 )
+                self._record_blob_refs(conn, exchange_id, payload["req_ref"], payload["resp_ref"])
         self._index_fts(exchange_id, req, resp)
         return Exchange(
             exchange_id=exchange_id,
@@ -283,6 +324,27 @@ class TrafficRecorder:
             rows = conn.execute(query, params).fetchall()
         return [dict(r) for r in rows]
 
+    def _resolve_payload(self, payload: dict) -> dict:
+        """Materialise v2 blob references into ``req_body``/``resp_body``.
+
+        Args:
+            payload: Stored body document (v1 inline or v2 blob references).
+
+        Returns:
+            The document with textual ``req_body`` and ``resp_body`` fields.
+        """
+        resolved = dict(payload or {})
+        for part in ("req", "resp"):
+            key = f"{part}_body"
+            if key in resolved:
+                continue
+            ref = resolved.get(f"{part}_ref")
+            if not isinstance(ref, dict) and not isinstance(ref, str):
+                resolved[key] = ""
+                continue
+            resolved[key] = self.blobs.get(ref).decode("utf-8", "replace")
+        return resolved
+
     def get_body(self, exchange_id: str) -> dict:
         """Load the stored body document for one exchange."""
         safe_id = sanitize_client_id(exchange_id)
@@ -290,7 +352,7 @@ class TrafficRecorder:
         allowed = (self.base_dir / "bodies").resolve()
         if allowed not in candidate.parents:
             raise PermissionError("Path traversal blocked.")
-        return json.loads(candidate.read_text(encoding="utf-8"))
+        return self._resolve_payload(json.loads(candidate.read_text(encoding="utf-8")))
 
     def read_body(self, exchange_id: str, part: str = "resp", offset: int = 0, length: int = 8192) -> dict:
         """Read one body in ranges like a blob store.
@@ -371,8 +433,8 @@ class TrafficRecorder:
         indexed = 0
         for row in rows:
             try:
-                payload = json.loads(Path(str(row["path"])).read_text(encoding="utf-8"))
-            except (OSError, ValueError):
+                payload = self._resolve_payload(json.loads(Path(str(row["path"])).read_text(encoding="utf-8")))
+            except (OSError, ValueError, KeyError, BlobIntegrityError):
                 continue
             self._index_fts(
                 str(row["id"]),
@@ -440,8 +502,8 @@ class TrafficRecorder:
             ).fetchall()
         for row in rows:
             try:
-                payload = json.loads(Path(str(row["path"])).read_text(encoding="utf-8"))
-            except (OSError, ValueError):
+                payload = self._resolve_payload(json.loads(Path(str(row["path"])).read_text(encoding="utf-8")))
+            except (OSError, ValueError, KeyError, BlobIntegrityError):
                 continue
             blob = (str(payload.get("req_body", "")) + "\n" + str(payload.get("resp_body", ""))).lower()
             if lowered in blob:
@@ -499,6 +561,22 @@ class TrafficRecorder:
                     continue
                 archive.write(resolved, f"bodies/{resolved.name}")
                 written += 1
+            for row in rows:
+                body_path = Path(str(row.get("path", "")))
+                try:
+                    payload = json.loads(body_path.read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    continue
+                for ref in (payload.get("req_ref"), payload.get("resp_ref")):
+                    if not isinstance(ref, dict) or not ref.get("path"):
+                        continue
+                    blob_path = (self.blobs.root / str(ref["path"])).resolve()
+                    try:
+                        blob_path.relative_to(self.blobs.root.resolve())
+                    except ValueError:
+                        continue
+                    if blob_path.exists():
+                        archive.write(blob_path, f"blobs/{ref['path']}")
         return {"exported": len(rows), "bodies": written, "path": str(target)}
 
     def import_archive(self, path: str | Path) -> dict:
@@ -530,6 +608,18 @@ class TrafficRecorder:
                 if body_name in names:
                     body_path.write_bytes(archive.read(body_name))
                     bodies += 1
+                try:
+                    raw_payload = json.loads(body_path.read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    raw_payload = {}
+                for blob_name in [name for name in names if name.startswith("blobs/")]:
+                    blob_path = (self.base_dir / blob_name).resolve()
+                    try:
+                        blob_path.relative_to(self.base_dir.resolve())
+                    except ValueError:
+                        continue
+                    blob_path.parent.mkdir(parents=True, exist_ok=True)
+                    blob_path.write_bytes(archive.read(blob_name))
                 with self._lock:
                     with self._connect() as conn:
                         conn.execute(
@@ -552,9 +642,15 @@ class TrafficRecorder:
                                 str(row.get("task", "")),
                             ),
                         )
+                        self._record_blob_refs(
+                            conn,
+                            exchange_id,
+                            raw_payload.get("req_ref"),
+                            raw_payload.get("resp_ref"),
+                        )
                 try:
-                    payload = json.loads(body_path.read_text(encoding="utf-8"))
-                except (OSError, ValueError):
+                    payload = self._resolve_payload(json.loads(body_path.read_text(encoding="utf-8")))
+                except (OSError, ValueError, KeyError, BlobIntegrityError):
                     payload = {}
                 self._index_fts(
                     exchange_id, str(payload.get("req_body", "")).encode(), str(payload.get("resp_body", "")).encode()
@@ -598,6 +694,11 @@ class TrafficRecorder:
     def gc(self, older_than_sec: float = 0.0, max_rows: int = GC_MAX_ROWS_PER_SWEEP) -> dict:
         """Delete exchanges older than a cut-off with their bodies and index rows.
 
+        Content-addressed blobs referenced only by the removed exchanges are
+        deleted too; a blob still referenced by any remaining exchange (shared
+        identical body) is kept. Legacy inline bodies carry no blob reference
+        and index nothing.
+
         The sweep is bounded: at most ``max_rows`` exchanges are removed per
         call so a large backlog (hundreds of thousands of exchanges) cannot
         block the writer or the loop round for minutes. Repeated sweeps drain
@@ -617,38 +718,68 @@ class TrafficRecorder:
         cap = max(1, int(max_rows or GC_MAX_ROWS_PER_SWEEP))
         cutoff = int(time.time() - age)
         removed = 0
+        blobs_removed = 0
         with self._lock:
+            candidates: set[str] = set()
+            referenced: set[str] = set()
             with self._connect() as conn:
                 rows = conn.execute(
                     "SELECT id, path FROM exchanges WHERE ts < ? ORDER BY ts LIMIT ?",
                     (cutoff, cap),
                 ).fetchall()
                 for row in rows:
+                    body_path = Path(str(row["path"]))
                     try:
-                        Path(str(row["path"])).unlink()
+                        payload = json.loads(body_path.read_text(encoding="utf-8"))
+                    except (OSError, ValueError):
+                        payload = {}
+                    for ref in (payload.get("req_ref"), payload.get("resp_ref")):
+                        if isinstance(ref, dict):
+                            sha = str(ref.get("sha256", "") or "").strip().lower()
+                            if sha:
+                                candidates.add(sha)
+                    try:
+                        body_path.unlink()
                     except OSError:
                         pass
                 removed = len(rows)
                 if rows:
+                    placeholders = ", ".join("?" for _ in rows)
+                    ids = tuple(str(row["id"]) for row in rows)
                     conn.execute(
-                        f"DELETE FROM exchanges WHERE id IN ({', '.join('?' for _ in rows)})",
-                        tuple(str(row["id"]) for row in rows),
+                        f"DELETE FROM exchange_blobs WHERE exchange_id IN ({placeholders})",
+                        ids,
+                    )
+                    conn.execute(
+                        f"DELETE FROM exchanges WHERE id IN ({placeholders})",
+                        ids,
                     )
                     if self._fts:
                         try:
                             conn.execute(
-                                f"DELETE FROM bodies_fts WHERE exchange_id IN ({', '.join('?' for _ in rows)})",
-                                tuple(str(row["id"]) for row in rows),
+                                f"DELETE FROM bodies_fts WHERE exchange_id IN ({placeholders})",
+                                ids,
                             )
                         except sqlite3.OperationalError as exc:
                             if "no such table" in str(exc).lower():
                                 self._fts = False
                             else:
                                 raise
+                if candidates:
+                    placeholders = ", ".join("?" for _ in candidates)
+                    for row in conn.execute(
+                        f"SELECT DISTINCT sha256 FROM exchange_blobs WHERE sha256 IN ({placeholders})",
+                        tuple(candidates),
+                    ).fetchall():
+                        referenced.add(str(row["sha256"]))
+            for sha in candidates - referenced:
+                if self.blobs.delete(sha):
+                    blobs_removed += 1
             with self._connect() as conn:
                 remaining = conn.execute("SELECT COUNT(*) FROM exchanges WHERE ts < ?", (cutoff,)).fetchone()
         return {
             "removed": removed,
+            "blobs_removed": blobs_removed,
             "backlog": int(remaining[0] if remaining else 0),
             "capped": removed >= cap,
         }

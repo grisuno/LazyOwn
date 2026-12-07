@@ -49,6 +49,16 @@ class TestResolveOrigins:
         assert "https://127.0.0.1" in origins
         assert "http://127.0.0.1" in origins
 
+    def test_dev_fallback_includes_local_interface_addresses(self, monkeypatch) -> None:
+        monkeypatch.setattr(
+            "lazyc2.security.cors._local_interface_addresses",
+            lambda: ["192.168.122.1"],
+        )
+        policy = CorsPolicy(env="DEV", lhost="172.17.0.1", allowed_origins="", c2_port=4444)
+        origins = policy.origins_for_socketio()
+        assert "https://192.168.122.1:4444" in origins
+        assert policy.is_allowed("https://192.168.122.1:4444") is True
+
     def test_csv_is_split_and_trimmed(self) -> None:
         policy = CorsPolicy(
             env="PROD",

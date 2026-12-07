@@ -49,6 +49,14 @@ SALT_FILE: str = ".auto_crypto_salt"
 LOCK_FILE: str = ".auto_crypto.lock"
 ENCRYPTED_SUFFIX: str = ".encrypted"
 DEFAULT_SESSIONS_DIR: str = "sessions"
+AUTO_CRYPTO_LOCK_TIMEOUT_SEC: float = 20.0
+"""Bounded wait for the session lock.
+
+A stale or wedged holder (for example a pane blocked in a keyring lookup)
+must never hang every shell in an orchestrator that starts several at
+once. When the lock cannot be taken within this bound, the pass is
+skipped with a warning instead of blocking the process forever.
+"""
 
 
 class AutoCryptoSaltError(RuntimeError):
@@ -168,8 +176,15 @@ class AutoCryptoEngine:
         password = self._get_password()
         if not password:
             return False
-        with file_lock(Path(self._config.sessions_dir) / LOCK_FILE):
-            return self._encrypt_pass(password)
+        try:
+            with file_lock(Path(self._config.sessions_dir) / LOCK_FILE, timeout=AUTO_CRYPTO_LOCK_TIMEOUT_SEC):
+                return self._encrypt_pass(password)
+        except TimeoutError:
+            _log.warning(
+                "auto_crypto: session lock busy for %.0fs; skipping encryption this run",
+                AUTO_CRYPTO_LOCK_TIMEOUT_SEC,
+            )
+            return False
 
     def _encrypt_pass(self, password: str) -> bool:
         """Run one encrypt pass while the session lock is held.
@@ -238,8 +253,15 @@ class AutoCryptoEngine:
         password = self._get_password()
         if not password:
             return False
-        with file_lock(Path(self._config.sessions_dir) / LOCK_FILE):
-            return self._decrypt_pass(password)
+        try:
+            with file_lock(Path(self._config.sessions_dir) / LOCK_FILE, timeout=AUTO_CRYPTO_LOCK_TIMEOUT_SEC):
+                return self._decrypt_pass(password)
+        except TimeoutError:
+            _log.warning(
+                "auto_crypto: session lock busy for %.0fs; skipping decryption this run",
+                AUTO_CRYPTO_LOCK_TIMEOUT_SEC,
+            )
+            return False
 
     def _decrypt_pass(self, password: str) -> bool:
         """Run one decrypt pass while the session lock is held.

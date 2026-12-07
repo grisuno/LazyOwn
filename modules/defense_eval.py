@@ -8,8 +8,7 @@ matches, no control event matches, and no referenced field was absent
 or of an incompatible type. Nothing here touches the network, executes
 commands or deploys rules to a SIEM.
 
-Adapted from the ARTEX ``defenseeval`` engine (AGPL-3.0), which is in
-turn inspired by the original ARTEX project.
+Adapted from an upstream detection-evaluation engine (AGPL-3.0).
 """
 
 from __future__ import annotations

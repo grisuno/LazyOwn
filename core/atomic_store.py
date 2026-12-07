@@ -22,12 +22,14 @@ import json
 import logging
 import os
 import threading
+import time
 from collections.abc import Callable
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
 _DIRECTORY_MODE = 0o700
+_FLOCK_POLL_INTERVAL_SEC = 0.05
 _tmp_counter = itertools.count()
 
 
@@ -83,7 +85,7 @@ def write_text_atomic(path: Path, text: str) -> None:
 
 
 @contextmanager
-def file_lock(path: Path):
+def file_lock(path: Path, timeout: float | None = None):
     """Hold a cross-process advisory lock for the duration of the block.
 
     The lock is an ``flock`` on ``<path>.lock``; it serialises writers in
@@ -93,15 +95,37 @@ def file_lock(path: Path):
 
     Args:
         path: The file whose sidecar lock is taken.
+        timeout: Optional seconds to wait for the lock. ``None`` blocks
+            forever (legacy behaviour). When set, an unavailable lock
+            raises :class:`TimeoutError` instead of wedging the process;
+            callers that must not hang (session boot) pass a bound so a
+            stale holder cannot block every shell in the fleet.
+
+    Raises:
+        TimeoutError: When ``timeout`` is set and the lock stays busy.
     """
     _ensure_parent(path)
     lock_path = path.with_name(f".{path.name}.lock")
     handle = None
+    acquired = False
     try:
         import fcntl
 
         handle = open(lock_path, "w")
-        fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+        if timeout is None:
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+            acquired = True
+        else:
+            deadline = time.monotonic() + max(0.0, float(timeout))
+            while True:
+                try:
+                    fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    acquired = True
+                    break
+                except BlockingIOError:
+                    if time.monotonic() >= deadline:
+                        break
+                    time.sleep(_FLOCK_POLL_INTERVAL_SEC)
     except (OSError, ImportError):
         if handle is not None:
             try:
@@ -109,6 +133,12 @@ def file_lock(path: Path):
             except OSError:
                 pass
             handle = None
+    if timeout is not None and handle is not None and not acquired:
+        try:
+            handle.close()
+        finally:
+            handle = None
+        raise TimeoutError(f"timed out after {float(timeout):.1f}s waiting for lock {lock_path}")
     try:
         yield
     finally:

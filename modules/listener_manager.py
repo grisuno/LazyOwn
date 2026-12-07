@@ -177,6 +177,49 @@ def _resolve_listener_bind_address(payload: dict[str, Any] | None, port: int | N
     return _LOOPBACK_BIND_ADDRESS
 
 
+def find_staging_port(preferred: int, avoid: set[int] | None = None, attempts: int = 50) -> int:
+    """Return a bindable port for a payload file server.
+
+    The ``www`` command and the privesc staging step serve ``sessions/``
+    over HTTP. They must never take the C2 web UI port: a detached file
+    server on ``c2_port`` outlives the shell and makes the next C2 boot
+    fail to bind. This picks ``preferred`` when it is free and not
+    avoided, otherwise the next free port, then an ephemeral one.
+
+    Args:
+        preferred: Requested port (usually ``payload.json:lport``).
+        avoid: Ports that must never be used (usually ``c2_port``).
+        attempts: Consecutive ports to probe after ``preferred``.
+
+    Returns:
+        A TCP port that can be bound on loopback.
+    """
+    avoided: set[int] = set()
+    for port in avoid or set():
+        try:
+            avoided.add(int(port))
+        except (TypeError, ValueError):
+            continue
+    try:
+        start = int(preferred or 0)
+    except (TypeError, ValueError):
+        start = 0
+    candidates = [start] if start > 0 else []
+    candidates.extend(range(start + 1, start + max(1, int(attempts)) + 1))
+    for candidate in candidates:
+        if candidate in avoided:
+            continue
+        bindable, _ = _probe_listener_bind(_LOOPBACK_BIND_ADDRESS, candidate)
+        if bindable:
+            return candidate
+    probe = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        probe.bind((_LOOPBACK_BIND_ADDRESS, 0))
+        return int(probe.getsockname()[1])
+    finally:
+        probe.close()
+
+
 @dataclass
 class Listener:
     """A single C2 listener endpoint."""

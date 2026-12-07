@@ -2302,7 +2302,7 @@ class LazyCommandSet(LazyOwnCommandSet):
 
     @cmd2.with_category(ai_category)
     def do_lazy_trigger(self, line):
-        """Scheduler triggers: list|add <kind> [every_sec]|remove <id>|on <id>|off <id>|seed|policy|addons|sync. Usage: lazy_trigger ... [--task T]"""
+        """Scheduler triggers: list|add <kind> [every_sec]|remove <id>|on <id>|off <id>|seed|policy|addons|sync. Usage: lazy_trigger add <kind> [every_sec] [--agent ROLE] [--message TEXT] [--tools a,b] [--action fact|hint|intent] [--task T]; list|remove|on|off|seed|policy|addons|sync [--task T]"""
         args = shlex.split(line) if line.strip() else []
         task_id = self._task_id(args)
         if not args:
@@ -2323,8 +2323,18 @@ class LazyCommandSet(LazyOwnCommandSet):
                 every = float(rest[1]) if len(rest) > 1 else 0.0
             except ValueError:
                 pass
-            item = table.add(rest[0], every_sec=every)
-            print_msg(f"[+] trigger [{item['id']}] kind={item['kind']} (fires inside lazy_loop rounds).")
+            item = table.add(
+                rest[0],
+                every_sec=every,
+                agent=extract_flag(args, "--agent") or "",
+                message=extract_flag(args, "--message") or "",
+                tools=extract_flag(args, "--tools") or "",
+                action=extract_flag(args, "--action") or "fact",
+            )
+            detail = f" kind={item['kind']}"
+            if item.get("agent"):
+                detail += f" agent={item['agent']} action={item.get('action', 'fact')}"
+            print_msg(f"[+] trigger [{item['id']}]{detail} (fires inside lazy_loop rounds).")
         elif args[0] == "remove" and len(args) >= 2:
             print_msg("[+] removed." if table.remove(int(args[1])) else "[-] unknown trigger.")
         elif args[0] in ("on", "off") and len(args) >= 2:

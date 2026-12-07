@@ -6,7 +6,9 @@ C2 web layer and its Socket.IO transport are willing to serve.
 Invariants:
 
 1. The wildcard ``"*"`` is never permitted; an empty allowlist is allowed
-   only when ``env != "PROD"`` and falls back to ``https://{lhost}``.
+   only when ``env != "PROD"`` and falls back to the loopback aliases,
+   ``lhost`` and every local interface address (so browsing the C2 at
+   ``https://<lan-ip>:<c2_port>`` keeps the xterm.js socket alive).
 2. CSV strings are split on comma, trimmed, and empty tokens skipped.
 3. ``"*"`` tokens inside a CSV are silently dropped (defence in depth).
 4. ``is_allowed(origin)`` matches by ``scheme://hostname[:port]`` so the
@@ -28,6 +30,7 @@ Config keys owned:
 
 from __future__ import annotations
 
+import socket
 from collections.abc import Iterable
 from urllib.parse import urlsplit
 
@@ -188,10 +191,43 @@ class CorsPolicy:
         for extra in ("127.0.0.1", "localhost"):
             if extra not in aliases:
                 aliases.append(extra)
+        for address in _local_interface_addresses():
+            if address not in aliases:
+                aliases.append(address)
         return [f"http://{alias}" for alias in aliases] + [f"https://{alias}" for alias in aliases]
 
     def _dev_fallback(self) -> list[str]:
         return list(self._dev_fallback_origins())
+
+
+def _local_interface_addresses() -> list[str]:
+    """Return the IPv4 addresses bound to this host's network interfaces.
+
+    The DEV fallback needs these so a browser pointed at the C2 through a
+    LAN, Docker or libvirt bridge address is still accepted by the
+    Socket.IO origin check (the operator rarely browses ``lhost`` itself).
+
+    Returns:
+        A de-duplicated list of IPv4 literals; empty when discovery fails.
+    """
+    addresses: list[str] = []
+    try:
+        import psutil
+
+        for interface in psutil.net_if_addrs().values():
+            for entry in interface:
+                if entry.family == socket.AF_INET and entry.address:
+                    if entry.address not in addresses:
+                        addresses.append(entry.address)
+    except Exception:
+        addresses = []
+    if not addresses:
+        try:
+            _, _, host_addresses = socket.gethostbyname_ex(socket.gethostname())
+            addresses = [address for address in host_addresses if address]
+        except Exception:
+            addresses = []
+    return addresses
 
 
 def _origin_matches(allowed: str, candidate: str) -> bool:

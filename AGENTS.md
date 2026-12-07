@@ -312,7 +312,7 @@ decrypt of the ``world_model.json.encrypted`` sibling). Beacon history is owned 
 
 ### `modules/chain_approval.py` — C2 human-in-the-loop approval gate (v4)
 
-**Contract:** ARTEX intercept doctrine, adapted. `PendingStore` holds pending
+**Contract:** LazyOwn intercept doctrine, adapted. `PendingStore` holds pending
 `confirm`-step requests in `sessions/chain_pending.json` (id, chain, step_id,
 command + SHA-256 fingerprint, deadline, status pending/approved/denied/expired)
 and appends every transition to the audit trail `sessions/chain_audit.jsonl`.
@@ -396,7 +396,7 @@ scope or tasks. Surfaces: `lazy_commander [--minutes N] [--slices N]
 [--workers N]`, `LazyCommander(board_fn, complete_fn, work_fn,
 pause_fn, clock, sleep)`. Tests: `tests/test_lazy_commander.py`.
 
-### `modules/loop/` — Loop substrate contracts (ARTEX parity, v6)
+### `modules/loop/` — Loop substrate contracts (upstream-loop parity, v6)
 
 One SQLite WAL file (`sessions/db/loop_state.db`, gitignored) and five
 one-contract modules the god class delegates to (composition over

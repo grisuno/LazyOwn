@@ -80,14 +80,51 @@ def max_iterations() -> int:
     return max(2, min(16, value))
 
 
+def _member_backend(member: dict) -> str:
+    """Return the backend identifier of one pool member."""
+    return str((member or {}).get("model", "") or "").partition(":")[0].strip().lower()
+
+
+def _cloud_key_configured(backend: str) -> bool:
+    """Return whether a cloud backend has a non-empty API key.
+
+    Prevents the agentic path from spending a round on a guaranteed 401
+    (the reported ``Invalid API Key`` from a paid leg) when a local leg is
+    available; an invalid-but-present key can only be known by calling.
+    """
+    if backend not in ("groq", "openai", "deepseek", "opencode"):
+        return True
+    try:
+        from modules.llm_factory import _resolve_api_key_for_backend
+
+        return bool(_resolve_api_key_for_backend(backend))
+    except Exception:
+        pass
+    try:
+        from core.config import load_payload
+
+        payload = load_payload() or {}
+    except Exception:
+        return True
+    key = {
+        "groq": "api_key",
+        "openai": "openai_api_key",
+        "deepseek": "deepseek_api_key",
+        "opencode": "opencode_api_key",
+    }.get(backend, "")
+    return bool(str(payload.get(key, "") or "").strip())
+
+
 def resolve_agentic_model(exclude: set[str] | None = None):
     """Return a raw tool-calling backend for the best pool member, or None.
 
-    Members are tried by priority; only the openai-compatible legs can
-    speak function calling here. Ollama/Anthropic/toposwarm members are
-    skipped so the loop degrades to the deterministic path instead of
-    erroring mid-intent. ``exclude`` holds model names already tried
-    this intent so a failing member cannot pin the whole attempt.
+    The configured ``llm_backend`` goes first (usually the local llama.cpp
+    server), then members by priority. Only openai-compatible legs with a
+    real client qualify; a cloud leg with no configured key is skipped
+    instead of burning a round on a guaranteed 401. Ollama/Anthropic/
+    toposwarm members are skipped so the loop degrades cleanly.
+    ``exclude`` holds model names already tried this intent so a failing
+    member cannot pin the whole attempt.
     """
     try:
         from modules.lazy_loop import LlmPool
@@ -96,14 +133,26 @@ def resolve_agentic_model(exclude: set[str] | None = None):
         members = LlmPool().members()
     except Exception:
         return None
+    try:
+        from core.config import load_payload
+
+        preferred = str((load_payload() or {}).get("llm_backend", "") or "").strip().lower()
+    except Exception:
+        preferred = ""
     skipped = {str(name) for name in (exclude or set())}
-    ordered = sorted(members, key=lambda member: -int(member.get("priority", 0)))
+    ordered = sorted(
+        members,
+        key=lambda member: (0 if preferred and _member_backend(member) == preferred else 1, -int(member.get("priority", 0))),
+    )
     for member in ordered:
         spec = str(member.get("model", "") or "")
         backend, _, name = spec.partition(":")
+        backend = backend.strip().lower()
         if backend not in CLIENT_BACKENDS or not name:
             continue
         if name in skipped or spec in skipped:
+            continue
+        if not _cloud_key_configured(backend):
             continue
         try:
             raw = get_llm_backend_raw(backend=backend)

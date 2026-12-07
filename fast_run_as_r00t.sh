@@ -184,6 +184,28 @@ kill_stale_c2() {
     fi
 }
 
+# ── Stale LazyOwn pane cleanup ────────────────────────────────────────────────
+# Panes from a previous run keep the auto-crypto flock and the tmux layout
+# alive, so a fresh shell blocks in session decryption and never reaches its
+# command. Kill only "-c" shells whose working directory is THIS install (an
+# interactive ./run is left untouched), then drop the stale tmux session so a
+# new one starts clean.
+kill_stale_lazyown() {
+    local pid cwd
+    for pid in $(pgrep -f "lazyown\.py -c" 2>/dev/null); do
+        cwd=$(readlink "/proc/${pid}/cwd" 2>/dev/null)
+        if [[ "$cwd" == "$PWD" ]]; then
+            kill "$pid" 2>/dev/null || true
+            log "Killed stale LazyOwn pane (pid ${pid})."
+        fi
+    done
+    sleep 1
+    if tmux has-session -t "$SESSION" 2>/dev/null; then
+        tmux kill-session -t "$SESSION" 2>/dev/null || true
+        log "Killed stale tmux session '$SESSION'."
+    fi
+}
+
 # ── Entry point ───────────────────────────────────────────────────────────────
 ensure_gum
 log "Start the OPSEC."
@@ -200,6 +222,7 @@ log "Checking sudo."
 check_sudo
 
 kill_stale_c2 "$C2_PORT"
+kill_stale_lazyown
 
 python3 scripts/key.py
 log "Start the session."

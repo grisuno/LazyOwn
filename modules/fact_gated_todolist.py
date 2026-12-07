@@ -1,6 +1,6 @@
 """Fact-gated todolist: dispatch an intent only when its prerequisite facts exist.
 
-ARTEX keeps a persistent todolist whose next item is dispatched only once the
+The LazyOwn loop keeps a persistent todolist whose next item is dispatched only once the
 facts it depends on are present, so a campaign walks injection -> creds ->
 lateral -> privesc without getting ahead of its own evidence. LazyOwn already
 has the dual graph (the global :class:`AssetGraph` and the per-task

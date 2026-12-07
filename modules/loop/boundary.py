@@ -1,6 +1,6 @@
 """Untrusted-data boundary for every LLM-bound surface of the loop.
 
-Ports the ARTEX anti-injection boundary: tool-result blocks carry a
+Implements the LazyOwn anti-injection boundary: tool-result blocks carry a
 per-instance nonce marker pair, and a code-owned tail (never editable
 by model output) restates the boundary rule after every untrusted
 block. The leakage check verifies that each marker appears exactly

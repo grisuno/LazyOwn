@@ -89,6 +89,109 @@ def prune_hint_fingerprints(store: dict, now: float, ttl: float = HINT_REPEAT_TT
     return fresh
 
 
+def _tool_filter(item: dict) -> set[str]:
+    """Return the lowercase tool-name filter of one toolcall trigger.
+
+    The names come from ``tool_names`` (preferred), the legacy ``arg``
+    field or, for a ``toolcall`` trigger, the shared ``tools`` field - all
+    as a comma-separated list. An empty set means "any tool".
+
+    Args:
+        item: Stored trigger row.
+
+    Returns:
+        Set of lowercase tool names.
+    """
+    raw = item.get("tool_names") or item.get("arg") or []
+    if not raw and str(item.get("kind", "")) == "toolcall":
+        raw = item.get("tools") or []
+    if isinstance(raw, str):
+        raw = [part.strip() for part in raw.split(",") if part.strip()]
+    return {str(name).strip().lower() for name in raw if str(name).strip()}
+
+
+def _tool_call_rows(records: Sequence[dict], wanted: set[str]) -> list[dict]:
+    """Extract tool-call rows from activity records.
+
+    Two activity shapes count as a tool call: the shell guard row
+    (``kind=tool``, text ``[action] command``) and the agentic tool row
+    (``kind=agent-tool``, text ``name: result``). The matching ``result``
+    row that follows a shell call is attached as its captured output.
+
+    Args:
+        records: New activity records since the trigger watermark.
+        wanted: Lowercase tool-name allowlist; empty means any tool.
+
+    Returns:
+        Rows with ``tool``, ``input``, ``output``, ``intent``,
+        ``tool_use_id`` and ``ts``, capped upstream by the caller.
+    """
+    rows: list[dict] = []
+    for index, record in enumerate(records or []):
+        kind = str(record.get("kind", ""))
+        text = str(record.get("text", ""))
+        if kind == "tool":
+            name = "bash"
+            tool_input = text.split("] ", 1)[1] if "] " in text else text
+        elif kind == "agent-tool":
+            name = text.split(":", 1)[0].strip().lower() or "agent-tool"
+            tool_input = text
+        else:
+            continue
+        if wanted and name not in wanted and "agent-tool" not in wanted:
+            continue
+        output = ""
+        intent = int(record.get("intent_id", 0) or 0)
+        for follow in (records or [])[index + 1 : index + 4]:
+            if str(follow.get("kind", "")) == "result" and int(follow.get("intent_id", 0) or 0) == intent:
+                output = str(follow.get("text", ""))[:1000]
+                break
+        rows.append(
+            {
+                "tool": name,
+                "input": str(tool_input or "")[:1000],
+                "output": output,
+                "intent": intent,
+                "tool_use_id": str(record.get("tool_use_id", "") or ""),
+                "ts": float(record.get("ts", 0.0) or 0.0),
+            }
+        )
+    return rows
+
+
+def _run_fields(agent: str, message: str, tools: list[str] | str | None, action: str) -> dict:
+    """Normalise the optional triggered-agent fields of one trigger.
+
+    Args:
+        agent: Specialist role; empty keeps the planner-only path.
+        message: Operator instruction for the specialist.
+        tools: Tool-name allowlist as a list or comma-separated string.
+        action: Node kind the reply is written back as.
+
+    Returns:
+        Mapping with only the non-default run fields, so a planner-only
+        trigger keeps its legacy shape on disk.
+    """
+    out: dict = {}
+    agent = str(agent or "").strip()
+    if agent:
+        out["agent"] = agent[:80]
+    message = str(message or "").strip()
+    if message:
+        out["message"] = message[:2000]
+    if isinstance(tools, str):
+        tools = [part.strip() for part in tools.split(",") if part.strip()]
+    tool_list = [str(name).strip() for name in (tools or []) if str(name).strip()]
+    if tool_list:
+        out["tools"] = tool_list[:20]
+    action = str(action or "fact").strip().lower()
+    if action not in ("fact", "hint", "intent"):
+        action = "fact"
+    if action != "fact":
+        out["action"] = action
+    return out
+
+
 def _core():
     """Import the loop core lazily to keep this module cycle-free."""
     import modules.lazy_loop as core
@@ -109,8 +212,36 @@ class TriggerStore:
         """Load trigger payload."""
         return _core()._load_json(self._path, {"seq": 0, "items": []})
 
-    def add(self, kind: str, arg: str = "", every_sec: float = 0.0) -> dict:
-        """Register a trigger; interval needs every_sec, events fire on new rows."""
+    def add(
+        self,
+        kind: str,
+        arg: str = "",
+        every_sec: float = 0.0,
+        agent: str = "",
+        message: str = "",
+        tools: list[str] | str | None = None,
+        action: str = "fact",
+    ) -> dict:
+        """Register a trigger; interval needs every_sec, events fire on new rows.
+
+        A trigger that declares ``agent`` becomes an event-driven
+        specialist run (see ``modules.loop.triggered_agent``): the fired
+        row carries the agent role, its operator message, the optional
+        tool allowlist and the node kind the reply is written back as.
+        Triggers without an agent stay planner-only hints.
+
+        Args:
+            kind: Trigger kind from ``TRIGGER_KINDS``.
+            arg: Optional free argument (message fallback).
+            every_sec: Interval for the ``interval`` kind.
+            agent: Specialist role; empty keeps the planner-only path.
+            message: Operator instruction handed to the specialist.
+            tools: Optional tool-name allowlist (list or comma string).
+            action: ``fact`` (default), ``hint`` or ``intent``.
+
+        Returns:
+            The stored trigger item.
+        """
         from modules.trigger_policy import TRIGGER_POLICY
 
         core = _core()
@@ -127,6 +258,8 @@ class TriggerStore:
             "watermark": 0,
             "enabled": True,
         }
+        run_spec = _run_fields(agent, message, tools, action)
+        item.update(run_spec)
         payload.setdefault("items", []).append(item)
         core._save_json(self._path, payload)
         return item
@@ -143,14 +276,18 @@ class TriggerStore:
         core = _core()
         payload = self._load()
         items = list(payload.get("items", []))
-        existing = {(str(i.get("kind", "")), str(i.get("arg", "")), str(i.get("task_id", ""))) for i in items}
+        existing = {
+            (str(i.get("kind", "")), str(i.get("arg", "")), str(i.get("agent", "")), str(i.get("task_id", "")))
+            for i in items
+        }
         added: list[dict] = []
         for seed in seeds:
             kind = str(seed.get("kind", "")).strip()
             if kind not in core.TRIGGER_KINDS:
                 continue
             arg = str(seed.get("arg", "") or "")[:300]
-            signature = (kind, arg, str(seed.get("task_id", "") or ""))
+            agent = str(seed.get("agent", "") or "")[:80]
+            signature = (kind, arg, agent, str(seed.get("task_id", "") or ""))
             if signature in existing:
                 continue
             payload["seq"] = int(payload.get("seq", 0)) + 1
@@ -163,8 +300,16 @@ class TriggerStore:
                 "watermark": 0,
                 "enabled": bool(seed.get("enabled", True)),
             }
-            if signature[2]:
-                item["task_id"] = signature[2]
+            item.update(
+                _run_fields(
+                    seed.get("agent", ""),
+                    seed.get("message", ""),
+                    seed.get("tools"),
+                    seed.get("action", "fact"),
+                )
+            )
+            if signature[3]:
+                item["task_id"] = signature[3]
             items.append(item)
             existing.add(signature)
             added.append(item)
@@ -280,10 +425,33 @@ class TriggerStore:
                     item["watermark"] = max(new)
                     fired.append({"kind": "hint", "ids": new, "id": item["id"]})
             elif kind == "toolcall":
-                total = len(activity.read(2000))
-                if total > int(item.get("watermark", 0)):
-                    item["watermark"] = total
-                    fired.append({"kind": "toolcall", "total": total, "id": item["id"]})
+                if activity is None:
+                    continue
+                try:
+                    marker = getattr(activity, "since_marker", None)
+                    if callable(marker):
+                        fresh, total = marker(int(item.get("watermark", 0)), limit=100)
+                    else:
+                        total = activity.count()
+                        fresh = activity.since(int(item.get("watermark", 0)), limit=100)
+                except Exception:
+                    total = len(activity.read(2000))
+                    fresh = activity.read(2000)[int(item.get("watermark", 0)) :][:100]
+                if total <= int(item.get("watermark", 0)):
+                    continue
+                wanted = _tool_filter(item)
+                calls = _tool_call_rows(fresh, wanted)
+                item["watermark"] = total
+                if calls:
+                    fired.append(
+                        {
+                            "kind": "toolcall",
+                            "total": total,
+                            "tools": sorted({call["tool"] for call in calls}),
+                            "calls": calls[:8],
+                            "id": item["id"],
+                        }
+                    )
             elif kind == "service":
                 if assets is None:
                     continue
@@ -499,6 +667,14 @@ class TriggerStore:
             elif kind == "timeout":
                 fired.append({"kind": "timeout", "id": item["id"]})
         if fired:
+            by_id = {int(item.get("id", 0)): item for item in payload.get("items", [])}
+            for row in fired:
+                item = by_id.get(int(row.get("id", 0))) or {}
+                for key in ("agent", "message", "tools", "action", "arg", "task_id"):
+                    if key in item and key not in row:
+                        row[key] = item[key]
+                row["merge"] = merge_mode(item)
+                row["concurrency"] = concurrency_for(item)
             core._save_json(self._path, payload)
         return fired
 
@@ -511,6 +687,10 @@ __all__ = [
     "hint_fingerprint",
     "prune_hint_fingerprints",
     "read_signing_evidence",
+    "apply_merge",
+    "concurrency_for",
+    "merge_hits",
+    "merge_mode",
 ]
 
 
@@ -541,3 +721,86 @@ def read_signing_evidence(store_dir=None) -> dict[str, str]:
         return {str(k): str(v)[:600] for k, v in payload.items() if isinstance(payload, dict)}
     except Exception:
         return {}
+
+
+def merge_mode(item: dict) -> str:
+    """Return the merge policy of one trigger.
+
+    Args:
+        item: Stored trigger row.
+
+    Returns:
+        ``none``, ``by_task`` or ``all``.
+    """
+    raw = str((item or {}).get("merge", "") or "").strip().lower()
+    return raw if raw in ("none", "by_task", "all") else "none"
+
+
+def concurrency_for(item: dict) -> dict:
+    """Return the execution concurrency of one trigger.
+
+    Args:
+        item: Stored trigger row.
+
+    Returns:
+        ``{"mode": "serial"|"parallel", "max_parallel": int}``.
+    """
+    raw = str((item or {}).get("concurrency", "") or "serial").strip().lower()
+    try:
+        max_parallel = max(1, int((item or {}).get("max_parallel", 1) or 1))
+    except (TypeError, ValueError):
+        max_parallel = 1
+    return {"mode": "parallel" if raw == "parallel" else "serial", "max_parallel": max_parallel}
+
+
+def merge_hits(hits: list[dict]) -> list[dict]:
+    """Collapse fired rows using each trigger's own merge policy.
+
+    Args:
+        hits: Fired trigger rows carrying ``merge`` and optional
+            ``id``/``trigger_id``/``task_id``.
+
+    Returns:
+        Deduplicated rows preserving order.
+    """
+    out: list[dict] = []
+    seen: set[tuple] = set()
+    for row in hits or []:
+        mode = merge_mode(row)
+        if mode == "all":
+            out.append(row)
+            continue
+        trigger = row.get("id", row.get("trigger_id", row.get("kind", "")))
+        key = (str(row.get("task_id", "") or ""),) if mode == "by_task" else (str(trigger),)
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(row)
+    return out
+
+
+def apply_merge(hits: list[dict], mode: str) -> list[dict]:
+    """Collapse a trigger burst according to its merge policy.
+
+    Args:
+        hits: Fired trigger rows.
+        mode: ``none`` (first only), ``by_task`` or ``all``.
+
+    Returns:
+        The selected rows, preserving order.
+    """
+    rows = list(hits or [])
+    key = str(mode or "none").strip().lower()
+    if key == "all":
+        return rows
+    if key == "by_task":
+        seen: set[str] = set()
+        out: list[dict] = []
+        for row in rows:
+            task_id = str(row.get("task_id", "") or "")
+            if task_id in seen:
+                continue
+            seen.add(task_id)
+            out.append(row)
+        return out
+    return rows[:1]

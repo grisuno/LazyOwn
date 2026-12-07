@@ -1,6 +1,6 @@
 """Claim leases with heartbeat for the lazy loop frontier.
 
-Ports the ARTEX lease model (HeartbeatIntentClaim / SettleIntentClaim)
+Implements the LazyOwn lease model (HeartbeatIntentClaim / SettleIntentClaim)
 onto SQLite: a claim is a transactional row under ``BEGIN IMMEDIATE``,
 extended by heartbeats, and provably dead claims are swept back to
 pending. The in-memory JSON graph keeps being the display truth; the

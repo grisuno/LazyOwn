@@ -614,3 +614,15 @@ loop chains:
 Both are on by default and administered like every selector through
 `orchestrator.selectors.<name>` (unknown or absent names default to
 enabled).
+
+## Harness port (single engine)
+
+The autonomous loop now has one execution path. The planner is the sole intent
+generator and emits exploration directions, never commands; the worker claims
+one intent and chooses the real tool; the deterministic keyword expansion only
+runs when no model backend is available. The port lives in `modules/loop/`:
+`harness_prompts`, `tool_registry`, `terminal_reason`, `wrapup`, `goal_agent`,
+`planner_agent`, `worker_agent`, `deadline`, `admission`, `cold_graph`,
+`findings_flow`, `intercept_rules`, `llm_router` and `modules/traffic/blob_store`.
+C2 reads the same state through `lazyc2/blueprints/loop_api.py`
+(`/api/loop/tasks`, control, findings, approvals, triggers, evidence).

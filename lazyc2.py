@@ -161,6 +161,8 @@ from modules.llm_adapter import (
 )
 from modules.logging_config import configure as _configure_logging
 from modules.metrics import REGISTRY
+from modules.port_reclaim import port_is_bindable as _port_is_bindable
+from modules.port_reclaim import reclaim_stale_file_server as _reclaim_stale_file_server
 from modules.security_sanitizers import (
     BindAddressResolver,
     OutputSanitizer,
@@ -2850,8 +2852,75 @@ implants_check()
 create_report()
 local_ips = get_local_ip_addresses()
 
+_C2_HEALTH_MARKERS = ('"status"', '"checks"', '"daemon"')
+
+
+def _existing_c2_on_port(port: int) -> bool:
+    """Return whether a LazyOwn C2 already answers on ``port``.
+
+    A second C2 launched while one is already serving must not start: it
+    would rotate the operator credentials, fail to bind the web UI port
+    and exit, which an operator reads as a crash. The health route is
+    unauthenticated and answers a small JSON document even headlessly, so
+    asking every plausible host for it reliably detects a live instance.
+
+    Args:
+        port: Web UI port to probe.
+
+    Returns:
+        True when a LazyOwn C2 health document answered on any candidate
+        host, False otherwise.
+    """
+    try:
+        port = int(port)
+    except (TypeError, ValueError):
+        return False
+    hosts: list[str] = []
+    for key in ("c2_bind_address", "lhost"):
+        value = str(getattr(config, key, "") or "").strip()
+        if value and value not in ("0.0.0.0", "::", "*") and value not in hosts:
+            hosts.append(value)
+    for host in ("127.0.0.1", "localhost"):
+        if host not in hosts:
+            hosts.append(host)
+    import contextlib
+    import http.client
+    import ssl as _ssl
+
+    context = _ssl.SSLContext(_ssl.PROTOCOL_TLS_CLIENT)
+    context.check_hostname = False
+    context.verify_mode = _ssl.CERT_NONE
+    for host in hosts:
+        for connection in (
+            http.client.HTTPSConnection(host, port, timeout=2.0, context=context),
+            http.client.HTTPConnection(host, port, timeout=2.0),
+        ):
+            try:
+                with contextlib.closing(connection):
+                    connection.request("GET", "/health")
+                    response = connection.getresponse()
+                    body = response.read(4096).decode("utf-8", "ignore")
+            except (OSError, http.client.HTTPException, ValueError):
+                continue
+            if any(marker in body for marker in _C2_HEALTH_MARKERS):
+                return True
+    return False
+
+
+
 if _RUN_MAIN and len(sys.argv) > 3:
     lport = sys.argv[1]
+    try:
+        _guard_port = int(lport)
+    except (TypeError, ValueError):
+        _guard_port = int(getattr(config, "c2_port", 4444) or 4444)
+    if _existing_c2_on_port(_guard_port):
+        print(
+            f"[c2] A LazyOwn C2 is already serving on port {_guard_port}; "
+            "this instance will not start a duplicate."
+        )
+        print("[c2] Stop the running instance first (pkill -f lazyc2.py) or change c2_port in payload.json.")
+        sys.exit(0)
     USERNAME = sys.argv[2].strip()
     PASSWORD = sys.argv[3].strip()
 
@@ -2903,8 +2972,13 @@ if _RUN_MAIN and len(sys.argv) > 3:
         _prune_generated_cli_users(store, USERNAME)
 
     if config.enable_c2_debug:
-        logger.info(f"    [!] Launch C2 at: {local_ips}")
-        logger.info(f"    [!] Launch C2 at: {lport}")
+        try:
+            _announced_bind = _listen_address()
+        except Exception:
+            _announced_bind = "127.0.0.1"
+        _scheme = "https" if (os.path.exists("cert.pem") and os.path.exists("key.pem")) else "http"
+        logger.info(f"    [!] Launch C2 at: {_scheme}://{_announced_bind}:{lport}/")
+        logger.info(f"    [!] Host IPs: {local_ips}")
 
 elif _RUN_MAIN:
     if config.enable_c2_debug:
@@ -7782,6 +7856,12 @@ if __name__ == "__main__":
         print("[c2] Event consumers wired")
     except Exception as _ew_err:
         print(f"[c2] Event consumers not wired: {_ew_err}")
+
+    if not _port_is_bindable(lport_int) and _reclaim_stale_file_server(lport_int):
+        print(
+            f"[c2] Freed port {lport_int} by stopping a stale LazyOwn payload file server "
+            "(the www/privesc staging step must not share c2_port)."
+        )
 
     listener_manager.start_all()
 

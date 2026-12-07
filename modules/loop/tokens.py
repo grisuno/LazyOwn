@@ -1,6 +1,6 @@
 """Token and turn budgets with wrap-up reservation for the lazy loop.
 
-Ports the ARTEX budget idea: LLM spend is measured per task and per
+Implements the LazyOwn budget idea: LLM spend is measured per task and per
 intent, a wrap-up reserve is kept aside, and the engine termination
 policy is configurable between ``save_tokens`` (quit cleanly when the
 budget is spent) and ``try_hard`` (keep the loop running, degrade to

@@ -537,3 +537,25 @@ def test_writeback_auto_binds_body_hits(tmp_path, monkeypatch):
         assert any(str(ref.get("note", "")).startswith("body:") for ref in refs)
     finally:
         controller.stop()
+
+
+def test_recorder_large_body_spills_to_blob_store(tmp_path):
+    """Large bodies spill to the blob store and survive archive roundtrip."""
+    from modules.traffic_recorder import TrafficRecorder
+
+    payload = b"x" * (300 * 1024)
+    recorder = TrafficRecorder(tmp_path / "traffic")
+    exchange = recorder.record("GET", "http://large.example/data", 200, b"", payload)
+
+    body = recorder.get_body(exchange.exchange_id)
+    assert body["resp_body"] == payload.decode()
+    assert body["resp_ref"]["size"] == len(payload)
+    assert "path" in body["resp_ref"]
+    assert (recorder.blobs.root / body["resp_ref"]["path"]).exists()
+
+    archive_path = tmp_path / "large.zip"
+    recorder.export_archive(archive_path)
+    restored = TrafficRecorder(tmp_path / "restored")
+    restored.import_archive(archive_path)
+    row = restored.query(host="large.example")[0]
+    assert restored.get_body(row["id"])["resp_body"] == payload.decode()

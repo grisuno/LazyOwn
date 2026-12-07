@@ -1,12 +1,12 @@
 # Dual graph + fact-gated todolist
 
 Status: increment 1 shipped (fact gate live, fail-open). This document maps the
-four ARTEX campaign-stability mechanisms onto LazyOwn's existing primitives,
+four upstream campaign-stability mechanisms onto LazyOwn's existing primitives,
 states honestly what already exists, and specifies the remaining increments.
 
 ## The four mechanisms and where LazyOwn stands
 
-| ARTEX mechanism | LazyOwn today | Gap |
+| Upstream mechanism | LazyOwn today | Gap |
 |-----------------|---------------|-----|
 | Double graph: global dedup'd asset graph + per-task exploration graph joined by anchors | `AssetGraph` (global, dedupe keys, `coverage`, `coverage_for`, `untested_for`, `scoped`) and `ExplorationGraph` (per-task goal/intent/fact/finding/hint) joined by `ExplorationGraph.anchor` / `anchors_for` | Present. Coverage is not yet the primary driver of the planner frontier. |
 | Shared todolist with dispatch gated by facts | Planner emits candidate intents each round; `_initial_access_candidate` guarantees the foothold intent | The dependency gate was missing. Increment 1 adds it (`modules/fact_gated_todolist.py`). |

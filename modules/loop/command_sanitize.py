@@ -51,6 +51,7 @@ def plausible_command(command: str) -> bool:
 
 _COMMAND_HEAD_RE = re.compile(r"^[A-Za-z0-9_./-]+$")
 _ASSIGNMENT_HEAD_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
+_JSON_FRAGMENT_RE = re.compile(r'^\s*["\']?(?:command|cmd|reason|mitre|args|arguments)["\']?\s*:', re.IGNORECASE)
 
 
 def looks_like_prose(command: str) -> bool:
@@ -71,6 +72,10 @@ def looks_like_prose(command: str) -> bool:
     """
     text = (command or "").strip()
     if not text:
+        return True
+    if _JSON_FRAGMENT_RE.match(text):
+        return True
+    if re.search(r'["\']\s*:', text) and text.count('"') % 2:
         return True
     head = text.split()[0]
     if head.startswith(("'", '"', "(", "$", "`", "{")) or _ASSIGNMENT_HEAD_RE.match(text):
@@ -244,6 +249,35 @@ def _valid_nmap_port_spec(value: str) -> bool:
     return bool(_NMAP_PORT_SPEC_RE.fullmatch(text))
 
 
+_FRAMEWORK_PREFIX_RE = re.compile(
+    r"^\s*(?:cd\s+[^&]+\s*&&\s*)?(?:\S*/)?(?:python3?\s+-m\s+lazyown(?:\.py)?|lazyown)\s+(.+)$",
+    re.IGNORECASE,
+)
+
+
+def strip_framework_prefix(command: str) -> str:
+    """Strip a redundant ``lazyown``/``python -m lazyown`` CLI prefix.
+
+    The model sometimes wraps an already-correct shell verb as
+    ``lazyown bloodhound ...`` or ``python -m lazyown bloodhound ...``.
+    The worker executor already runs in-process shell verbs; the wrapper
+    spawns a nested CLI, prints the banner, sometimes fails with
+    ``No module named 'lazyown'`` and burns the whole tool budget. The
+    inner verb after the prefix is the real command.
+
+    Args:
+        command: Candidate command line.
+
+    Returns:
+        The command without the framework wrapper, unchanged when absent.
+    """
+    text = str(command or "").strip()
+    match = _FRAMEWORK_PREFIX_RE.match(text)
+    if not match:
+        return text
+    return match.group(1).strip()
+
+
 def repair_worker_command(command: str, target: str) -> tuple[str, str]:
     """Normalize one LLM-proposed worker command.
 
@@ -368,3 +402,117 @@ __all__ = [
     "looks_like_prose",
     "repair_worker_command",
 ]
+
+
+_UI_NOISE_RE = re.compile(
+    r"(?i)^\s*(?:"
+    r"suggestions|"
+    r"kill chain:|"
+    r"current phase:|"
+    r"dashboard refreshes|"
+    r"notifications|"
+    r"explore:|"
+    r"press\s+['\"]?\.|"
+    r"\[R>E>X>P>L\]|"
+    r"recon\s+#+|scan\s+#+|enum\s+#+|exploit\s+#+|"
+    r"privesc\s+#+|lateral\s+#+|exfil\s+#+|report\s+#+|"
+    r"[+╭╰│┌┐└┘├┤┬┴┼─]|"
+    r"[+]+\s*\[\*\]|"
+    r"\[\+\]\s+\[\*\]"
+    r")"
+)
+_UI_PANEL_LINE_RE = re.compile(r"(?i)^\s*\|.*(?:explore:|press\s+['\"]?\.|↳|suggestions)")
+_CONTROL_LINE_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+
+
+def strip_loop_ui_noise(text: str) -> str:
+    """Remove the operator dashboard panels from captured command output.
+
+    A loop command runs inside the LazyOwn shell, so its captured output
+    also carries the post-command UI: the suggestions panel, the kill-chain
+    bars, notifications and banner lines. Finding extraction and CVE
+    classification read that output, and a suggestion line such as
+    ``explore: ... CVE-2026-98256`` or a kill-chain bar containing
+    ``privesc`` used to become a fake critical finding. Removing the
+    panels before evidence analysis keeps findings tied to real tool output.
+
+    Args:
+        text: Captured command output.
+
+    Returns:
+        Output without operator-UI lines; real tool output is preserved.
+    """
+    lines = str(text or "").splitlines()
+    kept = [
+        line
+        for line in lines
+        if line.strip() and not _UI_NOISE_RE.match(line) and not _UI_PANEL_LINE_RE.match(line)
+    ]
+    cleaned = "\n".join(kept)
+    return _CONTROL_LINE_RE.sub("", cleaned)
+
+
+_ACTION_FAMILY_ALIASES = {
+    "bloodhound": "bloodhound",
+    "bloodhound-python": "bloodhound",
+    "bloodhound.py": "bloodhound",
+    "sharphound": "bloodhound",
+    "sharphound.exe": "bloodhound",
+    "lazynmap": "nmap",
+    "auto_populate": "nmap",
+    "psexec": "initial_access",
+    "wmiexec": "initial_access",
+    "smbexec": "initial_access",
+    "atexec": "initial_access",
+    "smbclient": "smb",
+    "crackmapexec": "smb",
+    "netexec": "smb",
+    "nxc": "smb",
+    "evil-winrm": "winrm",
+    "ldapsearch": "ldap",
+}
+_FAMILY_PHRASES = (
+    ("bloodhound", "bloodhound"),
+    ("sharphound", "bloodhound"),
+    ("initial access", "initial_access"),
+    ("foothold", "initial_access"),
+    ("gain shell", "initial_access"),
+    ("obtain shell", "initial_access"),
+    ("lateral movement", "lateral"),
+    ("pass the hash", "lateral"),
+    ("kerberoast", "kerberos"),
+    ("asreproast", "kerberos"),
+    ("priv esc", "privesc"),
+    ("privilege escalation", "privesc"),
+    ("exfiltrat", "exfil"),
+)
+
+
+def action_family(text: str) -> str:
+    """Return a stable action family for an intent or command.
+
+    Intent summaries are prose (``collect BloodHound ZIP via alternate
+    tooling``) while commands are concrete (``bloodhound-python ...``).
+    Both must collapse to the same family so a completed or failed action
+    is never re-queued under a new wording.
+
+    Args:
+        text: Intent summary or command line.
+
+    Returns:
+        Lower-case family slug, or empty for blank input.
+    """
+    body = strip_framework_prefix(str(text or "").strip())
+    lowered = body.lower()
+    if lowered.startswith("run action:"):
+        body = body.split(":", 1)[1].strip()
+        lowered = body.lower()
+    if lowered.startswith("auto "):
+        body = body[5:].strip()
+        lowered = body.lower()
+    for phrase, family in _FAMILY_PHRASES:
+        if phrase in lowered:
+            return family
+    head = body.split(maxsplit=1)[0].strip(":/,") if body else ""
+    head = head.split("/")[-1] if "/" in head else head
+    return _ACTION_FAMILY_ALIASES.get(head, head.lower())

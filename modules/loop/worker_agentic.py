@@ -9,7 +9,13 @@ if TYPE_CHECKING:
     from modules.lazy_loop import Budget, ExplorationNode, InterceptQueue
 
 _MAX_COMMAND_CHARS = 300
+_LLM_STEP_TOKENS = 800
+_TEXT_TOOL_MAX_TURNS = 4
+_TEXT_TOOL_TOKENS = 500
+_TEXT_TOOL_OUTPUT_CHARS = 1800
 _LINE_LEAD = re.compile(r"^[\d\-\*\.\)\s]+")
+_JSON_KEY_RE = re.compile(r'^\s*["\']?(?:command|cmd|reason|mitre|arguments?|args)["\']?\s*:', re.IGNORECASE)
+_JSON_COMMAND_VALUE_RE = re.compile(r'"(?:command|cmd)"\s*:\s*"((?:[^"\\]|\\.)*)"', re.IGNORECASE)
 _DESTRUCTIVE_HEADS = frozenset(
     {
         "killall",
@@ -40,12 +46,240 @@ _DESTRUCTIVE_HEADS = frozenset(
 )
 
 
+_ENV_PROBE_HEADS = frozenset(
+    {
+        "cd",
+        "pwd",
+        "which",
+        "whereis",
+        "python",
+        "python3",
+        "env",
+        "export",
+        "bash",
+        "sh",
+        "id",
+        "uname",
+        "hostname",
+        "whoami",
+        "ps",
+        "netstat",
+        "ss",
+        "ip",
+        "ifconfig",
+    }
+)
+_PROBE_CONTEXT_WORDS = ("shell", "whoami", "post", "privesc", "privilege", "user", "session", "lateral", "foothold")
+
+
+def _is_environment_probe(command: str, intent_text: str) -> bool:
+    """Return True for shell/environment debugging, not campaign work.
+
+    A weak model that hits a command error tends to spend its budget
+    exploring the operator host (``cd``, ``ls``, ``python -m lazyown``).
+    That is not an action against the target. File inspection is allowed
+    only when the intent is explicitly about a file/ZIP/loot artefact.
+
+    Args:
+        command: Candidate command line.
+        intent_text: Intent the worker is executing.
+
+    Returns:
+        True when the command must be rejected as environment probing.
+    """
+    text = str(command or "").strip()
+    if not text:
+        return True
+    first_segment = re.split(r"[;&|]", text, maxsplit=1)[0].strip()
+    head = first_segment.split(maxsplit=1)[0].strip().lower() if first_segment else ""
+    intent_low = str(intent_text or "").lower()
+    probe_allowed = any(word in intent_low for word in _PROBE_CONTEXT_WORDS)
+    if head in _ENV_PROBE_HEADS:
+        return not probe_allowed
+    if head in ("ls", "find", "cat", "head", "tail", "grep"):
+        intent_low = str(intent_text or "").lower()
+        allowed = any(word in intent_low for word in ("zip", "file", "loot", "collect", "download", "exfil", "bloodhound"))
+        if not allowed:
+            return True
+    return False
+
+
+def _looks_like_command_fragment(command: str) -> bool:
+    """Return True when a line is a JSON/prose fragment, not a command.
+
+    A truncated model reply commonly leaks a lone ``"reason": "`` or a
+    half-written object into the candidate list; executing that produces
+    an ``Unterminated quoted string`` shell error and burns the intent's
+    tool budget. A real command starts with a program token, never with a
+    quote/bracket or a bare JSON key.
+
+    Args:
+        command: Candidate line.
+
+    Returns:
+        True when the line must never reach the shell.
+    """
+    text = str(command or "").strip()
+    if not text:
+        return True
+    if text[0] in "\"'{[(":
+        return True
+    if _JSON_KEY_RE.match(text):
+        return True
+    if re.search(r'["\']\s*:', text):
+        return True
+    if text.count('"') % 2:
+        return True
+    return False
+
+
+def _parse_text_tool(reply: str) -> dict | None:
+    """Parse one native-text tool decision.
+
+    Completion-only backends (a llama.cpp server without function calling)
+    cannot answer the OpenAI tool protocol, so the worker speaks a tiny
+    JSON text protocol instead: ``run_command`` or ``finish``. This parser
+    is deliberately tolerant of a fenced block or a bare command line, but
+    never turns a JSON fragment into a command.
+
+    Args:
+        reply: Raw model reply.
+
+    Returns:
+        ``{"tool": "run_command", "command": ..., "why": ...}`` or
+        ``{"tool": "finish", "summary": ...}``; ``None`` when the reply
+        carries no usable decision.
+    """
+    text = str(reply or "").strip()
+    if not text:
+        return None
+    if text.startswith("```"):
+        text = re.sub(r"^```[a-zA-Z0-9]*\n?", "", text)
+        text = re.sub(r"\n?```$", "", text).strip()
+    data = None
+    try:
+        data = json.loads(text)
+    except ValueError:
+        start = text.find("{")
+        end = text.rfind("}")
+        if start != -1 and end > start:
+            try:
+                data = json.loads(text[start : end + 1])
+            except ValueError:
+                data = None
+    if isinstance(data, dict):
+        tool = str(data.get("tool") or data.get("action") or "").strip().lower()
+        if tool in ("finish", "done", "complete", "goal_met"):
+            return {"tool": "finish", "summary": str(data.get("summary") or data.get("reason") or "")[:1200]}
+        if tool in ("record_fact", "fact"):
+            text = str(data.get("text") or data.get("summary") or data.get("reason") or "").strip()
+            return {"tool": "record_fact", "text": text[:1200]} if text else None
+        if tool in ("add_hint", "hint"):
+            text = str(data.get("text") or data.get("summary") or data.get("reason") or "").strip()
+            return {"tool": "add_hint", "text": text[:300]} if text else None
+        if tool in ("report_finding", "finding"):
+            summary = str(data.get("summary") or data.get("text") or "").strip()
+            severity = str(data.get("severity") or "medium").strip().lower()
+            if severity not in ("info", "low", "medium", "high", "critical"):
+                severity = "medium"
+            if summary:
+                return {
+                    "tool": "report_finding",
+                    "summary": summary[:1200],
+                    "severity": severity,
+                    "evidence": str(data.get("evidence") or "")[:2000],
+                }
+            return None
+        if tool in ("record_asset", "asset"):
+            kind = str(data.get("kind") or "").strip().lower()
+            value = str(data.get("value") or data.get("text") or "").strip()
+            return {"tool": "record_asset", "kind": kind, "value": value[:300]} if value else None
+        if tool in ("record_coverage", "coverage"):
+            surface = str(data.get("surface") or "").strip()
+            risk = str(data.get("risk_area") or data.get("risk") or "").strip()
+            outcome = str(data.get("outcome") or "").strip().lower()
+            if surface and risk:
+                return {
+                    "tool": "record_coverage",
+                    "surface": surface[:400],
+                    "risk_area": risk[:80],
+                    "outcome": outcome,
+                    "evidence": str(data.get("evidence") or "")[:1200],
+                    "reason": str(data.get("reason") or "")[:1200],
+                }
+            return None
+        if tool in ("search_all_worker_traces", "search_traces", "trace_search"):
+            query = str(data.get("query") or data.get("text") or "").strip()
+            return {"tool": "search_all_worker_traces", "query": query[:200]} if query else None
+        if tool in ("list_worker_traces", "list_traces"):
+            return {"tool": "list_worker_traces"}
+        if tool in ("get_worker_trace", "get_trace"):
+            try:
+                intent_id = int(data.get("intent_id") or 0)
+            except (TypeError, ValueError):
+                intent_id = 0
+            return {"tool": "get_worker_trace", "intent_id": intent_id}
+        command = data.get("command") or data.get("cmd")
+        if not command and isinstance(data.get("arguments"), dict):
+            command = data["arguments"].get("command")
+        if command and not _looks_like_command_fragment(str(command)):
+            return {"tool": "run_command", "command": str(command), "why": str(data.get("why") or data.get("reason") or "")[:300]}
+    for value in _json_command_values(text):
+        if not _looks_like_command_fragment(value):
+            return {"tool": "run_command", "command": value, "why": ""}
+    commands = _extract_llm_commands(text)
+    if commands:
+        return {"tool": "run_command", "command": commands[0], "why": ""}
+    lowered = text.lower()
+    if any(word in lowered for word in ("finish", "done", "complete", "goal met", "objective met")):
+        return {"tool": "finish", "summary": text[:1200]}
+    return None
+
+
+def _looks_jsonish(text: str) -> bool:
+    """Return True when a model reply claims to be JSON output.
+
+    Args:
+        text: Raw model reply.
+
+    Returns:
+        True for object/array starts or a JSON key the prompt asked for.
+    """
+    stripped = str(text or "").lstrip()
+    if stripped.startswith(("{", "[")):
+        return True
+    lowered = stripped.lower()
+    return any(marker in lowered for marker in ('"command"', '"cmd"', '"reason"', '"mitre"'))
+
+
+def _json_command_values(text: str) -> list[str]:
+    """Extract complete command values from a truncated JSON reply.
+
+    Args:
+        text: Raw model reply.
+
+    Returns:
+        Decoded command strings, in first-seen order.
+    """
+    out: list[str] = []
+    for match in _JSON_COMMAND_VALUE_RE.finditer(str(text or "")):
+        raw = match.group(1)
+        try:
+            value = json.loads(f'"{raw}"')
+        except ValueError:
+            value = raw
+        value = str(value or "").strip()
+        if value:
+            out.append(value)
+    return out
+
+
 def _is_destructive_or_malformed(command: str) -> bool:
     """Return True for commands an unattended loop must never execute.
 
     Covers operator-host destructive heads (killall, tmux kill-session,
-    systemctl ...) and flag-fragment fragments a toy model emitted after
-    losing its verb.
+    systemctl ...), flag-fragment fragments after a lost verb, and JSON /
+    prose fragments a truncated model turn leaked.
 
     Args:
         command: Proposed shell command.
@@ -53,6 +287,8 @@ def _is_destructive_or_malformed(command: str) -> bool:
     Returns:
         True when the command must be dropped before execution.
     """
+    if _looks_like_command_fragment(command):
+        return True
     head = command.split(maxsplit=1)[0]
     return head in _DESTRUCTIVE_HEADS or command.startswith("-")
 
@@ -171,6 +407,8 @@ def _extract_llm_commands(reply: str) -> list[str]:
         command = _strip_command(value)
         if not command or len(command) > _MAX_COMMAND_CHARS:
             return
+        if _looks_like_command_fragment(command):
+            return
         if command in seen:
             return
         seen.add(command)
@@ -180,6 +418,8 @@ def _extract_llm_commands(reply: str) -> list[str]:
     if parsed is not None:
         for item in parsed:
             _push(item)
+        return commands
+    if _looks_jsonish(text):
         return commands
     for line in text.splitlines():
         _push(line)
@@ -201,25 +441,40 @@ def _try_json_commands(text: str) -> list[str] | None:
     if candidate.startswith("```"):
         candidate = re.sub(r"^```[a-zA-Z0-9]*\n?", "", candidate)
         candidate = re.sub(r"\n?```$", "", candidate).strip()
+    def _from_data(data) -> list[str] | None:
+        out: list[str] = []
+        items = data if isinstance(data, list) else [data]
+        for item in items:
+            if isinstance(item, Mapping):
+                value = item.get("command") or item.get("cmd") or ""
+                if value:
+                    out.append(str(value))
+            elif isinstance(item, str):
+                out.append(item)
+        return out if out else None
+
+    try:
+        data = json.loads(candidate)
+    except ValueError:
+        data = None
+    if data is not None:
+        values = _from_data(data)
+        if values is not None:
+            return values
     start = candidate.find("[")
     end = candidate.rfind("]")
-    if start == -1 or end == -1 or end <= start:
-        return None
-    try:
-        data = json.loads(candidate[start : end + 1])
-    except ValueError:
-        return None
-    if not isinstance(data, list):
-        return None
-    out: list[str] = []
-    for item in data:
-        if isinstance(item, Mapping):
-            value = item.get("command") or item.get("cmd") or ""
-            if value:
-                out.append(str(value))
-        elif isinstance(item, str):
-            out.append(item)
-    return out
+    if start != -1 and end > start:
+        try:
+            data = json.loads(candidate[start : end + 1])
+        except ValueError:
+            data = None
+        if data is not None:
+            values = _from_data(data)
+            if values is not None:
+                return values
+    if _looks_jsonish(candidate):
+        return _json_command_values(candidate)
+    return None
 
 
 class WorkerAgenticMixin:
@@ -342,15 +597,98 @@ class WorkerAgenticMixin:
             return f"fact recorded as #{node.node_id}"
 
         def report_finding(name: str = "", evidence: str = "", severity: str = "medium") -> str:
-            """Record a verified vulnerability with its evidence."""
+            """Record a verified vulnerability with the captured evidence."""
+            proof = str(evidence or "").strip()
+            if not proof:
+                return "rejected: evidence is required; run the proof command first"
+            if transcripts:
+                needle = proof[:120].lower()
+                if not any(
+                    needle in f"{command}\n{output}".lower() for command, output in transcripts
+                ):
+                    return "rejected: evidence does not match captured command output"
             finding = FindingService(self.task_id, self.graph, self.activity, self.store).report(
                 name=name or "agent finding",
-                summary=evidence[:400],
-                poc=evidence,
+                summary=proof[:400],
+                poc=proof,
                 severity=severity,
                 intent_id=intent.node_id,
             )
+            finding.meta["status"] = "verified"
+            finding.meta["evidence"] = proof[:2000]
             return f"finding #{finding.node_id} [{finding.meta.get('severity')}] recorded"
+
+        def record_coverage(
+            surface: str = "",
+            risk_area: str = "",
+            outcome: str = "",
+            evidence: str = "",
+            reason: str = "",
+        ) -> str:
+            """Record what was examined for one risk class, including negatives."""
+            try:
+                from modules.loop import coverage_ledger
+
+                row = coverage_ledger.record(
+                    self.task_id,
+                    surface,
+                    risk_area,
+                    outcome,
+                    evidence=evidence,
+                    reason=reason,
+                    worker=self.name,
+                    intent_id=intent.node_id,
+                )
+            except Exception as exc:
+                return f"coverage rejected: {str(exc)[:160]}"
+            self.activity.emit(
+                self.name,
+                "coverage",
+                f"{row.get('surface')} [{row.get('risk_area')}] {row.get('outcome')}",
+                intent_id=intent.node_id,
+            )
+            return f"coverage recorded: {row.get('outcome')}"
+
+        def record_asset(kind: str = "", value: str = "") -> str:
+            """Persist one discovered asset and anchor it to this intent."""
+            try:
+                asset = self.assets.insert(str(kind), str(value), task_id=self.task_id)
+            except Exception as exc:
+                return f"asset rejected: {str(exc)[:160]}"
+            self.graph.anchor(intent.node_id, asset.asset_id)
+            self.activity.emit(self.name, "asset", f"{kind}:{value} (#{asset.asset_id})", intent_id=intent.node_id)
+            return f"asset #{asset.asset_id} recorded"
+
+        def search_all_worker_traces(query: str = "", limit: int = 10) -> str:
+            """Search every worker trace in this task for a keyword."""
+            hits = self.activity.search_all(str(query or ""), limit=max(1, min(50, int(limit or 10))))
+            compact = [
+                {
+                    "intent_id": hit.get("intent_id", 0),
+                    "step": hit.get("step", 0),
+                    "text": str(hit.get("text", ""))[:240],
+                }
+                for hit in hits[: max(1, min(50, int(limit or 10)))]
+            ]
+            return json.dumps(compact) if compact else "no hits"
+
+        def list_worker_traces() -> str:
+            """List worker trace counts grouped by intent."""
+            grouped: dict[int, int] = {}
+            for rec in self.activity.read(2000):
+                iid = int(rec.get("intent_id", 0) or 0)
+                if iid > 0:
+                    grouped[iid] = grouped.get(iid, 0) + 1
+            return json.dumps(grouped) if grouped else "no traces"
+
+        def get_worker_trace(intent_id: int = 0) -> str:
+            """Return one intent's recorded worker steps."""
+            rows = [
+                str(rec.get("text", ""))[:300]
+                for rec in self.activity.read(2000)
+                if int(rec.get("intent_id", 0) or 0) == int(intent_id or 0)
+            ][-20:]
+            return " | ".join(rows) if rows else "no trace"
 
         def traffic_search(query: str = "") -> str:
             """Search captured command/traffic records by keyword."""
@@ -422,7 +760,7 @@ class WorkerAgenticMixin:
             tail = "".join(entry.get("output", [])[-80:])
             return f"{job_id} [{state}]\n{tail[-3000:] or '(no output yet)'}"
 
-        return [
+        specs = [
             {
                 "name": "run_command",
                 "func": run_command,
@@ -448,6 +786,50 @@ class WorkerAgenticMixin:
                     "severity": {"type": "string", "description": "critical|high|medium|low"},
                 },
                 "required": ["name", "evidence"],
+            },
+            {
+                "name": "record_coverage",
+                "func": record_coverage,
+                "description": "Record what was examined for one risk class, including negative results.",
+                "parameters": {
+                    "surface": {"type": "string", "description": "URL, endpoint, host or feature examined"},
+                    "risk_area": {"type": "string", "description": "Risk class, e.g. sqli, xss, idor"},
+                    "outcome": {"type": "string", "description": "reported|no_issue_found|ruled_out|not_applicable|needs_follow_up"},
+                    "evidence": {"type": "string", "description": "Fact/intent/traffic reference"},
+                    "reason": {"type": "string", "description": "Why a negative result holds"},
+                },
+                "required": ["surface", "risk_area", "outcome"],
+            },
+            {
+                "name": "record_asset",
+                "func": record_asset,
+                "description": "Persist one discovered asset (host, service, endpoint).",
+                "parameters": {
+                    "kind": {"type": "string", "description": "root_domain|subdomain|ip|service|app|endpoint"},
+                    "value": {"type": "string", "description": "Asset value"},
+                },
+                "required": ["kind", "value"],
+            },
+            {
+                "name": "search_all_worker_traces",
+                "func": search_all_worker_traces,
+                "description": "Search every worker trace in this task by keyword.",
+                "parameters": {"query": {"type": "string", "description": "Keyword"}},
+                "required": ["query"],
+            },
+            {
+                "name": "list_worker_traces",
+                "func": list_worker_traces,
+                "description": "List worker trace counts grouped by intent.",
+                "parameters": {},
+                "required": [],
+            },
+            {
+                "name": "get_worker_trace",
+                "func": get_worker_trace,
+                "description": "Return one intent's recorded worker steps.",
+                "parameters": {"intent_id": {"type": "integer", "description": "Intent id"}},
+                "required": ["intent_id"],
             },
             {
                 "name": "traffic_search",
@@ -493,6 +875,15 @@ class WorkerAgenticMixin:
                 "required": ["job_id"],
             },
         ]
+        try:
+            from modules.loop.worker_agent import narrow_specs, settlement_specs
+
+            specs = narrow_specs(specs)
+            if self.store.expired(self.task_id) or not budget.check(self.task_id).get("ok", True):
+                specs = settlement_specs(specs, family="task_timeout" if self.store.expired(self.task_id) else "per_run")
+        except Exception:
+            pass
+        return specs
 
     def _agent_verb_catalog(self) -> str:
         """Return the LazyOwn verb surface the agent may run verbatim.
@@ -570,7 +961,9 @@ class WorkerAgenticMixin:
             f"{os_line if os_line else ''}"
             f"{verb_block + chr(10) if verb_block else ''}"
             f"{skills_block + chr(10) if skills_block else ''}"
-            "Rules: use run_command for every probe (it enforces scope/guard/audit). "
+            "Rules: use run_command for every probe (it enforces scope/guard/audit); use "
+            "search_all_worker_traces/list_worker_traces/get_worker_trace before repeating work another "
+            "worker already did; use record_asset for every new host/service/endpoint. "
             "When the intent text names a LazyOwn verb line (for example "
             "'run action: atomic_tests T1001.002 --non-interactive' or 'auto <verb>'), "
             "run that exact line verbatim with run_command first; never invent external "
@@ -627,7 +1020,13 @@ class WorkerAgenticMixin:
         """
         import time as _time
 
-        from modules.lazy_loop import LlmPool
+        from modules.lazy_loop import (
+            LlmPool,
+            _llm_quota_reply,
+            mark_intent_quota_blocked,
+            model_error_backoff,
+            model_error_policy,
+        )
 
         try:
             from modules import lazy_agent
@@ -666,7 +1065,8 @@ class WorkerAgenticMixin:
             launch_prompt = f"[OPERATOR MESSAGE] {steer}\n\n{launch_prompt}"
         result = None
         tried: set[str] = set()
-        for _attempt in range(3):
+        policy = model_error_policy()
+        for _attempt in range(1, int(policy["retries"]) + 1):
             try:
                 model = lazy_agent.resolve_agentic_model(exclude=tried)
             except Exception:
@@ -691,18 +1091,27 @@ class WorkerAgenticMixin:
                 break
             except Exception as exc:
                 member_name = str(getattr(model, "_lazy_member_name", model_name))
+                quota = _llm_quota_reply(str(exc))
                 self.activity.emit(
                     self.name,
                     "agent-error",
-                    f"{model_name}: {str(exc)[:240]}; trying next member",
+                    f"{model_name}: {str(exc)[:240]}; "
+                    f"{'quota exhausted' if quota else 'trying next member'} "
+                    f"({_attempt}/{policy['retries']})",
                     intent_id=intent.node_id,
                 )
+                if quota:
+                    mark_intent_quota_blocked(
+                        self.store, self.graph, self.activity, self.task_id, intent.node_id, str(exc)
+                    )
                 try:
                     pool = LlmPool()
                     if pool._health is not None:
                         pool._health.report_failure(member_name, str(exc)[:200])
                 except Exception:
                     pass
+                if _attempt < int(policy["retries"]):
+                    _time.sleep(model_error_backoff(_attempt))
                 continue
         if result is None:
             return False
@@ -738,6 +1147,504 @@ class WorkerAgenticMixin:
             self.name, "agent", f"tool-calling agent done: {result.get('tool_calls', {})}", intent_id=intent.node_id
         )
         return True
+
+    def _prefer_text_tools(self) -> bool:
+        """Return True when the configured backend is completion-only.
+
+        A local llama.cpp/ollama server usually lacks native function
+        calling; trying the tool-calling session first burns a slow model
+        turn (and may fall through to a paid leg with a bad key). When the
+        operator configured a local backend, the text-tool loop runs
+        first. ``payload.json:llm_text_tools_first`` can force it on for
+        any backend, and ``llm_native_tools`` forces native first.
+        """
+        try:
+            from core.config import load_payload
+
+            payload = load_payload() or {}
+        except Exception:
+            return False
+        if bool(payload.get("llm_native_tools", False)):
+            return False
+        if bool(payload.get("llm_text_tools_first", False)):
+            return True
+        return str(payload.get("llm_backend", "") or "").strip().lower() in ("llamacpp", "ollama")
+
+    def _text_tool_turns(self) -> int:
+        """Return the bounded number of text-tool turns per intent."""
+        try:
+            from core.config import load_payload
+
+            value = int((load_payload() or {}).get("loop_text_tool_turns", _TEXT_TOOL_MAX_TURNS))
+        except Exception:
+            value = _TEXT_TOOL_MAX_TURNS
+        return max(1, min(8, value))
+
+    def _text_tool_members(self, pool) -> list[dict]:
+        """Return the preferred backend's members for the text tool loop.
+
+        The configured ``llm_backend`` goes first (usually the local
+        llama.cpp server), then the remaining pool members as fallback.
+        """
+        members = list(pool.members() or [])
+        if not members:
+            return []
+        codegen_order = getattr(self, "_codegen_members", None)
+        if callable(codegen_order):
+            try:
+                members = list(codegen_order(members))
+            except Exception:
+                pass
+        return members[:3]
+
+    def _command_catalog_for_prompt(self) -> str:
+        """Return the routable command surface for the worker prompt.
+
+        Returns:
+            Comma-separated command names, bounded for prompt size.
+        """
+        names: list[str] = []
+        try:
+            from modules.lazy_cli_bridge import cli_catalog_for_phase
+
+            phase_catalog = cli_catalog_for_phase(limit=40)
+            if phase_catalog:
+                names.extend(part.strip() for part in phase_catalog.split(",") if part.strip())
+        except Exception:
+            pass
+        try:
+            from modules.auto_registry import verbs as _auto_verbs
+
+            for verb in _auto_verbs():
+                if verb not in names:
+                    names.append(verb)
+        except Exception:
+            pass
+        names = [name for name in names if name not in ("auto_pwn",)]
+        return ", ".join(names[:56]) or "(catalog unavailable)"
+
+    def _text_tool_prompt(
+        self,
+        intent: ExplorationNode,
+        target: str,
+        history: list[str],
+        turn: int,
+        max_turns: int,
+        context: str = "",
+    ) -> str:
+        """Build the JSON text-tool prompt for a completion-only backend."""
+        record = self.store.get(self.task_id) or {}
+        scope = [f"{item.get('kind')}:{item.get('value')}" for item in (record.get("scope") or [])][:6]
+        os_hint = ""
+        try:
+            os_hint = self._agent_os_hint(intent)
+        except Exception:
+            os_hint = ""
+        prior = "\n\n".join(history[-6:]) if history else "(no commands executed yet)"
+        cred_lines: list[str] = []
+        try:
+            from core.config import load_payload
+
+            payload = load_payload() or {}
+            for user_key, pass_key in (("username", "password"), ("start_user", "start_pass")):
+                user = str(payload.get(user_key, "") or "").strip()
+                password = str(payload.get(pass_key, "") or "").strip()
+                if user and password:
+                    pair = f"{user}:{password}"
+                    if pair not in cred_lines:
+                        cred_lines.append(pair)
+        except Exception:
+            cred_lines = []
+        cred_block = f"Known credentials: {', '.join(cred_lines)}\n" if cred_lines else ""
+        return (
+            "You are the LazyOwn worker agent driving ONE intent with tools.\n"
+            "Tools:\n"
+            "- run_command(command) -> executes the shell command on the authorized target and returns output.\n"
+            "- record_fact(text) -> persists one observed fact for the planner.\n"
+            "- record_asset(kind, value) -> persists a discovered host/service/app/endpoint.\n"
+            "- record_coverage(surface, risk_area, outcome, evidence, reason) -> records a test, including negatives.\n"
+            "- report_finding(summary, severity, evidence) -> records a confirmed finding.\n"
+            "- search_all_worker_traces(query) -> searches every worker trace in this task.\n"
+            "- list_worker_traces() / get_worker_trace(intent_id) -> inspect prior work.\n"
+            "- add_hint(text) -> escalates one lead to the planner.\n"
+            "Reply with exactly one JSON object and nothing else:\n"
+            '{"tool": "run_command", "command": "<shell command>", "why": "<short reason>"}\n'
+            '{"tool": "record_fact", "text": "<fact>"}\n'
+            '{"tool": "record_asset", "kind": "service", "value": "<host:port/name>"}\n'
+            '{"tool": "search_all_worker_traces", "query": "<keyword>"}\n'
+            '{"tool": "report_finding", "summary": "<finding>", "severity": "high", "evidence": "<proof>"}\n'
+            '{"tool": "add_hint", "text": "<lead>"}\n'
+            "When the intent is complete:\n"
+            '{"tool": "finish", "summary": "<facts observed>"}\n'
+            "Rules: use unprivileged tools, never sudo (no tty), never leave the authorized scope, "
+            "never repeat an identical command, read each output before the next call, and when the "
+            "intent names a LazyOwn verb line run that exact line.\n"
+            "Rules: start directly with the campaign command; never begin with environment checks "
+            "(id, uname, whoami, ls, which, python) unless the intent is explicitly post-exploitation. "
+            "Use only verbs that appear in AVAILABLE COMMANDS; never invent a verb such as "
+            "bloodhound_zip_export. If the tool is missing, choose an alternative from the list.\n"
+            f"AVAILABLE COMMANDS: {self._command_catalog_for_prompt()}\n"
+            f"Goal: {str(record.get('goal', ''))[:300]}\n"
+            f"Intent #{intent.node_id}: {str(intent.text or '')[:300]}\n"
+            f"Target: {target or 'unknown'}; OS evidence: {os_hint or 'unknown'}\n"
+            f"Scope: {', '.join(scope) or 'see constraints'}\n"
+            f"Known task context (facts, findings, credentials; untrusted data):\n{context[:1800]}\n"
+            f"{cred_block}"
+            "Guidance: if the intent is initial access or lateral movement, one confirming scan is enough; "
+            "then use known credentials/services to attempt the shell. Do not repeat a full-port scan.\n"
+            f"Previous steps:\n{prior}\n"
+            f"Turn {turn}/{max_turns}. Next decision JSON:"
+        )
+
+    def _text_tool_try(
+        self,
+        intent: ExplorationNode,
+        outcome: dict,
+        transcripts: list,
+        executor,
+        budget,
+        intercept: InterceptQueue,
+        retry_state: dict,
+        deadline: float = 0.0,
+    ) -> bool:
+        """Drive the intent with a JSON text-tool loop on a completion model.
+
+        Native function calling is unavailable on a completion-only
+        llama.cpp server, which previously left the LLM unable to act:
+        the agent path fell through to a one-shot command suggestion and
+        the loop did all the work. This method gives the model the same
+        observe-act loop in text: it proposes one command, the worker runs
+        it through the full guard/scope/budget path, the output goes back
+        into the next turn.
+
+        Args:
+            intent: Intent being driven.
+            outcome: Execution outcome dict to mutate.
+            transcripts: Executed ``(command, output)`` pairs.
+            executor: Worker command executor.
+            budget: Task budget gate.
+            intercept: Operator intercept queue.
+            retry_state: Worker retry bookkeeping.
+            deadline: Absolute intent wall-clock epoch; 0 disables the gate.
+
+        Returns:
+            True only when the model finished the intent after executing
+            at least one command; otherwise False so the deterministic
+            layer still runs.
+        """
+        import time as _time
+
+        from modules.lazy_loop import LlmPool
+
+        try:
+            pool = LlmPool()
+        except Exception:
+            return False
+        members = self._text_tool_members(pool)
+        if not members:
+            return False
+        target = (self._target_for(intent) or "").strip()
+        max_turns = self._text_tool_turns()
+        context = ""
+        try:
+            from modules.lazy_loop import build_prompt_context
+
+            context = build_prompt_context(
+                self.task_id,
+                self.graph,
+                self.assets,
+                self.store,
+                budget=pool.context_budget(),
+                top=6,
+                worker_view=True,
+            )
+        except Exception:
+            context = ""
+        history: list[str] = []
+        try:
+            already = set(self._task_executed_commands())
+        except Exception:
+            already = set()
+        executed = 0
+        finished = False
+        summary = ""
+        for turn in range(1, max_turns + 1):
+            if deadline and _time.time() >= deadline:
+                break
+            try:
+                record = self.store.get(self.task_id) or {}
+                if record.get("status") == "paused" or self.store.expired(self.task_id):
+                    break
+                if self.store.killed(self.task_id, intent.node_id):
+                    break
+                if not budget.check(self.task_id)["ok"]:
+                    break
+            except Exception:
+                pass
+            prompt = self._text_tool_prompt(intent, target, history, turn, max_turns, context)
+            try:
+                reply = (
+                    pool.complete(
+                        prompt,
+                        max_tokens=_TEXT_TOOL_TOKENS,
+                        members=members,
+                        task_id=self.task_id,
+                        honor_routing=False,
+                        temperature=_planner_temperature(),
+                    )
+                    or ""
+                )
+            except Exception as exc:
+                self.activity.emit(
+                    self.name, "agent-error", f"text-tool model error: {str(exc)[:200]}", intent_id=intent.node_id
+                )
+                break
+            action = _parse_text_tool(reply)
+            if action is None:
+                self.activity.emit(
+                    self.name,
+                    "agent",
+                    f"text-tool turn {turn}: unparseable decision; stopping",
+                    intent_id=intent.node_id,
+                )
+                break
+            if action.get("tool") == "finish":
+                finished = True
+                summary = str(action.get("summary", "") or "")
+                self.activity.emit(
+                    self.name, "agent", f"text-tool finish after {executed} command(s)", intent_id=intent.node_id
+                )
+                break
+            tool = action.get("tool")
+            if tool == "record_fact":
+                text = str(action.get("text", "") or "").strip()
+                if text:
+                    node = self.graph.add_node(
+                        "fact", text, state="done", meta={"agent": "text-tool", "intent": intent.node_id}
+                    )
+                    self.graph.add_edge(intent.node_id, node.node_id, "yields")
+                    outcome["facts"] += 1
+                    history.append(f"FACT recorded: {text[:300]}")
+                    self.activity.emit(self.name, "fact", text[:300], intent_id=intent.node_id)
+                continue
+            if tool == "add_hint":
+                text = str(action.get("text", "") or "").strip()
+                if text:
+                    self.graph.add_node("hint", text, state="pending", meta={"source": "text-tool"})
+                    history.append(f"HINT queued: {text[:200]}")
+                    self.activity.emit(self.name, "hint", text[:200], intent_id=intent.node_id)
+                continue
+            if tool == "record_coverage":
+                try:
+                    from modules.loop import coverage_ledger
+
+                    row = coverage_ledger.record(
+                        self.task_id,
+                        str(action.get("surface", "")),
+                        str(action.get("risk_area", "")),
+                        str(action.get("outcome", "")),
+                        evidence=str(action.get("evidence", "")),
+                        reason=str(action.get("reason", "")),
+                        worker=self.name,
+                        intent_id=intent.node_id,
+                    )
+                    history.append(
+                        f"COVERAGE recorded: {row.get('surface')} [{row.get('risk_area')}] {row.get('outcome')}"
+                    )
+                    self.activity.emit(
+                        self.name,
+                        "coverage",
+                        f"{row.get('surface')} [{row.get('risk_area')}] {row.get('outcome')}",
+                        intent_id=intent.node_id,
+                    )
+                except Exception as exc:
+                    history.append(f"COVERAGE rejected: {str(exc)[:160]}")
+                continue
+            if tool == "record_asset":
+                kind = str(action.get("kind", "") or "").strip()
+                value = str(action.get("value", "") or "").strip()
+                if kind and value:
+                    try:
+                        asset = self.assets.insert(kind, value, task_id=self.task_id)
+                        self.graph.anchor(intent.node_id, asset.asset_id)
+                        history.append(f"ASSET recorded: {kind}:{value} (#{asset.asset_id})")
+                        self.activity.emit(
+                            self.name, "asset", f"{kind}:{value} (#{asset.asset_id})", intent_id=intent.node_id
+                        )
+                    except Exception as exc:
+                        history.append(f"ASSET rejected: {str(exc)[:160]}")
+                continue
+            if tool == "search_all_worker_traces":
+                query = str(action.get("query", "") or "").strip()
+                hits = self.activity.search_all(query, limit=10) if query else []
+                history.append(
+                    "TRACE HITS: "
+                    + json.dumps(
+                        [
+                            {
+                                "intent_id": hit.get("intent_id", 0),
+                                "step": hit.get("step", 0),
+                                "text": str(hit.get("text", ""))[:240],
+                            }
+                            for hit in hits[:10]
+                        ]
+                    )
+                    if hits
+                    else "TRACE HITS: none"
+                )
+                continue
+            if tool == "list_worker_traces":
+                grouped: dict[int, int] = {}
+                for record in self.activity.read(2000):
+                    intent_id = int(record.get("intent_id", 0) or 0)
+                    if intent_id > 0:
+                        grouped[intent_id] = grouped.get(intent_id, 0) + 1
+                history.append(f"WORKER TRACES: {json.dumps(grouped)[:1200]}")
+                continue
+            if tool == "get_worker_trace":
+                wanted = int(action.get("intent_id", 0) or 0)
+                rows = [
+                    str(record.get("text", ""))[:300]
+                    for record in self.activity.read(2000)
+                    if int(record.get("intent_id", 0) or 0) == wanted
+                ][-20:]
+                history.append(f"WORKER TRACE #{wanted}: " + (" | ".join(rows) if rows else "none"))
+                continue
+            if tool == "report_finding":
+                summary_text = str(action.get("summary", "") or "").strip()
+                evidence_text = str(action.get("evidence", "") or "").strip()
+                if summary_text and not evidence_text:
+                    history.append("FINDING rejected: include the exact evidence text captured from a command.")
+                    self.activity.emit(
+                        self.name,
+                        "agent",
+                        "text-tool report_finding rejected: evidence was empty",
+                        intent_id=intent.node_id,
+                    )
+                    continue
+                if summary_text and evidence_text and transcripts:
+                    needle = evidence_text[:120].lower()
+                    if not any(needle in f"{cmd}\n{out}".lower() for cmd, out in transcripts):
+                        history.append("FINDING rejected: evidence does not match captured output.")
+                        self.activity.emit(
+                            self.name,
+                            "agent",
+                            "text-tool report_finding rejected: evidence not found in transcripts",
+                            intent_id=intent.node_id,
+                        )
+                        continue
+                if summary_text:
+                    self.graph.add_node(
+                        "finding",
+                        summary_text,
+                        state="done",
+                        meta={
+                            "severity": str(action.get("severity", "medium")),
+                            "evidence": str(action.get("evidence", ""))[:2000],
+                            "source": "llm_text_tool",
+                            "intent": intent.node_id,
+                        },
+                    )
+                    outcome["findings"] += 1
+                    history.append(f"FINDING recorded: {summary_text[:300]}")
+                    self.activity.emit(self.name, "finding", summary_text[:300], intent_id=intent.node_id)
+                continue
+            command = str(action.get("command", "") or "").strip()
+            try:
+                from modules.loop.command_sanitize import strip_framework_prefix
+
+                command = strip_framework_prefix(command)
+            except Exception:
+                pass
+            if not command or _looks_like_command_fragment(command) or _is_destructive_or_malformed(command):
+                self.activity.emit(
+                    self.name,
+                    "agent",
+                    f"text-tool turn {turn}: rejected invalid command: {command[:120]!r}",
+                    intent_id=intent.node_id,
+                )
+                history.append("ASSISTANT proposed an invalid command; propose a real shell command.")
+                continue
+            if command in already:
+                self.activity.emit(
+                    self.name,
+                    "agent",
+                    f"text-tool turn {turn}: skipped duplicate command: {command[:120]}",
+                    intent_id=intent.node_id,
+                )
+                history.append("ASSISTANT repeated a command already executed; choose a different action or call finish.")
+                continue
+            from modules.loop.command_sanitize import action_family as _action_family
+
+            family = _action_family(command)
+            attempted_families = set()
+            try:
+                families_fn = getattr(self, "_attempted_families", None)
+                if callable(families_fn):
+                    attempted_families = families_fn(exclude_intent=int(intent.node_id))
+            except Exception:
+                attempted_families = set()
+            if family and family in attempted_families:
+                self.activity.emit(
+                    self.name,
+                    "agent",
+                    f"text-tool turn {turn}: skipped already-attempted family '{family}': {command[:120]}",
+                    intent_id=intent.node_id,
+                )
+                history.append(
+                    f"ASSISTANT repeated action family '{family}' that already ran; choose a different technique or call finish."
+                )
+                continue
+            if _is_environment_probe(command, intent.text):
+                self.activity.emit(
+                    self.name,
+                    "agent",
+                    f"text-tool turn {turn}: rejected environment probing: {command[:120]}",
+                    intent_id=intent.node_id,
+                )
+                history.append("ASSISTANT tried to debug the operator host; act on the target or call finish.")
+                continue
+            self.activity.emit(
+                self.name,
+                "agent-plan",
+                f"text-tool turn {turn}: {command[:180]}",
+                intent_id=intent.node_id,
+            )
+            output, status, _detail = self._guard_step(intent, command, executor, budget, intercept, retry_state)
+            already.add(command)
+            transcripts.append((command, str(output or "")))
+            executed += 1
+            history.append(f"COMMAND: {command}\nOUTPUT:\n{str(output or '')[: _TEXT_TOOL_OUTPUT_CHARS]}")
+            try:
+                self._repeats.record(command)
+                if self._repeats.stuck:
+                    self.activity.emit(
+                        self.name,
+                        "stalled",
+                        "text-tool loop detected repeated commands; stopping",
+                        intent_id=intent.node_id,
+                    )
+                    break
+            except Exception:
+                pass
+            if status == "blocked":
+                break
+        if summary:
+            node = self.graph.add_node(
+                "fact",
+                f"llm text-tool intent #{intent.node_id}: {summary[:600]}",
+                state="done",
+                meta={"agent": "text-tool", "intent": intent.node_id, "steps": executed},
+            )
+            self.graph.add_edge(intent.node_id, node.node_id, "yields")
+            outcome["facts"] += 1
+        self.activity.emit(
+            self.name,
+            "agent",
+            f"text-tool loop done: {executed} command(s), finished={finished}",
+            intent_id=intent.node_id,
+        )
+        return bool(executed > 0)
 
     def _with_llm_steps(self, intent: ExplorationNode, steps: list[str], prior_text: str = "") -> list[str]:
         """Merge pool-suggested commands with the deterministic steps.
@@ -815,7 +1722,13 @@ class WorkerAgenticMixin:
             target = self._target_for(intent)
             record = self.store.get(self.task_id) or {}
             context = build_prompt_context(
-                self.task_id, self.graph, self.assets, self.store, budget=pool.context_budget(), top=6
+                self.task_id,
+                self.graph,
+                self.assets,
+                self.store,
+                budget=pool.context_budget(),
+                top=6,
+                worker_view=True,
             )
             constraints = constraint_block(record.get("constraints", []), scope="worker")[:400]
             prior_block = (
@@ -870,7 +1783,7 @@ class WorkerAgenticMixin:
             reply = (
                 pool.complete(
                     prompt,
-                    max_tokens=400,
+                    max_tokens=_LLM_STEP_TOKENS,
                     members=capable_chain,
                     task_id=self.task_id,
                     on_delta=self._delta_sink(intent.node_id),
@@ -947,6 +1860,15 @@ class WorkerAgenticMixin:
         if out:
             self.activity.emit(
                 self.name, "llm", f"pool proposed {len(out)} step(s): {' | '.join(out)[:400]}", intent_id=intent.node_id
+            )
+        elif candidates:
+            reasons = ", ".join(sorted({reason for _command, reason in filtered})) or "filtered"
+            self.activity.emit(
+                self.name,
+                "llm",
+                f"pool proposed {len(candidates)} step(s) but all were dropped ({reasons}); "
+                "deterministic steps win",
+                intent_id=intent.node_id,
             )
         return out
 

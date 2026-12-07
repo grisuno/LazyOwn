@@ -6,7 +6,7 @@ the per-rule metrics, computes the improvement delta and emits
 deterministic tuning suggestions derived from the replay evidence. The
 operator decides; nothing is deployed automatically.
 
-Adapted from the ARTEX ``closedloop`` engine (AGPL-3.0).
+Adapted from an upstream closed-loop tuning engine (AGPL-3.0).
 """
 
 from __future__ import annotations

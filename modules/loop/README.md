@@ -33,7 +33,13 @@ that bind to the host object through `self` and carry no state of their own.
 | `evidence.py` | Verbatim citation verification: `verbatim_contains` (whitespace-normalised), `extract_quote`, and `CitationService.verify/replay/annotate` over the task traffic log. `FindingService.report` stores the extracted quote in the finding meta; `Retester._citation_verdict` returns `reproduced` with zero executions when the quote binds to fresh captured output, before any replay. Config: profile `evidence: {citation_enabled, citation_max_age_sec, replay_enabled}`. |
 | `finding_class.py` | Declared finding class + typed evidence predicates (`class_for_finding`, `evidence_supports_class`): class resolves from metadata (vulnclass, then technique id, then a quoted technique id) — never from output keywords — so a T1005 collection dump can never be reported as SQLi; every retest/citation/severity path requires the class's differential predicate before `reproduced` or a high severity. Unknown classes fail open. |
 | `planner_bridge.py` | Single-planner-pipeline bridge: `modules.planner` technique candidates (ranked `PlanCandidate` steps) are converted into intent summaries and fed into the loop `Planner._candidates()`, deduped against existing intents. Config: profile `planner: {bridge_enabled}` (default True). |
+| `harness_prompts.py` | English prompt catalogue for every harness lane (`goals`/`planner`/`worker`/`mainagent`/`reporter`/`retester`) plus the two wrap-up families. Editable bodies use `{{Name}}` values; the artifact policy is a code-owned tail. `render_default`/`resolve`/`artifact_tail`/`wrapup_prompt`. |
+| `tool_registry.py` | Built-in `ToolSeed` catalogue (description + schema + lanes), `bindings_for(agent)`, `seeds_for`, scalar `inject_defaults`, and `resolve_tools` — lane filtering, default injection and the exception boundary that turns a handler crash into an `error:` tool result instead of aborting the run. |
+| `terminal_reason.py` | `TerminalReason`/`CancelCause` enums, total `reason_to_intent_state` (`done`/`exhausted`/`blocked`/`stopped`), `is_budget_reason`/`is_abort_reason`, and `fallback_summary` for a run that ended without text. |
+| `wrapup.py` | `Settlement` policy for the `per_run` and `task_timeout` families: prompt resolution, code-owned disabled tools (worker execution, planner new intents at task timeout) and a bounded settlement turn budget. |
 | `task_fsm.py` | Task status finite state machine (`require_transition`/`can_transition`): active `{queued,running,paused}` → anything, terminal `{done,failed,timeout,exhausted,handoff}` → revive (`running`/`queued`) or idempotent same-state, terminal→terminal raises `InvalidTaskTransition` (a `ValueError` subclass). `TaskStore.set_status` enforces it; `pause`/`enqueue` return `False` gracefully on illegal transitions and `resume` keeps its `paused|queued|exhausted → running` gate. Tests: `tests/test_task_fsm.py`. |
+| `triggered_agent.py` | Event-driven specialist agents: a trigger declaring `agent` + `message` runs a bounded worker/main-style turn with read-only graph tools (`graph_overview`, `task_goal`, `list_findings`, `list_facts`, `node_detail`, `search_traces`) plus the `add_hint` escalation, then writes the reply back as a fact/hint/intent (`action`). `dispatch_hits` runs it in the background; serial triggers share one ordered background thread, `parallel` triggers each get a thread, and in-flight keys stop duplicates. Config: payload `trigger_agents_enabled`, `trigger_agents_tool_calling`, `trigger_agents_max_tokens`, `trigger_agents_context_budget`. Tests: `tests/test_loop_triggered_agent.py`. |
+| `loop_triggers.py` tool-call precision | `TriggerStore`'s `toolcall` branch filters by `tool_names`/`arg`/`tools`, pairs the following `result` row as output and advances a file-order watermark (`ActivityLog.since_marker`), so a trigger fires with tool name + bounded input/output instead of a raw counter. Fired rows carry `merge`/`concurrency`; `merge_hits` collapses duplicates per trigger policy before planner/dispatch. Tests: `tests/test_loop_toolcall_trigger.py`, `tests/test_loop_trigger_merge.py`. |
 
 ## How it works
 
@@ -81,3 +87,26 @@ from an orchestrator profile section (fallback < YAML profile < payload
 `orchestrator.<section>`), SQLite persistence through `state_db` when the
 concern needs transactional cross-process semantics, and pytest coverage in a
 dedicated `tests/test_loop_<concern>.py`.
+
+## Harness port modules
+
+The loop now runs one harness path (the planner is the sole intent generator;
+the deterministic keyword path is an offline/no-model fallback). The modules
+below are the single homes for that contract:
+
+| Module | Contract |
+|--------|----------|
+| `harness_prompts.py` | English prompt catalogue for goals/planner/worker/main/reporter/retester plus the two wrap-up families; editable body + code-owned artifact tail. |
+| `tool_registry.py` | `ToolSeed` catalogue (description, schema, lanes), `bindings_for(agent)`, scalar defaults and `resolve_tools` with the exception boundary. |
+| `terminal_reason.py` | `TerminalReason`/`CancelCause` enums, total intent-state mapping and `fallback_summary`. |
+| `wrapup.py` | `Settlement` policy for `per_run` and `task_timeout`: prompt, disabled tools and turn budget. |
+| `goal_agent.py` | Goals lane: constraints, minimal scope and verifiable goals through `set_constraints`/`add_task_scope`/`set_goals`, with the deterministic extractor as fallback. |
+| `planner_agent.py` | Planner contract: intent normalisation/signature dedupe, asset/parent validation, quantitative proof shortfall, plus the planner toolset, one-shot plan and agentic plan (the `Planner` methods delegate here). |
+| `worker_agent.py` | Worker lane contract: `WriteCounts`, planning-tool narrowing (`narrow`/`narrow_specs`), settlement removal (`settlement_toolset`/`settlement_specs`, including shell tools) and terminal-state mapping. |
+| `deadline.py` | `TaskClock`, settle drain plan, first-writer-wins terminal guard and the final planner directive; `LazyLoopEngine.run` settles an expired task through `_settle_deadline` before any new round. |
+| `admission.py` | FIFO `AdmissionController` with durable queue stamps and reconciliation. |
+| `cold_graph.py` | Pure hot/cold set algebra, content versions, block signatures and sibling grouping. |
+| `findings_flow.py` | Finding identity (`finding_id` vs node id), evidence versioning, retest gate and deepen prompt. |
+| `intercept_rules.py` | First-match priority rules, strict judge verdict parser and fail-closed decision; `Guard.check` evaluates rules through it. |
+| `llm_router.py` | Error classes (quota/transient/hard/empty), 1m/5m/30m breaker ladder, quota-only chain advance and stream failover guard. |
+| `../traffic/blob_store.py` | Content-addressed body store: inline small bodies, atomic spilled blobs, hash/length verification. |

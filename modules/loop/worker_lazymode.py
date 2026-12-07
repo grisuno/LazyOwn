@@ -43,14 +43,96 @@ _TRANSCRIPT_CHAR_LIMIT = 4000
 _MIN_CONTENT_CHARS = 24
 _CODE_FENCE_RE = re.compile(r"```(?:python|py)?\s*\n(.*?)```", re.DOTALL)
 _MODEL_SIZE_TAG_RE = re.compile(r"(\d+(?:[.,]\d+)?)b\b", re.IGNORECASE)
+_LLAMACPP_SIZE_CACHE: dict[str, tuple[float, float]] = {}
+_LLAMACPP_SIZE_TTL_SEC = 300.0
+
+
+def _llamacpp_loaded_size_b() -> float | None:
+    """Return the parameter size of the loaded llama.cpp model, in billions.
+
+    The member tag of a local llama.cpp server is just ``local-model``, so
+    the tag parser cannot see a size and the old code fell back to the
+    smallest tagged member of the whole pool (often a 1.5B ollama leg),
+    skipping codegen even when the active server is a 35B/56B model. The
+    server itself reports ``meta.n_params`` in ``/v1/models`` and the
+    model file name in ``/props``; both are probed once and cached.
+
+    Returns:
+        Size in billions, or ``None`` when the server is unreachable or
+        does not expose the value.
+    """
+    try:
+        from core.config import load_payload
+
+        payload = load_payload() or {}
+    except Exception:
+        payload = {}
+    host = str(payload.get("llamacpp_host", "") or "http://127.0.0.1:8080").rstrip("/")
+    if not host:
+        return None
+    cached = _LLAMACPP_SIZE_CACHE.get(host)
+    if cached and (time.time() - cached[0]) < _LLAMACPP_SIZE_TTL_SEC:
+        return cached[1]
+    size: float | None = None
+    try:
+        from urllib.request import urlopen
+
+        with urlopen(f"{host}/v1/models", timeout=2.0) as response:  # noqa: S310 - operator-configured local host
+            data = json.loads(response.read().decode("utf-8", "replace"))
+        for row in data.get("data", []) or []:
+            meta = row.get("meta") if isinstance(row, dict) else None
+            if isinstance(meta, dict) and meta.get("n_params"):
+                size = float(meta["n_params"]) / 1_000_000_000.0
+                break
+    except Exception:
+        size = None
+    if size is None:
+        try:
+            from urllib.request import urlopen
+
+            with urlopen(f"{host}/props", timeout=2.0) as response:  # noqa: S310 - operator-configured local host
+                props = json.loads(response.read().decode("utf-8", "replace"))
+            match = _MODEL_SIZE_TAG_RE.search(str(props.get("model_path", "") or ""))
+            if match:
+                size = float(match.group(1).replace(",", "."))
+        except Exception:
+            size = None
+    if size is not None:
+        _LLAMACPP_SIZE_CACHE[host] = (time.time(), size)
+    return size
+
+
+def _member_size_b(member: Any) -> float | None:
+    """Return one chain member's parameter size in billions, if known.
+
+    Args:
+        member: Chain member dict (``model`` like ``backend:name``).
+
+    Returns:
+        Size in billions, or ``None`` when the tag and the backend probe
+        both lack a value.
+    """
+    if not isinstance(member, dict):
+        return None
+    model = str((member or {}).get("model", "") or "")
+    match = _MODEL_SIZE_TAG_RE.search(model)
+    if match:
+        try:
+            return float(match.group(1).replace(",", "."))
+        except ValueError:
+            return None
+    backend = model.partition(":")[0].strip().lower()
+    if backend == "llamacpp":
+        return _llamacpp_loaded_size_b()
+    return None
 
 
 def _member_sizes_b(members: list[Any]) -> list[float]:
-    """Return parameter-size hints parsed from member model tags.
+    """Return known parameter sizes (billions) of the given members.
 
-    Members expose ``model`` strings like ``ollama:deepseek-r1:1.5b``; the
-    trailing ``N[b]`` token is the parameter count in billions. Entries
-    without a parseable tag are skipped (unknown size never blocks).
+    Members without a tag are probed (llama.cpp reports the real loaded
+    size); entries still without a size are skipped, because unknown size
+    must never block codegen.
 
     Args:
         members: Chain member dicts (or anything else; non-dicts are skipped).
@@ -60,15 +142,9 @@ def _member_sizes_b(members: list[Any]) -> list[float]:
     """
     sizes: list[float] = []
     for member in members or []:
-        if not isinstance(member, dict):
-            continue
-        model = str((member or {}).get("model", "") or "")
-        match = _MODEL_SIZE_TAG_RE.search(model)
-        if match:
-            try:
-                sizes.append(float(match.group(1).replace(",", ".")))
-            except ValueError:
-                continue
+        size = _member_size_b(member)
+        if size is not None:
+            sizes.append(size)
     return sorted(sizes)
 
 
@@ -120,31 +196,93 @@ class WorkerLazymodeMixin:
         return value if value > 0 else _DEFAULT_TIMEOUT_SEC
 
     def _model_too_small(self, members: list[Any]) -> tuple[bool, float | None, float]:
-        """Return whether every sized chain member is below the codegen floor.
+        """Return whether no available member can write codegen reliably.
 
         Small reasoning models (single-digit billions) almost never emit a
         syntactically valid script against an internal SDK surface, and each
-        attempt costs minutes of wall time. Members with no size tag count as
-        unknown-size and never block; the floor is configurable via
-        ``payload.json:loop_lazymode_min_model_b`` (default 7.0).
+        attempt costs minutes of wall time. A member with a known large size
+        clears the gate even when another pool leg is tiny, and a member with
+        no resolvable size never blocks (unknown is not small). The floor is
+        configurable via ``payload.json:loop_lazymode_min_model_b`` (default
+        7.0).
 
         Args:
             members: Chain members (task-bound chain, else pool members).
 
         Returns:
-            ``(too_small, smallest_size, threshold)`` where ``too_small`` is
-            False when any member is untagged or at/above the threshold.
+            ``(too_small, active_size, threshold)`` where ``too_small`` is
+            True only when every known-member size is below the threshold.
         """
         payload = self._lazymode_payload()
         try:
             threshold = float(payload.get(LAZYMODE_MIN_MODEL_B_KEY, _DEFAULT_MIN_MODEL_B))
         except (TypeError, ValueError):
             threshold = _DEFAULT_MIN_MODEL_B
-        sizes = _member_sizes_b(members)
-        if not sizes:
+        resolved = [_member_size_b(member) for member in (members or [])]
+        known = [size for size in resolved if size is not None]
+        if not known:
             return False, None, threshold
-        smallest = sizes[0]
-        return smallest < threshold, smallest, threshold
+        active = resolved[0] if resolved and resolved[0] is not None else max(known)
+        return max(known) < threshold, active, threshold
+
+    def _codegen_capable_members(self, members: list[Any], threshold: float) -> list[Any]:
+        """Keep only codegen-capable members of the configured backend.
+
+        A codegen call must never fail over to a sub-floor model (the
+        1.5B ollama leg produced a useless script after 80 seconds) or to
+        a different backend (which could spend paid tokens). When the
+        operator configured a backend, only its members are used; within
+        them, a known size must clear the floor, while unknown size stays
+        allowed because it cannot be proven small.
+
+        Args:
+            members: Ordered chain members.
+            threshold: Minimum parameter count in billions.
+
+        Returns:
+            Members eligible to author the code-mode script.
+        """
+        preferred = str(self._lazymode_payload().get("llm_backend", "") or "").strip().lower()
+        scoped = []
+        for member in members or []:
+            if not isinstance(member, dict):
+                continue
+            backend = str(member.get("model", "") or "").partition(":")[0].strip().lower()
+            if preferred and backend != preferred:
+                continue
+            size = _member_size_b(member)
+            if size is not None and size < threshold:
+                continue
+            scoped.append(member)
+        return scoped
+
+    def _codegen_members(self, members: list[Any]) -> list[Any]:
+        """Order the configured backend first, then by size descending.
+
+        A tagged cloud leg must never outrank the operator's configured
+        local server just because its tag says ``120b``: codegen would
+        then leave the host (and spend paid tokens) before trying the
+        local model. Within the preferred backend the largest model wins.
+
+        Args:
+            members: Chain members.
+
+        Returns:
+            The same members reordered; unknown-size members keep their
+            relative order after the sized ones.
+        """
+        preferred = str(self._lazymode_payload().get("llm_backend", "") or "").strip().lower()
+
+        def _key(pair):
+            index, member = pair
+            spec = str((member or {}).get("model", "") or "") if isinstance(member, dict) else ""
+            backend = spec.partition(":")[0].strip().lower()
+            preferred_rank = 0 if preferred and backend == preferred else 1
+            return (preferred_rank, -(_member_size_b(member) or 0.0), index)
+
+        indexed = list(enumerate(members or []))
+        indexed.sort(key=_key)
+        return [member for _index, member in indexed]
 
     @staticmethod
     def _sdk_surface() -> str:
@@ -317,7 +455,11 @@ class WorkerLazymodeMixin:
         if not pool.members() and not chain:
             return False
         members = chain or pool.members()
-        too_small, size, threshold = self._model_too_small(members)
+        codegen_members = self._codegen_members(members)
+        too_small, size, threshold = self._model_too_small(codegen_members)
+        codegen_members = self._codegen_capable_members(codegen_members, threshold)
+        if not codegen_members:
+            too_small = True
         if too_small:
             self.activity.emit(
                 self.name,
@@ -339,8 +481,9 @@ class WorkerLazymodeMixin:
                 pool.complete(
                     self._codemode_prompt(intent, target),
                     max_tokens=self._codemode_max_tokens(),
-                    members=chain or None,
+                    members=codegen_members or None,
                     task_id=self.task_id,
+                    honor_routing=False,
                 )
                 or ""
             )

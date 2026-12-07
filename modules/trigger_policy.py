@@ -73,6 +73,18 @@ def validate_triggers(raw: object) -> list[str]:
         arg = entry.get("arg")
         if arg is not None and not isinstance(arg, str):
             errors.append(f"trigger #{index} arg must be a string")
+        agent = entry.get("agent")
+        if agent is not None and not isinstance(agent, str):
+            errors.append(f"trigger #{index} agent must be a string")
+        message = entry.get("message")
+        if message is not None and not isinstance(message, str):
+            errors.append(f"trigger #{index} message must be a string")
+        tools = entry.get("tools")
+        if tools is not None and not isinstance(tools, (list, str)):
+            errors.append(f"trigger #{index} tools must be a list or string")
+        action = entry.get("action")
+        if action is not None and str(action) not in ("fact", "hint", "intent"):
+            errors.append(f"trigger #{index} action must be fact|hint|intent")
     return errors
 
 
@@ -106,14 +118,28 @@ def seeds(raw: object) -> list[dict]:
             log.warning("trigger seed #%s dropped: unknown kind %r", index, entry.get("kind"))
             continue
         flag = entry.get("enabled", True)
-        out.append(
-            {
-                "kind": kind,
-                "arg": str(entry.get("arg", "") or "")[: TRIGGER_POLICY.arg_max_chars],
-                "every_sec": _coerce_every_sec(entry.get("every_sec")),
-                "enabled": bool(flag) if isinstance(flag, bool) else True,
-            }
-        )
+        tools = entry.get("tools") or []
+        if isinstance(tools, str):
+            tools = [part.strip() for part in tools.split(",") if part.strip()]
+        item = {
+            "kind": kind,
+            "arg": str(entry.get("arg", "") or "")[: TRIGGER_POLICY.arg_max_chars],
+            "every_sec": _coerce_every_sec(entry.get("every_sec")),
+            "enabled": bool(flag) if isinstance(flag, bool) else True,
+        }
+        agent = str(entry.get("agent", "") or "")[:80]
+        if agent:
+            item["agent"] = agent
+        message = str(entry.get("message", "") or "")[:2000]
+        if message:
+            item["message"] = message
+        tool_list = [str(name).strip() for name in tools if str(name).strip()][:20]
+        if tool_list:
+            item["tools"] = tool_list
+        action = str(entry.get("action", "") or "fact").strip().lower()
+        if action in ("hint", "intent"):
+            item["action"] = action
+        out.append(item)
     return out
 
 

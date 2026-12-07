@@ -1,0 +1,276 @@
+"""BDD for the text-tool loop on completion-only models.
+
+Given a llama.cpp server without native function calling, When the worker
+drives an intent, Then the model still acts through a JSON text protocol:
+it proposes one command per turn, the worker executes it through the full
+guard path, and the output returns to the next turn.
+"""
+
+from __future__ import annotations
+
+import json
+
+import modules.lazy_agent as _lazy_agent
+from modules.loop import worker_agentic as wa
+
+_ORIGINAL_RESOLVE = _lazy_agent.resolve_agentic_model
+
+
+class _Activity:
+    def __init__(self):
+        self.rows = []
+
+    def emit(self, worker, kind, text, intent_id=0, tool_use_id=""):
+        self.rows.append({"worker": worker, "kind": kind, "text": text, "intent_id": intent_id})
+
+
+class _Graph:
+    def __init__(self):
+        self.nodes = []
+        self.edges = []
+
+    def add_node(self, kind, text, state="pending", priority=3, meta=None):
+        node = type("Node", (), {"node_id": len(self.nodes) + 1, "kind": kind, "text": text})()
+        self.nodes.append({"kind": kind, "text": text})
+        return node
+
+    def add_edge(self, src, dst, kind):
+        self.edges.append((src, dst, kind))
+
+
+class _Store:
+    def get(self, task_id):
+        return {"goal": "validate SMB exposure", "scope": [{"kind": "ip", "value": "10.0.0.5"}], "constraints": []}
+
+
+class _Repeats:
+    stuck = False
+
+    def record(self, command):
+        return None
+
+
+class _Budget:
+    def check(self, task_id):
+        return {"ok": True, "reason": ""}
+
+
+class _Pool:
+    def __init__(self, replies):
+        self.replies = list(replies)
+        self.prompts = []
+
+    def members(self):
+        return [{"name": "llamacpp-local", "model": "llamacpp:local-model", "priority": 10}]
+
+    def complete(self, prompt, max_tokens=0, members=None, task_id="", honor_routing=True, temperature=None, **kwargs):
+        self.prompts.append(prompt)
+        return self.replies.pop(0) if self.replies else ""
+
+
+class _Worker(wa.WorkerAgenticMixin):
+    name = "worker-1"
+    task_id = "t0001"
+
+    def __init__(self, replies):
+        self.activity = _Activity()
+        self.graph = _Graph()
+        self.store = _Store()
+        self._repeats = _Repeats()
+        self._pool = _Pool(replies)
+        self.executed = []
+
+    def _target_for(self, intent):
+        return "10.0.0.5"
+
+    def _agent_os_hint(self, intent):
+        return ""
+
+    def _codegen_members(self, members):
+        return members
+
+    def _guard_step(self, intent, command, executor, budget, intercept, retry_state):
+        self.executed.append(command)
+        return ("SMB signing disabled", "", "")
+
+
+class _Intent:
+    node_id = 7
+    text = "check SMB signing on 10.0.0.5"
+
+
+def test_parse_text_tool_run_and_finish():
+    run = wa._parse_text_tool('{"tool": "run_command", "command": "nmap -p 445 10.0.0.5", "why": "recon"}')
+    assert run == {"tool": "run_command", "command": "nmap -p 445 10.0.0.5", "why": "recon"}
+    finish = wa._parse_text_tool('{"tool": "finish", "summary": "signing disabled"}')
+    assert finish["tool"] == "finish"
+    assert "signing disabled" in finish["summary"]
+    assert wa._parse_text_tool('"reason": "') is None
+
+
+def test_text_tool_loop_executes_commands_and_finishes(monkeypatch):
+    worker = _Worker(
+        [
+            json.dumps({"tool": "run_command", "command": "nmap -p 445 10.0.0.5", "why": "recon"}),
+            json.dumps({"tool": "finish", "summary": "SMB signing disabled"}),
+        ]
+    )
+    monkeypatch.setattr("modules.lazy_loop.LlmPool", lambda *a, **k: worker._pool)
+    outcome = {"facts": 0, "state": "done"}
+    transcripts = []
+    claimed = worker._text_tool_try(
+        _Intent(),
+        outcome,
+        transcripts,
+        executor=None,
+        budget=_Budget(),
+        intercept=None,
+        retry_state={"model_errors": 0},
+    )
+    assert claimed is True
+    assert worker.executed == ["nmap -p 445 10.0.0.5"]
+    assert transcripts[0][0] == "nmap -p 445 10.0.0.5"
+    assert outcome["facts"] == 1
+    assert any("SMB signing disabled" in node["text"] for node in worker.graph.nodes)
+
+
+def test_text_tool_loop_rejects_fragment_and_does_not_claim(monkeypatch):
+    worker = _Worker(
+        [
+            json.dumps({"tool": "run_command", "command": '"reason": "'}),
+            "not a decision at all",
+        ]
+    )
+    monkeypatch.setattr("modules.lazy_loop.LlmPool", lambda *a, **k: worker._pool)
+    outcome = {"facts": 0, "state": "done"}
+    claimed = worker._text_tool_try(
+        _Intent(),
+        outcome,
+        [],
+        executor=None,
+        budget=_Budget(),
+        intercept=None,
+        retry_state={"model_errors": 0},
+    )
+    assert claimed is False
+    assert worker.executed == []
+
+
+def test_llm_refusal_is_rejected_as_intent():
+    from modules.lazy_loop import reject_llm_candidate
+
+    assert reject_llm_candidate("I can't help with this one. What's laid out here is an active operation")
+    assert reject_llm_candidate("This is a long sentence that is clearly not an action and should never become an intent")
+    assert not reject_llm_candidate("run action: bloodhound 192.168.56.10")
+    assert not reject_llm_candidate("probe msrpc 49670 on 192.168.56.10")
+
+
+def test_resolve_agentic_model_prefers_configured_backend(monkeypatch):
+    import modules.lazy_agent as lazy_agent
+    import modules.lazy_loop as loop
+    import modules.llm_factory as llm_factory
+
+    class _Pool:
+        def members(self):
+            return [
+                {"name": "groq", "model": "groq:openai/gpt-oss-120b", "priority": 7},
+                {"name": "llamacpp", "model": "llamacpp:local-model", "priority": 10},
+            ]
+
+    calls = []
+
+    def _raw(config=None, backend=None):
+        calls.append(backend)
+        raw = type("Raw", (), {"client": object()})()
+        return raw
+
+    monkeypatch.setattr(loop, "LlmPool", _Pool)
+    monkeypatch.setattr(llm_factory, "get_llm_backend_raw", _raw)
+    monkeypatch.setattr(lazy_agent, "_cloud_key_configured", lambda backend: True)
+    monkeypatch.setattr(lazy_agent, "resolve_agentic_model", _ORIGINAL_RESOLVE)
+    try:
+        from core.config import load_payload
+    except Exception:
+        load_payload = None
+    if load_payload is not None:
+        monkeypatch.setattr("core.config.load_payload", lambda: {"llm_backend": "llamacpp"})
+    chosen = lazy_agent.resolve_agentic_model()
+    assert chosen is not None
+    assert calls[0] == "llamacpp"
+
+
+def test_prefer_text_tools_for_local_backend(monkeypatch):
+    worker = _Worker([])
+
+    def _payload(**values):
+        monkeypatch.setattr("core.config.load_payload", lambda: dict(values))
+
+    _payload(llm_backend="llamacpp")
+    assert worker._prefer_text_tools() is True
+    _payload(llm_backend="groq", llm_text_tools_first=True)
+    assert worker._prefer_text_tools() is True
+    _payload(llm_backend="groq")
+    assert worker._prefer_text_tools() is False
+
+
+def test_text_tool_prompt_includes_known_credentials_and_guidance(monkeypatch):
+    monkeypatch.setattr(
+        "core.config.load_payload",
+        lambda: {"username": "Administrator", "password": "lab-pass", "domain": "redlab.local"},
+    )
+    worker = _Worker([])
+    prompt = worker._text_tool_prompt(
+        _Intent(),
+        "10.0.0.5",
+        ["COMMAND: nmap -p445 10.0.0.5\nOUTPUT: 445/tcp open"],
+        2,
+        6,
+        context="Recent facts: credential Administrator:DomainAdminPassword.",
+    )
+    assert "Administrator:DomainAdminPassword" in prompt
+    assert "Known credentials: Administrator:lab-pass" in prompt
+    assert "one confirming scan is enough" in prompt
+    assert "Do not repeat a full-port scan" in prompt
+
+
+def test_parse_text_tool_supports_fact_and_finding_writes():
+    fact = wa._parse_text_tool('{"tool": "record_fact", "text": "445 open, signing disabled"}')
+    assert fact["tool"] == "record_fact"
+    finding = wa._parse_text_tool(
+        '{"tool": "report_finding", "summary": "SMB signing disabled", "severity": "high", "evidence": "nmap"}'
+    )
+    assert finding["tool"] == "report_finding"
+    assert finding["severity"] == "high"
+
+
+def test_text_tool_loop_records_fact_and_finding(monkeypatch):
+    worker = _Worker(
+        [
+            json.dumps({"tool": "run_command", "command": "nmap -p445 10.0.0.5"}),
+            json.dumps({"tool": "record_fact", "text": "445 open, signing disabled"}),
+            json.dumps(
+                {
+                    "tool": "report_finding",
+                    "summary": "SMB signing disabled",
+                    "severity": "high",
+                    "evidence": "SMB signing disabled",
+                }
+            ),
+            json.dumps({"tool": "finish", "summary": "SMB signing is disabled"}),
+        ]
+    )
+    monkeypatch.setattr("modules.lazy_loop.LlmPool", lambda *a, **k: worker._pool)
+    outcome = {"facts": 0, "findings": 0, "state": "done"}
+    claimed = worker._text_tool_try(
+        _Intent(),
+        outcome,
+        [],
+        executor=None,
+        budget=_Budget(),
+        intercept=None,
+        retry_state={"model_errors": 0},
+    )
+    assert claimed is True
+    assert outcome["facts"] >= 2
+    assert outcome["findings"] == 1
+    assert any(node["kind"] == "finding" for node in worker.graph.nodes)

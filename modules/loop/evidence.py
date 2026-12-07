@@ -1,6 +1,6 @@
 """Verbatim citation verification and command replay for loop findings.
 
-Ports the ARTEX evidence rule: a finding is only ``verified`` when its
+Follows the LazyOwn evidence rule: a finding is only ``verified`` when its
 proof quote appears verbatim in captured output bound to that finding.
 The module normalises whitespace, extracts quoted spans from finding
 text, verifies them against the task traffic log (and optionally the

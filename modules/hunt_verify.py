@@ -8,7 +8,7 @@ impact is proven. ``not_observed`` requires confirmed scope coverage
 so a narrowed search cannot conclude absence. Dependency gating marks
 any attack chain whose predecessor stages lack observed evidence.
 
-Adapted from the ARTEX ``hunting`` verification engine (AGPL-3.0).
+Adapted from an upstream hunting verification engine (AGPL-3.0).
 """
 
 from __future__ import annotations

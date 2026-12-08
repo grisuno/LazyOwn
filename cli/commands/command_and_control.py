@@ -506,7 +506,7 @@ class CommandAndControlMigratedCommandSet(LazyOwnCommandSet):
             lhost = self.params["lhost"]
             lport = self.params["lport"]
             if not self.params["lhost"] or not lport:
-                print_error(f"self.params['lhost'] or lport must be assign use assign self.params['lhost'] <ip>{RESET}")
+                print_error(f"self.params['lhost'] or lport must be assign use assign lhost <ip>{RESET}")
                 return
             lhost = f"{self.params['lhost']}"
             lport = f"{lport}"
@@ -532,7 +532,7 @@ class CommandAndControlMigratedCommandSet(LazyOwnCommandSet):
             lhost = self.params["lhost"]
             lport = self.params["lport"]
             if not self.params["lhost"] or not lport:
-                print_error(f"self.params['lhost'] or lport must be assign use assign self.params['lhost'] <ip>{RESET}")
+                print_error(f"self.params['lhost'] or lport must be assign use assign lhost <ip>{RESET}")
                 return
 
             lhost = f"{self.params['lhost']}"
@@ -543,7 +543,7 @@ class CommandAndControlMigratedCommandSet(LazyOwnCommandSet):
             args = line.split(" ")
             if not self.params["lhost"] or not lport:
                 print_error(
-                    "self.params['lhost'] o lport deben estar establecidos. Usa 'assign self.params['lhost'] <ip>'"
+                    "self.params['lhost'] o lport deben estar establecidos. Usa 'assign lhost <ip>'"
                 )
             else:
                 setpayload = "windows/meterpreter/reverse_tcp"
@@ -620,7 +620,7 @@ class CommandAndControlMigratedCommandSet(LazyOwnCommandSet):
             lhost = self.params["lhost"]
             lport = self.params["lport"]
             if not self.params["lhost"] or not lport:
-                print_error(f"self.params['lhost'] or lport must be assign use assign self.params['lhost'] <ip>{RESET}")
+                print_error(f"self.params['lhost'] or lport must be assign use assign lhost <ip>{RESET}")
                 return
             if len(args) == 1:
                 setpayload = "windows/meterpreter/reverse_tcp"

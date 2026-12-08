@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+{% block content %}
+<link rel="stylesheet" href="/static/css/loop_console.css">
+<div class="lz">
+{% include "_loop_nav.html" %}
+<h1>Intercept and approvals</h1>
+<div class="lz-row">
+  <input id="lz-task" class="lz-fill" placeholder="task id (blank = global)">
+  <button class="primary" id="lz-load">Load</button>
+</div>
+
+<div class="lz-panel">
+  <h2>Add rule</h2>
+  <div class="lz-row">
+    <select id="lz-rule-action"><option value="deny">deny</option><option value="ask">ask</option><option value="allow">allow</option></select>
+    <input id="lz-rule-pattern" class="lz-fill" placeholder="regex pattern">
+    <input id="lz-rule-reason" class="lz-fill" placeholder="reason">
+    <button id="lz-rule-add">Add</button>
+  </div>
+  <div class="lz-row">
+    <label><input type="checkbox" id="lz-judge"> LLM judge fallback</label>
+    <select id="lz-judge-fail"><option value="deny">fail closed (deny)</option><option value="allow">fail open (allow)</option></select>
+    <button id="lz-judge-save">Apply judge</button>
+  </div>
+</div>
+
+<div class="lz-panel"><h2>Rules</h2><table>
+  <thead><tr><th>Action</th><th>Pattern</th><th>Reason</th><th>Priority</th><th></th></tr></thead>
+  <tbody id="lz-rules"><tr><td colspan="5" class="muted">Loading...</td></tr></tbody>
+</table></div>
+
+<div class="lz-panel"><h2>Pending asks</h2><table>
+  <thead><tr><th>#</th><th>Tool</th><th>Command</th><th></th></tr></thead>
+  <tbody id="lz-pending"><tr><td colspan="4" class="muted">Loading...</td></tr></tbody>
+</table></div>
+
+<div class="lz-panel"><h2>Chain approvals</h2><table>
+  <thead><tr><th>ID</th><th>Chain</th><th>Command</th><th>Status</th><th></th></tr></thead>
+  <tbody id="lz-approvals"><tr><td colspan="5" class="muted">Loading...</td></tr></tbody>
+</table></div>
+</div>
+<script src="/static/js/loop_console/common.js"></script>
+<script>
+(function () {
+  "use strict";
+  function task() { return document.getElementById("lz-task").value.trim(); }
+  function load() {
+    var t = task();
+    LZ.get("/api/loop/intercept?task=" + encodeURIComponent(t)).then(function (d) {
+      var rules = (d.rules || []).map(function (r) {
+        return "<tr><td><span class='lz-badge'>" + LZ.esc(r.action) + "</span></td><td><code>" + LZ.esc(r.pattern) +
+          "</code></td><td>" + LZ.esc(r.reason) + "</td><td>" + LZ.esc(r.priority || 0) +
+          "</td><td><button class='danger' data-rule='" + LZ.esc(r.pattern) + "'>remove</button></td></tr>";
+      }).join("");
+      LZ.show("lz-rules", rules || "<tr><td colspan='5' class='muted'>No rules.</td></tr>");
+      var pending = (d.pending || []).map(function (p) {
+        return "<tr><td>#" + LZ.esc(p.id) + "</td><td>" + LZ.esc(p.tool) + "</td><td>" + LZ.esc(p.command) + "</td><td>" +
+          "<button class='primary' data-ask='" + LZ.esc(p.id) + "' data-verdict='approved'>approve</button> " +
+          "<button class='danger' data-ask='" + LZ.esc(p.id) + "' data-verdict='denied'>deny</button></td></tr>";
+      }).join("");
+      LZ.show("lz-pending", pending || "<tr><td colspan='4' class='muted'>No pending asks.</td></tr>");
+      document.getElementById("lz-judge").checked = !!(d.judge && d.judge.enabled);
+      document.getElementById("lz-judge-fail").value = (d.judge && d.judge.fail_action) || "deny";
+    }).catch(function (e) { LZ.show("lz-rules", "<tr><td colspan='5' class='text-danger'>" + LZ.esc(e.message) + "</td></tr>"); });
+    LZ.get("/api/loop/approvals?status=pending").then(function (d) {
+      var rows = (d.approvals || []).map(function (a) {
+        return "<tr><td>" + LZ.esc(a.id) + "</td><td>" + LZ.esc(a.chain) + "</td><td>" + LZ.esc(a.command) + "</td><td>" + LZ.esc(a.status) +
+          "</td><td><button class='primary' data-approval='" + LZ.esc(a.id) + "' data-approve='1'>approve</button> " +
+          "<button class='danger' data-approval='" + LZ.esc(a.id) + "' data-approve='0'>deny</button></td></tr>";
+      }).join("");
+      LZ.show("lz-approvals", rows || "<tr><td colspan='5' class='muted'>No pending chain approvals.</td></tr>");
+    }).catch(function (e) { LZ.show("lz-approvals", "<tr><td colspan='5' class='text-danger'>" + LZ.esc(e.message) + "</td></tr>"); });
+  }
+  document.getElementById("lz-load").addEventListener("click", load);
+  document.getElementById("lz-rule-add").addEventListener("click", function () {
+    LZ.post("/api/loop/intercept/rules", {
+      task: task(), action: "add",
+      verdict: document.getElementById("lz-rule-action").value,
+      pattern: document.getElementById("lz-rule-pattern").value,
+      reason: document.getElementById("lz-rule-reason").value
+    }).then(load).catch(function (e) { alert(e.message); });
+  });
+  document.getElementById("lz-judge-save").addEventListener("click", function () {
+    LZ.post("/api/loop/intercept/rules", {
+      task: task(), action: "judge",
+      enabled: document.getElementById("lz-judge").checked,
+      fail_action: document.getElementById("lz-judge-fail").value
+    }).then(load).catch(function (e) { alert(e.message); });
+  });
+  document.addEventListener("click", function (ev) {
+    var rule = ev.target.closest("button[data-rule]");
+    if (rule) {
+      LZ.post("/api/loop/intercept/rules", { task: task(), action: "remove", pattern: rule.getAttribute("data-rule") })
+        .then(load).catch(function (e) { alert(e.message); });
+      return;
+    }
+    var ask = ev.target.closest("button[data-ask]");
+    if (ask) {
+      LZ.post("/api/loop/intercept/decide", { task: task(), item_id: Number(ask.getAttribute("data-ask")), verdict: ask.getAttribute("data-verdict") })
+        .then(load).catch(function (e) { alert(e.message); });
+      return;
+    }
+    var appr = ev.target.closest("button[data-approval]");
+    if (appr) {
+      LZ.post("/api/loop/approvals/" + encodeURIComponent(appr.getAttribute("data-approval")) + "/decide", { approve: appr.getAttribute("data-approve") === "1" })
+        .then(load).catch(function (e) { alert(e.message); });
+    }
+  });
+  load();
+})();
+</script>
+{% endblock %}

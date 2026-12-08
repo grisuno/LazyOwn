@@ -760,10 +760,22 @@ def operator_auth_pairs(
 
 
 def _c2_ssl_context() -> ssl.SSLContext:
-    """Return the self-signed-tolerant TLS context for C2 operator calls."""
+    """Return the self-signed-tolerant TLS context for C2 operator calls.
+
+    The headless C2 negotiates a legacy ``ECDHE-RSA-AES256-SHA`` suite that
+    OpenSSL 3 rejects at the default security level, so the operator probe
+    and result queries fail with ``SSLV3_ALERT_HANDSHAKE_FAILURE`` and a
+    live beacon is never recognised. The channel is already unverified and
+    loopback/lab scoped, so allowing the C2's offered suite is safe.
+    """
     context = ssl.create_default_context()
     context.check_hostname = False
     context.verify_mode = ssl.CERT_NONE
+    try:
+        context.minimum_version = ssl.TLSVersion.TLSv1_2
+        context.set_ciphers("DEFAULT@SECLEVEL=1")
+    except (ssl.SSLError, ValueError, AttributeError):
+        pass
     return context
 
 

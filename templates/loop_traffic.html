@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block content %}
+<link rel="stylesheet" href="/static/css/loop_console.css">
+<div class="lz">
+{% include "_loop_nav.html" %}
+<h1>Traffic browser</h1>
+<div class="lz-row">
+  <input id="lz-task" class="lz-fill" placeholder="task id (t0001)">
+  <input id="lz-q" class="lz-fill" placeholder="search command/output">
+  <button class="primary" id="lz-load">Search</button>
+</div>
+<div class="lz-panel"><table>
+  <thead><tr><th>Time</th><th>Kind</th><th>Command</th><th>Digest</th><th></th></tr></thead>
+  <tbody id="lz-rows"><tr><td colspan="5" class="muted">Enter a task id.</td></tr></tbody>
+</table></div>
+<div id="lz-detail"></div>
+</div>
+<script src="/static/js/loop_console/common.js"></script>
+<script>
+(function () {
+  "use strict";
+  var task = LZ.taskFromUrl("");
+  document.getElementById("lz-task").value = task;
+  function load() {
+    task = document.getElementById("lz-task").value.trim();
+    var q = document.getElementById("lz-q").value.trim();
+    if (!task) { return; }
+    var url = "/api/loop/task/" + encodeURIComponent(task) + "/traffic?limit=200" + (q ? "&q=" + encodeURIComponent(q) : "");
+    LZ.get(url).then(function (d) {
+      var rows = (d.traffic || []).slice().reverse().map(function (r) {
+        return "<tr><td>" + LZ.fmtTs(r.ts) + "</td><td>" + LZ.esc(r.kind) + "</td><td>" + LZ.esc(r.command) +
+          "</td><td class='muted'>" + LZ.esc(r.digest) + "</td><td><button data-digest='" + LZ.esc(r.digest) + "'>open</button></td></tr>";
+      }).join("");
+      LZ.show("lz-rows", rows || "<tr><td colspan='5' class='muted'>No traffic.</td></tr>");
+    }).catch(function (e) { LZ.show("lz-rows", "<tr><td colspan='5' class='text-danger'>" + LZ.esc(e.message) + "</td></tr>"); });
+  }
+  function detail(digest) {
+    LZ.get("/api/loop/task/" + encodeURIComponent(task) + "/traffic/" + encodeURIComponent(digest)).then(function (d) {
+      var rec = d.record || {};
+      var body = d.body && (d.body.output || d.body.content || d.body.body) ? (d.body.output || d.body.content || d.body.body) : "";
+      LZ.show("lz-detail", "<div class='lz-panel'><h2>Record " + LZ.esc(digest) + "</h2><div class='lz-pre'>" + LZ.esc(rec.command || "") + "\n\n" +
+        LZ.esc(rec.output || rec.preview || "") + (body ? "\n\n--- full body ---\n" + LZ.esc(body) : "") + "</div></div>");
+    }).catch(function (e) { LZ.show("lz-detail", "<div class='text-danger'>" + LZ.esc(e.message) + "</div>"); });
+  }
+  document.getElementById("lz-load").addEventListener("click", load);
+  document.addEventListener("click", function (ev) {
+    var b = ev.target.closest("button[data-digest]");
+    if (b) { detail(b.getAttribute("data-digest")); }
+  });
+  if (task) { load(); }
+})();
+</script>
+{% endblock %}

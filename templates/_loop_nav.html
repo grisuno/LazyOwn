@@ -1,0 +1,23 @@
+{% set loop_nav = [
+  ("loop_console.loop_console_page", "Board"),
+  ("loop_console.loop_findings_page", "Findings"),
+  ("loop_console.loop_traffic_page", "Traffic"),
+  ("loop_console.loop_assets_page", "Assets"),
+  ("loop_console.loop_agents_page", "Agents"),
+  ("loop_console.loop_llm_page", "LLM"),
+  ("loop_console.loop_intercept_page", "Intercept"),
+  ("loop_console.loop_chat_page", "Chat"),
+  ("loop_console.loop_catalog_page", "Catalog")
+] %}
+<nav class="lz-subnav" aria-label="Loop Console">
+  <span class="lz-brand">&#9670; LazyOwn Loop</span>
+  {% for endpoint, label in loop_nav %}
+    {% set href = url_for(endpoint) %}
+    {% if request.path == href or (label == "Board" and request.path.startswith("/loop/task/")) %}
+      <a class="lz-subnav-link is-active" href="{{ href }}">{{ label }}</a>
+    {% else %}
+      <a class="lz-subnav-link" href="{{ href }}">{{ label }}</a>
+    {% endif %}
+  {% endfor %}
+  <a class="lz-subnav-link" href="{{ url_for('index') }}">C2</a>
+</nav>

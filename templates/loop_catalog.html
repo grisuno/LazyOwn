@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block content %}
+<link rel="stylesheet" href="/static/css/loop_console.css">
+<div class="lz">
+{% include "_loop_nav.html" %}
+<h1>Tool catalogue</h1>
+<div class="lz-row"><span class="muted" id="lz-meta"></span><button class="primary" id="lz-refresh">Refresh</button></div>
+<div id="lz-agents"></div>
+<div class="lz-panel">
+  <h2>Bind a tool</h2>
+  <div class="lz-row">
+    <select id="lz-agent"><option>goals</option><option>planner</option><option>worker</option><option>mainagent</option><option>reporter</option><option>retester</option></select>
+    <input id="lz-tool" class="lz-fill" placeholder="tool name">
+    <button id="lz-bind">Bind</button>
+    <button class="danger" id="lz-unbind">Unbind</button>
+    <span class="muted" id="lz-msg"></span>
+  </div>
+</div>
+</div>
+<script src="/static/js/loop_console/common.js"></script>
+<script>
+(function () {
+  "use strict";
+  function load() {
+    LZ.get("/api/loop/catalog").then(function (d) {
+      LZ.setText("lz-meta", (d.commands || 0) + " CLI commands indexed");
+      var panels = Object.keys(d.bindings || {}).map(function (agent) {
+        var tools = (d.bindings[agent] || []).map(function (t) { return "<span class='lz-badge'>" + LZ.esc(t) + "</span>"; }).join(" ");
+        return "<div class='lz-panel'><h2>" + LZ.esc(agent) + "</h2>" + (tools || "<span class='muted'>no bound tools</span>") + "</div>";
+      }).join("");
+      LZ.show("lz-agents", panels || "<div class='muted'>No bindings.</div>");
+    }).catch(function (e) { LZ.setText("lz-msg", e.message); });
+  }
+  function mutate(action) {
+    var body = { action: action, agent: document.getElementById("lz-agent").value, tool: document.getElementById("lz-tool").value.trim() };
+    LZ.post("/api/loop/catalog", body).then(function () { LZ.setText("lz-msg", action + " ok"); load(); })
+      .catch(function (e) { LZ.setText("lz-msg", e.message); });
+  }
+  document.getElementById("lz-refresh").addEventListener("click", load);
+  document.getElementById("lz-bind").addEventListener("click", function () { mutate("bind"); });
+  document.getElementById("lz-unbind").addEventListener("click", function () { mutate("unbind"); });
+  load();
+})();
+</script>
+{% endblock %}

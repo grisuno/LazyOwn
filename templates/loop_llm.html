@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block content %}
+<link rel="stylesheet" href="/static/css/loop_console.css">
+<div class="lz">
+{% include "_loop_nav.html" %}
+<h1>LLM pool health</h1>
+<div class="lz-row"><button class="primary" id="lz-refresh">Refresh</button><span class="muted" id="lz-msg"></span></div>
+<div class="lz-panel"><h2>Members</h2><table>
+  <thead><tr><th>Member</th><th>Name</th><th>Model</th><th>Rank</th><th>State</th><th></th></tr></thead>
+  <tbody id="lz-members"><tr><td colspan="6" class="muted">Loading...</td></tr></tbody>
+</table></div>
+<div class="lz-panel"><h2>Breaker state</h2><div class="lz-pre" id="lz-health"></div></div>
+</div>
+<script src="/static/js/loop_console/common.js"></script>
+<script>
+(function () {
+  "use strict";
+  function stateOf(member, health) {
+    var hit = (health.hard_trip || {})[member.member_id];
+    var tpd = (health.tpd_trip || {})[member.member_id];
+    var failures = (health.failures || {})[member.member_id] || 0;
+    if (tpd) { return "<span class='lz-badge bad'>tpd-parked</span>"; }
+    if (hit) { return "<span class='lz-badge bad'>hard-trip</span>"; }
+    if (failures) { return "<span class='lz-badge warn'>failures=" + LZ.esc(failures) + "</span>"; }
+    return "<span class='lz-badge ok'>healthy</span>";
+  }
+  function load() {
+    LZ.get("/api/loop/llm/health").then(function (d) {
+      var health = d.health || {};
+      var members = d.members || [];
+      var rows = members.map(function (m) {
+        return "<tr><td>" + LZ.esc(m.member_id) + "</td><td>" + LZ.esc(m.name) + "</td><td>" + LZ.esc(m.model) +
+          "</td><td>" + LZ.esc(m.rank) + "</td><td>" + stateOf(m, health) +
+          "</td><td><button data-member='" + LZ.esc(m.member_id) + "'>reset</button></td></tr>";
+      }).join("");
+      LZ.show("lz-members", rows || "<tr><td colspan='6' class='muted'>No pool members configured.</td></tr>");
+      document.getElementById("lz-health").textContent = JSON.stringify(health, null, 2);
+    }).catch(function (e) { LZ.setText("lz-msg", e.message); });
+  }
+  document.getElementById("lz-refresh").addEventListener("click", load);
+  document.addEventListener("click", function (ev) {
+    var b = ev.target.closest("button[data-member]");
+    if (b) {
+      LZ.post("/api/loop/llm/retry", { member_id: b.getAttribute("data-member") }).then(function (r) {
+        LZ.setText("lz-msg", "cleared " + r.cleared + " entries");
+        load();
+      }).catch(function (e) { LZ.setText("lz-msg", e.message); });
+    }
+  });
+  load();
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% block content %}
+<link rel="stylesheet" href="/static/css/loop_console.css">
+<div class="lz">
+{% include "_loop_nav.html" %}
+<h1>Operator chat</h1>
+<div class="lz-row">
+  <input id="lz-task" class="lz-fill" placeholder="task id (t0001)">
+  <input id="lz-session" style="width:140px" placeholder="session (main)">
+  <button class="primary" id="lz-load">Load</button>
+</div>
+
+<div class="lz-panel"><h2>Conversation</h2><div id="lz-turns" class="lz-pre" style="min-height:160px">Load a task.</div></div>
+
+<div class="lz-panel">
+  <h2>Send</h2>
+  <textarea id="lz-message" placeholder="Message the main agent..."></textarea>
+  <div class="lz-row">
+    <input id="lz-hint" class="lz-fill" placeholder="optional hint (injected to planner)">
+    <input id="lz-intent" class="lz-fill" placeholder="optional intent summary (injected)">
+    <button class="primary" id="lz-send">Send</button>
+  </div>
+  <div class="lz-row">
+    <input id="lz-goal" class="lz-fill" placeholder="optional goal to add">
+    <button id="lz-add-goal">Add goal</button>
+    <span class="muted" id="lz-msg"></span>
+  </div>
+</div>
+
+<div class="lz-panel">
+  <h2>Side question (btw)</h2>
+  <div class="lz-row">
+    <input id="lz-question" class="lz-fill" placeholder="Ask a bounded question about this task">
+    <label><input type="checkbox" id="lz-use-llm"> use LLM</label>
+    <button id="lz-ask">Ask</button>
+  </div>
+  <div id="lz-side" class="lz-pre" style="min-height:80px"></div>
+</div>
+</div>
+<script src="/static/js/loop_console/common.js"></script>
+<script>
+(function () {
+  "use strict";
+  function task() { return document.getElementById("lz-task").value.trim(); }
+  function session() { return document.getElementById("lz-session").value.trim() || "main"; }
+  function load() {
+    var t = task();
+    if (!t) { return; }
+    LZ.get("/api/loop/chat?task=" + encodeURIComponent(t) + "&session=" + encodeURIComponent(session())).then(function (d) {
+      var turns = (d.turns || []).map(function (r) {
+        return "[" + LZ.fmtTs(r.ts) + "] " + LZ.esc(r.role) + ": " + LZ.esc(r.text);
+      }).join("\n");
+      document.getElementById("lz-turns").textContent = turns || "No turns yet.";
+    }).catch(function (e) { document.getElementById("lz-turns").textContent = "Error: " + e.message; });
+  }
+  function send() {
+    var body = {
+      task: task(), session: session(),
+      message: document.getElementById("lz-message").value,
+      hint: document.getElementById("lz-hint").value,
+      intent: document.getElementById("lz-intent").value
+    };
+    LZ.post("/api/loop/chat", body).then(function (r) {
+      LZ.setText("lz-msg", "applied: " + (r.applied || []).join(", "));
+      document.getElementById("lz-message").value = "";
+      document.getElementById("lz-hint").value = "";
+      document.getElementById("lz-intent").value = "";
+      load();
+    }).catch(function (e) { LZ.setText("lz-msg", e.message); });
+  }
+  function addGoal() {
+    var text = document.getElementById("lz-goal").value.trim();
+    if (!text) { return; }
+    LZ.post("/api/loop/chat", { task: task(), session: session(), goals: [{ text: text }] }).then(function (r) {
+      LZ.setText("lz-msg", "applied: " + (r.applied || []).join(", "));
+      document.getElementById("lz-goal").value = "";
+    }).catch(function (e) { LZ.setText("lz-msg", e.message); });
+  }
+  function ask() {
+    var question = document.getElementById("lz-question").value.trim();
+    if (!question) { return; }
+    LZ.post("/api/loop/side", { task: task(), question: question, use_llm: document.getElementById("lz-use-llm").checked })
+      .then(function (r) {
+        document.getElementById("lz-side").textContent = "Q: " + r.question + "\nA: " + r.answer;
+        load();
+      }).catch(function (e) { document.getElementById("lz-side").textContent = "Error: " + e.message; });
+  }
+  document.getElementById("lz-load").addEventListener("click", load);
+  document.getElementById("lz-send").addEventListener("click", send);
+  document.getElementById("lz-add-goal").addEventListener("click", addGoal);
+  document.getElementById("lz-ask").addEventListener("click", ask);
+  var initial = LZ.taskFromUrl("");
+  if (initial) { document.getElementById("lz-task").value = initial; load(); }
+})();
+</script>
+{% endblock %}

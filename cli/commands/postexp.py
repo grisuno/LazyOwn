@@ -711,7 +711,7 @@ class PostexpMigratedCommandSet(LazyOwnCommandSet):
 
         lhost = self.params["lhost"]
         if not self.params["lhost"]:
-            print_error(f"self.params['lhost'] must be assign use assign self.params['lhost'] <ip>{RESET}")
+            print_error(f"self.params['lhost'] must be assign use assign lhost <ip>{RESET}")
             return
 
         print_msg(

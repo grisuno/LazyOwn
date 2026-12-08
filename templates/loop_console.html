@@ -1,0 +1,140 @@
+{% extends "base.html" %}
+{% block content %}
+<link rel="stylesheet" href="/static/css/loop_console.css">
+<div class="lz">
+{% include "_loop_nav.html" %}
+
+<div class="lz-row" style="justify-content:space-between">
+  <h1>Autonomous Loop Console</h1>
+  <div class="lz-row">
+    <span class="muted">Engine</span>
+    <select id="lz-engine">
+      <option value="harness">harness</option>
+      <option value="classic">classic</option>
+    </select>
+    <button type="button" id="lz-engine-save">Apply</button>
+    <button type="button" id="lz-refresh">Refresh</button>
+  </div>
+</div>
+
+<div class="lz-grid" id="lz-overview"></div>
+
+<div class="lz-panel">
+  <h2>Start a loop</h2>
+  <div class="lz-row">
+    <select id="lz-kind">
+      <option value="auto_loop">auto_loop</option>
+      <option value="beacon_loop">beacon_loop</option>
+      <option value="lazynmap">lazynmap</option>
+    </select>
+    <input id="lz-target" class="lz-fill" placeholder="target IP / host">
+    <input id="lz-goal" class="lz-fill" placeholder="goal, e.g. gain root and exfiltrate /etc/shadow">
+    <input id="lz-rounds" type="number" min="1" value="8" style="width:90px" title="rounds">
+    <input id="lz-workers" type="number" min="1" value="2" style="width:90px" title="workers">
+    <button type="button" class="primary" id="lz-start">Start</button>
+  </div>
+  <div class="muted" id="lz-start-msg"></div>
+</div>
+
+<div class="lz-panel">
+  <h2>Loop tasks</h2>
+  <table>
+    <thead><tr><th>Task</th><th>Goal</th><th>Status</th><th>Pending</th><th>Facts</th><th>Findings</th><th>Controls</th></tr></thead>
+    <tbody id="lz-tasks"><tr><td colspan="7" class="muted">Loading...</td></tr></tbody>
+  </table>
+</div>
+
+<div class="lz-panel">
+  <h2>Loop processes</h2>
+  <table>
+    <thead><tr><th>Loop</th><th>Kind</th><th>Target</th><th>Status</th><th>Outcome</th><th></th></tr></thead>
+    <tbody id="lz-loops"><tr><td colspan="6" class="muted">Loading...</td></tr></tbody>
+  </table>
+</div>
+</div>
+
+<script src="/static/js/loop_console/common.js"></script>
+<script>
+(function () {
+  "use strict";
+  function control(task, action) {
+    return LZ.post("/api/loop/tasks/" + encodeURIComponent(task) + "/control", { action: action })
+      .then(function () { return loadTasks(); })
+      .catch(function (e) { alert(e.message); });
+  }
+  function taskRow(t) {
+    var status = String(t.status || "");
+    var badge = status === "running" ? "ok" : (status === "paused" ? "warn" : "");
+    return "<tr><td><a href='" + LZ.toTaskUrl(t.task_id) + "'>" + LZ.esc(t.task_id) + "</a></td>" +
+      "<td>" + LZ.esc(t.goal || "") + "</td>" +
+      "<td><span class='lz-badge " + badge + "'>" + LZ.esc(status) + "</span></td>" +
+      "<td>" + LZ.esc(t.intents_pending) + "</td><td>" + LZ.esc(t.facts) + "</td><td>" + LZ.esc(t.findings) + "</td>" +
+      "<td><button data-ctl='pause' data-task='" + LZ.esc(t.task_id) + "'>pause</button> " +
+      "<button data-ctl='resume' data-task='" + LZ.esc(t.task_id) + "'>resume</button> " +
+      "<button class='danger' data-ctl='stop' data-task='" + LZ.esc(t.task_id) + "'>stop</button></td></tr>";
+  }
+  function loadTasks() {
+    return LZ.get("/api/loop/tasks").then(function (data) {
+      var rows = (data.tasks || []).map(taskRow).join("");
+      LZ.show("lz-tasks", rows || "<tr><td colspan='7' class='muted'>No loop tasks yet.</td></tr>");
+    }).catch(function (e) { LZ.show("lz-tasks", "<tr><td colspan='7' class='text-danger'>" + LZ.esc(e.message) + "</td></tr>"); });
+  }
+  function loadLoops() {
+    return LZ.get("/api/loops").then(function (data) {
+      var rows = (data.loops || []).map(function (l) {
+        var outcome = l.outcome ? [l.outcome.status, l.outcome.verdict].filter(Boolean).join(" / ") : "";
+        var stop = l.status === "running" ? "<button class='danger' data-stop='" + LZ.esc(l.loop_id) + "'>stop</button>" : "";
+        return "<tr><td>" + LZ.esc(l.loop_id) + "</td><td>" + LZ.esc(l.kind) + "</td><td>" + LZ.esc(l.target) +
+          "</td><td><span class='lz-badge'>" + LZ.esc(l.status) + "</span></td><td class='muted'>" + LZ.esc(outcome) + "</td><td>" + stop + "</td></tr>";
+      }).join("");
+      LZ.show("lz-loops", rows || "<tr><td colspan='6' class='muted'>No loop processes.</td></tr>");
+    }).catch(function (e) { LZ.show("lz-loops", "<tr><td colspan='6' class='text-danger'>" + LZ.esc(e.message) + "</td></tr>"); });
+  }
+  function loadOverview() {
+    return LZ.get("/api/loop/console/overview").then(function (d) {
+      var cards = [["Tasks", d.tasks], ["Running", d.running], ["Paused", d.paused], ["Findings", d.findings], ["Pending approvals", d.pending_approvals]];
+      LZ.show("lz-overview", cards.map(function (c) {
+        return "<div class='lz-card'><div class='k'>" + LZ.esc(c[0]) + "</div><div class='v'>" + LZ.esc(c[1]) + "</div></div>";
+      }).join(""));
+    }).catch(function () {});
+  }
+  function loadEngine() {
+    return LZ.get("/api/loop/config").then(function (d) {
+      var sel = document.getElementById("lz-engine");
+      if (sel && d.loop_engine) { sel.value = d.loop_engine; }
+    }).catch(function () {});
+  }
+  function startLoop() {
+    var payload = {
+      kind: document.getElementById("lz-kind").value,
+      target: document.getElementById("lz-target").value.trim(),
+      goal: document.getElementById("lz-goal").value.trim(),
+      rounds: Number(document.getElementById("lz-rounds").value || 8),
+      workers: Number(document.getElementById("lz-workers").value || 2)
+    };
+    LZ.setText("lz-start-msg", "Starting...");
+    LZ.post("/api/loops", payload).then(function (rec) {
+      LZ.setText("lz-start-msg", "Started " + (rec.loop_id || "loop"));
+      loadLoops();
+    }).catch(function (e) { LZ.setText("lz-start-msg", "Error: " + e.message); });
+  }
+  document.getElementById("lz-refresh").addEventListener("click", function () { loadOverview(); loadTasks(); loadLoops(); loadEngine(); });
+  document.getElementById("lz-start").addEventListener("click", startLoop);
+  document.getElementById("lz-engine-save").addEventListener("click", function () {
+    LZ.post("/api/loop/config", { loop_engine: document.getElementById("lz-engine").value })
+      .catch(function (e) { alert(e.message); });
+  });
+  document.addEventListener("click", function (ev) {
+    var ctl = ev.target.closest("button[data-ctl]");
+    if (ctl) { control(ctl.getAttribute("data-task"), ctl.getAttribute("data-ctl")); return; }
+    var stop = ev.target.closest("button[data-stop]");
+    if (stop) {
+      LZ.post("/api/loops/" + encodeURIComponent(stop.getAttribute("data-stop")) + "/stop", {})
+        .then(loadLoops).catch(function (e) { alert(e.message); });
+    }
+  });
+  loadOverview(); loadTasks(); loadLoops(); loadEngine();
+  setInterval(loadLoops, 5000);
+})();
+</script>
+{% endblock %}

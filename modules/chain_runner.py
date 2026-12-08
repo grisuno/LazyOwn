@@ -38,6 +38,7 @@ from modules.chain_registry import (
     step_gate_verdict,
 )
 from modules.chain_state import new_run_id, write_checkpoint
+from modules.detection_map import detection_for_command
 from modules.lazy_deviations import DeviationLedger
 
 _LOG = logging.getLogger("modules.chain_runner")
@@ -59,6 +60,21 @@ _STREAMING_SINKS = ("chain_feed", "event_bus")
 VERDICT_OBSERVED = "evidence_observed"
 VERDICT_NOT_OBSERVED = "not_observed"
 VERDICT_INSUFFICIENT = "insufficient_data"
+
+
+class ChainStepBlocked(RuntimeError):
+    """A chain step was refused by the worker guardrails (blocked/skipped)."""
+
+    def __init__(self, status: str, detail: str) -> None:
+        """Record the guard status and reason.
+
+        Args:
+            status: ``blocked`` or ``skipped``.
+            detail: Guard reason string.
+        """
+        super().__init__(f"{status}: {detail}")
+        self.status = status
+        self.detail = detail
 
 
 @dataclass
@@ -90,6 +106,7 @@ class StepOutcome:
     budget_used: dict[str, int] = field(default_factory=dict)
     from_fallback: bool = False
     capability_note: str = ""
+    detection: str = ""
 
     @property
     def ok(self) -> bool:
@@ -117,6 +134,7 @@ class StepOutcome:
             "alternatives": list(self.alternatives),
             "budget_used": dict(self.budget_used),
             "capability_note": self.capability_note,
+            "detection": self.detection,
         }
 
 
@@ -255,6 +273,7 @@ class ChainRunner:
         max_fallback_depth: int = _MAX_FALLBACK_DEPTH,
         fallback_depth: int = 0,
         pace: bool = True,
+        authorize: Callable[[str], str] | None = None,
     ) -> None:
         """Bind the chain, the execution primitive and operator switches.
 
@@ -287,6 +306,9 @@ class ChainRunner:
                 output shows reset/timeout markers, then it inserts a
                 bounded quiet period before the next step, matching the
                 autonomous loop's OPSEC behaviour. Dry runs never pace.
+            authorize: Optional callback ``(command) -> refusal`` consulted
+                before every executed command (step, pre_check, verify).
+                A non-empty refusal blocks the step instead of running it.
         """
         self.chain = chain
         self._steps_by_id: dict[str, ChainStep] = {step.identifier: step for step in chain.steps if step.identifier}
@@ -310,6 +332,7 @@ class ChainRunner:
         self.resume_state = resume_state if isinstance(resume_state, dict) else None
         self._replan_inserts_total = 0
         self.pace = bool(pace)
+        self.authorize = authorize
         self._pacer: Any = None
         if self.pace and not self.dry_run:
             try:
@@ -1082,6 +1105,23 @@ class ChainRunner:
         else:
             verdicts.pop(outcome.id, None)
 
+    def _authorize(self, command: str) -> str:
+        """Return the authorization refusal for one command, or empty.
+
+        Args:
+            command: Rendered command about to execute.
+
+        Returns:
+            Short refusal text when the bound callback rejects it; an
+            unavailable callback fails closed with its error text.
+        """
+        if self.authorize is None:
+            return ""
+        try:
+            return str(self.authorize(command) or "")[:300]
+        except Exception as exc:
+            return f"authorization unavailable: {exc}"[:300]
+
     def _run_step(
         self,
         step: ChainStep,
@@ -1111,6 +1151,7 @@ class ChainRunner:
             outcome.run = rendered
             return outcome
         outcome.run = rendered
+        outcome.detection = detection_for_command(rendered)
         downgraded, capability_note = self._downgrade_privileged(rendered)
         if capability_note:
             rendered = downgraded
@@ -1119,11 +1160,19 @@ class ChainRunner:
         if self.dry_run:
             outcome.status = "dry-run"
             return outcome
+        refusal = self._authorize(rendered)
+        if refusal:
+            outcome.status = "blocked"
+            outcome.reason = refusal
+            return outcome
         if step.pre_check:
-            pre_ok, pre_out, pre_reason = self._execute(
-                self._render_command(step.pre_check, variables, captured_keys),
-                self._pre_check_timeout(step),
-            )
+            pre_command = self._render_command(step.pre_check, variables, captured_keys)
+            refusal = self._authorize(pre_command)
+            if refusal:
+                outcome.status = "blocked"
+                outcome.reason = f"pre_check: {refusal}"
+                return outcome
+            pre_ok, pre_out, pre_reason = self._execute(pre_command, self._pre_check_timeout(step))
             if not pre_ok:
                 outcome.status = "skipped"
                 outcome.reason = f"pre_check failed: {pre_reason or 'no output'}"
@@ -1163,14 +1212,17 @@ class ChainRunner:
                 ok = False
                 outcome.reason = f"expected text missing: {step.expect[:80]}"
             if ok and step.verify:
-                verify_ok, verify_out, verify_reason = self._execute(
-                    self._render_command(step.verify, variables, captured_keys),
-                    self._verify_timeout(step),
-                )
-                outcome.verify_output = verify_out
-                if not verify_ok:
+                verify_command = self._render_command(step.verify, variables, captured_keys)
+                refusal = self._authorize(verify_command)
+                if refusal:
                     ok = False
-                    outcome.reason = f"verify failed: {verify_reason or 'no output'}"
+                    outcome.reason = f"verify blocked: {refusal}"
+                else:
+                    verify_ok, verify_out, verify_reason = self._execute(verify_command, self._verify_timeout(step))
+                    outcome.verify_output = verify_out
+                    if not verify_ok:
+                        ok = False
+                        outcome.reason = f"verify failed: {verify_reason or 'no output'}"
             if ok:
                 evidence_ok, evidence_reason, refs, missing = self._verify_evidence(step, outcome, variables)
                 outcome.evidence_refs = refs
@@ -1596,6 +1648,8 @@ class ChainRunner:
                     timeout,
                 )
             return False, "", "timeout"
+        except ChainStepBlocked:
+            raise
         except Exception as exc:
             return False, "", str(exc)[:300]
         finally:

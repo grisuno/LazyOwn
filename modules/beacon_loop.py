@@ -212,6 +212,7 @@ class BeaconLoopConfig:
         pivot_socks_port: Port the beacon SOCKS listener binds for the pivot.
         pivot_mode: ``reverse`` (beacon dials out through chisel/ligolo) or
             ``listener`` (beacon binds a SOCKS port, blocked by firewalls).
+        command_pause_s: Opsec pause between queued commands in one round.
     """
 
     client_id: str
@@ -224,6 +225,7 @@ class BeaconLoopConfig:
     pivot: bool = True
     pivot_socks_port: int = 1080
     pivot_mode: str = "reverse"
+    command_pause_s: float = 0.0
 
 
 @dataclass
@@ -265,16 +267,116 @@ def queue_beacon_command(client_id: str, command: str, sessions_dir: Path = REPO
         return False
     queue_path = sessions_dir / f"cmd_{safe_id}.json"
     try:
-        queued: list[Any] = []
-        if queue_path.is_file():
-            loaded = json.loads(queue_path.read_text(encoding="utf-8") or "[]")
-            if isinstance(loaded, list):
-                queued = loaded
-        queued.append(command)
-        queue_path.write_text(json.dumps(queued), encoding="utf-8")
+        from core.atomic_store import file_lock
+
+        with file_lock(queue_path):
+            queued: list[Any] = []
+            if queue_path.is_file():
+                loaded = json.loads(queue_path.read_text(encoding="utf-8") or "[]")
+                if isinstance(loaded, list):
+                    queued = loaded
+            queued.append(command)
+            queue_path.parent.mkdir(parents=True, exist_ok=True)
+            queue_path.write_text(json.dumps(queued), encoding="utf-8")
         return True
     except (OSError, ValueError):
         return False
+
+
+_EVIDENCE_MARKERS = (
+    "uid=",
+    "gid=",
+    "nt authority",
+    "system32",
+    "root:",
+    "/bin/sh",
+    "socks_ready",
+    "windows ip configuration",
+    "hostname",
+)
+
+
+def evidence_verdict(records: list[dict]) -> str:
+    """Grade a beacon run by the evidence in its recorded output.
+
+    A run that only queued commands is not a success. This returns
+    ``success`` only when a recorded output carries a foothold/session
+    marker, ``partial`` when output was captured without one, and
+    ``aborted`` when there is no usable output at all.
+
+    Args:
+        records: Beacon history records (oldest first).
+
+    Returns:
+        ``success``/``partial``/``aborted``.
+    """
+    saw_output = False
+    for record in records:
+        output = str(record.get("output", "") or "").strip().lower()
+        if not output:
+            continue
+        saw_output = True
+        if any(marker in output for marker in _EVIDENCE_MARKERS):
+            return "success"
+    return "partial" if saw_output else "aborted"
+
+
+def plan_ledger_path(client_id: str, sessions_dir: Path = REPORT_DIR) -> Path:
+    """Return the persistent plan-ledger path for one beacon."""
+    return sessions_dir / f"beacon_loop_plan_{sanitize_client_id(client_id)}.json"
+
+
+def load_plan_ledger(client_id: str, sessions_dir: Path = REPORT_DIR) -> list[str]:
+    """Load the queued-command ledger so a restart never re-queues.
+
+    Args:
+        client_id: Beacon whose ledger is read.
+        sessions_dir: Sessions directory.
+
+    Returns:
+        The persisted queued commands (empty when absent/invalid).
+    """
+    path = plan_ledger_path(client_id, sessions_dir)
+    try:
+        data = json.loads(path.read_text(encoding="utf-8") or "{}")
+    except (OSError, ValueError):
+        return []
+    queued = data.get("queued") if isinstance(data, dict) else None
+    return [str(item) for item in queued] if isinstance(queued, list) else []
+
+
+def save_plan_ledger(client_id: str, queued: list[str], sessions_dir: Path = REPORT_DIR) -> None:
+    """Persist the queued-command ledger under the store lock; never raises.
+
+    Args:
+        client_id: Beacon whose ledger is written.
+        queued: Every command already queued for the beacon.
+        sessions_dir: Sessions directory.
+    """
+    path = plan_ledger_path(client_id, sessions_dir)
+    try:
+        from core.atomic_store import file_lock
+
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with file_lock(path):
+            tmp = path.with_suffix(".json.tmp")
+            tmp.write_text(json.dumps({"queued": list(queued)}), encoding="utf-8")
+            tmp.replace(path)
+    except (OSError, ValueError):
+        return
+
+
+def _audit_round(sessions_dir: Path, client_id: str, payload: dict) -> None:
+    """Append one round decision record to the beacon-loop audit trail."""
+    try:
+        from core.atomic_store import append_jsonl
+
+        append_jsonl(
+            Path(sessions_dir) / f"beacon_loop_audit_{sanitize_client_id(client_id)}.jsonl",
+            [payload],
+        )
+    except Exception:
+        return
 
 
 def summarize_history(records: list[dict], max_chars: int = MAX_HISTORY_CHARS) -> str:
@@ -928,6 +1030,42 @@ def llm_plan(
     return validated
 
 
+def filter_authorized(
+    plan: list[str],
+    authorize: Callable[[str], str] | None,
+) -> tuple[list[str], list[tuple[str, str]]]:
+    """Split a planned command list through an authorization callback.
+
+    Every command the beacon loop intends to queue is treated like a chain
+    step: the caller supplies a ``(command) -> refusal`` callback (scope,
+    guard, opsec). A non-empty refusal drops the command; a callback that
+    raises fails closed. Without a callback the plan is returned unchanged
+    so callers that have no policy keep their behaviour.
+
+    Args:
+        plan: Candidate commands from the LLM or heuristic planner.
+        authorize: Optional refusal callback.
+
+    Returns:
+        ``(approved, refusals)`` where ``refusals`` is a list of
+        ``(command, reason)`` pairs for logging and the run report.
+    """
+    if authorize is None:
+        return list(plan), []
+    approved: list[str] = []
+    refusals: list[tuple[str, str]] = []
+    for command in plan:
+        try:
+            refusal = str(authorize(command) or "")[:300]
+        except Exception as exc:
+            refusal = f"authorization unavailable: {exc}"[:300]
+        if refusal:
+            refusals.append((command, refusal))
+        else:
+            approved.append(command)
+    return approved, refusals
+
+
 def _history_config(sessions_dir: Path) -> BeaconHistoryConfig:
     """Build the beacon history config rooted at one sessions directory.
 
@@ -949,6 +1087,7 @@ def run_beacon_loop(
     sessions_dir: Path = REPORT_DIR,
     deadline: float | None = None,
     lateral_runner: Callable[[list[str], dict[str, Any]], None] | None = None,
+    authorize: Callable[[str], str] | None = None,
 ) -> BeaconLoopReport:
     """Run the autonomous beacon loop until rounds or timeout expire.
 
@@ -970,6 +1109,10 @@ def run_beacon_loop(
         deadline: Optional wall-clock epoch deadline.
         lateral_runner: Optional operator-side lateral executor taking the
             peer list and ``{pivot_host, pivot_port, sessions_dir}``.
+        authorize: Optional ``(command) -> refusal`` callback consulted
+            before every command is queued (scope, guard, opsec). A
+            non-empty refusal drops the command and is logged; a callback
+            that raises fails closed.
 
     Returns:
         The final :class:`BeaconLoopReport`.
@@ -997,7 +1140,8 @@ def run_beacon_loop(
     if connected and not initial_records:
         log(f"[beacon_loop] {safe_id} is checked in on the C2; starting live session")
     seen_records = 0
-    queued_all: list[str] = []
+    queued_all: list[str] = load_plan_ledger(safe_id, sessions_dir)
+    records: list[dict] = []
     advanced_phases: set[str] = set()
     lateral_started = False
     pivot_handle = None
@@ -1031,12 +1175,7 @@ def run_beacon_loop(
         _record_new_peers(sessions_dir, safe_id, records)
         peers = _selected_peers(records, safe_id)
         pivot_active = bool(config.pivot and lateral_runner is not None)
-        pivot_pending = (
-            pivot_active
-            and config.pivot_mode == "reverse"
-            and bool(peers)
-            and not lateral_started
-        )
+        pivot_pending = pivot_active and config.pivot_mode == "reverse" and bool(peers) and not lateral_started
         history = summarize_history(records)
         plan = []
         if not pivot_pending:
@@ -1130,13 +1269,10 @@ def run_beacon_loop(
             for command in lateral_plan(config.goal, records, sessions_dir=sessions_dir, client_id=safe_id):
                 if command not in plan:
                     plan.append(command)
-        discovery_pending = (
-            any(str(r.get("command", "")).startswith("discover:") for r in records)
-            and not peers
-        )
+        discovery_pending = any(str(r.get("command", "")).startswith("discover:") for r in records) and not peers
         if not plan and not (pivot_pending and not lateral_started) and not discovery_pending:
             log("[beacon_loop] planner exhausted; finishing")
-            report.verdict = "success"
+            report.verdict = evidence_verdict(records)
             break
         if not plan:
             if discovery_pending and not pivot_pending:
@@ -1148,6 +1284,10 @@ def run_beacon_loop(
                 sleep(config.round_interval_s)
             continue
         plan = [c for c in plan if c not in queued_all]
+        plan, refusals = filter_authorized(plan, authorize)
+        for refused_command, refusal_reason in refusals:
+            log(f"[beacon_loop] refused: {refusal_reason} :: {refused_command[:120]}")
+            report.notes.append(f"refused: {refused_command[:80]} ({refusal_reason})")
         if not plan:
             log("[beacon_loop] nothing new to queue this round")
             report.rounds_run = round_index
@@ -1159,9 +1299,25 @@ def run_beacon_loop(
             if ok:
                 queued_all.append(command)
                 log(f"[beacon_loop] queued: {command}")
+                save_plan_ledger(safe_id, queued_all, sessions_dir)
+                if config.command_pause_s > 0:
+                    sleep(config.command_pause_s)
             else:
                 log(f"[beacon_loop] queue failed: {command}")
                 report.notes.append(f"queue failed: {command}")
+        _audit_round(
+            sessions_dir,
+            safe_id,
+            {
+                "round": round_index,
+                "planned": len(plan),
+                "refused": [reason for _command, reason in refusals],
+                "queued": [command for command in plan if command in queued_all],
+                "records_seen": len(records),
+                "pivot_pending": bool(pivot_pending),
+                "ts": time.time(),
+            },
+        )
         report.rounds_run = round_index
         if round_index < config.rounds:
             sleep(config.round_interval_s)
@@ -1169,7 +1325,7 @@ def run_beacon_loop(
         pivot_handle.cleanup()
     report.commands_queued = queued_all
     if report.verdict == "aborted":
-        report.verdict = "success" if queued_all else "aborted"
+        report.verdict = evidence_verdict(records) if queued_all else "aborted"
     log(f"[beacon_loop] verdict={report.verdict} queued={len(queued_all)}")
     return report
 
@@ -1218,6 +1374,11 @@ __all__ = [
     "EXFIL_TARGETS_WINDOWS",
     "PRIVESC_COMMAND",
     "PERSIST_COMMAND",
+    "evidence_verdict",
+    "filter_authorized",
+    "load_plan_ledger",
+    "plan_ledger_path",
+    "save_plan_ledger",
     "playbook_ladder",
     "heuristic_plan",
     "lateral_plan",

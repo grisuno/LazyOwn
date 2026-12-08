@@ -140,7 +140,7 @@ class BeaconStore:
             return False
 
     def enqueue(self, client_id: object, command: object) -> bool:
-        """Append one command to the beacon queue.
+        """Append one command to the beacon queue under the store lock.
 
         Args:
             client_id: Raw beacon id.
@@ -149,12 +149,23 @@ class BeaconStore:
         Returns:
             True when the queue was written, False otherwise.
         """
-        queue = self.load_queue(client_id)
-        queue.append(str(command))
-        return self.save_queue(client_id, queue)
+        from core.atomic_store import file_lock
+
+        try:
+            path = self.queue_path(client_id)
+        except BeaconPathError:
+            return False
+        try:
+            with file_lock(path):
+                queue = self.load_queue(client_id)
+                queue.append(str(command))
+                return self.save_queue(client_id, queue)
+        except OSError as exc:
+            _log.warning("queue enqueue failed: %s", exc)
+            return False
 
     def pop_next(self, client_id: object) -> str | None:
-        """Pop the oldest queued command for one beacon.
+        """Pop the oldest queued command for one beacon under the store lock.
 
         Args:
             client_id: Raw beacon id.
@@ -163,13 +174,24 @@ class BeaconStore:
             The next command, or None when the queue is empty or the trimmed
             queue could not be persisted.
         """
-        queue = self.load_queue(client_id)
-        if not queue:
+        from core.atomic_store import file_lock
+
+        try:
+            path = self.queue_path(client_id)
+        except BeaconPathError:
             return None
-        command = queue.pop(0)
-        if not self.save_queue(client_id, queue):
+        try:
+            with file_lock(path):
+                queue = self.load_queue(client_id)
+                if not queue:
+                    return None
+                command = queue.pop(0)
+                if not self.save_queue(client_id, queue):
+                    return None
+                return command
+        except OSError as exc:
+            _log.warning("queue pop failed: %s", exc)
             return None
-        return command
 
     def recon_state_dir(self, client_id: object) -> Path:
         """Resolve the per-beacon malleable recon-state directory.
@@ -267,18 +289,19 @@ class BeaconStore:
             _log.warning("history append failed: %s", exc)
             return False
 
-    def read_records(self, client_id: object) -> list[dict[str, Any]]:
+    def read_records(self, client_id: object, limit: int | None = None) -> list[dict[str, Any]]:
         """Read the ordered result history for one beacon.
 
         Args:
             client_id: Raw beacon id.
+            limit: When set, only the newest records are parsed.
 
         Returns:
             Records oldest first; an empty list when unavailable.
         """
         try:
             safe_id = self._safe_id(client_id)
-            return _read_history_records(safe_id, self.history_config)
+            return _read_history_records(safe_id, self.history_config, limit=limit)
         except Exception as exc:
             _log.debug("history read failed: %s", exc)
             return []

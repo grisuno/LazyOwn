@@ -25,6 +25,7 @@ import logging
 import os
 import shutil
 import threading
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
@@ -34,6 +35,113 @@ from flask import Response, jsonify, request
 from modules.security_sanitizers import sanitize_client_id
 
 _log = logging.getLogger(__name__)
+
+DEFAULT_BEACON_TTL_SEC = 900.0
+_LAST_SEEN: dict[str, float] = {}
+_LAST_SEEN_LOCK = threading.Lock()
+_FIRST_CHECKIN: set[str] = set()
+_FIRST_CHECKIN_LOCK = threading.Lock()
+_CONNECTED_SEEN: set[str] = set()
+_CONNECTED_SEEN_LOCK = threading.Lock()
+
+
+def mark_beacon_connected(client_id: str) -> bool:
+    """Return True exactly once per beacon for the ``beacon_connected`` hook.
+
+    Firing the operator hook from the prunable liveness set would re-fire it
+    every time a slow beacon is pruned and re-added. The hook can run operator
+    actions, so it must be once-per-process like :func:`mark_first_checkin`.
+
+    Args:
+        client_id: Raw beacon id.
+
+    Returns:
+        True the first time this process sees a report from the beacon.
+    """
+    key = str(client_id)
+    if not key:
+        return False
+    with _CONNECTED_SEEN_LOCK:
+        if key in _CONNECTED_SEEN:
+            return False
+        _CONNECTED_SEEN.add(key)
+        return True
+
+
+
+def mark_first_checkin(client_id: str) -> bool:
+    """Return True exactly once per beacon for the first-checkin side effects.
+
+    The marker is independent of the prunable liveness set: a beacon that
+    leaves and re-enters ``connected_clients`` (slow poll, dashboard sweep)
+    never repeats the world-model/phase advance.
+
+    Args:
+        client_id: Raw beacon id.
+
+    Returns:
+        True the first time this process sees the beacon, False afterwards.
+    """
+    key = str(client_id)
+    if not key:
+        return False
+    with _FIRST_CHECKIN_LOCK:
+        if key in _FIRST_CHECKIN:
+            return False
+        _FIRST_CHECKIN.add(key)
+        return True
+
+
+
+def note_seen(client_id: str) -> None:
+    """Record one beacon poll/report as the latest liveness signal.
+
+    Args:
+        client_id: Raw beacon id.
+    """
+    key = str(client_id)
+    if not key:
+        return
+    with _LAST_SEEN_LOCK:
+        _LAST_SEEN[key] = time.time()
+
+
+def prune_stale(connected_clients: set, results: dict, ttl_sec: float | None = None) -> list[str]:
+    """Drop beacons that have not polled or reported within the TTL.
+
+    Beacons present before this process started get one TTL of grace
+    (their last-seen stamp is seeded on first sight) instead of being
+    dropped immediately. History stays on disk; only the in-memory
+    "connected/active" views are pruned.
+
+    Args:
+        connected_clients: Mutable set of connected beacon ids.
+        results: Mutable latest-result mapping.
+        ttl_sec: Override for the TTL; defaults to 15 minutes.
+
+    Returns:
+        The beacon ids removed from the live views.
+    """
+    ttl = float(ttl_sec if ttl_sec is not None else DEFAULT_BEACON_TTL_SEC)
+    now = time.time()
+    dead: list[str] = []
+    with _LAST_SEEN_LOCK:
+        known = {str(item) for item in connected_clients} | {str(item) for item in results}
+        for client_id in known:
+            _LAST_SEEN.setdefault(client_id, now)
+        for client_id, seen in list(_LAST_SEEN.items()):
+            if now - float(seen) <= ttl:
+                continue
+            dead.append(client_id)
+            _LAST_SEEN.pop(client_id, None)
+    for client_id in dead:
+        try:
+            connected_clients.discard(client_id)
+            results.pop(client_id, None)
+        except Exception:
+            continue
+    return dead
+
 
 LINPEAS_CANDIDATES = (
     "/usr/share/peass/linpeas/linpeas.sh",
@@ -200,41 +308,44 @@ def build_privesc_command(platform: str, config: Any, sessions_dir: str) -> str 
 
 
 def _queue_commands(rt: BeaconRuntime, client_id: str, commands: list[str]) -> bool:
-    """Append commands to the beacon queue, preserving existing entries."""
+    """Append commands to the beacon queue atomically, preserving existing entries."""
     try:
+        from core.atomic_store import file_lock
+
         queue_path = rt.store.queue_path(client_id)
-        existing: list[str] = []
-        if os.path.isfile(queue_path):
-            with open(queue_path) as queue_file:
-                existing = json.load(queue_file)
-        for command in commands:
-            if command not in existing:
-                existing.append(command)
-        return rt.store.save_queue(client_id, existing)
+        with file_lock(queue_path):
+            existing = rt.store.load_queue(client_id)
+            for command in commands:
+                if command not in existing:
+                    existing.append(command)
+            return rt.store.save_queue(client_id, existing)
     except Exception as exc:
         logging.debug("queue append failed: %s", exc)
         return False
 
 
 def first_checkin(rt: BeaconRuntime, client_id: str) -> None:
-    """Advance the kill-chain on a beacon's first poll and queue auto-privesc.
+    """Advance the kill-chain once per beacon, decoupled from poll liveness.
+
+    The in-memory connected set is pruned by liveness TTL, so a slow but
+    alive beacon can re-enter it and be mistaken for new. This gate keeps
+    the world-model/phase advance exactly-once per process regardless of
+    pruning. Auto-privesc is *not* queued here: the first stored result is
+    the moment platform is known, and it owns that queue (see
+    ``run_conditional_hooks``), so a fresh beacon still gets privesc without
+    a duplicate after a prune.
 
     Args:
         rt: Active beacon runtime.
         client_id: Raw beacon client id.
     """
+    if not mark_first_checkin(client_id):
+        return
     try:
-        records = rt.store.read_records(client_id)
-        platform = "linux"
+        records = rt.store.read_records(client_id, limit=1)
         primary_ip = ""
         if records:
-            last = records[-1]
-            platform = str(last.get("client", "linux")).lower()
-            if "win" in platform or "windows" in platform:
-                platform = "windows"
-            else:
-                platform = "linux"
-            raw_ips = str(last.get("ips", ""))
+            raw_ips = str(records[-1].get("ips", ""))
             primary_ip = raw_ips.split(",")[0].strip().strip("[]'\"") if raw_ips else ""
         if not primary_ip:
             primary_ip = str(client_id)
@@ -247,17 +358,7 @@ def first_checkin(rt: BeaconRuntime, client_id: str) -> None:
         from modules.killchain import KillChain as KC
 
         KC.advance_phase("exploit", host=primary_ip)
-        KC.advance_phase("privesc", host=primary_ip)
-        logging.info("[killchain] Phase advanced to privesc via beacon GET %s", client_id)
-        if bool(getattr(rt.config, "auto_privesc_on_checkin", False)):
-            privesc_cmd = build_privesc_command(platform, rt.config, rt.sessions_dir)
-            if privesc_cmd:
-                _queue_commands(rt, client_id, [privesc_cmd])
-                logging.info(
-                    "[privesc] Queued %s for %s on first GET",
-                    "linpeas" if platform == "linux" else "winpeas",
-                    client_id,
-                )
+        logging.info("[killchain] Phase advanced to exploit via beacon GET %s", client_id)
     except Exception as exc:
         logging.debug("[killchain] GET advance failed: %s", exc)
 
@@ -275,6 +376,8 @@ def send_command(rt: BeaconRuntime, client_id: str) -> Response:
     signature_error = rt.signature_guard()
     if signature_error is not None:
         return signature_error
+    note_seen(client_id)
+    prune_stale(rt.connected_clients, rt.results)
     was_new = client_id not in rt.connected_clients
     rt.connected_clients.add(client_id)
 
@@ -295,8 +398,8 @@ def send_command(rt: BeaconRuntime, client_id: str) -> Response:
 
     queue = rt.store.load_queue(client_id)
     if queue:
-        command = queue.pop(0)
-        if rt.store.save_queue(client_id, queue):
+        command = rt.store.pop_next(client_id)
+        if command:
             encrypted_command = rt.encrypt_for(client_id, command.encode())
             return Response(encrypted_command)
 
@@ -634,7 +737,7 @@ def run_conditional_hooks(
     result_pwd: str,
     result_portscan: str,
     discovered_ips: str,
-    was_new: bool,
+    first_result: bool = False,
 ) -> None:
     """Fire the operator-defined conditional-hook rules for one report.
 
@@ -650,7 +753,9 @@ def run_conditional_hooks(
         result_pwd: Captured password field.
         result_portscan: Captured portscan field.
         discovered_ips: Captured discovered-hosts field.
-        was_new: True on the beacon's first report.
+        first_result: True on the first stored result for the beacon; this
+            is when platform is known, so it owns the privesc/discover queue
+            independently of the prunable liveness set.
     """
     from modules.conditional_hooks import get_hook_engine
 
@@ -674,7 +779,7 @@ def run_conditional_hooks(
         "output": str(output)[:500],
     }
 
-    if was_new:
+    if mark_beacon_connected(client_id):
         hook_engine.fire("beacon_connected", hctx)
 
     try:
@@ -689,15 +794,15 @@ def run_conditional_hooks(
 
         KC.advance_phase("exploit", host=primary_ip)
         logging.info("[killchain] Phase advanced to exploit via beacon %s", client_id)
-        if was_new:
-            KC.advance_phase("privesc", host=primary_ip)
-            logging.info("[killchain] Phase advanced to privesc via beacon %s", client_id)
     except Exception as exc:
         logging.debug("[world_model] advance failed: %s", exc)
 
     hook_engine.fire("command_executed", hctx)
 
-    if was_new and bool(getattr(rt.config, "auto_privesc_on_checkin", False)):
+    if first_result and (
+        bool(getattr(rt.config, "auto_privesc_on_checkin", False))
+        or bool(getattr(rt.config, "auto_discover_on_checkin", False))
+    ):
         try:
             _queue_first_checkin_tasks(rt, client_id, normalise_platform(str(platform)))
         except Exception as exc:
@@ -735,6 +840,8 @@ def receive_result(rt: BeaconRuntime, client_id: str) -> Any:
     signature_error = rt.signature_guard()
     if signature_error is not None:
         return signature_error
+    note_seen(client_id)
+    prune_stale(rt.connected_clients, rt.results)
     try:
         logging.info(f"Receiving result from client {client_id}")
         encrypted_data = request.get_data()
@@ -874,10 +981,11 @@ def receive_result(rt: BeaconRuntime, client_id: str) -> Any:
                 "timestamp": rt.now_fn(),
             }
             rt.results[sanitized_client_id] = record
+            prior_records = rt.store.read_records(sanitized_client_id, limit=1)
+            first_result = not prior_records
             rt.store.append_record(record)
 
             logging.info(f"Received output from {sanitized_client_id}: {output[:100]} Platform: {client}")
-            was_new = sanitized_client_id not in rt.connected_clients
             rt.connected_clients.add(sanitized_client_id)
             logging.info(f"Client {sanitized_client_id} registered as connected")
 
@@ -907,7 +1015,7 @@ def receive_result(rt: BeaconRuntime, client_id: str) -> Any:
                     result_pwd,
                     result_portscan,
                     discovered_ips,
-                    was_new,
+                    first_result,
                 )
             except Exception as exc:
                 logging.debug("[hooks] fire failed: %s", exc)

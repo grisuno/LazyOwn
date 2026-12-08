@@ -12,6 +12,7 @@ monotonic, which is all a budget gate needs.
 
 from __future__ import annotations
 
+import threading
 import time
 from dataclasses import dataclass
 
@@ -40,22 +41,39 @@ DEFAULT_WRAPUP_RESERVE_TOKENS = 20_000
 SINK_LIMIT_CHARS = 200_000
 USAGES = ("continue", "deterministic_only", "wrapup")
 
+_SINK_TASK_ID = ""
+_SINK_REGISTERED = False
+_SINK_LOCK = threading.Lock()
+
 
 def estimate_tokens(chars: int) -> int:
     """Estimate token count from character count (deterministic heuristic)."""
     return max(1, int(chars or 0) // CHARS_PER_TOKEN)
 
 
-def register_llm_sink() -> None:
-    """Wire the ledger into the LLM pool usage sink (idempotent)."""
-    from modules import llm_pool
+def register_llm_sink(task_id: str = "") -> None:
+    """Wire the ledger into the LLM pool usage sink exactly once.
 
-    ledger = shared_ledger()
+    The sink is process-wide, so registering a fresh closure per run leaked
+    one sink per task and kept charging stale task ids. A single stable sink
+    charges the most recently bound task instead; the loop's own
+    ``LlmPool.complete`` also charges the precise ``task_id``/``intent_id``.
 
-    def _sink(member: str, prompt_chars: int, completion_chars: int) -> None:
-        ledger.charge_chars(member, prompt_chars, completion_chars)
+    Args:
+        task_id: Task id attributed to usage rows the shared pool reports.
+    """
+    global _SINK_TASK_ID, _SINK_REGISTERED
+    with _SINK_LOCK:
+        _SINK_TASK_ID = str(task_id or "")
+        if _SINK_REGISTERED:
+            return
+        from modules import llm_pool
 
-    llm_pool.register_usage_sink(_sink)
+        def _sink(member: str, prompt_chars: int, completion_chars: int) -> None:
+            shared_ledger().charge_chars(member, prompt_chars, completion_chars, task_id=_SINK_TASK_ID)
+
+        llm_pool.register_usage_sink(_sink)
+        _SINK_REGISTERED = True
 
 
 _shared_ledger = None

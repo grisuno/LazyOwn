@@ -162,6 +162,17 @@ The C2 starts at `https://<lhost>:<c2_port>` with the credentials from `payload.
 
 Once a beacon checks in, manage it from the C2 dashboard at `https://<lhost>:<c2_port>`.
 
+### Diskless staging (the C beacon default)
+
+`blacksandbeacon` stages the beacon and its config into anonymous `memfd`s
+and `execve`ats from memory, so nothing lands on the target disk. This is
+**diskless execution, not invisibility**: the process, memory and network
+behaviour stay observable. The stager forks by default — the parent exits so
+your shell returns and the detached child runs — which is deliberate crash
+isolation. For an in-process debug run set `BSB_INPROCESS=1` (the calling
+process is replaced; a loader crash takes it down). Doctrine:
+`external/.exploit/blacksandbeacon/docs/STAGING.md`.
+
 ---
 
 ## Step 6 (optional) — Connect Hermes Agent

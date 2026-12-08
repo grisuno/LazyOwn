@@ -35,8 +35,10 @@ import sys
 import threading
 import time
 import urllib.request
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
+from typing import Any
 
 from core.atomic_store import append_jsonl as atomic_store_append_jsonl
 from core.atomic_store import read_jsonl as atomic_store_read_jsonl
@@ -208,6 +210,7 @@ DEFAULT_MAX_TOOLCALLS = 200
 DEFAULT_MAX_FINDINGS = 50
 LLM_EMPTY_RETRIES = 2
 LLM_CONNECT_RETRIES = 2
+LLM_MEMBER_RETRIES = 3
 LLM_CONNECT_BACKOFF_SEC = 0.5
 MODEL_ERROR_RETRIES = 3
 MODEL_ERROR_BACKOFF_SEC = 1.5
@@ -2546,6 +2549,7 @@ class Guard:
             "intent_id": int(intent_id or 0),
         }
         matched = False
+        rule_error = ""
         try:
             from modules.loop.intercept_rules import Rule, first_match
 
@@ -2558,9 +2562,24 @@ class Guard:
                 )
                 for rule in self.rules
             ]
+            invalid = next((rule for rule in rules if rule.compile_error()), None)
+            if invalid is not None:
+                raise ValueError(f"invalid rule regex {invalid.pattern[:80]!r}: {invalid.compile_error()}")
             winner = first_match(rules, command or "")
-        except Exception:
+        except Exception as exc:
             winner = None
+            rule_error = str(exc)[:200]
+        if rule_error:
+            decision = {
+                "tool": tool,
+                "action": "ask",
+                "reason": f"guard rule evaluation failed ({rule_error}); failing closed",
+                "command": (command or "")[:500],
+                "tool_use_id": tool_use_id[:32],
+                "source": "guard_error",
+                "intent_id": int(intent_id or 0),
+            }
+            matched = True
         if winner is not None and winner.verdict in GUARD_ACTIONS:
             decision = {
                 "tool": tool,
@@ -3927,7 +3946,9 @@ class Planner:
             assets = self.assets.scoped(scope)
             if not assets:
                 return None
-            covered = {str(item.get("asset", "")) for item in coverage_ledger.entries(self.task_id) if item.get("asset")}
+            covered = {
+                str(item.get("asset", "")) for item in coverage_ledger.entries(self.task_id) if item.get("asset")
+            }
             if not covered:
                 return 0.0
             return round(100.0 * len(covered) / len(assets), 1)
@@ -5487,8 +5508,13 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
                 intent, outcome, transcripts, executor, budget, intercept, retry_state, deadline=intent_deadline
             ):
                 return self._finish(intent, outcome, transcripts, worker_tools)
-            if agentic_allowed and not prefer_text and callable(text_tool) and text_tool(
-                intent, outcome, transcripts, executor, budget, intercept, retry_state, deadline=intent_deadline
+            if (
+                agentic_allowed
+                and not prefer_text
+                and callable(text_tool)
+                and text_tool(
+                    intent, outcome, transcripts, executor, budget, intercept, retry_state, deadline=intent_deadline
+                )
             ):
                 return self._finish(intent, outcome, transcripts, worker_tools)
             self.activity.emit(
@@ -5848,11 +5874,22 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
         return outcome
 
     def _target_for(self, intent: ExplorationNode) -> str:
-        """Resolve concrete target for scope enforcement."""
+        """Resolve concrete target for scope enforcement.
+
+        An intent can be anchored to an asset left over from a previous
+        engagement (the asset graph is global). Returning that stale anchor
+        would make every command target a host outside this task's scope and
+        get blocked. Only an anchor that passes the task scope is honored;
+        otherwise the target falls back to the task's own scope.
+        """
         for asset_id in self.graph.anchors_for(intent.node_id):
             asset = self.assets.get(asset_id)
-            if asset is not None:
-                return str(asset.value)
+            if asset is None:
+                continue
+            value = str(asset.value)
+            allowed, _reason = scope_allows_target(self.task_id, self.store, value)
+            if allowed:
+                return value
         return resolve_target(self.task_id, self.store, self.graph)
 
     def _guard_step(
@@ -6482,12 +6519,7 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
             resolved = _auto_steps(intent.text, "")
             if resolved:
                 return resolved
-        targets = []
-        for asset_id in self.graph.anchors_for(intent.node_id):
-            asset = self.assets.get(asset_id)
-            if asset is not None:
-                targets.append(asset.value)
-        target = targets[0] if targets else resolve_target(self.task_id, self.store, self.graph)
+        target = self._target_for(intent)
         target = (target or "").strip()
         if not target:
             return [f"echo no-target: cannot probe without scope; register scope first: {intent.text[:120]}"]
@@ -6584,9 +6616,7 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
             ]
         )
 
-    def _credit_goal_from_evidence(
-        self, intent: ExplorationNode, command: str, output: str, evidence_id: int
-    ) -> None:
+    def _credit_goal_from_evidence(self, intent: ExplorationNode, command: str, output: str, evidence_id: int) -> None:
         """Mark a pending goal done when the evidence directly satisfies it.
 
         The planner otherwise keeps re-queueing ``collect BloodHound ZIP``
@@ -6716,11 +6746,7 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
                 for mark in finding_marks
             )
         ]
-        if (
-            allow_finding
-            and evidence_lines
-            and not any(mark in lowered for mark in failure_marks)
-        ):
+        if allow_finding and evidence_lines and not any(mark in lowered for mark in failure_marks):
             poc = f"{best_cmd}\n{best_out[:800]}"
             vulnclass, cve = _derive_finding_class(f"{best_cmd} {best_out}")
             label = cve or (vulnclass.upper() if vulnclass else "")
@@ -6869,13 +6895,22 @@ def _exploit_target(command: str, finding: ExplorationNode) -> str:
 
 
 class Retester:
-    """Replay finding evidence to a verdict like the Lazy retester agent."""
+    """Re-execute finding evidence under an optional authorization gate."""
 
-    def __init__(self, graph: ExplorationGraph, activity: ActivityLog, traffic: TrafficLog) -> None:
-        """Bind retester to task collaborators."""
+    def __init__(self, graph: ExplorationGraph, activity: ActivityLog, traffic: TrafficLog, gate=None) -> None:
+        """Bind retester to task collaborators.
+
+        Args:
+            graph: Exploration graph holding findings.
+            activity: Activity log.
+            traffic: Traffic log for replay records.
+            gate: Optional callable ``(command) -> refusal``; a non-empty
+                refusal blocks the replay (scope, guard, opsec).
+        """
         self.graph = graph
         self.activity = activity
         self.traffic = traffic
+        self.gate = gate
 
     def retest(self, finding_id: int, executor=None, note: str = "") -> dict:
         """Re-execute finding evidence to reproduced/fixed/inconclusive.
@@ -6928,8 +6963,8 @@ class Retester:
             evidence = "[skipped] scan commands are not replayed during retest"
         elif (session := self._session_verdict(finding, command)) is not None:
             verdict, evidence, attempts = session
-        elif citation_enabled() and self._citation_verdict(finding) is not None:
-            verdict, evidence, attempts = self._citation_verdict(finding)
+        elif citation_enabled() and (citation := self._citation_verdict(finding)) is not None:
+            verdict, evidence, attempts = citation
         else:
             structured = self._structured_verdict(finding)
             if structured is not None:
@@ -6937,6 +6972,11 @@ class Retester:
             else:
                 for _ in range(RETEST_MAX_ATTEMPTS):
                     attempts += 1
+                    refusal = str(self.gate(command) or "") if self.gate is not None else ""
+                    if refusal:
+                        verdict = "inconclusive"
+                        evidence = f"[blocked] retest replay refused: {refusal}"[:300]
+                        break
                     try:
                         if executor is not None:
                             evidence = str(executor(command) or "")
@@ -8836,6 +8876,7 @@ class LlmPool:
         on_delta=None,
         temperature: float | None = None,
         honor_routing: bool = True,
+        intent_id: int = 0,
     ) -> str:
         """Fail over across members; empty string when no backend answers.
 
@@ -8859,6 +8900,8 @@ class LlmPool:
             honor_routing: When False, use the caller's member order as-is
                 (skip the task-chain rotation and the RL/MoE reorder). The
                 codegen path uses this to pin the largest model first.
+            intent_id: Optional intent id charged alongside the task in the
+                token ledger so per-intent budgets see real spend.
 
         Returns:
             Response text, empty when every member failed.
@@ -8900,7 +8943,7 @@ class LlmPool:
             text = ""
             attempts = 0
             last_error = ""
-            max_attempts = max(tries + 1, LLM_CONNECT_RETRIES)
+            max_attempts = max(tries + 1, LLM_CONNECT_RETRIES, LLM_MEMBER_RETRIES)
             call_started = time.monotonic()
             if live_log is not None:
                 live_log.emit(
@@ -8940,7 +8983,9 @@ class LlmPool:
 
                             try:
                                 text = str(
-                                    _complete(model_spec, prompt[:12000], max_tokens=max_tokens, temperature=temperature)
+                                    _complete(
+                                        model_spec, prompt[:12000], max_tokens=max_tokens, temperature=temperature
+                                    )
                                     or ""
                                 )
                             except TypeError:
@@ -8970,8 +9015,20 @@ class LlmPool:
                         live_log.emit("llm", "fail", f"{name}: {last_error}")
                     text = ""
                     break
-                if text.strip():
+                if text.strip() and not _llm_error_reply(text):
                     break
+                if attempt + 1 < max_attempts:
+                    last_error = "empty reply" if not text.strip() else "error reply"
+                    if live_log is not None:
+                        live_log.emit(
+                            "llm",
+                            "retry",
+                            f"{name} attempt {attempts} {last_error}; retrying in "
+                            f"{model_error_backoff(attempts):g}s before failover",
+                        )
+                    time.sleep(model_error_backoff(attempts))
+                    continue
+                break
             if not _llm_error_reply(text):
                 self._record(name, True, text[:200])
                 self._record_raw(name, prompt, text, True, task_id=task_id, model_spec=model_spec)
@@ -8988,6 +9045,14 @@ class LlmPool:
                         f"({len(text)} chars, attempts={attempts})",
                     )
                 self._record_ai_outcome(name, True, live_log)
+                try:
+                    from modules.loop.tokens import shared_ledger
+
+                    shared_ledger().charge_chars(
+                        name, len(prompt or ""), len(text or ""), task_id=task_id, intent_id=intent_id
+                    )
+                except Exception:
+                    pass
                 return text
             reason = "empty reply" if not text.strip() else "error reply"
             if live_log is not None:
@@ -9488,6 +9553,9 @@ class LazyLoopEngine(
         """Load shared stores."""
         self.assets = AssetGraph()
         self.store = TaskStore()
+        self.task_id = ""
+        self.graph = None
+        self._stage_records: dict[str, dict] = {}
         self.debounce_sec = DEFAULT_DEBOUNCE_SEC
         self.budget = Budget(self.store)
         self.runtime = RuntimeTracker(self.store)
@@ -9509,15 +9577,6 @@ class LazyLoopEngine(
         self.sleeper_windows: tuple[str, ...] = ()
         self.round_sleep_sec = 0.0
         self.apply_profile("")
-        try:
-            from core.config import load_payload
-
-            configured = float(
-                (load_payload() or {}).get("plan_heartbeat_seconds", self.heartbeat_sec) or self.heartbeat_sec
-            )
-            self.heartbeat_sec = max(0.05, configured)
-        except Exception:
-            pass
         self._run_defaults: dict = {}
         self._in_drain = False
         self.selfupdate_interval_sec = 24 * 3600.0
@@ -9575,6 +9634,14 @@ class LazyLoopEngine(
         except (TypeError, ValueError):
             self.round_sleep_sec = 0.0
         self.heartbeat_sec = float(resolved.get("heartbeat_sec", PLAN_HEARTBEAT_SEC) or PLAN_HEARTBEAT_SEC)
+        try:
+            from core.config import load_payload as _load_payload_hb
+
+            payload_hb = (_load_payload_hb() or {}).get("plan_heartbeat_seconds")
+            if payload_hb not in (None, ""):
+                self.heartbeat_sec = max(0.05, float(payload_hb))
+        except (TypeError, ValueError, OSError):
+            pass
         self.wake_debounce_sec = float(resolved.get("wake_debounce_sec", WAKE_DEBOUNCE_SEC) or WAKE_DEBOUNCE_SEC)
         self.intel_sync_interval = float(
             resolved.get("intel_sync_sec", INTEL_SYNC_INTERVAL_SEC) or INTEL_SYNC_INTERVAL_SEC
@@ -9969,6 +10036,40 @@ class LazyLoopEngine(
             self.store.set_status(task_id, proposed)
         return plan
 
+    def _run_stage(self, name: str, fn: Callable[[], Any], default: Any = None) -> Any:
+        """Run one orchestration stage, recording its outcome.
+
+        A raising stage stays fail-soft for the round but is never silent:
+        the failure is stored in ``_stage_records`` and emitted through the
+        ``stage_summary`` activity line, so ``loop_audit`` shows what
+        degraded instead of a quietly empty round.
+
+        Args:
+            name: Stage identifier (``compact``, ``enrich``, ...).
+            fn: Zero-argument callable performing the stage.
+            default: Value returned when the stage raises.
+
+        Returns:
+            The stage value, or ``default`` when it raised.
+        """
+        started = time.time()
+        try:
+            value = fn()
+        except Exception as exc:
+            self._stage_records[name] = {
+                "stage": name,
+                "status": "failed",
+                "ms": round((time.time() - started) * 1000.0, 1),
+                "error": str(exc)[:200],
+            }
+            return default
+        self._stage_records[name] = {
+            "stage": name,
+            "status": "ok",
+            "ms": round((time.time() - started) * 1000.0, 1),
+        }
+        return value
+
     def _pre_round_gate(self, task_id: str) -> str:
         """Evaluate the paused/timeout/budget gate shared by run and run_round.
 
@@ -10022,6 +10123,7 @@ class LazyLoopEngine(
             }
             payload[gate] = True if gate != "budget" else str(self.budget.check(task_id).get("reason", ""))
             return payload
+        self._stage_records = {}
         graph, activity, traffic, guard = self._parts(task_id)
         self.runtime.beat(task_id, workers)
         try:
@@ -10031,20 +10133,25 @@ class LazyLoopEngine(
             def stage_enabled(_name: str) -> bool:
                 return True
 
-        try:
-            maintain = (
+        maintain = self._run_stage(
+            "compact",
+            lambda: (
                 ColdCompactor(graph, activity).on_planner_round()
                 if stage_enabled("compact")
                 else {"triggered": "", "round_no": 0}
-            )
-        except Exception:
-            maintain = {"triggered": "", "round_no": 0}
+            ),
+            {"triggered": "", "round_no": 0},
+        )
         constraints = list((self.store.get(task_id) or {}).get("constraints", []))
         block = constraint_block(constraints)
         if block:
             activity.emit("planner", "constraints", block[:500])
-        enriched = (
-            self._auto_enrich(task_id, graph, activity, limit=self.enrich_limit) if stage_enabled("enrich") else 0
+        enriched = self._run_stage(
+            "enrich",
+            lambda: self._auto_enrich(task_id, graph, activity, limit=self.enrich_limit)
+            if stage_enabled("enrich")
+            else 0,
+            0,
         )
         trigger_store = TriggerStore(task_id)
         scheduler_hits: list[dict] = []
@@ -10117,9 +10224,7 @@ class LazyLoopEngine(
                 pool = persistent if persistent is not None else {}
             created: list[Worker] = []
             stop = threading.Event()
-            round_deadline = (
-                time.time() + self.worker_round_timeout_sec if self.worker_round_timeout_sec > 0 else None
-            )
+            round_deadline = time.time() + self.worker_round_timeout_sec if self.worker_round_timeout_sec > 0 else None
 
             def _get_worker(index: int) -> Worker:
                 worker = pool.get(index)
@@ -10303,6 +10408,12 @@ class LazyLoopEngine(
             f"proxy={ingested} inbox={imported_inbox} "
             f"sched={len(scheduler_hits)} triggered={len(triggered_runs)}",
         )
+        if self._stage_records:
+            ActivityLog(task_id).emit(
+                "engine",
+                "stage_summary",
+                json.dumps(self._stage_records, sort_keys=True)[:2000],
+            )
         steps = [
             "lazy_scope",
             "lazy_asset",
@@ -10470,7 +10581,27 @@ class LazyLoopEngine(
     ) -> int:
         """Automatically retest pending findings to a verdict."""
         done = 0
-        retester = Retester(graph, activity, traffic)
+
+        def _gate(command: str) -> str:
+            try:
+                decision = Guard(task_id).check("retest", command, source="retest")
+            except Exception as exc:
+                return f"guard unavailable: {exc}"
+            if str(decision.get("action", "")) != "allow":
+                return f"guard {decision.get('action')}: {decision.get('reason', '')}"
+            from core.command_scope import command_scope_refusal
+
+            def _check_host(host: str) -> str:
+                allowed, reason = scope_allows_target(task_id, self.store, host)
+                return "" if allowed else f"scope {host}: {reason}"
+
+            def _check_network(network: str) -> str:
+                allowed, reason = scope_allows_network(task_id, self.store, network)
+                return "" if allowed else f"scope network {network}: {reason}"
+
+            return command_scope_refusal(command, _check_host, _check_network)
+
+        retester = Retester(graph, activity, traffic, gate=_gate)
         for node in graph.list("finding", "pending")[: max(1, limit)]:
             try:
                 retester.retest(node.node_id, executor=executor)
@@ -10711,8 +10842,7 @@ class LazyLoopEngine(
             except Exception:
                 directive = ""
             prompt = (
-                settlement_prompt("planner", task_settlement_reason(reason))
-                + f"\n{directive}{context[:2000]}\n"
+                settlement_prompt("planner", task_settlement_reason(reason)) + f"\n{directive}{context[:2000]}\n"
                 "Reply with at most 6 short bullet lines: facts observed, "
                 "coverage, open leads, recommended next steps."
             )
@@ -10740,6 +10870,8 @@ class LazyLoopEngine(
     ) -> dict:
         """Drive rounds until goals met, frontier drains, or budget exhausts."""
         _LOOP_EXIT.clear()
+        self.task_id = task_id
+        self.graph = ExplorationGraph(task_id)
         self._run_defaults = {
             "max_rounds": max_rounds,
             "workers": workers,
@@ -10768,7 +10900,7 @@ class LazyLoopEngine(
         if "max_rounds" not in persisted:
             self.budget.set_limits(task_id, max_rounds=max_rounds)
         try:
-            register_llm_sink()
+            register_llm_sink(task_id)
         except Exception:
             pass
         try:

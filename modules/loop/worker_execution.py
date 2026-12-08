@@ -1,10 +1,16 @@
 from __future__ import annotations
 
+import os
+import re
+import shlex
 import threading
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from modules.lazy_loop import ExplorationNode
+
+READ_ONLY_PROBES = frozenset({"nmap", "curl", "dig", "host", "whatweb", "nikto", "enum"})
+SHELL_METACHARS = re.compile(r"[;&|`$<>()\n\r]")
 
 
 class WorkerExecutionMixin:
@@ -162,16 +168,29 @@ class WorkerExecutionMixin:
         return ""
 
     def _auto_approve(self, command: str) -> bool:
-        """Auto-approve read-only probes, hold the rest for approval."""
-        lowered = (command or "").lower()
-        read_only = ("nmap", "curl", "dig", "host ", "whatweb", "nikto", "enum")
-        if lowered.startswith(read_only):
+        """Auto-approve single read-only probes, hold everything else.
+
+        Only a plain argv line whose head is a known read-only probe (or a
+        routable shell verb) is auto-approved. Any shell metacharacter
+        disables it: ``nmap x; rm -rf /`` starts like a probe but is not one.
+        """
+        text = (command or "").strip()
+        if not text or SHELL_METACHARS.search(text):
+            return False
+        try:
+            argv = shlex.split(text)
+        except ValueError:
+            return False
+        if not argv:
+            return False
+        head = os.path.basename(argv[0])
+        if head in READ_ONLY_PROBES:
             return True
         try:
             from modules.auto_registry import is_shell_verb as _is_auto_verb
         except Exception:
             return False
-        return _is_auto_verb(lowered)
+        return _is_auto_verb(text)
 
     def _missing_tool(self, command: str) -> str:
         """Return the binary a probe needs but the host lacks, else ''.

@@ -486,6 +486,29 @@ class EngineVerdictMixin:
             reuse = probe_live_shell(target)
         except Exception:
             reuse = None
+        if reuse is None:
+            try:
+                from modules.atomic_exploit.session_manager import _winbox_agent_session
+
+                agent = _winbox_agent_session(target)
+                if agent is not None and agent.alive():
+                    probe_output = str(agent.run("whoami"))
+                    if probe_output.strip():
+                        activity.emit(
+                            "engine",
+                            "fallback",
+                            f"winbox guest-agent shell live on {target}; publishing foothold for handoff",
+                        )
+                        return self._publish_fallback_shell(
+                            task_id,
+                            target,
+                            "whoami via winbox_guest_agent",
+                            probe_output,
+                            activity,
+                            reused=True,
+                        )
+            except Exception:
+                pass
         if reuse is not None:
             owner = str(reuse.get("owner", ""))
             activity.emit(

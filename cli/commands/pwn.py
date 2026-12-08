@@ -162,8 +162,9 @@ class PwnCommandSet(LazyOwnCommandSet):
     phase = "exploit"
     category = "03. Exploitation"
 
-    def _run_auto_pwn_target(self, target: str, enable_pivot: bool, enable_privesc: bool,
-                             cover_all: bool, stealth: str) -> dict:
+    def _run_auto_pwn_target(
+        self, target: str, enable_pivot: bool, enable_privesc: bool, cover_all: bool, stealth: str
+    ) -> dict:
         """Run the autonomous exploitation flow against one scoped target.
 
         Args:
@@ -213,7 +214,7 @@ class PwnCommandSet(LazyOwnCommandSet):
         except Exception as exc:
             print_warn(f"[!] lab preflight skipped: {exc}")
 
-        engine = AutonomousExploitEngine()
+        engine = AutonomousExploitEngine.get_instance()
         engine.enable_stealth(stealth)
 
         profile = engine.profile(target)
@@ -254,6 +255,9 @@ class PwnCommandSet(LazyOwnCommandSet):
             enable_privesc=enable_privesc,
             stealth=stealth,
             cover_all=cover_all,
+            authorize=lambda candidate_target: (
+                "" if self._scope_check("auto_pwn", target=candidate_target) else f"scope denied: {candidate_target}"
+            ),
         )
 
         exploits = result.get("exploit_results", [])
@@ -354,21 +358,19 @@ class PwnCommandSet(LazyOwnCommandSet):
             ambient = self.params.get("rhost", "")
             targets = split_auto_pwn_targets(ambient)
         if not targets:
-            print_error(
-                "No target set. Use: assign rhost <target_ip> or auto_pwn <target_ip>[,<target2>,...]"
-            )
+            print_error("No target set. Use: assign rhost <target_ip> or auto_pwn <target_ip>[,<target2>,...]")
             return
 
         summaries: list[dict] = []
         for target in targets:
             if not self._scope_check("auto_pwn", target=target):
                 print_warn(f"target {target} skipped: outside the authorized scope")
-                summaries.append({"target": target, "attempts": 0, "shells": 0, "shell": False, "error": "out of scope"})
+                summaries.append(
+                    {"target": target, "attempts": 0, "shells": 0, "shell": False, "error": "out of scope"}
+                )
                 continue
             try:
-                summaries.append(
-                    self._run_auto_pwn_target(target, enable_pivot, enable_privesc, cover_all, stealth)
-                )
+                summaries.append(self._run_auto_pwn_target(target, enable_pivot, enable_privesc, cover_all, stealth))
             except Exception as exc:
                 print_error(f"auto_pwn failed for {target}: {exc}")
                 summaries.append({"target": target, "attempts": 0, "shells": 0, "shell": False, "error": str(exc)})

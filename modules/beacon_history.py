@@ -72,8 +72,9 @@ _DEFAULT_CONFIG = BeaconHistoryConfig()
 def append_record(record: dict[str, Any], config: BeaconHistoryConfig = _DEFAULT_CONFIG) -> bool:
     """Append one beacon result record to the persistent JSONL history.
 
-    The write is atomic (append to a temp file then replace) so concurrent
-    beacon polls never interleave partial lines.
+    The append runs under the store's cross-process lock and writes a
+    single line in append mode, so concurrent beacon polls never
+    interleave partial lines or lose each other's records.
 
     Args:
         record: The normalised beacon record dict.
@@ -87,28 +88,51 @@ def append_record(record: dict[str, Any], config: BeaconHistoryConfig = _DEFAULT
         return False
     path = config.records_path(client_id)
     try:
+        from core.atomic_store import file_lock
+
         path.parent.mkdir(parents=True, exist_ok=True)
         line = json.dumps(record, ensure_ascii=False)
-        tmp = Path(str(path) + ".tmp")
-        if path.exists():
-            tmp.write_bytes(path.read_bytes())
-        with tmp.open("a", encoding="utf-8") as fh:
-            fh.write(line + "\n")
-        tmp.replace(path)
+        with file_lock(path):
+            with path.open("a", encoding="utf-8") as handle:
+                handle.write(line + "\n")
+                handle.flush()
         return True
     except Exception as exc:
         _log.warning("beacon history append failed: %s", exc)
-        if path.exists():
-            path.with_suffix(".tmp").unlink(missing_ok=True)
         return False
 
 
-def read_records(client_id: str, config: BeaconHistoryConfig = _DEFAULT_CONFIG) -> list[dict[str, Any]]:
+def _tail_lines(path: Path, limit: int) -> list[str]:
+    """Read at most the last ``limit`` lines without loading the whole file."""
+    if limit <= 0:
+        return []
+    block = 64 * 1024
+    chunks: list[bytes] = []
+    newlines = 0
+    with path.open("rb") as handle:
+        handle.seek(0, 2)
+        position = handle.tell()
+        while position > 0 and newlines <= limit:
+            read_size = min(block, position)
+            position -= read_size
+            handle.seek(position)
+            data = handle.read(read_size)
+            chunks.append(data)
+            newlines += data.count(b"\n")
+    text = b"".join(reversed(chunks)).decode("utf-8", errors="replace")
+    return text.splitlines()[-limit:]
+
+
+def read_records(
+    client_id: str, config: BeaconHistoryConfig = _DEFAULT_CONFIG, limit: int | None = None
+) -> list[dict[str, Any]]:
     """Read the ordered JSONL history for a beacon client id (oldest first).
 
     Args:
         client_id: The beacon id whose history is requested.
         config: Storage configuration.
+        limit: When set, only the newest ``limit`` records are parsed, so
+            a hot loop pays for the tail instead of the whole campaign.
 
     Returns:
         A list of record dicts in chronological order.
@@ -118,7 +142,8 @@ def read_records(client_id: str, config: BeaconHistoryConfig = _DEFAULT_CONFIG) 
         return []
     records: list[dict[str, Any]] = []
     try:
-        for line in path.read_text(encoding="utf-8").splitlines():
+        lines = _tail_lines(path, int(limit)) if limit is not None else path.read_text(encoding="utf-8").splitlines()
+        for line in lines:
             line = line.strip()
             if not line:
                 continue

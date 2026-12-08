@@ -1,0 +1,32 @@
+title: LazyOwn SOCKS Tunnel Relay
+id: 3b7e1c40-lazyown-socks-relay
+status: experimental
+description: >
+  Detects a SOCKS listener/relay used as a pivot (chisel/ligolo-style)
+  where an implant binds or dials a proxy port and relays multiple
+  destinations through one connection.
+author: LazyOwn
+level: high
+references:
+  - docs/capability-matrix.md
+tags:
+  - attack.command_and_control
+  - attack.t1090
+logsource:
+  category: process_creation
+  product: linux
+detection:
+  selection_binary:
+    Image|endswith:
+      - '/chisel'
+      - '/ligolo-agent'
+      - '/ligolo-proxy'
+  selection_args:
+    CommandLine|contains:
+      - 'socks'
+      - '--reverse'
+  condition: selection_binary and selection_args
+falsepositives:
+  - Authorized pivoting during an engagement
+authorized_use: >
+  Run only against assets you own or are explicitly authorized to test.

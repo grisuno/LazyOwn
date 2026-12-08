@@ -535,6 +535,17 @@ def render_result(result: ChainRunResult) -> list[str]:
             + ("evidence proven" if result.chain_proven else "evidence unproven")
             + f": {', '.join(f'{key}={value}' for key, value in result.verdicts.items())}"
         )
+    try:
+        from modules.lazy_deviations import DeviationLedger
+
+        scope = f"chain:{result.name}:{result.run_id or ''}"
+        deviations = DeviationLedger().list(scope=scope, limit=8)
+        if deviations:
+            lines.append("[apt_chain] deviations (planned -> actual):")
+            for row in deviations:
+                lines.append(f"    {row.planned} -> {row.actual} ({row.reason})")
+    except Exception:
+        pass
     return lines
 
 

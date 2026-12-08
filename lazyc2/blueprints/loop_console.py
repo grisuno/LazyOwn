@@ -1,0 +1,930 @@
+"""Loop Console blueprint — the autonomous-loop operator surface for the C2.
+
+Serves the tabbed Loop Console pages (task board, task detail, findings,
+traffic, assets, agents, LLM, intercept, chat, catalogue) and the JSON
+routes that back them. Every route requires an operator session and every
+mutating route enforces the shared CSRF policy.
+
+The blueprint owns no loop logic: it delegates to the existing engine and
+stores (``LazyLoopEngine``, ``SideQuestions``, ``TaskArchive``,
+``TaskTemplate``, ``TaskCategory``, ``CompanyScope``, ``InterceptQueue``,
+``Guard``, ``TaskChat``, ``harness_prompts`` and ``prompt_store``).
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+from typing import Any
+
+from flask import Blueprint, jsonify, render_template, request
+
+from lazyc2.blueprints.session_auth import require_operator_session
+from lazyc2.security.csrf_flow import csrf_guard
+
+loop_console_bp = Blueprint("loop_console", __name__)
+
+require_operator_session(loop_console_bp)
+
+
+def _task() -> str:
+    """Return the requested task id from query/body or an empty string."""
+    value = request.args.get("task") or (request.get_json(silent=True) or {}).get("task") or ""
+    return str(value).strip()
+
+
+def _body() -> dict[str, Any]:
+    """Return the JSON body as a mapping (never ``None``)."""
+    data = request.get_json(silent=True)
+    return data if isinstance(data, dict) else {}
+
+
+def _engine():
+    """Return a fresh loop engine instance."""
+    from modules.lazy_loop import LazyLoopEngine
+
+    return LazyLoopEngine()
+
+
+def _store_dir() -> Path:
+    """Return the loop store directory."""
+    from modules.loop.paths import STORE_DIR
+
+    return Path(STORE_DIR)
+
+
+def _archive_path(raw: str) -> Path:
+    """Resolve and validate an archive path inside the loop store.
+
+    Args:
+        raw: Operator-supplied archive path.
+
+    Returns:
+        The resolved path.
+
+    Raises:
+        ValueError: The path is missing, escapes the store, or is not an
+            archive snapshot.
+    """
+    candidate = Path(str(raw or "")).resolve()
+    base = _store_dir().resolve()
+    if not str(candidate).startswith(str(base) + "/"):
+        raise ValueError("archive path escapes the loop store")
+    if not candidate.name.startswith("archive_") or candidate.suffix != ".json":
+        raise ValueError("not an archive snapshot")
+    return candidate
+
+
+# --------------------------------------------------------------------------
+# Pages
+# --------------------------------------------------------------------------
+
+
+@loop_console_bp.route("/loop", methods=["GET"])
+def loop_console_page():
+    """Render the Loop Console task board."""
+    return render_template("loop_console.html")
+
+
+@loop_console_bp.route("/loop/task/<task_id>", methods=["GET"])
+def loop_task_page(task_id: str):
+    """Render the task detail console for one loop task."""
+    return render_template("loop_task_detail.html", task_id=task_id)
+
+
+@loop_console_bp.route("/loop/findings", methods=["GET"])
+def loop_findings_page():
+    """Render the findings explorer."""
+    return render_template("loop_findings.html")
+
+
+@loop_console_bp.route("/loop/traffic", methods=["GET"])
+def loop_traffic_page():
+    """Render the captured traffic browser."""
+    return render_template("loop_traffic.html")
+
+
+@loop_console_bp.route("/loop/assets", methods=["GET"])
+def loop_assets_page():
+    """Render the asset graph explorer."""
+    return render_template("loop_assets.html")
+
+
+@loop_console_bp.route("/loop/agents", methods=["GET"])
+def loop_agents_page():
+    """Render the agents, prompts and triggers editor."""
+    return render_template("loop_agents.html")
+
+
+@loop_console_bp.route("/loop/llm", methods=["GET"])
+def loop_llm_page():
+    """Render the LLM pool health and retry page."""
+    return render_template("loop_llm.html")
+
+
+@loop_console_bp.route("/loop/intercept", methods=["GET"])
+def loop_intercept_page():
+    """Render the intercept rules and approvals page."""
+    return render_template("loop_intercept.html")
+
+
+@loop_console_bp.route("/loop/chat", methods=["GET"])
+def loop_chat_page():
+    """Render the operator chat and side-question console."""
+    return render_template("loop_chat.html")
+
+
+@loop_console_bp.route("/loop/catalog", methods=["GET"])
+def loop_catalog_page():
+    """Render the tool, skill and MCP catalogue."""
+    return render_template("loop_catalog.html")
+
+
+# --------------------------------------------------------------------------
+# Overview / config
+# --------------------------------------------------------------------------
+
+
+@loop_console_bp.route("/api/loop/console/overview", methods=["GET"])
+def api_console_overview():
+    """Return aggregate counters for the Loop Console landing page."""
+    try:
+        engine = _engine()
+        tasks = engine.list_tasks()
+        pending = 0
+        try:
+            from modules.chain_approval import PendingStore
+
+            pending = len(PendingStore().list("pending"))
+        except Exception:
+            pending = 0
+        return (
+            jsonify(
+                {
+                    "tasks": len(tasks),
+                    "running": sum(1 for t in tasks if str(t.get("status", "")) == "running"),
+                    "paused": sum(1 for t in tasks if str(t.get("status", "")) == "paused"),
+                    "findings": sum(int(t.get("findings", 0) or 0) for t in tasks),
+                    "pending_approvals": pending,
+                }
+            ),
+            200,
+        )
+    except Exception:
+        return jsonify({"error": "overview unavailable"}), 500
+
+
+@loop_console_bp.route("/api/loop/config", methods=["GET"])
+def api_loop_config():
+    """Return the loop engine mode and the editable mode catalogue."""
+    from modules.lazy_loop import LOOP_ENGINE_MODES, loop_engine_mode
+
+    return jsonify({"loop_engine": loop_engine_mode(), "modes": list(LOOP_ENGINE_MODES)}), 200
+
+
+@loop_console_bp.route("/api/loop/config", methods=["POST"])
+@csrf_guard
+def api_loop_config_set():
+    """Set the loop engine mode (``harness`` or ``classic``).
+
+    Body: ``{"loop_engine": "harness|classic"}``.
+    """
+    from modules.lazy_loop import LOOP_ENGINE_MODES
+
+    mode = str(_body().get("loop_engine", "") or "").strip().lower()
+    if mode not in LOOP_ENGINE_MODES:
+        return jsonify({"error": "loop_engine must be harness or classic"}), 400
+    try:
+        from utils import lazyown_set_config
+
+        lazyown_set_config("loop_engine", mode)
+    except Exception:
+        return jsonify({"error": "config write failed"}), 500
+    return jsonify({"loop_engine": mode}), 200
+
+
+# --------------------------------------------------------------------------
+# Task detail
+# --------------------------------------------------------------------------
+
+
+@loop_console_bp.route("/api/loop/task/<task_id>/overview", methods=["GET"])
+def api_task_overview(task_id: str):
+    """Return the planner-facing overview plus coverage and findings."""
+    try:
+        return jsonify(_engine().graph_overview(task_id)), 200
+    except KeyError:
+        return jsonify({"error": "unknown task"}), 404
+    except Exception:
+        return jsonify({"error": "overview unavailable"}), 500
+
+
+@loop_console_bp.route("/api/loop/task/<task_id>/graph", methods=["GET"])
+def api_task_graph(task_id: str):
+    """Return the ForceGraph-ready exploration graph plus context."""
+    try:
+        engine = _engine()
+        graph = engine.loop_graph(task_id)
+        graph["context"] = engine.graph_context(task_id)
+        return jsonify(graph), 200
+    except KeyError:
+        return jsonify({"error": "unknown task"}), 404
+    except Exception:
+        return jsonify({"error": "graph unavailable"}), 500
+
+
+@loop_console_bp.route("/api/loop/task/<task_id>/traces", methods=["GET"])
+def api_task_traces(task_id: str):
+    """Return worker traces for one task (optional ``q`` and ``limit``)."""
+    query = str(request.args.get("q", "") or "")
+    try:
+        limit = int(request.args.get("limit", 80) or 80)
+    except (TypeError, ValueError):
+        limit = 80
+    try:
+        return jsonify({"traces": _engine().task_traces(task_id, query=query, limit=limit)}), 200
+    except KeyError:
+        return jsonify({"error": "unknown task"}), 404
+    except Exception:
+        return jsonify({"error": "traces unavailable"}), 500
+
+
+@loop_console_bp.route("/api/loop/task/<task_id>/findings/<int:finding_id>", methods=["GET"])
+def api_finding_detail(task_id: str, finding_id: int):
+    """Return one finding's node detail, evidence and linked traffic."""
+    try:
+        from modules.lazy_loop import ExplorationGraph, TrafficLog
+
+        detail = _engine().task_node_detail(task_id, finding_id)
+        graph = ExplorationGraph(task_id)
+        traffic = TrafficLog(task_id)
+        refs = traffic.evidence(finding_id, graph)
+        evidence = []
+        for ref in refs:
+            digest = str((ref or {}).get("digest", ""))
+            record = traffic.get(digest) or {}
+            evidence.append(
+                {
+                    "digest": digest,
+                    "role": str((ref or {}).get("role", "supporting")),
+                    "note": str((ref or {}).get("note", "")),
+                    "command": str(record.get("command", ""))[:2000],
+                    "preview": str(record.get("preview", ""))[:2000],
+                    "ts": record.get("ts", 0.0),
+                }
+            )
+        return jsonify({"finding": detail, "evidence": evidence}), 200
+    except KeyError:
+        return jsonify({"error": "unknown finding or task"}), 404
+    except Exception:
+        return jsonify({"error": "finding detail unavailable"}), 500
+
+
+@loop_console_bp.route("/api/loop/task/<task_id>/findings/<int:finding_id>/retest", methods=["POST"])
+@csrf_guard
+def api_finding_retest(task_id: str, finding_id: int):
+    """Replay one finding's evidence to a verdict.
+
+    Body: ``{"note": ""}``.
+    """
+    try:
+        from modules.lazy_loop import ActivityLog, ExplorationGraph, Retester, TrafficLog
+
+        graph = ExplorationGraph(task_id)
+        retester = Retester(graph, ActivityLog(task_id), TrafficLog(task_id))
+        result = retester.retest(finding_id, note=str(_body().get("note", "") or ""))
+        return jsonify({"retest": result}), 200
+    except KeyError:
+        return jsonify({"error": "unknown finding"}), 404
+    except Exception:
+        return jsonify({"error": "retest failed"}), 500
+
+
+# --------------------------------------------------------------------------
+# Assets / coverage
+# --------------------------------------------------------------------------
+
+
+def _asset_row(node) -> dict:
+    """Serialize one asset node for the JSON surface."""
+    return {
+        "asset_id": int(getattr(node, "asset_id", 0)),
+        "kind": str(getattr(node, "kind", "")),
+        "value": str(getattr(node, "value", "")),
+        "parent_id": int(getattr(node, "parent_id", 0) or 0),
+        "tested": bool(getattr(node, "tested", False)),
+        "meta": dict(getattr(node, "meta", {}) or {}),
+    }
+
+
+@loop_console_bp.route("/api/loop/assets", methods=["GET"])
+def api_assets():
+    """Return the asset graph (optional ``kind`` and ``q`` filters)."""
+    try:
+        from modules.lazy_loop import AssetGraph
+
+        kind = str(request.args.get("kind", "") or "")
+        query = str(request.args.get("q", "") or "").strip().lower()
+        rows = [_asset_row(n) for n in AssetGraph().list(kind)]
+        if query:
+            rows = [r for r in rows if query in r["value"].lower() or query in r["kind"].lower()]
+        return jsonify({"assets": rows, "total": len(rows)}), 200
+    except Exception:
+        return jsonify({"error": "assets unavailable"}), 500
+
+
+@loop_console_bp.route("/api/loop/task/<task_id>/coverage", methods=["GET"])
+def api_task_coverage(task_id: str):
+    """Return task-scoped coverage and untested assets."""
+    try:
+        from modules.lazy_loop import AssetGraph, ExplorationGraph
+
+        engine = _engine()
+        overview = engine.graph_overview(task_id)
+        record = engine.store.get(task_id) or {}
+        graph = ExplorationGraph(task_id)
+        assets = AssetGraph()
+        return (
+            jsonify(
+                {
+                    "coverage": overview.get("coverage", {}),
+                    "untested": [_asset_row(n) for n in assets.untested_for(graph, record.get("scope", []), 50)],
+                    "scope": record.get("scope", []),
+                }
+            ),
+            200,
+        )
+    except KeyError:
+        return jsonify({"error": "unknown task"}), 404
+    except Exception:
+        return jsonify({"error": "coverage unavailable"}), 500
+
+
+# --------------------------------------------------------------------------
+# Traffic
+# --------------------------------------------------------------------------
+
+
+@loop_console_bp.route("/api/loop/task/<task_id>/traffic", methods=["GET"])
+def api_task_traffic(task_id: str):
+    """Return captured traffic records (optional ``q`` and ``limit``)."""
+    from modules.lazy_loop import TrafficLog
+
+    query = str(request.args.get("q", "") or "").strip()
+    try:
+        limit = int(request.args.get("limit", 100) or 100)
+    except (TypeError, ValueError):
+        limit = 100
+    try:
+        traffic = TrafficLog(task_id)
+        rows = traffic.search(query, limit=limit) if query else traffic.read(limit)
+        return jsonify({"traffic": rows}), 200
+    except Exception:
+        return jsonify({"error": "traffic unavailable"}), 500
+
+
+@loop_console_bp.route("/api/loop/task/<task_id>/traffic/<digest>", methods=["GET"])
+def api_task_traffic_detail(task_id: str, digest: str):
+    """Return one traffic record with its (possibly spilled) body."""
+    from modules.lazy_loop import TrafficLog
+
+    try:
+        traffic = TrafficLog(task_id)
+        record = traffic.get(digest)
+        if record is None:
+            return jsonify({"error": "record not found"}), 404
+        body = traffic.recorder_body(digest)
+        return jsonify({"record": record, "body": body}), 200
+    except Exception:
+        return jsonify({"error": "record unavailable"}), 500
+
+
+# --------------------------------------------------------------------------
+# Side questions / chat
+# --------------------------------------------------------------------------
+
+
+@loop_console_bp.route("/api/loop/side", methods=["GET"])
+def api_side_questions():
+    """Return side-question history and session names for a task."""
+    task_id = _task()
+    if not task_id:
+        return jsonify({"error": "task is required"}), 400
+    session = str(request.args.get("session", "") or "")
+    try:
+        limit = int(request.args.get("limit", 50) or 50)
+    except (TypeError, ValueError):
+        limit = 50
+    try:
+        from modules.lazy_loop import SideQuestions
+
+        store = SideQuestions()
+        return (
+            jsonify(
+                {
+                    "history": store.history(task_id, session=session, limit=limit),
+                    "sessions": store.sessions(task_id),
+                }
+            ),
+            200,
+        )
+    except Exception:
+        return jsonify({"error": "side questions unavailable"}), 500
+
+
+@loop_console_bp.route("/api/loop/side", methods=["POST"])
+@csrf_guard
+def api_side_question_ask():
+    """Ask a bounded side question about one task.
+
+    Body: ``{"task", "question", "session", "use_llm": false}``.
+    """
+    data = _body()
+    task_id = str(data.get("task", "") or "").strip()
+    question = str(data.get("question", "") or "").strip()
+    if not task_id or not question:
+        return jsonify({"error": "task and question are required"}), 400
+    pool = None
+    if bool(data.get("use_llm", False)):
+        try:
+            from modules.lazy_loop import LlmPool
+
+            pool = LlmPool()
+        except Exception:
+            pool = None
+    try:
+        from modules.lazy_loop import SideQuestions
+
+        result = SideQuestions().ask(
+            task_id,
+            question,
+            pool=pool,
+            session=str(data.get("session", "btw") or "btw"),
+        )
+        return jsonify(result), 200
+    except Exception:
+        return jsonify({"error": "side question failed"}), 500
+
+
+@loop_console_bp.route("/api/loop/chat", methods=["GET"])
+def api_chat_log():
+    """Return a task's chat turns and side-question sessions."""
+    task_id = _task()
+    if not task_id:
+        return jsonify({"error": "task is required"}), 400
+    session = str(request.args.get("session", "") or "")
+    try:
+        limit = int(request.args.get("limit", 50) or 50)
+    except (TypeError, ValueError):
+        limit = 50
+    try:
+        from modules.lazy_loop import SideQuestions, TaskChat
+
+        chat = TaskChat()
+        return (
+            jsonify(
+                {
+                    "turns": chat.log(task_id, limit=limit, session=session),
+                    "sessions": chat.sessions(task_id),
+                    "side_sessions": SideQuestions().sessions(task_id),
+                }
+            ),
+            200,
+        )
+    except Exception:
+        return jsonify({"error": "chat unavailable"}), 500
+
+
+@loop_console_bp.route("/api/loop/chat", methods=["POST"])
+@csrf_guard
+def api_chat_send():
+    """Send an operator message and optionally steer the task.
+
+    Body: ``{"task", "message", "session", "hint", "intent", "goals"}``.
+    ``hint`` adds a planner hint; ``intent`` injects an intent summary;
+    ``goals`` is a list of ``{"text", "vulnclass"}`` objectives.
+    """
+    data = _body()
+    task_id = str(data.get("task", "") or "").strip()
+    message = str(data.get("message", "") or "").strip()
+    if not task_id:
+        return jsonify({"error": "task is required"}), 400
+    applied: list[str] = []
+    try:
+        from modules.lazy_loop import TaskChat
+
+        engine = _engine()
+        if data.get("hint"):
+            engine.add_hint(task_id, str(data.get("hint"))[:500])
+            applied.append("hint")
+        if data.get("intent"):
+            node = engine.add_intent(task_id, str(data.get("intent"))[:300])
+            applied.append(f"intent:{node.node_id}")
+        goals = data.get("goals")
+        if isinstance(goals, list) and goals:
+            created = engine.set_goals(task_id, [g for g in goals if isinstance(g, dict)])
+            applied.append(f"goals:{len(created)}")
+        answer = ""
+        if message:
+            result = TaskChat().say(task_id, message, pool=None, session=str(data.get("session", "main") or "main"))
+            answer = str(result.get("answer", ""))
+    except KeyError:
+        return jsonify({"error": "unknown task"}), 404
+    except Exception:
+        return jsonify({"error": "chat failed"}), 500
+    return jsonify({"answer": answer, "applied": applied}), 200
+
+
+# --------------------------------------------------------------------------
+# Templates / categories / companies / archives
+# --------------------------------------------------------------------------
+
+
+@loop_console_bp.route("/api/loop/templates", methods=["GET"])
+def api_templates():
+    """Return every saved goal template."""
+    from modules.loop.stores import TaskTemplate
+
+    return jsonify({"templates": TaskTemplate().list()}), 200
+
+
+@loop_console_bp.route("/api/loop/templates", methods=["POST"])
+@csrf_guard
+def api_templates_set():
+    """Add or remove a goal template.
+
+    Body: ``{"action": "add|remove", "name", "goal"}``.
+    """
+    from modules.loop.stores import TaskTemplate
+
+    data = _body()
+    name = str(data.get("name", "") or "").strip()
+    if not name:
+        return jsonify({"error": "name is required"}), 400
+    store = TaskTemplate()
+    if str(data.get("action", "add")) == "remove":
+        return jsonify({"removed": store.remove(name)}), 200
+    item = store.add(name, str(data.get("goal", "") or ""))
+    return jsonify({"template": item}), 201
+
+
+@loop_console_bp.route("/api/loop/categories", methods=["GET"])
+def api_categories():
+    """Return task→category labels."""
+    from modules.loop.stores import TaskCategory
+
+    category = str(request.args.get("category", "") or "")
+    return jsonify({"categories": TaskCategory().list(category)}), 200
+
+
+@loop_console_bp.route("/api/loop/categories", methods=["POST"])
+@csrf_guard
+def api_categories_set():
+    """Label one task. Body: ``{"task", "category"}``."""
+    from modules.loop.stores import TaskCategory
+
+    data = _body()
+    task_id = str(data.get("task", "") or "").strip()
+    if not task_id:
+        return jsonify({"error": "task is required"}), 400
+    return jsonify({"category": TaskCategory().set(task_id, str(data.get("category", "") or ""))}), 200
+
+
+@loop_console_bp.route("/api/loop/companies", methods=["GET"])
+def api_companies():
+    """Return the registered company asset ranges."""
+    from modules.loop.stores import CompanyScope
+
+    return jsonify({"companies": CompanyScope().list()}), 200
+
+
+@loop_console_bp.route("/api/loop/companies", methods=["POST"])
+@csrf_guard
+def api_companies_set():
+    """Register a company. Body: ``{"name", "scope"}``."""
+    from modules.loop.stores import CompanyScope
+
+    data = _body()
+    name = str(data.get("name", "") or "").strip()
+    if not name:
+        return jsonify({"error": "name is required"}), 400
+    return jsonify({"company": CompanyScope().add(name, str(data.get("scope", "") or ""))}), 201
+
+
+@loop_console_bp.route("/api/loop/archives", methods=["GET"])
+def api_archives():
+    """Return saved task archives and aggregate stats."""
+    from modules.lazy_loop import TaskArchive
+
+    store = TaskArchive()
+    return jsonify({"archives": store.list(), "stats": store.stats()}), 200
+
+
+@loop_console_bp.route("/api/loop/archives", methods=["POST"])
+@csrf_guard
+def api_archives_save():
+    """Snapshot one task into the archive vault. Body: ``{"task"}``."""
+    from modules.lazy_loop import TaskArchive
+
+    task_id = str(_body().get("task", "") or "").strip()
+    if not task_id:
+        return jsonify({"error": "task is required"}), 400
+    try:
+        return jsonify({"archive": TaskArchive().save(task_id)}), 201
+    except Exception:
+        return jsonify({"error": "archive failed"}), 500
+
+
+@loop_console_bp.route("/api/loop/archives/restore", methods=["POST"])
+@csrf_guard
+def api_archives_restore():
+    """Restore an archive as a new task. Body: ``{"path"}``."""
+    from modules.lazy_loop import TaskArchive
+
+    try:
+        path = _archive_path(str(_body().get("path", "") or ""))
+        new_task = TaskArchive().restore(str(path))
+        return jsonify({"task_id": new_task}), 201
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    except Exception:
+        return jsonify({"error": "restore failed"}), 500
+
+
+# --------------------------------------------------------------------------
+# Prompts / wrap-up
+# --------------------------------------------------------------------------
+
+
+@loop_console_bp.route("/api/loop/prompts", methods=["GET"])
+def api_prompts():
+    """Return defaults, overrides and effective bodies for every lane."""
+    from modules.loop import harness_prompts, prompt_store
+
+    snap = prompt_store.snapshot()
+    agents = []
+    for agent in prompt_store.AGENT_KEYS:
+        override = prompt_store.override(agent)
+        agents.append(
+            {
+                "agent": agent,
+                "default": harness_prompts.render_default(agent),
+                "override": override,
+                "effective": harness_prompts.effective(agent),
+            }
+        )
+    wrapups = []
+    for agent in prompt_store.AGENT_KEYS:
+        for family in prompt_store.WRAPUP_FAMILIES:
+            override = prompt_store.wrapup_override(agent, family)
+            default = harness_prompts.wrapup_prompt(agent, family)
+            wrapups.append(
+                {
+                    "agent": agent,
+                    "family": family,
+                    "default": default,
+                    "override": override,
+                    "effective": override or default,
+                }
+            )
+    return jsonify({"agents": agents, "wrapups": wrapups, "store": snap}), 200
+
+
+@loop_console_bp.route("/api/loop/prompts", methods=["POST"])
+@csrf_guard
+def api_prompts_set():
+    """Store or clear one prompt/wrap-up override.
+
+    Body: ``{"kind": "prompt|wrapup", "agent", "family", "text"}``.
+    """
+    from modules.loop import prompt_store
+
+    data = _body()
+    agent = str(data.get("agent", "") or "").strip()
+    if not agent:
+        return jsonify({"error": "agent is required"}), 400
+    kind = str(data.get("kind", "prompt") or "prompt")
+    try:
+        if kind == "wrapup":
+            result = prompt_store.set_wrapup(agent, str(data.get("family", "per_run") or "per_run"), str(data.get("text", "") or ""))
+        else:
+            result = prompt_store.set_override(agent, str(data.get("text", "") or ""))
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    return jsonify(result), 200
+
+
+# --------------------------------------------------------------------------
+# Intercept / guard
+# --------------------------------------------------------------------------
+
+
+@loop_console_bp.route("/api/loop/intercept", methods=["GET"])
+def api_intercept():
+    """Return guard rules, judge config, audit stats and pending asks."""
+    from modules.lazy_loop import Guard, InterceptQueue
+
+    task_id = _task()
+    guard = Guard(task_id)
+    queue = InterceptQueue(task_id)
+    return (
+        jsonify(
+            {
+                "rules": list(guard.rules),
+                "judge": dict(guard.judge),
+                "stats": guard.stats(),
+                "audit": guard.audit(limit=50),
+                "pending": queue.pending(),
+            }
+        ),
+        200,
+    )
+
+
+@loop_console_bp.route("/api/loop/intercept/rules", methods=["POST"])
+@csrf_guard
+def api_intercept_rules():
+    """Add, remove or configure intercept rules.
+
+    Body: ``{"action": "add|remove|judge", ...}``.
+    """
+    from modules.lazy_loop import Guard
+
+    data = _body()
+    task_id = str(data.get("task", "") or "").strip()
+    guard = Guard(task_id)
+    action = str(data.get("action", "add") or "add")
+    try:
+        if action == "remove":
+            removed = guard.remove_rule(str(data.get("pattern", "") or ""))
+            return jsonify({"removed": removed}), 200
+        if action == "judge":
+            result = guard.set_judge(
+                bool(data.get("enabled", False)),
+                str(data.get("fail_action", "deny") or "deny"),
+            )
+            return jsonify({"judge": result}), 200
+        rule = guard.add_rule(
+            str(data.get("pattern", "") or ""),
+            str(data.get("verdict", data.get("action_name", "ask")) or "ask"),
+            str(data.get("reason", "") or ""),
+            int(data.get("priority", 0) or 0),
+        )
+        return jsonify({"rule": rule}), 201
+    except (ValueError, re.error):
+        return jsonify({"error": "invalid rule"}), 400
+
+
+@loop_console_bp.route("/api/loop/intercept/decide", methods=["POST"])
+@csrf_guard
+def api_intercept_decide():
+    """Approve or deny one pending intercept ask.
+
+    Body: ``{"task", "item_id", "verdict": "approved|denied"}``.
+    """
+    from modules.lazy_loop import InterceptQueue
+
+    data = _body()
+    task_id = str(data.get("task", "") or "").strip()
+    try:
+        item_id = int(data.get("item_id", 0) or 0)
+    except (TypeError, ValueError):
+        return jsonify({"error": "item_id must be an integer"}), 400
+    verdict = str(data.get("verdict", "") or "").strip().lower()
+    if verdict in ("approve", "allow"):
+        verdict = "approved"
+    if verdict in ("deny", "block"):
+        verdict = "denied"
+    if verdict not in ("approved", "denied"):
+        return jsonify({"error": "verdict must be approved or denied"}), 400
+    try:
+        ok = InterceptQueue(task_id).decide(item_id, verdict)
+    except Exception:
+        return jsonify({"error": "decide failed"}), 500
+    if not ok:
+        return jsonify({"error": "unknown or already decided"}), 404
+    return jsonify({"item_id": item_id, "verdict": verdict}), 200
+
+
+# --------------------------------------------------------------------------
+# LLM pool / catalogue
+# --------------------------------------------------------------------------
+
+
+def _llm_health() -> dict:
+    """Read the persisted LLM breaker state without touching the pool."""
+    import json
+    import os
+
+    path = Path(os.environ.get("LAZYOWN_LLM_HEALTH_PATH", "") or "sessions/lazy/llm_health.json")
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return {"failures": {}, "last_failure": {}, "hard_trip": {}, "tpd_trip": {}}
+
+
+@loop_console_bp.route("/api/loop/llm/health", methods=["GET"])
+def api_llm_health():
+    """Return LLM breaker state and the configured pool members."""
+    members = []
+    try:
+        from modules.lazy_loop import LlmPool
+
+        members = [
+            {"member_id": m.member_id, "name": m.name, "model": m.model, "rank": m.rank}
+            for m in LlmPool().members
+        ]
+    except Exception:
+        members = []
+    return jsonify({"health": _llm_health(), "members": members}), 200
+
+
+@loop_console_bp.route("/api/loop/llm/retry", methods=["POST"])
+@csrf_guard
+def api_llm_retry():
+    """Reset one member's breaker (or every member). Body: ``{"member_id"}``."""
+    from modules.llm_pool import shared_registry
+
+    member_id = str(_body().get("member_id", "") or "").strip()
+    cleared = shared_registry().reset(member_id)
+    return jsonify({"cleared": cleared, "member_id": member_id}), 200
+
+
+@loop_console_bp.route("/api/loop/triggers", methods=["POST"])
+@csrf_guard
+def api_loop_triggers_set():
+    """Create or delete a task trigger.
+
+    Body: ``{"action": "add|remove", "task", "kind", "value", "agent", "message"}``.
+    """
+    from modules.loop_triggers import TriggerStore
+
+    data = _body()
+    task_id = str(data.get("task", "") or "").strip()
+    store = TriggerStore(task_id)
+    if str(data.get("action", "add")) == "remove":
+        try:
+            ok = store.remove(int(data.get("trigger_id", 0) or 0))
+        except Exception:
+            ok = False
+        return jsonify({"removed": bool(ok)}), 200
+    try:
+        item = store.add(
+            str(data.get("kind", "interval") or "interval"),
+            arg=str(data.get("arg", data.get("value", "")) or ""),
+            every_sec=float(data.get("every_sec", data.get("value", 0)) or 0),
+            agent=str(data.get("agent", "") or ""),
+            message=str(data.get("message", "") or ""),
+        )
+    except Exception:
+        return jsonify({"error": "trigger add failed"}), 400
+    return jsonify({"trigger": item}), 201
+
+
+@loop_console_bp.route("/api/loop/catalog", methods=["GET"])
+def api_catalog():
+    """Return tool bindings, lane names and the command catalogue size."""
+    from modules.loop.stores import ToolCatalog
+
+    bindings = ToolCatalog().bindings()
+    commands = 0
+    try:
+        import json
+
+        index = Path("cli/command_index.json")
+        commands = len(json.loads(index.read_text(encoding="utf-8")))
+    except Exception:
+        commands = 0
+    return (
+        jsonify(
+            {
+                "bindings": bindings,
+                "agents": ["goals", "planner", "worker", "mainagent", "reporter", "retester"],
+                "commands": commands,
+            }
+        ),
+        200,
+    )
+
+
+@loop_console_bp.route("/api/loop/catalog", methods=["POST"])
+@csrf_guard
+def api_catalog_bind():
+    """Bind or unbind one tool to an agent lane.
+
+    Body: ``{"action": "bind|unbind", "agent", "tool"}``.
+    """
+    from modules.loop.stores import ToolCatalog
+
+    data = _body()
+    agent = str(data.get("agent", "") or "").strip()
+    tool = str(data.get("tool", "") or "").strip()
+    if not agent or not tool:
+        return jsonify({"error": "agent and tool are required"}), 400
+    store = ToolCatalog()
+    if str(data.get("action", "bind")) == "unbind":
+        return jsonify({"tools": store.unbind(agent, tool)}), 200
+    return jsonify({"tools": store.bind(agent, tool)}), 200
+
+
+__all__ = ["loop_console_bp"]

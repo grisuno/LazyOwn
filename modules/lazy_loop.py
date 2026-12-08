@@ -605,6 +605,31 @@ def _noa_enabled() -> bool:
         return False
 
 
+LOOP_ENGINE_HARNESS = "harness"
+LOOP_ENGINE_CLASSIC = "classic"
+LOOP_ENGINE_MODES = (LOOP_ENGINE_HARNESS, LOOP_ENGINE_CLASSIC)
+
+
+def loop_engine_mode() -> str:
+    """Return the configured loop engine mode (``harness`` by default).
+
+    ``harness`` runs the agentic planner (planner is the sole intent
+    generator, workers own tool choice). ``classic`` disables the agentic
+    planner so the deterministic and LLM-candidate paths drive intents,
+    keeping the legacy behaviour available without code changes.
+
+    Returns:
+        ``harness`` or ``classic``; unknown values fall back to ``harness``.
+    """
+    try:
+        from core.config import load_payload
+
+        value = str((load_payload() or {}).get("loop_engine", LOOP_ENGINE_HARNESS) or "").strip().lower()
+    except Exception:
+        value = LOOP_ENGINE_HARNESS
+    return value if value in LOOP_ENGINE_MODES else LOOP_ENGINE_HARNESS
+
+
 def _scan_reuse_sec() -> int:
     """Return the freshness window that lets an old scan replace a new one.
 
@@ -3931,6 +3956,8 @@ class Planner:
         """Return whether the LLM planner may drive intent generation."""
         if not live_llm_allowed():
             return False
+        if loop_engine_mode() == LOOP_ENGINE_CLASSIC:
+            return False
         try:
             from core.config import load_payload
 
@@ -3964,10 +3991,10 @@ class Planner:
 
     def _planner_system_prompt(self) -> str:
         """Return the planner agent contract with its tool catalogue."""
-        from modules.loop.harness_prompts import artifact_tail, render_default
+        from modules.loop.harness_prompts import artifact_tail, effective
 
         goal = str((self.store.get(self.task_id) or {}).get("goal", ""))[:300]
-        body = render_default("planner", {"Goal": goal})
+        body = effective("planner", {"Goal": goal})
         return body + artifact_tail(str(_store_path(f"work/{self.task_id}")))
 
     def _command_catalog(self) -> str:

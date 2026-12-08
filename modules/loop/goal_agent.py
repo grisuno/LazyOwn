@@ -233,7 +233,7 @@ def decompose_with_agent(
         "finish": lambda **_kwargs: "done",
         "finish_plan": lambda **_kwargs: "done",
     }
-    system = harness_prompts.render_default("goals") + harness_prompts.GOALS_SCOPE_TAIL
+    system = harness_prompts.effective("goals") + harness_prompts.GOALS_SCOPE_TAIL
     user = f"Task goal: {str(goal or '')[:1000]}\nOperator notes: {str(description or '')[:700]}"
     try:
         from modules.loop.tool_protocol import run_tool_loop

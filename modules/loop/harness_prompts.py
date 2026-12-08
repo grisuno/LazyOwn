@@ -194,6 +194,30 @@ def resolve(agent: str, override: str = "", values: dict[str, str] | None = None
     return _render(body, values or {})
 
 
+def effective(agent: str, values: dict[str, str] | None = None) -> str:
+    """Return the prompt body honouring an operator override.
+
+    The override is read from :mod:`modules.loop.prompt_store` (the Loop
+    Console editor) at call time so edits take effect on the next round
+    without a restart. A missing store degrades to the built-in default.
+
+    Args:
+        agent: Lane key.
+        values: Template values.
+
+    Returns:
+        The effective rendered prompt body.
+    """
+    body = ""
+    try:
+        from modules.loop import prompt_store
+
+        body = prompt_store.override(agent)
+    except Exception:
+        body = ""
+    return resolve(agent, body, values)
+
+
 def artifact_tail(work_dir: str) -> str:
     """Return the code-owned artifact policy tail.
 
@@ -220,6 +244,26 @@ def wrapup_prompt(agent: str, family: str = "per_run") -> str:
     if str(family or "").strip().lower() == "task_timeout":
         return WRAPUP_TASK_TIMEOUT.get(key, "")
     return WRAPUP_PER_RUN.get(key) or WRAPUP_PER_RUN["generic"]
+
+
+def effective_wrapup(agent: str, family: str = "per_run") -> str:
+    """Return the wrap-up prompt honouring an operator override.
+
+    Args:
+        agent: Lane key.
+        family: ``per_run`` or ``task_timeout``.
+
+    Returns:
+        The override when set, otherwise the built-in wrap-up prompt.
+    """
+    body = ""
+    try:
+        from modules.loop import prompt_store
+
+        body = prompt_store.wrapup_override(agent, family)
+    except Exception:
+        body = ""
+    return body or wrapup_prompt(agent, family)
 
 
 PLANNER_ONESHOT = '''You are the planner of an authorized penetration test. The situation below is complete and authoritative. Do not call inspection tools and do not ask for the situation: it is already here.

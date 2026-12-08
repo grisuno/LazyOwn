@@ -19,6 +19,47 @@ are closed, the task is paused and everything is resumable with
 `lazy_loop --task T`. `qa`, `exit`, EOF/Ctrl+D and `atexit` run the same
 teardown.
 
+## Loop Console (C2)
+
+Open `/loop` in the C2 for the operator console: task board, task detail
+tabs (overview, graph, coverage, findings, intercept, sessions, report),
+findings explorer with retests, traffic browser, asset graph, agent
+prompt/wrap-up editor, LLM pool health, intercept approvals, operator
+chat with hint/intent/goal steering, side questions and the tool
+catalogue. It is Flask/Jinja + vis-network and delegates to the same
+engine and stores as the CLI. See [`loop-console.md`](loop-console.md).
+
+`loop_engine` in `payload.json` selects `harness` (default) or `classic`.
+
+## Windows handoff: CompressLoader
+
+When a Windows foothold triggers the two-stage handoff, the stage-1
+`loader4.exe` must reach the plain-HTTP `/s/` listener (the loader cannot
+speak TLS), carry the lab anti-analysis flags, and decode a stage whose
+SHA-256 matches the hash embedded in `stub.exe`. The handoff now:
+
+- prefers `c2_bind_address` for the stage URL and falls back to the route IP;
+- starts the HTTP stage listener on fetch failure and retries with
+  `curl.exe`, then `Invoke-WebRequest`;
+- forces a rebuild when `loader4.exe` is older than `loader4.c` or lacks the
+  `LZ_PEB_RDGSBASE` / `LZ_ALLOW_VM` markers (lab builds);
+- sets the `AA_SKIP_*` runtime flags and launches the loader with
+  `-NoNewWindow` (the hidden-window launch does not run in the WinRM
+  session);
+- uses `cryptography`/`Cryptodome` when `Crypto` is unavailable for
+  `crypter.py`, and encodes `beacon.enc` **after** the UPX patches so the
+  embedded stage hash matches;
+- the stage-2 dropper spawns the beacon with
+  `CREATE_BREAKAWAY_FROM_JOB | DETACHED_PROCESS` so it survives the WinRM
+  job.
+
+The loader and the beacon stubs resolve the PEB without the deterministic
+`mov gs:[0x60]` signature: `rdgsbase` first, then a stack-fingerprint page
+walk (`lz_find_peb_gs_free`). Tests:
+`tests/test_compressloader_handoff.py`.
+
+
+
 ## Pipeline stages
 
 Each round invokes the same ordered chain; every stage has an explicit

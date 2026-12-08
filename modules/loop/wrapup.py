@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from modules.loop.harness_prompts import wrapup_prompt
+from modules.loop.harness_prompts import effective_wrapup
 
 PER_RUN = "per_run"
 TASK_TIMEOUT = "task_timeout"
@@ -80,10 +80,10 @@ def settlement(agent: str, family: str = PER_RUN) -> Settlement:
     key = str(agent or "").strip().lower()
     kind = normalize_family(family)
     if kind == TASK_TIMEOUT:
-        prompt = wrapup_prompt(key, TASK_TIMEOUT) or wrapup_prompt(key, PER_RUN)
+        prompt = effective_wrapup(key, TASK_TIMEOUT) or effective_wrapup(key, PER_RUN)
         disabled = _TASK_TIMEOUT_DISABLED.get(key, ())
     else:
-        prompt = wrapup_prompt(key, PER_RUN)
+        prompt = effective_wrapup(key, PER_RUN)
         disabled = _PER_RUN_DISABLED.get(key, ())
     return Settlement(prompt=prompt, disabled_tools=tuple(disabled), max_turns=_SETTLEMENT_TURNS)
 

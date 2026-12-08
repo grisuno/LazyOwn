@@ -40,6 +40,7 @@ CONFIG_FIELDS = (
     ConfigField("proxy_port", "Recorder proxy port", "8080"),
     ConfigField("gym_cleanup_on_exit", "Gym cleanup on exit", "false"),
     ConfigField("agent_backend", "Main agent backend", "native"),
+    ConfigField("loop_engine", "Loop engine (harness|classic)", "harness", kind="enum"),
     ConfigField("c2_require_beacon_hmac", "Require beacon HMAC", "true"),
     ConfigField("auto_privesc_on_checkin", "Auto privesc on check-in", "false"),
     ConfigField("auto_discover_on_checkin", "Auto discover on check-in", "false"),

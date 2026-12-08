@@ -826,7 +826,7 @@ class ScanMigratedCommandSet(LazyOwnCommandSet):
         rhost = self.params["rhost"]
         if not self.params["rhost"] or not line:
             print_error(
-                "Add self.params['domain'] and self.params['rhost'] must be assign to more info see help assign (assign self.params['rhost'] 10.10.10.10) ex: addhost self.params['domain'].ext"
+                "Add self.params['domain'] and self.params['rhost'] must be assign to more info see help assign (assign rhost 10.10.10.10) ex: addhost self.params['domain'].ext"
             )
             return
         path_cred = "sessions/credentials.txt"

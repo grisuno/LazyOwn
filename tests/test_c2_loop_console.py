@@ -1,0 +1,136 @@
+"""Loop Console surfaces: routes, engine mode and prompt overrides."""
+
+from __future__ import annotations
+
+import pytest
+from flask import Flask
+
+from lazyc2.blueprints.loop_api import loop_api_bp
+from lazyc2.blueprints.loop_console import _archive_path, loop_console_bp
+
+
+def _app() -> Flask:
+    """Build a bare Flask app mounting the loop blueprints."""
+    app = Flask(__name__)
+    app.register_blueprint(loop_api_bp)
+    app.register_blueprint(loop_console_bp)
+    return app
+
+
+def test_loop_console_pages_are_mounted():
+    rules = {rule.rule for rule in _app().url_map.iter_rules()}
+    for page in (
+        "/loop",
+        "/loop/task/<task_id>",
+        "/loop/findings",
+        "/loop/traffic",
+        "/loop/assets",
+        "/loop/agents",
+        "/loop/llm",
+        "/loop/intercept",
+        "/loop/chat",
+        "/loop/catalog",
+    ):
+        assert page in rules
+
+
+def test_loop_console_api_routes_are_mounted():
+    rules = {rule.rule for rule in _app().url_map.iter_rules()}
+    for route in (
+        "/api/loop/console/overview",
+        "/api/loop/config",
+        "/api/loop/task/<task_id>/overview",
+        "/api/loop/task/<task_id>/graph",
+        "/api/loop/task/<task_id>/coverage",
+        "/api/loop/task/<task_id>/traffic",
+        "/api/loop/task/<task_id>/traffic/<digest>",
+        "/api/loop/task/<task_id>/findings/<int:finding_id>",
+        "/api/loop/task/<task_id>/findings/<int:finding_id>/retest",
+        "/api/loop/side",
+        "/api/loop/chat",
+        "/api/loop/prompts",
+        "/api/loop/intercept",
+        "/api/loop/intercept/rules",
+        "/api/loop/intercept/decide",
+        "/api/loop/llm/health",
+        "/api/loop/llm/retry",
+        "/api/loop/catalog",
+        "/api/loop/archives",
+        "/api/loop/archives/restore",
+        "/api/loop/templates",
+        "/api/loop/categories",
+        "/api/loop/companies",
+    ):
+        assert route in rules
+
+
+def test_archive_path_rejects_outside_store(tmp_path, monkeypatch):
+    import modules.loop.paths as paths
+
+    monkeypatch.setattr(paths, "STORE_DIR", tmp_path)
+    outside = tmp_path.parent / "archive_evil.json"
+    with pytest.raises(ValueError):
+        _archive_path(str(outside))
+
+
+def test_archive_path_accepts_inside_store(tmp_path, monkeypatch):
+    import modules.loop.paths as paths
+
+    monkeypatch.setattr(paths, "STORE_DIR", tmp_path)
+    inside = tmp_path / "archive_t0001_1.json"
+    inside.write_text("{}")
+    assert _archive_path(str(inside)) == inside.resolve()
+
+
+def test_prompt_override_roundtrip(tmp_path, monkeypatch):
+    import modules.loop.paths as paths
+    from modules.loop import prompt_store
+
+    monkeypatch.setattr(paths, "STORE_DIR", tmp_path)
+    assert prompt_store.override("planner") == ""
+    prompt_store.set_override("planner", "custom planner body")
+    assert prompt_store.override("planner") == "custom planner body"
+    assert prompt_store.clear_override("planner") is True
+    assert prompt_store.override("planner") == ""
+
+
+def test_prompt_override_rejects_unknown_lane(tmp_path, monkeypatch):
+    import modules.loop.paths as paths
+    from modules.loop import prompt_store
+
+    monkeypatch.setattr(paths, "STORE_DIR", tmp_path)
+    with pytest.raises(ValueError):
+        prompt_store.set_override("nope", "body")
+
+
+def test_wrapup_override_roundtrip(tmp_path, monkeypatch):
+    import modules.loop.paths as paths
+    from modules.loop import prompt_store
+
+    monkeypatch.setattr(paths, "STORE_DIR", tmp_path)
+    prompt_store.set_wrapup("worker", "task_timeout", "flush everything")
+    assert prompt_store.wrapup_override("worker", "task_timeout") == "flush everything"
+    assert prompt_store.clear_wrapup("worker", "task_timeout") is True
+
+
+def test_effective_prompt_honours_override(tmp_path, monkeypatch):
+    import modules.loop.paths as paths
+    from modules.loop import harness_prompts, prompt_store
+
+    monkeypatch.setattr(paths, "STORE_DIR", tmp_path)
+    default = harness_prompts.effective("worker")
+    assert default
+    prompt_store.set_override("worker", "operator body")
+    assert harness_prompts.effective("worker") == "operator body"
+
+
+def test_loop_engine_mode_defaults_to_harness(monkeypatch):
+    import core.config
+    from modules.lazy_loop import LOOP_ENGINE_CLASSIC, LOOP_ENGINE_HARNESS, loop_engine_mode
+
+    monkeypatch.setattr(core.config, "load_payload", lambda: {})
+    assert loop_engine_mode() == LOOP_ENGINE_HARNESS
+    monkeypatch.setattr(core.config, "load_payload", lambda: {"loop_engine": "classic"})
+    assert loop_engine_mode() == LOOP_ENGINE_CLASSIC
+    monkeypatch.setattr(core.config, "load_payload", lambda: {"loop_engine": "garbage"})
+    assert loop_engine_mode() == LOOP_ENGINE_HARNESS

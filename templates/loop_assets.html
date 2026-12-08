@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block content %}
+<link rel="stylesheet" href="/static/css/loop_console.css">
+<div class="lz">
+{% include "_loop_nav.html" %}
+<h1>Asset graph</h1>
+<div class="lz-row">
+  <input id="lz-kind" style="width:160px" placeholder="kind (subdomain, ip)">
+  <input id="lz-q" class="lz-fill" placeholder="search value">
+  <button class="primary" id="lz-search">Search</button>
+  <span class="muted" id="lz-total"></span>
+</div>
+<div class="lz-panel"><table>
+  <thead><tr><th>#</th><th>Kind</th><th>Value</th><th>Tested</th><th>Parent</th></tr></thead>
+  <tbody id="lz-assets"><tr><td colspan="5" class="muted">Loading...</td></tr></tbody>
+</table></div>
+</div>
+<script src="/static/js/loop_console/common.js"></script>
+<script>
+(function () {
+  "use strict";
+  function load() {
+    var kind = document.getElementById("lz-kind").value.trim();
+    var q = document.getElementById("lz-q").value.trim();
+    var url = "/api/loop/assets?" + new URLSearchParams({ kind: kind, q: q }).toString();
+    LZ.get(url).then(function (d) {
+      LZ.setText("lz-total", (d.total || 0) + " assets");
+      var rows = (d.assets || []).map(function (a) {
+        return "<tr><td>" + LZ.esc(a.asset_id) + "</td><td>" + LZ.esc(a.kind) + "</td><td>" + LZ.esc(a.value) +
+          "</td><td>" + (a.tested ? "<span class='lz-badge ok'>yes</span>" : "<span class='lz-badge warn'>no</span>") +
+          "</td><td>" + LZ.esc(a.parent_id || "") + "</td></tr>";
+      }).join("");
+      LZ.show("lz-assets", rows || "<tr><td colspan='5' class='muted'>No assets.</td></tr>");
+    }).catch(function (e) { LZ.show("lz-assets", "<tr><td colspan='5' class='text-danger'>" + LZ.esc(e.message) + "</td></tr>"); });
+  }
+  document.getElementById("lz-search").addEventListener("click", load);
+  load();
+})();
+</script>
+{% endblock %}

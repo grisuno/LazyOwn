@@ -17,8 +17,8 @@ from utils import (
     GREEN,
     RED,
     RESET,
-    check_lhost,
     check_rhost,
+    copy2clip,
     getprompt,
     print_error,
     print_msg,
@@ -104,16 +104,14 @@ class NetworkHelpersCommandSet(LazyOwnCommandSet):
         except (FileNotFoundError, subprocess.TimeoutExpired):
             clipboard_ip = ""
 
-        print_msg(f"IP from tun0 copied to clipboard :) {RESET}")
-        lhost = self.params["lhost"]
-        if not check_lhost(self.params["lhost"]):
+        if not clipboard_ip:
+            print_warn("No IPv4 address found on tun0; nothing copied.")
             return
-        if clipboard_ip and clipboard_ip != self.params["lhost"]:
-            lhost = clipboard_ip
-            self.onecmd(f"assign self.params['lhost'] {clipboard_ip}")
+        copy2clip(clipboard_ip)
+        if clipboard_ip != str(self.params.get("lhost", "")):
+            self.onecmd(f"assign lhost {clipboard_ip}")
             self.custom_prompt = getprompt()
-
-            print_msg(f"Updated self.params['lhost'] to {clipboard_ip}")
+            print_msg(f"Updated lhost to {clipboard_ip}")
         return
 
     @cmd2.with_category("12. Miscellaneous")
@@ -185,15 +183,12 @@ class NetworkHelpersCommandSet(LazyOwnCommandSet):
 
         except subprocess.CalledProcessError:
             print_error("Error retrieving IP address from tun0.")
+            ip_address = ""
 
-        # Optionally update self.params['lhost']
-        lhost = self.params["lhost"]
-        if ip_address and ip_address != self.params["lhost"]:
-            lhost = ip_address
-            # Example of how you might set the new self.params['lhost']
-            self.params["lhost"] = self.params["lhost"]
-
-            print_msg(f"Updated self.params['lhost'] to {self.params['lhost']}")
+        if ip_address and ip_address != str(self.params.get("lhost", "")):
+            self.onecmd(f"assign lhost {ip_address}")
+            self.custom_prompt = getprompt()
+            print_msg(f"Updated lhost to {ip_address}")
 
         return
 

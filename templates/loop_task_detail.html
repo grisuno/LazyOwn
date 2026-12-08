@@ -1,0 +1,243 @@
+{% extends "base.html" %}
+{% block content %}
+<link rel="stylesheet" href="/static/css/loop_console.css">
+<div class="lz" data-task="{{ task_id }}">
+{% include "_loop_nav.html" %}
+
+<div class="lz-row" style="justify-content:space-between">
+  <h1>Task <span id="lz-task-id">{{ task_id }}</span></h1>
+  <div class="lz-row">
+    <span class="lz-badge" id="lz-task-status">...</span>
+    <button data-ctl="pause">pause</button>
+    <button data-ctl="resume">resume</button>
+    <button class="danger" data-ctl="stop">stop</button>
+    <button id="lz-refresh">refresh</button>
+  </div>
+</div>
+
+<div class="lz-tabs" id="lz-tabs">
+  <button class="lz-tab is-active" data-pane="overview">Overview</button>
+  <button class="lz-tab" data-pane="graph">Graph</button>
+  <button class="lz-tab" data-pane="coverage">Coverage</button>
+  <button class="lz-tab" data-pane="findings">Findings</button>
+  <button class="lz-tab" data-pane="intercept">Intercept</button>
+  <button class="lz-tab" data-pane="sessions">Sessions</button>
+  <button class="lz-tab" data-pane="report">Report</button>
+</div>
+
+<div class="lz-pane is-active" id="pane-overview"><div class="muted">Loading...</div></div>
+<div class="lz-pane" id="pane-graph"><div class="lz-graph" id="lz-graph"></div></div>
+<div class="lz-pane" id="pane-coverage"><div class="muted">Loading...</div></div>
+<div class="lz-pane" id="pane-findings"><div class="muted">Loading...</div></div>
+<div class="lz-pane" id="pane-intercept"><div class="muted">Loading...</div></div>
+<div class="lz-pane" id="pane-sessions"><div class="muted">Loading...</div></div>
+<div class="lz-pane" id="pane-report"><div class="muted">Loading...</div></div>
+</div>
+
+<script src="/static/js/loop_console/common.js"></script>
+<script src="/static/js/vis-network-9.1.2.min.js"></script>
+<script>
+(function () {
+  "use strict";
+  var task = document.querySelector(".lz").getAttribute("data-task");
+  var loaded = {};
+  var base = "/api/loop/task/" + encodeURIComponent(task);
+  var network = null;
+
+  function control(action) {
+    LZ.post("/api/loop/tasks/" + encodeURIComponent(task) + "/control", { action: action })
+      .then(loadOverview).catch(function (e) { alert(e.message); });
+  }
+
+  function coverageHtml(cov) {
+    cov = cov || {};
+    var pct = Number(cov.pct || 0);
+    var byType = cov.by_type || {};
+    var rows = Object.keys(byType).map(function (k) {
+      var b = byType[k] || {};
+      return "<tr><td>" + LZ.esc(k) + "</td><td>" + LZ.esc(b.tested) + "</td><td>" + LZ.esc(b.total) + "</td></tr>";
+    }).join("");
+    return "<div class='lz-panel'><div class='lz-row'><b>Coverage</b><span class='muted'>" + LZ.esc(cov.tested) +
+      " / " + LZ.esc(cov.total) + " tested</span></div><div class='lz-bar'><span style='width:" + pct + "%'></span></div>" +
+      "<table><thead><tr><th>Kind</th><th>Tested</th><th>Total</th></tr></thead><tbody>" + (rows || "<tr><td colspan='3' class='muted'>No assets.</td></tr>") + "</tbody></table></div>";
+  }
+
+  function loadOverview() {
+    Promise.all([LZ.get(base + "/overview"), LZ.get("/api/loop/tasks")]).then(function (res) {
+      var d = res[0] || {};
+      var taskRow = (res[1].tasks || []).filter(function (t) { return t.task_id === task; })[0] || {};
+      LZ.setText("lz-task-status", taskRow.status || "unknown");
+      var goals = (d.goals || []).map(function (g) {
+        return "<tr><td>#" + LZ.esc(g.id) + "</td><td>" + LZ.esc(g.state) + "</td><td>" + LZ.esc(g.text) + "</td></tr>";
+      }).join("");
+      var intents = (d.intents || []).slice(-20).reverse().map(function (i) {
+        return "<tr><td>#" + LZ.esc(i.id) + "</td><td>" + LZ.esc(i.state) + "</td><td>" + LZ.esc(i.text) + "</td></tr>";
+      }).join("");
+      var hints = (d.hints || []).slice(-10).map(function (h) {
+        return "<li>#" + LZ.esc(h.id) + " " + LZ.esc(h.text) + "</li>";
+      }).join("");
+      var runtime = d.runtime || {};
+      var budget = d.budget || {};
+      LZ.show("pane-overview",
+        "<div class='lz-grid'>" +
+        "<div class='lz-card'><div class='k'>Goal</div><div class='v' style='font-size:13px'>" + LZ.esc((d.goals || []).map(function (g) { return g.text; })[0] || "(none)") + "</div></div>" +
+        "<div class='lz-card'><div class='k'>Intents pending</div><div class='v'>" + LZ.esc((d.pending || []).length) + "</div></div>" +
+        "<div class='lz-card'><div class='k'>Facts</div><div class='v'>" + LZ.esc(d.facts) + "</div></div>" +
+        "<div class='lz-card'><div class='k'>Findings</div><div class='v'>" + LZ.esc(d.findings) + "</div></div>" +
+        "<div class='lz-card'><div class='k'>Nodes</div><div class='v'>" + LZ.esc(d.nodes) + "</div></div>" +
+        "</div>" +
+        coverageHtml(d.coverage) +
+        "<div class='lz-panel'><h2>Goals</h2><table><thead><tr><th>#</th><th>State</th><th>Text</th></tr></thead><tbody>" + (goals || "<tr><td colspan='3' class='muted'>No goals.</td></tr>") + "</tbody></table></div>" +
+        "<div class='lz-panel'><h2>Recent intents</h2><table><thead><tr><th>#</th><th>State</th><th>Direction</th></tr></thead><tbody>" + (intents || "<tr><td colspan='3' class='muted'>No intents.</td></tr>") + "</tbody></table></div>" +
+        "<div class='lz-panel'><h2>Hints</h2><ul>" + (hints || "<li class='muted'>No hints.</li>") + "</ul></div>" +
+        "<div class='lz-panel'><h2>Runtime / budget</h2><div class='lz-pre'>" + LZ.esc(JSON.stringify({ runtime: runtime, budget: budget }, null, 2)) + "</div></div>");
+      loaded.overview = true;
+    }).catch(function (e) { LZ.error("pane-overview", e); });
+  }
+
+  function loadGraph() {
+    LZ.get(base + "/graph").then(function (data) {
+      if (!window.vis || !window.vis.Network) {
+        LZ.show("pane-graph", "<div class='text-warning'>vis-network not available.</div>");
+        return;
+      }
+      var nodes = new vis.DataSet((data.nodes || []).map(function (n) {
+        return { id: n.id, label: n.label, group: n.type || n.kind, value: n.val || 1, title: n.kind + " / " + n.state };
+      }));
+      var edges = new vis.DataSet((data.links || []).map(function (l) {
+        return { from: l.source, to: l.target, label: l.type, arrows: "to" };
+      }));
+      var container = document.getElementById("lz-graph");
+      network = new vis.Network(container, { nodes: nodes, edges: edges }, {
+        nodes: { shape: "dot", font: { color: "#e2e8f0", size: 11 } },
+        edges: { color: { inherit: true }, font: { color: "#94a3b8", size: 9 } },
+        groups: { goal: { color: "#22d3ee" }, intent: { color: "#f59e0b" }, fact: { color: "#a3e635" }, finding: { color: "#ef4444" }, hint: { color: "#c084fc" }, asset: { color: "#38bdf8" } },
+        physics: { stabilization: true, barnesHut: { gravitationalConstant: -4000 } },
+        interaction: { hover: true }
+      });
+      loaded.graph = true;
+    }).catch(function (e) { LZ.show("pane-graph", "<div class='text-danger'>" + LZ.esc(e.message) + "</div>"); });
+  }
+
+  function loadCoverage() {
+    Promise.all([LZ.get(base + "/coverage"), LZ.get("/api/loop/assets")]).then(function (res) {
+      var d = res[0] || {};
+      var assets = (res[1].assets || []);
+      var scope = d.scope || [];
+      var scopeValues = scope.map(function (s) { return String(s.value || "").toLowerCase(); });
+      var rows = assets.filter(function (a) {
+        return !scopeValues.length || scopeValues.some(function (v) { return v && a.value.toLowerCase().indexOf(v) >= 0; });
+      }).map(function (a) {
+        return "<tr><td>" + LZ.esc(a.kind) + "</td><td>" + LZ.esc(a.value) + "</td><td>" + (a.tested ? "<span class='lz-badge ok'>tested</span>" : "<span class='lz-badge warn'>untested</span>") + "</td></tr>";
+      }).join("");
+      LZ.show("pane-coverage", coverageHtml(d.coverage) +
+        "<div class='lz-panel'><h2>Scoped assets</h2><table><thead><tr><th>Kind</th><th>Value</th><th>State</th></tr></thead><tbody>" + (rows || "<tr><td colspan='3' class='muted'>No scoped assets.</td></tr>") + "</tbody></table></div>");
+    }).catch(function (e) { LZ.error("pane-coverage", e); });
+  }
+
+  function findingTable(rows) {
+    return "<table><thead><tr><th>#</th><th>Severity</th><th>Status</th><th>Summary</th><th></th></tr></thead><tbody>" +
+      (rows || []).map(function (f) {
+        return "<tr><td>#" + LZ.esc(f.id) + "</td><td><span class='lz-badge " + LZ.sevClass(f.severity) + "'>" + LZ.esc(f.severity || "?") +
+          "</span></td><td>" + LZ.esc(f.status || "") + "</td><td>" + LZ.esc(f.text || f.summary || "") + "</td>" +
+          "<td><button data-finding='" + LZ.esc(f.id) + "'>detail</button></td></tr>";
+      }).join("") || "<tr><td colspan='5' class='muted'>No findings.</td></tr>" + "</tbody></table>";
+  }
+
+  function loadFindings() {
+    LZ.get("/api/loop/findings?task=" + encodeURIComponent(task)).then(function (d) {
+      LZ.show("pane-findings", "<div class='lz-panel'><h2>Findings</h2>" + findingTable(d.findings) + "</div><div id='lz-finding-detail'></div>");
+      loaded.findings = true;
+    }).catch(function (e) { LZ.error("pane-findings", e); });
+  }
+
+  function loadFindingDetail(id) {
+    LZ.get(base + "/findings/" + encodeURIComponent(id)).then(function (d) {
+      var f = d.finding || {};
+      var ev = (d.evidence || []).map(function (e) {
+        return "<div class='lz-panel'><div class='lz-row'><b>" + LZ.esc(e.role) + "</b><span class='muted'>" + LZ.esc(e.digest) + "</span></div>" +
+          "<div class='lz-pre'>" + LZ.esc(e.command) + "\n\n" + LZ.esc(e.preview) + "</div></div>";
+      }).join("");
+      LZ.show("lz-finding-detail", "<div class='lz-panel'><h2>Finding #" + LZ.esc(id) + "</h2><div class='lz-pre'>" + LZ.esc(JSON.stringify(f, null, 2)) + "</div>" +
+        "<div class='lz-row'><button class='primary' id='lz-retest'>Retest</button></div><div id='lz-retest-out'></div></div>" + (ev || "<div class='muted'>No linked evidence.</div>"));
+      document.getElementById("lz-retest").addEventListener("click", function () {
+        LZ.setText("lz-retest-out", "Running retest...");
+        LZ.post(base + "/findings/" + encodeURIComponent(id) + "/retest", {}).then(function (r) {
+          LZ.setText("lz-retest-out", "Verdict: " + (r.retest && r.retest.verdict ? r.retest.verdict : "unknown"));
+        }).catch(function (e) { LZ.setText("lz-retest-out", "Error: " + e.message); });
+      });
+    }).catch(function (e) { LZ.show("lz-finding-detail", "<div class='text-danger'>" + LZ.esc(e.message) + "</div>"); });
+  }
+
+  function loadIntercept() {
+    LZ.get("/api/loop/intercept?task=" + encodeURIComponent(task)).then(function (d) {
+      var pending = (d.pending || []).map(function (p) {
+        return "<tr><td>#" + LZ.esc(p.id) + "</td><td>" + LZ.esc(p.tool) + "</td><td>" + LZ.esc(p.command) + "</td><td>" +
+          "<button class='primary' data-ask='" + LZ.esc(p.id) + "' data-verdict='approved'>approve</button> " +
+          "<button class='danger' data-ask='" + LZ.esc(p.id) + "' data-verdict='denied'>deny</button></td></tr>";
+      }).join("");
+      var rules = (d.rules || []).map(function (r) {
+        return "<tr><td>" + LZ.esc(r.action) + "</td><td><code>" + LZ.esc(r.pattern) + "</code></td><td>" + LZ.esc(r.reason) + "</td></tr>";
+      }).join("");
+      LZ.show("pane-intercept",
+        "<div class='lz-panel'><h2>Pending approvals</h2><table><thead><tr><th>#</th><th>Tool</th><th>Command</th><th></th></tr></thead><tbody>" + (pending || "<tr><td colspan='4' class='muted'>No pending asks.</td></tr>") + "</tbody></table></div>" +
+        "<div class='lz-panel'><h2>Guard rules</h2><table><thead><tr><th>Action</th><th>Pattern</th><th>Reason</th></tr></thead><tbody>" + (rules || "<tr><td colspan='3' class='muted'>No rules.</td></tr>") + "</tbody></table></div>");
+      loaded.intercept = true;
+    }).catch(function (e) { LZ.error("pane-intercept", e); });
+  }
+
+  function loadSessions() {
+    LZ.get(base + "/traces?limit=100").then(function (d) {
+      var rows = (d.traces || []).slice().reverse().map(function (t) {
+        return "<tr><td>" + LZ.fmtTs(t.ts) + "</td><td>" + LZ.esc(t.worker) + "</td><td>" + LZ.esc(t.kind) + "</td><td>" + LZ.esc(t.text) + "</td></tr>";
+      }).join("");
+      LZ.show("pane-sessions", "<div class='lz-panel'><h2>Worker trace</h2><table><thead><tr><th>Time</th><th>Worker</th><th>Kind</th><th>Text</th></tr></thead><tbody>" + (rows || "<tr><td colspan='4' class='muted'>No trace.</td></tr>") + "</tbody></table></div>");
+    }).catch(function (e) { LZ.error("pane-sessions", e); });
+  }
+
+  function loadReport() {
+    LZ.get(base + "/overview").then(function (d) {
+      var findings = d.finding_list || [];
+      var body = findings.map(function (f) {
+        return "## " + (f.severity || "info").toUpperCase() + " - " + (f.summary || "") + "\n" +
+          "Status: " + (f.status || "") + "\nAssets: " + (f.assets || []).join(", ") + "\nEvidence:\n" + (f.evidence || "") + "\n";
+      }).join("\n");
+      LZ.show("pane-report", "<div class='lz-panel'><h2>Auto report draft</h2><div class='lz-pre'>" + LZ.esc(body || "No findings to report yet.") + "</div></div>" +
+        "<div class='lz-panel'><h2>Archive</h2><button id='lz-archive'>Snapshot task</button><div id='lz-archive-out'></div></div>");
+      var btn = document.getElementById("lz-archive");
+      if (btn) { btn.addEventListener("click", function () {
+        LZ.post("/api/loop/archives", { task: task }).then(function (r) {
+          LZ.setText("lz-archive-out", "Saved: " + (r.archive && r.archive.path ? r.archive.path : "ok"));
+        }).catch(function (e) { LZ.setText("lz-archive-out", "Error: " + e.message); });
+      }); }
+    }).catch(function (e) { LZ.error("pane-report", e); });
+  }
+
+  var loaders = { overview: loadOverview, graph: loadGraph, coverage: loadCoverage, findings: loadFindings, intercept: loadIntercept, sessions: loadSessions, report: loadReport };
+
+  document.getElementById("lz-tabs").addEventListener("click", function (ev) {
+    var tab = ev.target.closest(".lz-tab");
+    if (!tab) { return; }
+    var pane = tab.getAttribute("data-pane");
+    document.querySelectorAll(".lz-tab").forEach(function (t) { t.classList.toggle("is-active", t === tab); });
+    document.querySelectorAll(".lz-pane").forEach(function (p) { p.classList.toggle("is-active", p.id === "pane-" + pane); });
+    if (loaders[pane]) { loaders[pane](); }
+  });
+  document.addEventListener("click", function (ev) {
+    var ctl = ev.target.closest("button[data-ctl]");
+    if (ctl) { control(ctl.getAttribute("data-ctl")); return; }
+    var f = ev.target.closest("button[data-finding]");
+    if (f) { loadFindingDetail(f.getAttribute("data-finding")); return; }
+    var ask = ev.target.closest("button[data-ask]");
+    if (ask) {
+      LZ.post("/api/loop/intercept/decide", { task: task, item_id: Number(ask.getAttribute("data-ask")), verdict: ask.getAttribute("data-verdict") })
+        .then(loadIntercept).catch(function (e) { alert(e.message); });
+    }
+  });
+  document.getElementById("lz-refresh").addEventListener("click", function () {
+    Object.keys(loaded).forEach(function (k) { if (loaders[k]) { loaders[k](); } });
+  });
+  loadOverview();
+})();
+</script>
+{% endblock %}

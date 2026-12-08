@@ -486,7 +486,25 @@ class CommandRegistrationMixin:
                                 self.onecmd(f"download_c2 {file_path}")
 
                     if "lazycommand" in tool:
-                        lazycommand = replace_command_placeholders(tool["lazycommand"], self.params)
+                        lazycommand_tpl = str(tool["lazycommand"])
+                        lazy_params = dict(self.params)
+                        if "{deploy_host}" in lazycommand_tpl or "{{deploy_host}}" in lazycommand_tpl:
+                            try:
+                                from modules.lazy_handoff import _stage_host
+
+                                target = str(self.params.get("rhost", "") or "").strip()
+                                deploy_host = _stage_host(self.params, target) if target else ""
+                                if not deploy_host:
+                                    deploy_host = str(
+                                        self.params.get("c2_bind_address", "")
+                                        or self.params.get("lhost", "")
+                                        or ""
+                                    ).strip()
+                                if deploy_host:
+                                    lazy_params["deploy_host"] = deploy_host
+                            except Exception as exc:
+                                print_warn(f"lazycommand deploy_host resolve failed: {exc}")
+                        lazycommand = replace_command_placeholders(lazycommand_tpl, lazy_params)
                         self.display_toastr(f"Lazy Command executing: {lazycommand}", type="info")
                         for lazy_cmd in [c.strip() for c in lazycommand.split(",")]:
                             if lazy_cmd:

@@ -77,6 +77,7 @@ LOOP_ID_PATTERN = re.compile(r"^[0-9a-f]{32}$")
 STATUS_RUNNING = "running"
 STATUS_FINISHED = "finished"
 STATUS_FAILED = "failed"
+STATUS_QUEUED = "queued"
 STATUS_STOPPED = "stopped"
 STATUS_LOST = "lost"
 STATUS_STOPPING = "stopping"
@@ -541,7 +542,10 @@ class LoopManager:
                     outcome = self._read_outcome(workspace)
                     if outcome:
                         record["outcome"] = outcome
-                        record["status"] = STATUS_FINISHED if outcome.get("success") else STATUS_FAILED
+                        if str(outcome.get("status", "")) == "queued":
+                            record["status"] = STATUS_QUEUED
+                        else:
+                            record["status"] = STATUS_FINISHED if outcome.get("success") else STATUS_FAILED
                         if str(outcome.get("status", "")) == "cancelled":
                             record["status"] = STATUS_STOPPED
                     else:

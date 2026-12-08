@@ -1,0 +1,112 @@
+"""Single source for the targets a rendered command touches.
+
+A chain step, retest replay or worker command can reference several targets
+inside one line: bare IPs, CIDR sweeps and URLs. The CLI chain gate and the
+autonomous-loop retest gate used to re-implement this extraction with two
+drifting regexes, which produced false blocks (a URL whose host was in scope,
+a /32 inside an authorized /24). This module owns the extraction once; callers
+inject their own host/network decision so the policy stays per-surface while
+the parsing stays single.
+
+The extraction is deliberately conservative: only IPv4 literals, CIDR blocks
+and URL hosts are treated as targets. Filenames, versions and bare words are
+ignored so a command is never blocked for a token that is not a host.
+"""
+
+from __future__ import annotations
+
+import ipaddress
+import re
+from collections.abc import Callable
+from urllib.parse import urlsplit
+
+_URL_RE = re.compile(r"https?://[^\s'\"<>]+", re.IGNORECASE)
+_IPV4_CIDR_RE = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}(?:/\d{1,2})?\b")
+_TRAILING_PUNCT = ".,;:)]}\"'"
+
+
+def _clean_url(raw: str) -> str:
+    """Strip trailing punctuation a shell command may append to a URL."""
+    return raw.rstrip(_TRAILING_PUNCT)
+
+
+def extract_scope_targets(command: str) -> tuple[list[str], list[str]]:
+    """Return the distinct ``(hosts, networks)`` a command references.
+
+    Args:
+        command: Rendered command line about to run.
+
+    Returns:
+        Two sorted lists: single hosts (IP literals and URL hostnames) and
+        normalized CIDR networks. A network's base address is never also
+        reported as a host. Empty lists when nothing host-like is present.
+    """
+    text = command or ""
+    hosts: set[str] = set()
+    networks: set[str] = set()
+
+    for token in _IPV4_CIDR_RE.findall(text):
+        if "/" in token:
+            try:
+                networks.add(str(ipaddress.ip_network(token, strict=False)))
+            except ValueError:
+                continue
+            continue
+        try:
+            hosts.add(str(ipaddress.ip_address(token)))
+        except ValueError:
+            continue
+
+    for raw_url in _URL_RE.findall(text):
+        host = urlsplit(_clean_url(raw_url)).hostname or ""
+        if not host:
+            continue
+        try:
+            hosts.add(str(ipaddress.ip_address(host)))
+        except ValueError:
+            hosts.add(host.lower())
+
+    for network in networks:
+        hosts.discard(str(ipaddress.ip_network(network).network_address))
+    return sorted(hosts), sorted(networks)
+
+
+def command_scope_refusal(
+    command: str,
+    check_host: Callable[[str], str],
+    check_network: Callable[[str], str],
+) -> str:
+    """Return the first scope refusal for any target in ``command``.
+
+    Networks are checked before hosts so a sweep is never authorized by
+    the base address it happens to mention. A checker that raises is
+    treated as a refusal (fail closed) with the exception text.
+
+    Args:
+        command: Rendered command line about to run.
+        check_host: Callback returning a refusal string (empty when allowed).
+        check_network: Callback returning a refusal string for a CIDR.
+
+    Returns:
+        The first non-empty refusal, truncated to 300 chars; empty when every
+        referenced target is authorized.
+    """
+    hosts, networks = extract_scope_targets(command)
+    for network in networks:
+        try:
+            refusal = str(check_network(network) or "")
+        except Exception as exc:
+            return f"scope check failed for network {network}: {exc}"[:300]
+        if refusal:
+            return refusal[:300]
+    for host in hosts:
+        try:
+            refusal = str(check_host(host) or "")
+        except Exception as exc:
+            return f"scope check failed for {host}: {exc}"[:300]
+        if refusal:
+            return refusal[:300]
+    return ""
+
+
+__all__ = ["command_scope_refusal", "extract_scope_targets"]

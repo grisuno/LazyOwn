@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import os
 import time
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -33,7 +34,65 @@ def checkpoint_dir(base_dir: str | Path | None = None) -> Path:
 def new_run_id(chain_name: str) -> str:
     """Return a collision-resistant run id for one chain execution."""
     slug = "".join(char if char.isalnum() else "_" for char in str(chain_name)).strip("_")[:32] or "chain"
-    return f"{slug}_{time.strftime('%Y%m%d_%H%M%S')}_{os.getpid()}"
+    return f"{slug}_{time.strftime('%Y%m%d_%H%M%S')}_{os.getpid()}_{uuid.uuid4().hex[:6]}"
+
+
+_MANDATORY_CHECKPOINT_KEYS = ("run_id", "chain", "target", "state", "ok", "aborted", "reason", "started_at")
+_TRIM_COLLECTION_KEYS = ("variables", "captured", "verdicts", "tokens")
+_MAX_TRIM_ITEM_CHARS = 200
+_MAX_TRIM_ITEMS = 50
+_MAX_MANDATORY_STRING_CHARS = 200
+
+
+def _encoded_size(value: Any) -> int:
+    """Return the UTF-8 byte length of a value serialized as JSON."""
+    return len(json.dumps(value, default=str).encode("utf-8"))
+
+
+def _bounded_json(payload: dict[str, Any]) -> str:
+    """Serialize a checkpoint under the size cap without cutting JSON tokens.
+
+    The trim is progressive and always makes progress, so a single giant
+    step can never wedge the loop: oversized step arrays are halved, then
+    optional collections are shortened, then the lone step and optional
+    collections are dropped, leaving only the mandatory fields (with long
+    strings capped) when the document still does not fit.
+
+    Args:
+        payload: Checkpoint document.
+
+    Returns:
+        Valid JSON text no larger than ``_MAX_CHECKPOINT_BYTES`` when the
+        mandatory fields fit; oversized optional collections are trimmed
+        instead of slicing the serialized string mid-token.
+    """
+    text = json.dumps(payload, default=str)
+    if len(text.encode("utf-8")) <= _MAX_CHECKPOINT_BYTES:
+        return text
+
+    trimmed = dict(payload)
+    steps = list(trimmed.get("steps") or [])
+    while len(steps) > 1 and _encoded_size(trimmed) > _MAX_CHECKPOINT_BYTES:
+        steps = steps[len(steps) // 2 :]
+        trimmed["steps"] = steps
+    if _encoded_size(trimmed) > _MAX_CHECKPOINT_BYTES:
+        for key in _TRIM_COLLECTION_KEYS:
+            value = trimmed.get(key)
+            if isinstance(value, dict):
+                trimmed[key] = {
+                    str(name)[:80]: str(item)[:_MAX_TRIM_ITEM_CHARS]
+                    for name, item in list(value.items())[:_MAX_TRIM_ITEMS]
+                }
+    if _encoded_size(trimmed) > _MAX_CHECKPOINT_BYTES and steps:
+        trimmed["steps"] = []
+    if _encoded_size(trimmed) > _MAX_CHECKPOINT_BYTES:
+        trimmed = {key: trimmed[key] for key in _MANDATORY_CHECKPOINT_KEYS if key in trimmed}
+        trimmed["truncated"] = True
+    if _encoded_size(trimmed) > _MAX_CHECKPOINT_BYTES:
+        for key, value in list(trimmed.items()):
+            if isinstance(value, str):
+                trimmed[key] = value[:_MAX_MANDATORY_STRING_CHARS]
+    return json.dumps(trimmed, default=str)
 
 
 def write_checkpoint(directory: Path | str, state: dict[str, Any]) -> Path:
@@ -55,8 +114,8 @@ def write_checkpoint(directory: Path | str, state: dict[str, Any]) -> Path:
     payload = dict(state)
     payload["steps"] = list(payload.get("steps") or [])[:_MAX_STEPS_RECORD]
     payload["updated_at"] = time.time()
-    text = json.dumps(payload, default=str)[: _MAX_CHECKPOINT_BYTES * 4]
-    tmp = path.with_suffix(_STATE_SUFFIX + ".tmp")
+    text = _bounded_json(payload)
+    tmp = path.with_suffix(f"{_STATE_SUFFIX}.{uuid.uuid4().hex[:8]}.tmp")
     tmp.write_text(text, encoding="utf-8")
     os.replace(tmp, path)
     return path

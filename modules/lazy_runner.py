@@ -49,6 +49,7 @@ LOOP_WORKSPACE_ENV = "LAZYOWN_LOOP_WORKSPACE"
 LOOP_RESULT_FILENAME = "result.json"
 SUCCESS_LOOP_STATUSES = ("done", "pentest_proven")
 EXIT_LOOP_ERROR = 1
+EXIT_LOOP_QUEUED = 3
 EXIT_LOOP_TIMEOUT = 4
 C2_AUTOSTART_FLAG = "loop_c2_autostart"
 C2_AUTOSTART_TIMEOUT_FLAG = "c2_autostart_timeout"
@@ -593,6 +594,28 @@ def _c2_tcp_open(host: str, port: int) -> bool:
         return False
 
 
+def _c2_probe_context() -> ssl.SSLContext:
+    """Return a TLS client context able to handshake with a masqueraded C2.
+
+    The C2 can serve its listener through a fake-stack TLS profile whose
+    cipher list needs a lower OpenSSL security level than the Python
+    default. The health probe is local and reads only the unauthenticated
+    ``/health`` body, so relaxing the security level for this one client is
+    safe and prevents a healthy C2 from being mistaken for a non-C2 service.
+
+    Returns:
+        A verifying-disabled client context with the permissive cipher list.
+    """
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    context.check_hostname = False
+    context.verify_mode = ssl.CERT_NONE
+    try:
+        context.set_ciphers("DEFAULT:@SECLEVEL=0")
+    except ssl.SSLError:
+        pass
+    return context
+
+
 def _c2_http_alive(host: str, port: int) -> bool:
     """Report whether the endpoint answers with a LazyOwn C2 health body.
 
@@ -608,9 +631,7 @@ def _c2_http_alive(host: str, port: int) -> bool:
     Returns:
         True when HTTPS or plain HTTP returned a C2 health JSON body.
     """
-    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-    context.check_hostname = False
-    context.verify_mode = ssl.CERT_NONE
+    context = _c2_probe_context()
     for connection in (
         http.client.HTTPSConnection(host, port, timeout=C2_PROBE_TIMEOUT_SEC, context=context),
         http.client.HTTPConnection(host, port, timeout=C2_PROBE_TIMEOUT_SEC),
@@ -839,7 +860,8 @@ def loop_exit_code(result: dict) -> int:
 
     Returns:
         ``0`` when the run reached a success status or proven achieved
-        evidence; ``4`` on timeout and ``1`` for every other ending.
+        evidence; ``3`` when admission queued it for a later slot; ``4``
+        on timeout and ``1`` for every other ending.
     """
     if not isinstance(result, dict):
         return EXIT_LOOP_ERROR
@@ -847,6 +869,8 @@ def loop_exit_code(result: dict) -> int:
         return EXIT_LOOP_ERROR
     if result.get("cancelled"):
         return EXIT_LOOP_ERROR
+    if str(result.get("status", "") or "") == "queued":
+        return EXIT_LOOP_QUEUED
     if str(result.get("mode", "") or "") == "multi-target":
         return 0 if int(result.get("failed", 0) or 0) == 0 else EXIT_LOOP_ERROR
     status = str(result.get("status", "") or "")
@@ -888,6 +912,9 @@ def autonomous_exit_gate(result: dict) -> None:
     if code == 0:
         return
     status = str(result.get("status", "") or "")
+    if code == EXIT_LOOP_QUEUED:
+        print_msg(f"[loop] queued for a later admission slot (task {result.get('task_id', '')}); not a failure")
+        raise SystemExit(code)
     print_warn(
         f"[loop] exit code {code}: loop ended without achieving the goal "
         f"(status={status or 'error'}) — inspect: loop_audit {result.get('task_id', '')}"
@@ -1103,6 +1130,40 @@ def _budget_declined(config: LoopRunConfig) -> bool:
         return False
     print_warn("budget run aborted at your request")
     return True
+
+
+def _heartbeat_call(label: str, fn, interval: float = 15.0):
+    """Run a slow bootstrap call, printing a liveness line while it blocks.
+
+    Task decomposition (the goals agent) and the preflight gate run before
+    the milestone panel starts, and a cold local model can take minutes of
+    silent LLM turns. This keeps the operator informed instead of leaving
+    the console frozen after the orchestrator banner.
+
+    Args:
+        label: Human-readable phase name.
+        fn: Zero-argument callable performing the slow work.
+        interval: Seconds between heartbeat lines.
+
+    Returns:
+        Whatever ``fn`` returned.
+    """
+    import threading as _threading
+    import time as _time
+
+    stop = _threading.Event()
+    started = _time.monotonic()
+
+    def _beat() -> None:
+        while not stop.wait(interval):
+            print_msg(f"[*] {label}… {int(_time.monotonic() - started)}s elapsed")
+
+    thread = _threading.Thread(target=_beat, daemon=True)
+    thread.start()
+    try:
+        return fn()
+    finally:
+        stop.set()
 
 
 def _run_with_progress(engine, config: LoopRunConfig) -> dict:
@@ -1677,8 +1738,13 @@ def _run_loop(shell, params: dict, config: LoopRunConfig) -> dict:
                         print_warn(f"view unavailable ({exc}); falling back to the panel")
                 if not result:
                     if not config.task_id:
-                        created = engine.create_task(config.goal or f"engage {config.target or 'target'}")
+                        print_msg("[*] creating task — decomposing the goal into objectives (LLM; may take minutes)")
+                        created = _heartbeat_call(
+                            "decomposing goal",
+                            lambda: engine.create_task(config.goal or f"engage {config.target or 'target'}"),
+                        )
                         config.task_id = str(created.get("task_id", ""))
+                        print_msg(f"[*] task {config.task_id} ready; starting the campaign")
                     else:
                         print_msg(f"[*] resuming task {config.task_id}")
                     try:
@@ -1702,7 +1768,12 @@ def _run_loop(shell, params: dict, config: LoopRunConfig) -> dict:
                             pass
                     preflight_failed = False
                     if config.target and not config.no_preflight:
-                        failure = _preflight_gate(engine, config, audit)
+                        print_msg(f"[*] preflight: checking {config.target} liveness and lab state")
+                        failure = _heartbeat_call(
+                            "preflight",
+                            lambda: _preflight_gate(engine, config, audit),
+                            interval=10.0,
+                        )
                         if failure:
                             result = failure
                             preflight_failed = True

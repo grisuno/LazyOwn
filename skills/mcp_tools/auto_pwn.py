@@ -53,6 +53,28 @@ async def handle(arguments: dict[str, Any], tool_name: str, ctx: MCPContext) -> 
     try:
         from modules.autonomous_exploit_engine import AutonomousExploitEngine
 
+        payload = ctx.load_payload()
+
+        def _authorize(candidate_target: str) -> str:
+            """Refuse a target outside the payload scope (fail closed)."""
+            from cli.scope_guard import (
+                ScopeMode,
+                normalize_scope,
+                target_in_deny,
+                target_in_scope,
+            )
+
+            mode = ScopeMode.from_value(payload.get("scope_enforcement"))
+            scope = normalize_scope(payload.get("scope"))
+            deny = normalize_scope(payload.get("scope_deny"))
+            if mode is ScopeMode.OFF or (not scope and not deny):
+                return ""
+            if deny and target_in_deny(candidate_target, deny):
+                return f"scope denied: {candidate_target}"
+            if scope and not target_in_scope(candidate_target, scope):
+                return f"scope {candidate_target} not authorized"
+            return ""
+
         engine = AutonomousExploitEngine()
         engine.enable_stealth(stealth)
         result = engine.full_auto_pwn(
@@ -60,6 +82,7 @@ async def handle(arguments: dict[str, Any], tool_name: str, ctx: MCPContext) -> 
             enable_pivot=enable_pivot,
             enable_privesc=enable_privesc,
             stealth=stealth,
+            authorize=_authorize,
         )
         exploits = result.get("exploit_results", [])
         result["summary"] = {

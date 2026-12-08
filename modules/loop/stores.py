@@ -102,10 +102,6 @@ class TodoStore:
         raw = _load_json(self._path, {"items": []})
         self.items: list[dict] = raw.get("items", [])
 
-    def _persist(self) -> None:
-        """Persist todo list."""
-        _save_json(self._path, {"items": self.items})
-
     def add(self, text: str) -> dict:
         """Append a serial step and return it."""
         item = {"id": len(self.items) + 1, "text": text.strip(), "state": "pending", "ts": _now()}
@@ -193,19 +189,51 @@ class TaskStore:
         self._raw = _load_json(self._path, {"seq": 0, "tasks": {}})
 
     def _persist(self) -> None:
-        """Persist registry."""
+        """Persist the in-memory registry document.
+
+        The mutation helpers use :meth:`_mutate` (locked read-modify-write);
+        this entry point exists for callers that mutate a record returned by
+        :meth:`get` and then persist the whole document.
+        """
         _save_json(self._path, self._raw)
+
+    def _mutate(self, fn):
+        """Run one registry mutation under the cross-process lock.
+
+        Args:
+            fn: Callable receiving the freshest registry document and
+                returning the mutation result.
+
+        Returns:
+            Whatever ``fn`` returned.
+        """
+        outcome: dict = {}
+
+        def _apply(payload: dict) -> None:
+            self._raw = payload
+            outcome["value"] = fn(payload)
+
+        _update_json(self._path, _apply, {"seq": 0, "tasks": {}})
+        return outcome.get("value")
 
     def create(self, goal: str, description: str = "") -> LazyTask:
         """Create task record and return it."""
-        seq = int(self._raw.get("seq", 0)) + 1
-        self._raw["seq"] = seq
-        task_id = f"t{seq:04d}"
-        task = LazyTask(task_id=task_id, goal=goal.strip(), description=description.strip())
-        tasks = self._raw.setdefault("tasks", {})
-        tasks[task_id] = {**asdict(task), "constraints": [], "scope": [], "steer": {}, "killed": []}
-        self._persist()
-        return task
+
+        def _create(payload: dict) -> LazyTask:
+            seq = int(payload.get("seq", 0)) + 1
+            payload["seq"] = seq
+            task_id = f"t{seq:04d}"
+            task = LazyTask(task_id=task_id, goal=goal.strip(), description=description.strip())
+            payload.setdefault("tasks", {})[task_id] = {
+                **asdict(task),
+                "constraints": [],
+                "scope": [],
+                "steer": {},
+                "killed": [],
+            }
+            return task
+
+        return self._mutate(_create)
 
     def get(self, task_id: str) -> dict | None:
         """Return raw task record or None."""
@@ -217,22 +245,22 @@ class TaskStore:
 
     def set_status(self, task_id: str, status: str) -> bool:
         """Update task status through the transition FSM."""
-        from modules.loop.task_fsm import InvalidTaskTransition, require_transition
+        from modules.loop.task_fsm import require_transition
 
-        record = self.get(task_id)
-        if record is None:
-            return False
         if status not in TASK_STATUSES:
             raise ValueError(f"unknown status: {status}")
-        current = str(record.get("status", "running"))
-        try:
+
+        def _set(payload: dict) -> bool:
+            record = payload.get("tasks", {}).get(task_id)
+            if record is None:
+                return False
+            current = str(record.get("status", "running"))
             require_transition(current, status)
-        except InvalidTaskTransition:
-            raise
-        record["status"] = status
-        record["updated"] = _now()
-        self._persist()
-        return True
+            record["status"] = status
+            record["updated"] = _now()
+            return True
+
+        return bool(self._mutate(_set))
 
     def pause(self, task_id: str) -> bool:
         """Pause planner and workers like the planner Engine.Pause."""
@@ -254,12 +282,15 @@ class TaskStore:
 
     def delete(self, task_id: str) -> bool:
         """Remove task record; per-task graph files are cleaned by caller."""
-        tasks = self._raw.get("tasks", {})
-        if task_id not in tasks:
-            return False
-        del tasks[task_id]
-        self._persist()
-        return True
+
+        def _delete(payload: dict) -> bool:
+            tasks = payload.get("tasks", {})
+            if task_id not in tasks:
+                return False
+            del tasks[task_id]
+            return True
+
+        return bool(self._mutate(_delete))
 
     def active_count(self, exclude: str = "") -> int:
         """Return how many tasks are currently running."""
@@ -272,16 +303,22 @@ class TaskStore:
 
     def enqueue(self, task_id: str) -> bool:
         """Mark a task queued with its arrival stamp."""
-        from modules.loop.task_fsm import InvalidTaskTransition
+        from modules.loop.task_fsm import InvalidTaskTransition, require_transition
 
-        record = self.get(task_id)
-        if record is None:
-            return False
-        record["queued_at"] = _now()
-        try:
-            return self.set_status(task_id, "queued")
-        except InvalidTaskTransition:
-            return False
+        def _enqueue(payload: dict) -> bool:
+            record = payload.get("tasks", {}).get(task_id)
+            if record is None:
+                return False
+            record["queued_at"] = _now()
+            try:
+                require_transition(str(record.get("status", "running")), "queued")
+            except InvalidTaskTransition:
+                return False
+            record["status"] = "queued"
+            record["updated"] = _now()
+            return True
+
+        return bool(self._mutate(_enqueue))
 
     def dequeue_next(self, order=None) -> dict | None:
         """Pop one queued task, mark it running and return it.
@@ -309,11 +346,19 @@ class TaskStore:
             except Exception:
                 _LOG.debug("queue order callback failed, keeping FIFO order")
         record = items[0]
-        self.set_status(record["task_id"], "running")
-        record["status"] = "running"
-        record["updated"] = _now()
-        self._persist()
-        return record
+
+        def _dequeue(payload: dict) -> dict | None:
+            from modules.loop.task_fsm import require_transition
+
+            current = payload.get("tasks", {}).get(record["task_id"])
+            if current is None or current.get("status") != "queued":
+                return None
+            require_transition("queued", "running")
+            current["status"] = "running"
+            current["updated"] = _now()
+            return dict(current)
+
+        return self._mutate(_dequeue)
 
     def _refresh(self) -> None:
         """Reload the registry so concurrent store instances stay coherent."""
@@ -334,18 +379,21 @@ class TaskStore:
             KeyError: Unknown task.
         """
         self._refresh()
-        record = self.get(task_id)
-        if record is None:
-            raise KeyError(f"unknown task: {task_id}")
-        state = {
-            "members": [dict(member) for member in members],
-            "active": max(0, int(active)),
-            "revision": int((record.get("llm") or {}).get("revision", 0)) + 1,
-        }
-        record["llm"] = state
-        record["updated"] = _now()
-        self._persist()
-        return dict(state)
+
+        def _bind(payload: dict) -> dict:
+            record = payload.get("tasks", {}).get(task_id)
+            if record is None:
+                raise KeyError(f"unknown task: {task_id}")
+            state = {
+                "members": [dict(member) for member in members],
+                "active": max(0, int(active)),
+                "revision": int((record.get("llm") or {}).get("revision", 0)) + 1,
+            }
+            record["llm"] = state
+            record["updated"] = _now()
+            return dict(state)
+
+        return self._mutate(_bind)
 
     def llm_state(self, task_id: str) -> dict:
         """Return the task LLM chain state (empty when unbound)."""
@@ -363,19 +411,20 @@ class TaskStore:
             Updated chain state (empty when unbound).
         """
         self._refresh()
-        state = self.llm_state(task_id)
-        members = state.get("members") or []
-        if not members:
-            return {}
-        state["active"] = (int(state.get("active", 0)) + 1) % len(members)
-        state["revision"] = int(state.get("revision", 1)) + 1
-        record = self.get(task_id)
-        if record is None:
-            return {}
-        record["llm"] = state
-        record["updated"] = _now()
-        self._persist()
-        return dict(state)
+
+        def _advance(payload: dict) -> dict:
+            record = payload.get("tasks", {}).get(task_id)
+            state = dict((record or {}).get("llm") or {})
+            members = state.get("members") or []
+            if record is None or not members:
+                return {}
+            state["active"] = (int(state.get("active", 0)) + 1) % len(members)
+            state["revision"] = int(state.get("revision", 1)) + 1
+            record["llm"] = state
+            record["updated"] = _now()
+            return dict(state)
+
+        return self._mutate(_advance)
 
     def set_intent_blocked_reason(self, task_id: str, intent_id: int, reason: str) -> dict:
         """Record why one intent is blocked, without changing its state.
@@ -390,15 +439,18 @@ class TaskStore:
             unknown.
         """
         self._refresh()
-        record = self.get(task_id)
-        if record is None:
-            return {}
-        blocked = dict(record.get("intent_blocked") or {})
-        blocked[str(int(intent_id))] = str(reason or "")[:80]
-        record["intent_blocked"] = blocked
-        record["updated"] = _now()
-        self._persist()
-        return dict(blocked)
+
+        def _block(payload: dict) -> dict:
+            record = payload.get("tasks", {}).get(task_id)
+            if record is None:
+                return {}
+            blocked = dict(record.get("intent_blocked") or {})
+            blocked[str(int(intent_id))] = str(reason or "")[:80]
+            record["intent_blocked"] = blocked
+            record["updated"] = _now()
+            return dict(blocked)
+
+        return self._mutate(_block)
 
     def intent_blocked_reason(self, task_id: str, intent_id: int) -> str:
         """Return the recorded blocked reason of one intent (empty if none)."""
@@ -421,25 +473,31 @@ class TaskStore:
             KeyError: Unknown task.
         """
         self._refresh()
-        record = self.get(task_id)
-        if record is None:
-            raise KeyError(f"unknown task: {task_id}")
-        record["skills"] = [str(name)[:120] for name in names]
-        if auto is not None:
-            record["skills_auto"] = bool(auto)
-        record["updated"] = _now()
-        self._persist()
-        return {"skills": list(record["skills"]), "skills_auto": bool(record.get("skills_auto", True))}
+
+        def _skills(payload: dict) -> dict:
+            record = payload.get("tasks", {}).get(task_id)
+            if record is None:
+                raise KeyError(f"unknown task: {task_id}")
+            record["skills"] = [str(name)[:120] for name in names]
+            if auto is not None:
+                record["skills_auto"] = bool(auto)
+            record["updated"] = _now()
+            return {"skills": list(record["skills"]), "skills_auto": bool(record.get("skills_auto", True))}
+
+        return self._mutate(_skills)
 
     def set_deadline(self, task_id: str, timeout_sec: float) -> bool:
         """Stamp absolute deadline like the planner deadline coordinator."""
-        record = self.get(task_id)
-        if record is None:
-            return False
-        record["deadline"] = _now() + max(0.0, float(timeout_sec)) if timeout_sec else 0.0
-        record["updated"] = _now()
-        self._persist()
-        return True
+
+        def _deadline(payload: dict) -> bool:
+            record = payload.get("tasks", {}).get(task_id)
+            if record is None:
+                return False
+            record["deadline"] = _now() + max(0.0, float(timeout_sec)) if timeout_sec else 0.0
+            record["updated"] = _now()
+            return True
+
+        return bool(self._mutate(_deadline))
 
     def expired(self, task_id: str) -> bool:
         """Report whether task deadline passed."""
@@ -457,45 +515,57 @@ class TaskStore:
             raise ValueError(f"type must be one of {CONSTRAINT_TYPES}")
         if scope not in CONSTRAINT_SCOPES:
             raise ValueError(f"scope must be one of {CONSTRAINT_SCOPES}")
-        record = self.get(task_id)
-        if record is None:
-            raise KeyError(f"unknown task: {task_id}")
         item = {"type": ctype, "text": text.strip(), "scope": scope, "ts": _now()}
-        record.setdefault("constraints", []).append(item)
-        record["updated"] = _now()
-        self._persist()
-        return item
+
+        def _constraint(payload: dict) -> dict:
+            record = payload.get("tasks", {}).get(task_id)
+            if record is None:
+                raise KeyError(f"unknown task: {task_id}")
+            record.setdefault("constraints", []).append(dict(item))
+            record["updated"] = _now()
+            return dict(item)
+
+        return self._mutate(_constraint)
 
     def add_scope(self, task_id: str, kind: str, value: str, reason: str = "") -> dict:
         """Register authorized asset scope like the planner add_task_scope."""
-        record = self.get(task_id)
-        if record is None:
-            raise KeyError(f"unknown task: {task_id}")
         item = {"kind": kind.strip(), "value": value.strip(), "reason": reason.strip(), "ts": _now()}
-        record.setdefault("scope", []).append(item)
-        record["updated"] = _now()
-        self._persist()
-        return item
+
+        def _scope(payload: dict) -> dict:
+            record = payload.get("tasks", {}).get(task_id)
+            if record is None:
+                raise KeyError(f"unknown task: {task_id}")
+            record.setdefault("scope", []).append(dict(item))
+            record["updated"] = _now()
+            return dict(item)
+
+        return self._mutate(_scope)
 
     def steer(self, task_id: str, intent_id: int, message: str) -> bool:
         """Attach mid-run correction to a running intent like steer_work."""
-        record = self.get(task_id)
-        if record is None:
-            return False
-        record.setdefault("steer", {})[str(int(intent_id))] = {"msg": message, "ts": _now()}
-        self._persist()
-        return True
+
+        def _steer(payload: dict) -> bool:
+            record = payload.get("tasks", {}).get(task_id)
+            if record is None:
+                return False
+            record.setdefault("steer", {})[str(int(intent_id))] = {"msg": message, "ts": _now()}
+            return True
+
+        return bool(self._mutate(_steer))
 
     def kill(self, task_id: str, intent_id: int) -> bool:
         """Flag a running intent for termination like kill_work."""
-        record = self.get(task_id)
-        if record is None:
-            return False
-        killed = record.setdefault("killed", [])
-        if int(intent_id) not in killed:
-            killed.append(int(intent_id))
-        self._persist()
-        return True
+
+        def _kill(payload: dict) -> bool:
+            record = payload.get("tasks", {}).get(task_id)
+            if record is None:
+                return False
+            killed = record.setdefault("killed", [])
+            if int(intent_id) not in killed:
+                killed.append(int(intent_id))
+            return True
+
+        return bool(self._mutate(_kill))
 
     def steer_for(self, task_id: str, intent_id: int) -> str:
         """Return pending steer message for intent if any."""
@@ -504,16 +574,19 @@ class TaskStore:
 
     def clear_steer(self, task_id: str, intent_id: int) -> bool:
         """Drop the pending steer message for an intent after delivery."""
-        record = self.get(task_id)
-        if record is None:
-            return False
-        steer = record.get("steer", {}) or {}
-        key = str(int(intent_id))
-        if key in steer:
+
+        def _clear(payload: dict) -> bool:
+            record = payload.get("tasks", {}).get(task_id)
+            if record is None:
+                return False
+            steer = record.get("steer", {}) or {}
+            key = str(int(intent_id))
+            if key not in steer:
+                return False
             steer.pop(key, None)
-            self._persist()
             return True
-        return False
+
+        return bool(self._mutate(_clear))
 
     def killed(self, task_id: str, intent_id: int) -> bool:
         """Report whether intent was flagged for termination."""
@@ -824,14 +897,20 @@ class InterceptQueue:
                         return str(item["state"])
             event.wait(timeout=min(0.2, max(0.0, deadline - _now())))
         payload = self._load()
-        for item in payload.get("items", []):
-            if int(item.get("id", 0)) == int(item_id) and item.get("state") == "pending":
-                item["state"] = "denied"
-                item["decided"] = _now()
-                item["reason"] = (item.get("reason", "") + " [timeout->deny]")[:500]
-                self._save(payload)
-                break
+
+        def _expire(current: dict) -> None:
+            for item in current.get("items", []):
+                if int(item.get("id", 0)) == int(item_id) and item.get("state") == "pending":
+                    item["state"] = "denied"
+                    item["decided"] = _now()
+                    item["reason"] = (item.get("reason", "") + " [timeout->deny]")[:500]
+                    break
+
+        persisted = _update_json(self._path, _expire, {"seq": 0, "items": []})
         self._drop_event(str(self._path), item_id)
+        for item in persisted.get("items", []):
+            if int(item.get("id", 0)) == int(item_id) and item.get("state") in ("approved", "denied"):
+                return str(item["state"])
         return "denied"
 
 

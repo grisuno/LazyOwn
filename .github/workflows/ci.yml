@@ -37,7 +37,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Hygiene audits (sandbox image)
-        run: bash scripts/ci_docker.sh 'python3 scripts/top_tier_check.py && python3 scripts/sync_doc_stats.py --check && python3 scripts/check_contract_manifest.py'
+        run: bash scripts/ci_docker.sh 'python3 scripts/top_tier_check.py && python3 scripts/sync_doc_stats.py --check && python3 scripts/check_contract_manifest.py && python3 scripts/check_claims.py README.md --matrix docs/capability-matrix.md'
 
   sbom:
     needs: lint

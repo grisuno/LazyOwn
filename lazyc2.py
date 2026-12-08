@@ -2907,7 +2907,6 @@ def _existing_c2_on_port(port: int) -> bool:
     return False
 
 
-
 if _RUN_MAIN and len(sys.argv) > 3:
     lport = sys.argv[1]
     try:
@@ -2915,10 +2914,7 @@ if _RUN_MAIN and len(sys.argv) > 3:
     except (TypeError, ValueError):
         _guard_port = int(getattr(config, "c2_port", 4444) or 4444)
     if _existing_c2_on_port(_guard_port):
-        print(
-            f"[c2] A LazyOwn C2 is already serving on port {_guard_port}; "
-            "this instance will not start a duplicate."
-        )
+        print(f"[c2] A LazyOwn C2 is already serving on port {_guard_port}; this instance will not start a duplicate.")
         print("[c2] Stop the running instance first (pkill -f lazyc2.py) or change c2_port in payload.json.")
         sys.exit(0)
     USERNAME = sys.argv[2].strip()
@@ -3337,10 +3333,6 @@ def _beacon_signature_guard() -> tuple[Response, int] | None:
             return jsonify({"status": "error", "message": "Invalid signature"}), 403
     if not bool(getattr(config, "c2_require_beacon_hmac", True)):
         return None
-    if not _rat_key:
-        from core.session_secrets import rotate_session_secrets
-
-        _rat_key = rotate_session_secrets(config)["rat_key"]
     if not _rat_key:
         return jsonify(
             {
@@ -5707,9 +5699,7 @@ def register():
 
 
 @app.route("/login", methods=["GET", "POST"])
-@limiter.limit(
-    getattr(config, "c2_login_limit", "10 per minute") or "10 per minute", methods=["POST"]
-)
+@limiter.limit(getattr(config, "c2_login_limit", "10 per minute") or "10 per minute", methods=["POST"])
 def login():
     response = decoy()
     if response:
@@ -7726,6 +7716,12 @@ def api_dashboard():
             pass
 
     # ── Active beacons ────────────────────────────────────────────────────────
+    try:
+        from lazyc2.beacons.service import prune_stale
+
+        prune_stale(connected_clients, results)
+    except Exception:
+        pass
     beacon_count = len([k for k, v in results.items() if isinstance(v, dict)])
 
     payload = {

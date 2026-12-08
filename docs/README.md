@@ -15,6 +15,10 @@ site served at `https://grisuno.github.io/LazyOwn/` via GitHub Pages.
 | `CHANGELOG.html` | HTML version of `CHANGELOG.md`. |
 | `SECURITY_PLAN.md` | Security hardening plan and known mitigations. |
 | `WORLD_CLASS_PLAN.md` | Long-term architecture and feature roadmap. |
+| `crown-jewels-plan.md` | Improvement plan for the autonomous loop, beacon loop, auto_pwn and apt_chain, tied to the capability-honesty phases. |
+| `remediation-matrix.md` | Public remediation record: finding -> fix -> evidence -> regression test -> version. |
+| `good-first-issues.md` | Small, verifiable contributor tasks with acceptance criteria. |
+| `detection/` | Sigma/YARA artefacts published next to each offensive capability. |
 | `style.css` | Stylesheet for all documentation pages. |
 | `template.html` | Base HTML template used by the DEPLOY pipeline to generate the static pages. |
 | `conf.py` | Sphinx configuration (used when building the Sphinx variant of the docs). |

@@ -542,9 +542,7 @@ class CommandAndControlMigratedCommandSet(LazyOwnCommandSet):
             payload = "C:\\xampp\\htdocs\\payload.exe"
             args = line.split(" ")
             if not self.params["lhost"] or not lport:
-                print_error(
-                    "self.params['lhost'] o lport deben estar establecidos. Usa 'assign lhost <ip>'"
-                )
+                print_error("self.params['lhost'] o lport deben estar establecidos. Usa 'assign lhost <ip>'")
             else:
                 setpayload = "windows/meterpreter/reverse_tcp"
                 if len(args) == 1:
@@ -1861,11 +1859,25 @@ class CommandAndControlMigratedCommandSet(LazyOwnCommandSet):
                     log=print_msg,
                 )
 
+        def _authorize_beacon_command(command: str) -> str:
+            """Refuse a planned beacon command that touches an out-of-scope host."""
+            from core.command_scope import command_scope_refusal
+
+            def _check_host(host: str) -> str:
+                try:
+                    allowed = self._scope_check("beacon_loop", target=host, force_offensive=True)
+                except Exception as exc:
+                    return f"scope check failed for {host}: {exc}"
+                return "" if allowed else f"scope denied: {host}"
+
+            return command_scope_refusal(command, _check_host, lambda _network: "")
+
         report = run_beacon_loop(
             config,
             log=print_msg,
             deadline=deadline,
             lateral_runner=run_lateral,
+            authorize=_authorize_beacon_command,
         )
         path = write_report(report)
         if path:
@@ -2365,6 +2377,35 @@ class CommandAndControlMigratedCommandSet(LazyOwnCommandSet):
         if callable(scope_check) and not scope_check("apt_chain", target=target, force_offensive=True):
             return
 
+        def _authorize_command(command: str) -> str:
+            """Refuse a chain command that mentions an out-of-scope host."""
+            if not callable(scope_check):
+                return ""
+            from cli.scope_guard import ScopeMode, network_denied, network_in_scope, normalize_scope
+            from core.command_scope import command_scope_refusal
+
+            mode = ScopeMode.from_value(self.params.get("scope_enforcement"))
+            entries = normalize_scope(self.params.get("scope"))
+            deny_entries = normalize_scope(self.params.get("scope_deny"))
+
+            def _check_host(host: str) -> str:
+                try:
+                    allowed = scope_check("apt_chain", target=host, force_offensive=True)
+                except Exception as exc:
+                    return f"scope check failed for {host}: {exc}"
+                return "" if allowed else f"scope denied: {host}"
+
+            def _check_network(network: str) -> str:
+                if mode is ScopeMode.OFF or (not entries and not deny_entries):
+                    return ""
+                if deny_entries and network_denied(network, deny_entries):
+                    return f"scope denied network: {network}"
+                if mode is ScopeMode.ENFORCE and entries and not network_in_scope(network, entries):
+                    return f"scope network {network} not authorized"
+                return ""
+
+            return command_scope_refusal(command, _check_host, _check_network)
+
         try:
             chain = get_chain(chain_name)
         except Exception as exc:
@@ -2439,6 +2480,7 @@ class CommandAndControlMigratedCommandSet(LazyOwnCommandSet):
                     build_reactive_replanner() if args.replan else None,
                 ]
             ),
+            authorize=_authorize_command,
         )
         result = runner.run()
         if not args.dry_run:
@@ -2484,6 +2526,7 @@ class CommandAndControlMigratedCommandSet(LazyOwnCommandSet):
                         total_timeout=300.0,
                         approver=approver,
                         checkpoint_dir=checkpoint_path,
+                        authorize=_authorize_command,
                     )
                     recovery_result = recovery_runner.run()
                     for output_line in render_result(recovery_result):

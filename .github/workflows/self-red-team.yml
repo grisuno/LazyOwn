@@ -1,0 +1,19 @@
+name: self-red-team
+
+on:
+  schedule:
+    - cron: '0 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  self-red-team:
+    name: crown-jewel regression + mutation smoke (sandbox image)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - name: Run self-red-team gate
+        run: bash scripts/ci_docker.sh 'bash scripts/self_red_team.sh'

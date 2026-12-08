@@ -1,0 +1,31 @@
+title: LazyOwn C2 Beaconing by JA3/JA3S and Cadence
+id: 9f1c2a70-lazyown-c2-ja3
+status: experimental
+description: >
+  Detects C2 beaconing that mimics a browser JA3/JA3S profile but keeps a
+  regular check-in cadence. This is the honest detection for LazyOwn's JA3
+  capability: the transport emits a configured TLS profile, not a per-flow
+  fingerprint, so pair the fingerprint with timing and byte-volume anomalies.
+author: LazyOwn
+level: high
+references:
+  - docs/capability-matrix.md
+tags:
+  - attack.command_and_control
+  - attack.t1071.001
+logsource:
+  category: network_connection
+detection:
+  selection_fingerprint:
+    ja3.hash:
+      - 'a0e9f5d64349fb13191bc781f81f42e1'
+      - '6734f37431670b3ab4292b8f60f29984'
+  selection_cadence:
+    timeframe: 1h
+    condition: count() by src_ip > 30
+  condition: selection_fingerprint and selection_cadence
+falsepositives:
+  - Legitimate browser fleets sharing a JA3 hash
+  - Authorized red-team engagements
+authorized_use: >
+  Run only against assets you own or are explicitly authorized to test.

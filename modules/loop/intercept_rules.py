@@ -31,6 +31,18 @@ class Rule:
     priority: int = 0
     reason: str = ""
 
+    def compile_error(self) -> str:
+        """Return the regex compilation error, or ``""`` when the rule is valid.
+
+        Returns:
+            Empty string for a valid pattern, otherwise the ``re.error`` text.
+        """
+        try:
+            re.compile(self.pattern)
+        except re.error as exc:
+            return str(exc)
+        return ""
+
     def matches(self, command: str) -> bool:
         """Return whether the rule matches a command.
 

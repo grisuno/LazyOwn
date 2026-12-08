@@ -9,7 +9,7 @@
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
 [![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/grisuno/LazyOwn)
 
-> **1101 CLI commands. Multi-operator C2. 194 MCP tools for AI agents. The First OSS C2 with Linux native c BOF support + built-in YARA/Nuclei marketplaces.**
+> **1101 CLI commands. Multi-operator C2. 194 MCP tools for AI agents. Open-source C2 with Linux native C BOF support + built-in YARA/Nuclei marketplaces.**
 
 ## Install in one command
 
@@ -255,12 +255,14 @@ Agent setup details (Claude Code, Hermes, OpenCode, env vars, tool groups): [`do
 4. **auto_pwn & hunt**: Autonomous exploitation chaining and threat-informed recon   `auto_pwn` walks kill-chain phases automatically, `hunt` executes targeted discovery based on known TTPs.
 5. **Unified Post-Command Tips Engine**: Smart suggestions (kill-chain hints, protips, curiosity, autosuggest) with ELO rating, badges (First Blood, Arsenal Master, Kill Chain Master), and VRI rewards   gamified operator experience.
 6. **Automatic Session Crypto**: `auto_crypto` encrypts sensitive session files on exit and decrypts on startup (PBKDF2HMAC-SHA256 600k iterations + Fernet, cross-process flock). Honest threat model: this is **cold-disk-at-rest** protection — the key material lives in the engagement directory (`sessions/.state_secret`, 0600, owner-tightened automatically), so it defeats disk seizure without `sessions/` and local-disk attackers only when combined with `LAZYOWN_MASTER_PASSWORD` for portable sealing; a live compromised teamserver keeps plaintext while running, and the outcome ledger scrubs secrets at the source (`core.text.redact_command_line`).
-7. **AI-Native Architecture**: MoE (Mixture of Experts) router, RL training, SWAN orchestrator, Hive Mind multi-agent system, ACI (Autonomous Campaign Intelligence) planner   the first C2 that plans, executes, and learns autonomously.
+7. **AI-Native Architecture**: MoE (Mixture of Experts) router, RL training, SWAN orchestrator, Hive Mind multi-agent system, ACI (Autonomous Campaign Intelligence) planner   a C2 that plans, executes, and learns autonomously.
 8. **Multi-Stage Obfuscated Go Implants**: Two-stage beacon delivery with SHA-256-pinned stage integrity (mismatch fails closed), TLS 1.2 floor, compile-time VM/sandbox/debugger evasion, polymorphism, and LOLBAS-based stagers. Staging transport is WinHTTP; the C2 wire itself is AES-encrypted and HMAC-signed (implant) / AES-256-CFB + HMAC (BlackSandBeacon Linux). Tested on Kernel 6.12 and Windows 10.0.20348.
-9. **Linux BOF (Beacon Object Files)**: First open-source C2 framework with BOF support for Linux via ELF `dlopen` runtime. Source-compatible `datap` API with Windows BOF contract. Direct syscalls and `io_uring` support.
+9. **Linux BOF (Beacon Object Files)**: Open-source C2 framework with BOF support for Linux via ELF `dlopen` runtime. Source-compatible `datap` API with Windows BOF contract. Direct syscalls and `io_uring` support.
 10. **Decoy Blue Team Trap**: Flask decoy website records video/audio and captures images of unauthorized visitors (blue team operators probing the C2), stored in `sessions/captured_images`.
 11. **Bloodhound Attack Surface**: Upload Bloodhound ZIP data to render interactive attack surface graphs with filtering and search, augmented by `lazynmap` discovery data.
 12. **AI-Powered Phishing Engine**: Groq/DeepSeek AI-generated email templates with dynamic URL generation, tracking pixels, URL shortening, and test endpoint creation.
+
+**Capability honesty.** Every offensive capability is tracked as native, catalogue, spec or external in [`docs/capability-matrix.md`](docs/capability-matrix.md), with its implementation and test. In-memory staging is diskless execution, not invisibility: the payload never lands on disk, but the process, memory and network behaviour stay observable (the staging doctrine lives in `external/.exploit/blacksandbeacon/docs/STAGING.md`).
 
 ---
 
@@ -448,7 +450,7 @@ Many thanks to [ZONE.CI](https://zone.ci/secarticles/wx/587776.html) for their r
 
 CN-Sec was wrong to say that these techniques "were not implemented." Hacktricks ([https://hacktricks.wiki/en/linux-hardening/post-exploitation/linux-fileless-execution.html](https://hacktricks.wiki/en/linux-hardening/post-exploitation/linux-fileless-execution.html)
 ), one of the most respected sources in offensive security, includes LazyOwn as an official reference for:
-- Fileless post-exploitation techniques in Linux
+- Fileless post-exploitation techniques in Linux <!-- claim-ok: Hacktricks category name, not a LazyOwn claim -->
 - Linux BOF implementation with .so/dlopen
 - Memory staging (runtime decoding/decompression)
 - Deleted-file execution

@@ -25,6 +25,8 @@ import threading
 from collections.abc import Callable
 from typing import Any
 
+from modules.chain_runner import ChainStepBlocked
+
 CHAIN_COMMAND_PREFIX = "apt_chain"
 _MAX_CHAIN_NESTING = 2
 _MODES = ("auto", "stepwise", "subprocess")
@@ -118,21 +120,6 @@ def stepwise_eligible(chain: Any, routable: Callable[[str], bool] | None = None)
         if command.lower().startswith(CHAIN_COMMAND_PREFIX) or not probe(command):
             return (False, f"step {step.identifier}: {command[:80]} not loop-routable")
     return (True, "")
-
-
-class ChainStepBlocked(RuntimeError):
-    """A chain step was refused by the worker guardrails (blocked/skipped)."""
-
-    def __init__(self, status: str, detail: str) -> None:
-        """Record the guard status and reason.
-
-        Args:
-            status: ``blocked`` or ``skipped``.
-            detail: Guard reason string.
-        """
-        super().__init__(f"{status}: {detail}")
-        self.status = status
-        self.detail = detail
 
 
 def run_chain_stepwise(
@@ -241,7 +228,7 @@ def run_chain_stepwise(
             f"chain {chain.name} error: {exc}",
             intent_id=intent.node_id,
         )
-        return f"chain {chain.name} error: {exc}", "ok", ""
+        return f"chain {chain.name} error: {exc}", "blocked", f"chain {chain.name} error"
     _spool(result)
     summary = _render_summary(result, chain.name)
     worker.activity.emit(
@@ -251,6 +238,8 @@ def run_chain_stepwise(
         f"({sum(1 for s in result.steps if s.ok)}/{len(result.steps)} steps) run_id={result.run_id or run_id}",
         intent_id=intent.node_id,
     )
+    if not result.ok:
+        return summary, "blocked", f"chain {chain.name} failed: {result.reason or 'see step output'}"
     return summary, "ok", ""
 
 

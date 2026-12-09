@@ -11,7 +11,7 @@ Invariants under test:
 4. CSV strings are split, trimmed, and empty entries skipped.
 5. ``"*"`` entries inside a CSV are dropped, not propagated.
 6. ``is_allowed(origin)`` accepts exact matches and denies everything else.
-7. ``is_allowed`` tolerates a missing port when comparing hostnames.
+7. ``is_allowed`` compares the effective port: no implicit port tolerance.
 """
 
 from __future__ import annotations
@@ -100,13 +100,14 @@ class TestIsAllowed:
         policy = CorsPolicy(env="PROD", lhost="10.0.0.1", allowed_origins="https://c2.example")
         assert policy.is_allowed("") is False
 
-    def test_hostname_match_ignores_port(self) -> None:
+    def test_other_port_on_allowed_host_is_denied(self) -> None:
         policy = CorsPolicy(
             env="PROD",
             lhost="10.0.0.1",
             allowed_origins="https://c2.example:8443",
         )
-        assert policy.is_allowed("https://c2.example:9000") is True
+        assert policy.is_allowed("https://c2.example:9000") is False
+        assert policy.is_allowed("https://c2.example:8443") is True
 
     def test_scheme_mismatch_is_denied(self) -> None:
         policy = CorsPolicy(env="PROD", lhost="10.0.0.1", allowed_origins="https://c2.example")

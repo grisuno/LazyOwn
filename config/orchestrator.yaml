@@ -247,6 +247,8 @@ profiles:
       enabled: false
       watch: true
       kinds: [aws_key, kubeconfig, ssh_key, credentials_file, api_env]
+    mrhyde:
+      enabled: false
     sinks:
       world_model: true
       killchain: true

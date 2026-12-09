@@ -37,6 +37,7 @@ RECON_STATE_FILENAME = "recon_state.json"
 RECON_STATE_PARENT = "sessions"
 RECON_STATE_DIRNAME = "c2"
 ATOMIC_TEMP_SUFFIX = ".tmp"
+QUEUE_LOCK_TIMEOUT_S = 10.0
 
 
 class BeaconPathError(ValueError):
@@ -156,7 +157,7 @@ class BeaconStore:
         except BeaconPathError:
             return False
         try:
-            with file_lock(path):
+            with file_lock(path, timeout=QUEUE_LOCK_TIMEOUT_S):
                 queue = self.load_queue(client_id)
                 queue.append(str(command))
                 return self.save_queue(client_id, queue)
@@ -181,7 +182,7 @@ class BeaconStore:
         except BeaconPathError:
             return None
         try:
-            with file_lock(path):
+            with file_lock(path, timeout=QUEUE_LOCK_TIMEOUT_S):
                 queue = self.load_queue(client_id)
                 if not queue:
                     return None

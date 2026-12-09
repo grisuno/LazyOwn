@@ -71,10 +71,12 @@ def _bounded_json(payload: dict[str, Any]) -> str:
         return text
 
     trimmed = dict(payload)
+    dropped = False
     steps = list(trimmed.get("steps") or [])
     while len(steps) > 1 and _encoded_size(trimmed) > _MAX_CHECKPOINT_BYTES:
         steps = steps[len(steps) // 2 :]
         trimmed["steps"] = steps
+        dropped = True
     if _encoded_size(trimmed) > _MAX_CHECKPOINT_BYTES:
         for key in _TRIM_COLLECTION_KEYS:
             value = trimmed.get(key)
@@ -83,8 +85,12 @@ def _bounded_json(payload: dict[str, Any]) -> str:
                     str(name)[:80]: str(item)[:_MAX_TRIM_ITEM_CHARS]
                     for name, item in list(value.items())[:_MAX_TRIM_ITEMS]
                 }
+                dropped = True
     if _encoded_size(trimmed) > _MAX_CHECKPOINT_BYTES and steps:
         trimmed["steps"] = []
+        dropped = True
+    if dropped:
+        trimmed["truncated"] = True
     if _encoded_size(trimmed) > _MAX_CHECKPOINT_BYTES:
         trimmed = {key: trimmed[key] for key in _MANDATORY_CHECKPOINT_KEYS if key in trimmed}
         trimmed["truncated"] = True

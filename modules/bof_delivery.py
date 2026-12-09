@@ -760,17 +760,27 @@ def operator_auth_pairs(
 
 
 def _c2_ssl_context() -> ssl.SSLContext:
-    """Return the self-signed-tolerant TLS context for C2 operator calls.
+    """Return the pinned, legacy-suite-tolerant TLS context for C2 calls.
 
-    The headless C2 negotiates a legacy ``ECDHE-RSA-AES256-SHA`` suite that
-    OpenSSL 3 rejects at the default security level, so the operator probe
-    and result queries fail with ``SSLV3_ALERT_HANDSHAKE_FAILURE`` and a
-    live beacon is never recognised. The channel is already unverified and
-    loopback/lab scoped, so allowing the C2's offered suite is safe.
+    The masquerade shield deliberately serves an outdated cipher suite
+    (``ECDHE-RSA-AES256-SHA``), which OpenSSL 3 rejects at the default
+    security level, so the handshake needs ``SECLEVEL=1``. The weakened
+    suite is not trusted blindly: when the listener certificate is
+    available locally (``cert.pem``, the same file the C2 serves) it is
+    the only trusted CA, so a network impostor cannot answer even with a
+    downgraded handshake. Without the certificate the context degrades
+    to the unverified lab default.
     """
     context = ssl.create_default_context()
     context.check_hostname = False
+    cert_file = Path(BASE_DIR) / "cert.pem"
     context.verify_mode = ssl.CERT_NONE
+    if cert_file.is_file():
+        try:
+            context.load_verify_locations(cafile=str(cert_file))
+            context.verify_mode = ssl.CERT_REQUIRED
+        except (ssl.SSLError, OSError):
+            context.verify_mode = ssl.CERT_NONE
     try:
         context.minimum_version = ssl.TLSVersion.TLSv1_2
         context.set_ciphers("DEFAULT@SECLEVEL=1")

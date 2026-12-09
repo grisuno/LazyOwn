@@ -208,6 +208,10 @@ FALLBACK_HONEYTOKENS: dict[str, Any] = {
     "watch": True,
 }
 
+FALLBACK_MRHYDE: dict[str, Any] = {
+    "enabled": False,
+}
+
 FALLBACK_EDR: dict[str, Any] = {
     "active": "",
     "manager_host": "",
@@ -1132,6 +1136,24 @@ def honeytokens_config() -> dict[str, Any]:
         if text and (known is None or text in known) and text not in cleaned:
             cleaned.append(text)
     merged["kinds"] = cleaned or list(FALLBACK_HONEYTOKENS["kinds"])
+    return merged
+
+
+def mrhyde_config() -> dict[str, Any]:
+    """Return resolved Mr Hyde campaign-hider settings.
+
+    Mr Hyde is the ring-3 (LD_PRELOAD) rootkit installed on a beaconed
+    Linux host so campaign processes and artifacts disappear from local
+    introspection. It is an explicit operator decision: disabled by
+    default.
+
+    Returns:
+        Mapping with ``enabled`` (install the hider once per beacon).
+    """
+    merged = copy.deepcopy(FALLBACK_MRHYDE)
+    merged.update(profile_config().get("mrhyde") or {})
+    merged.update(_section().get("mrhyde") or {})
+    merged["enabled"] = bool(merged.get("enabled", False))
     return merged
 
 

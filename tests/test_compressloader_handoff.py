@@ -241,3 +241,16 @@ def test_operator_c2_tls_context_allows_legacy_cipher():
     context = _c2_ssl_context()
     names = {cipher["name"] for cipher in context.get_ciphers()}
     assert "ECDHE-RSA-AES256-SHA" in names
+
+
+def test_operator_c2_tls_context_pins_listener_certificate():
+    """Legacy suites are allowed, but only for the C2's own certificate."""
+    import ssl
+    from pathlib import Path
+
+    from modules.bof_delivery import BASE_DIR, _c2_ssl_context
+
+    if not (Path(BASE_DIR) / "cert.pem").is_file():
+        pytest.skip("no listener certificate in this checkout")
+    context = _c2_ssl_context()
+    assert context.verify_mode == ssl.CERT_REQUIRED

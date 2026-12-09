@@ -65,3 +65,47 @@ class TestCommandScopeRefusal:
 
     def test_plain_allow_when_nothing_host_like(self):
         assert command_scope_refusal("echo hello", lambda h: "denied", lambda n: "denied") == ""
+
+
+class TestPayloadScopeRefusal:
+    def _payload(self, monkeypatch, data: dict) -> None:
+        import core.config
+
+        monkeypatch.setattr(core.config, "load_payload", lambda *a, **k: dict(data))
+
+    def test_target_outside_scope_is_refused(self, monkeypatch):
+        from core.command_scope import payload_scope_refusal
+
+        self._payload(monkeypatch, {"scope": ["10.0.0.5"], "scope_enforcement": "enforce"})
+        assert "not authorized" in payload_scope_refusal("curl http://10.9.9.9/x")
+
+    def test_in_scope_target_is_allowed(self, monkeypatch):
+        from core.command_scope import payload_scope_refusal
+
+        self._payload(monkeypatch, {"scope": ["10.0.0.5"], "scope_enforcement": "enforce"})
+        assert payload_scope_refusal("curl http://10.0.0.5/x") == ""
+
+    def test_denylist_wins_over_allowlist(self, monkeypatch):
+        from core.command_scope import payload_scope_refusal
+
+        self._payload(
+            monkeypatch,
+            {"scope": ["10.0.0.0/24"], "scope_deny": ["10.0.0.5"], "scope_enforcement": "enforce"},
+        )
+        assert "denied" in payload_scope_refusal("curl http://10.0.0.5/x")
+
+    def test_enforcement_off_allows_anything(self, monkeypatch):
+        from core.command_scope import payload_scope_refusal
+
+        self._payload(monkeypatch, {"scope": ["10.0.0.5"], "scope_enforcement": "off"})
+        assert payload_scope_refusal("curl http://10.9.9.9/x") == ""
+
+    def test_unreadable_payload_fails_closed(self, monkeypatch):
+        import core.config
+        from core.command_scope import payload_scope_refusal
+
+        def _boom(*_a, **_k):
+            raise RuntimeError("payload unreadable")
+
+        monkeypatch.setattr(core.config, "load_payload", _boom)
+        assert "scope check unavailable" in payload_scope_refusal("id")

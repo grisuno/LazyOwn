@@ -11,8 +11,9 @@ Invariants:
    ``https://<lan-ip>:<c2_port>`` keeps the xterm.js socket alive).
 2. CSV strings are split on comma, trimmed, and empty tokens skipped.
 3. ``"*"`` tokens inside a CSV are silently dropped (defence in depth).
-4. ``is_allowed(origin)`` matches by ``scheme://hostname[:port]`` so the
-   port may differ between the configured origin and the request.
+4. ``is_allowed(origin)`` matches by ``scheme://hostname:port``: an entry
+   without an explicit port only matches the scheme's default port, so a
+   page served from another port on an allowed host is never accepted.
 5. ``origins_for_socketio()`` returns the allowlist expanded with the
    configured ``c2_port`` and the common C2 ports so flask-socketio's
    exact-match check on the ``Origin`` header passes for the xterm.js
@@ -143,8 +144,8 @@ class CorsPolicy:
             origin: The ``Origin`` header from the incoming request.
 
         Returns:
-            ``True`` when the origin is in the allowlist (port-insensitive),
-            ``False`` otherwise.
+            ``True`` when the origin is in the allowlist (same scheme, host
+            and port), ``False`` otherwise.
         """
         if not origin:
             return False
@@ -194,7 +195,13 @@ class CorsPolicy:
         for address in _local_interface_addresses():
             if address not in aliases:
                 aliases.append(address)
-        return [f"http://{alias}" for alias in aliases] + [f"https://{alias}" for alias in aliases]
+        origins: list[str] = []
+        for scheme in ("http", "https"):
+            for alias in aliases:
+                origins.append(f"{scheme}://{alias}")
+                if self._c2_port:
+                    origins.append(f"{scheme}://{alias}:{self._c2_port}")
+        return origins
 
     def _dev_fallback(self) -> list[str]:
         return list(self._dev_fallback_origins())
@@ -231,14 +238,15 @@ def _local_interface_addresses() -> list[str]:
 
 
 def _origin_matches(allowed: str, candidate: str) -> bool:
-    """Return ``True`` if ``candidate`` matches ``allowed`` ignoring port.
+    """Return ``True`` if ``candidate`` matches ``allowed`` exactly.
 
     Args:
         allowed: A configured origin like ``"https://c2.example:8443"``.
         candidate: The ``Origin`` header value to check.
 
     Returns:
-        ``True`` when scheme and hostname match, regardless of port.
+        ``True`` when scheme, hostname and effective port match. An entry
+        without an explicit port means the scheme default.
     """
     try:
         a = urlsplit(allowed)
@@ -251,7 +259,24 @@ def _origin_matches(allowed: str, candidate: str) -> bool:
         return False
     if a.hostname.lower() != (c.hostname or "").lower():
         return False
-    return True
+    return _effective_port(a) == _effective_port(c)
+
+
+def _effective_port(parts) -> int | None:
+    """Return the explicit port or the scheme default for a split URL.
+
+    Args:
+        parts: Result of :func:`urllib.parse.urlsplit`.
+
+    Returns:
+        The port number, or None when unknown/invalid.
+    """
+    try:
+        if parts.port is not None:
+            return parts.port
+    except ValueError:
+        return None
+    return {"http": 80, "https": 443}.get(parts.scheme.lower())
 
 
 def _scheme_of(origin: str) -> str:

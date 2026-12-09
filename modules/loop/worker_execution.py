@@ -3,14 +3,59 @@ from __future__ import annotations
 import os
 import re
 import shlex
+import shutil
 import threading
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from modules.lazy_loop import ExplorationNode
 
 READ_ONLY_PROBES = frozenset({"nmap", "curl", "dig", "host", "whatweb", "nikto", "enum"})
+PROBE_DENIED_FLAGS: dict[str, tuple[str, ...]] = {
+    "nmap": ("--script", "--script-args", "--script-args-file", "-oN", "-oX", "-oS", "-oG", "-oA"),
+    "curl": (
+        "-T",
+        "--upload-file",
+        "-d",
+        "--data",
+        "--data-raw",
+        "--data-binary",
+        "--data-urlencode",
+        "-F",
+        "--form",
+        "-o",
+        "--output",
+        "-O",
+        "--remote-name",
+        "-K",
+        "--config",
+        "-X",
+        "--request",
+    ),
+}
 SHELL_METACHARS = re.compile(r"[;&|`$<>()\n\r]")
+
+
+def _probe_flags_denied(head: str, args: list[str]) -> bool:
+    """Return True when a probe carries a flag that is not read-only.
+
+    Args:
+        head: Binary basename (``nmap``/``curl``).
+        args: Arguments after the binary.
+
+    Returns:
+        True when a denied flag (or bundled short form) is present.
+    """
+    denied = PROBE_DENIED_FLAGS.get(head, ())
+    for arg in args:
+        token = str(arg).split("=", 1)[0]
+        if token in denied:
+            return True
+        for flag in denied:
+            if len(flag) == 2 and token.startswith(flag) and token != flag:
+                return True
+    return False
 
 
 class WorkerExecutionMixin:
@@ -185,6 +230,16 @@ class WorkerExecutionMixin:
             return False
         head = os.path.basename(argv[0])
         if head in READ_ONLY_PROBES:
+            if _probe_flags_denied(head, argv[1:]):
+                return False
+            resolved = shutil.which(head) or ""
+            if not resolved:
+                return False
+            try:
+                if Path(resolved).resolve().is_relative_to(Path.cwd().resolve()):
+                    return False
+            except (OSError, ValueError):
+                return False
             return True
         try:
             from modules.auto_registry import is_shell_verb as _is_auto_verb

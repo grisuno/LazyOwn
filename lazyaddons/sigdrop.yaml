@@ -55,7 +55,7 @@ tool:
   install_command: sudo apt install mingw-w64 make ; sudo apt install gcc build-essential ; make
   execute_command: >-
     winbox status &&
-    winbox exec --timeout 15 reg query HKLM\\SYSTEM\\CurrentControlSet\\Services\\CLFS\\Authentication /v Mode ;
+    winbox exec --timeout 60 reg query HKLM\\SYSTEM\\CurrentControlSet\\Services\\CLFS\\Authentication /v Mode ;
     winbox av status ;
-    cp ./external.exploit/signdropc/sigdrop.exe "$HOME/.winbox/shared/sigdrop.exe" &&
+    cp ./external/.exploit/sigdropc/sigdrop.exe "$HOME/.winbox/shared/sigdrop.exe" &&
     winbox exec --timeout '120' '' "Z:\\sigdrop.exe"

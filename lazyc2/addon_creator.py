@@ -220,6 +220,7 @@ class AddonCreatorConfig:
             "data",
             "data_file",
             "dc_ip",
+            "deploy_host",
             "device",
             "dirwordlist",
             "dnswordlist",

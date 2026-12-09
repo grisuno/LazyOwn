@@ -17,6 +17,6 @@ tool:
   name: fakesystemD
   repo_url: https://github.com/grisuno/fakesystemD.git
   install_path: external/.exploit/fakesystemD
-  install_command: chmod +x *.sh ; ./isntall.sh
+  install_command: chmod +x *.sh ; ./install.sh
   execute_command: cd fakesystemD && sudo ./fakesystemd.py --verbose
 category: 12. Miscellaneous

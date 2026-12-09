@@ -106,7 +106,10 @@ def test_addon_tokens_resolve_at_runtime() -> None:
     token missing there renders literally into the executed command. Runtime
     ``argN`` placeholders resolve from the invocation line (``--argN value``)
     or the addon ``args:`` defaults block instead, so they are exempt.
+    ``deploy_host`` is injected by the addon wrapper itself (it resolves the
+    reachable staging address for the active target), so it is exempt too.
     """
+    runtime_injected = {"deploy_host"}
     live = _live_keys()
     offenders = []
     for path in sorted((REPO_ROOT / "lazyaddons").glob("*.yaml")):
@@ -119,7 +122,7 @@ def test_addon_tokens_resolve_at_runtime() -> None:
             if not isinstance(value, str):
                 continue
             for token in TOKEN_RE.findall(value):
-                if is_arg_name(token):
+                if is_arg_name(token) or token in runtime_injected:
                     continue
                 if token not in live:
                     offenders.append(f"{path.name}:{field}:{{{token}}}")

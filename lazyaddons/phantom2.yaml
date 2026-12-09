@@ -19,6 +19,6 @@ tool:
   repo_url: https://github.com/grisuno/phantom2.git
   install_path: external/.exploit/phantom2
   install_command: git restore . ; git pull origin main
-  execute_command: ./compile_run.sh
+  execute_command: ./compile_run.sh {lhost} {lport}
   
 category: 10. Command & Control

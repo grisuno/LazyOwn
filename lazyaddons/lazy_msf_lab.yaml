@@ -16,13 +16,13 @@ params:
   - name: msf_lab_target
     type: string
     required: false
+    default: ''
     description: Guest IP of the Metasploitable2 VM for smoke runs.
 os: linux
 trigger: []
 tool:
   name: Lazy MSF Lab
   repo_url: https://github.com/grisuno/LazyOwn.git
-  install_path: external/.exploit/lazy_msf_lab
-  install_command: bash scripts/lazy_msf_lab.sh setup
+  install_path: .
   execute_command: bash scripts/lazy_msf_lab.sh status
 category: 16. Artificial Intelligence

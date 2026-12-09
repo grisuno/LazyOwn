@@ -416,11 +416,7 @@ class CommandRegistrationMixin:
                     elif "default" in param:
                         param_values[param_name] = param["default"]
                     else:
-                        self.display_toastr(
-                            f"Error: Parameter '{param_name}' is missing and no default value is provided.",
-                            type="warning",
-                        )
-                        return
+                        continue
                 try:
                     install_path = None
                     if "install_path" in tool:

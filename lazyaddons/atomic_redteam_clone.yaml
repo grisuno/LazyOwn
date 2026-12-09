@@ -18,4 +18,4 @@ tool:
   name: Atomic RedTeam Library Sync
   repo_url: https://github.com/grisuno/LazyOwn.git
   install_path: modules/
-  execute_command: python3 modules/external_sync.py --source atomic-red-team
+  execute_command: python3 external_sync.py --source atomic-red-team

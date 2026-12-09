@@ -17,5 +17,5 @@ tool:
   name: lazyftpsniff
   repo_url: https://github.com/grisuno/LazyOwn.git
   install_path: modules/
-  execute_command: python3  lazyftpsniff.py -i {{ device }}
+  execute_command: python3 legacy/lazyftpsniff.py -i {{ device }}
 category: 12. Miscellaneous

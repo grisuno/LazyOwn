@@ -25,7 +25,7 @@ tool:
   name: AuroraPatch
   repo_url: https://github.com/grisuno/amsi.git
   install_path: external/.exploit/AuroraPatch
-  install_command: make windows
+  install_command: command -v garble >/dev/null || go install mvdan.cc/garble@latest ; export PATH="$PATH:$(go env GOPATH)/bin" ; make windows
   execute_command: cowthink -bdgpstwy 'AuroraPatch is a lightweight, offensive Go
     tool that bypasses Windows AMSI (Anti-Malware Scan Interface) by patching the
     AmsiScanBuffer function in memory. Designed for red teamers and security researchers

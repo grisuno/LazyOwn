@@ -512,6 +512,7 @@ def maybe_beacon_handoff(
         with open(log_path, "ab", buffering=0) as log_file:
             subprocess.Popen(
                 worker_args,
+                stdin=subprocess.DEVNULL,
                 stdout=log_file,
                 stderr=subprocess.STDOUT,
                 cwd=str(Path(__file__).resolve().parent.parent),
@@ -1451,6 +1452,7 @@ def _run_chain_prep(
         with open(log_path, "ab", buffering=0) as log_file:
             subprocess.Popen(
                 worker_args,
+                stdin=subprocess.DEVNULL,
                 stdout=log_file,
                 stderr=subprocess.STDOUT,
                 cwd=str(Path(__file__).resolve().parent.parent),

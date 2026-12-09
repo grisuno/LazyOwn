@@ -2800,6 +2800,9 @@ IMPLANT_STAGE_FILES = {
     "loader2.exe",
     "loader3.exe",
     "loader4.exe",
+    "mrhyde.so",
+    "mrhyde.c",
+    "mrhyde_install.sh",
 }
 app.config["ALLOWED_EXTENSIONS"] = ALLOWED_EXTENSIONS
 BINARY_HEADERS = [

@@ -66,6 +66,7 @@ CONFIG_FIELDS = (
     ConfigField("c2_operator_ip_allowlist", "C2 operator IP allowlist", "127.0.0.1"),
     ConfigField("orchestrator.decoy.mode", "Loop decoy mode (off|page|deny|maze)", "page", kind="enum"),
     ConfigField("orchestrator.honeytokens.enabled", "Honeytokens planted", "false", kind="bool"),
+    ConfigField("orchestrator.mrhyde.enabled", "Mr Hyde campaign hider (Linux beacon)", "false", kind="bool"),
     ConfigField("orchestrator.masquerade.enabled", "Masquerade shield (fake stack)", "true", kind="bool"),
     ConfigField("orchestrator.masquerade.profile", "Masquerade profile", "tomcat9"),
     ConfigField("orchestrator.masquerade.proxy.enabled", "Machine-wide masquerade proxy", "false", kind="bool"),

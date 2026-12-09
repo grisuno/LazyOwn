@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "lazyown"
-version = "0.5.0"
+version = "0.5.4"
 description = "LazyOwn Framework - Red Team & Post-Exploitation Tool"
 authors = [{ name = "Gris Iscomeback", email = "grisiscomeback@gmail.com" }]
 license = { text = "AGPL-3.0-only" }

@@ -148,3 +148,20 @@ def test_two_targets_do_not_share_attempted_state():
     second = engine._target_attempted("10.0.0.2")
     first.add("CVE-X")
     assert "CVE-X" not in second
+
+
+def test_corrupt_checkpoint_is_moved_aside(monkeypatch, tmp_path):
+    monkeypatch.setattr(engine_module, "SESSIONS_DIR", tmp_path)
+    engine = object.__new__(AutonomousExploitEngine)
+    path = tmp_path / "auto_pwn_checkpoint_10.0.0.9.json"
+    path.write_text("{not json", encoding="utf-8")
+    assert engine._load_checkpoint("10.0.0.9") == {}
+    assert not path.exists()
+    assert list(tmp_path.glob("auto_pwn_checkpoint_10.0.0.9.json.corrupt-*"))
+
+
+def test_missing_checkpoint_is_silent(monkeypatch, tmp_path):
+    monkeypatch.setattr(engine_module, "SESSIONS_DIR", tmp_path)
+    engine = object.__new__(AutonomousExploitEngine)
+    assert engine._load_checkpoint("10.0.0.9") == {}
+    assert list(tmp_path.glob("auto_pwn_checkpoint_*")) == []

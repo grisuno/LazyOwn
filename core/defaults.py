@@ -15,6 +15,8 @@ from typing import Any
 
 _DEFAULTS_PATH = Path(__file__).resolve().parent.parent / "config" / "defaults.toml"
 
+GARBLE_INSTALL_SPEC: str = "mvdan.cc/garble@v0.18.0"
+
 _cache: dict[str, dict[str, Any]] = {}
 
 

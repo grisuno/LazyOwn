@@ -19,7 +19,7 @@ os: windows
 trigger: []
 tool:
   name: shellcode_custom_win_rev_tcp_xored
-  repo_url: git@github.com:grisuno/win_shellcode.git
+  repo_url: https://github.com/grisuno/win_shellcode.git
   install_path: external/.exploit/win_shellcode
   install_command: chmod +x install.sh && ./install.sh
   execute_command: python3 app.py 0x33 {lhost} {lport}

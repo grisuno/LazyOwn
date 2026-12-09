@@ -543,7 +543,9 @@ class C2Builder:
             return f"{go_bin} build"
         if not _garble_matches_toolchain(go_bin, garble_bin):
             print_msg(f"Garble at {garble_bin} is stale for the current Go release, reinstalling ...")
-            self.cmd(f"{go_bin} install mvdan.cc/garble@latest")
+            from core.defaults import GARBLE_INSTALL_SPEC
+
+            self.cmd(f"{go_bin} install {GARBLE_INSTALL_SPEC}")
             self.cmd("sleep 2")
             refreshed = shutil.which("garble") or os.path.expanduser("~/go/bin/garble")
             if os.path.isfile(refreshed) and _garble_matches_toolchain(go_bin, refreshed):
@@ -704,7 +706,9 @@ chmod +x /tmp/stub && \
         go_bin = _ensure_go(self.cmd)
         garble_installed = is_binary_present("garble") or (os.path.isfile(os.path.expanduser("~/go/bin/garble")))
         if not garble_installed:
-            self.cmd(f"{go_bin} install mvdan.cc/garble@latest")
+            from core.defaults import GARBLE_INSTALL_SPEC
+
+            self.cmd(f"{go_bin} install {GARBLE_INSTALL_SPEC}")
             self.cmd("sleep 2")
             garble_bin = shutil.which("garble") or os.path.expanduser("~/go/bin/garble")
             if os.path.isfile(garble_bin if isinstance(garble_bin, str) else str(garble_bin)):

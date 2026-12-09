@@ -198,3 +198,27 @@ def test_beacon_loop_reverse_pivot_queues_and_runs(monkeypatch):
     assert calls
     assert calls[0][1]["pivot_host"] == "127.0.0.1"
     assert calls[0][1]["pivot_port"] == 1080
+
+
+def test_reverse_pivot_command_verifies_download_digest():
+    from modules.loop import reverse_pivot
+
+    command = reverse_pivot.chisel_command(
+        "192.168.122.1", 9090, 8080, url_name="chisel_deadbeef.exe", sha256="A" * 64
+    )
+    assert "http://192.168.122.1:9090/chisel_deadbeef.exe" in command
+    assert "certutil -hashfile" in command
+    assert "a" * 64 in command
+    assert "Remove-Item -Force" in command
+
+
+def test_stage_client_binary_is_one_time(tmp_path, monkeypatch):
+    from modules.loop import reverse_pivot
+
+    monkeypatch.setattr(reverse_pivot, "PIVOT_DIR", tmp_path)
+    source = tmp_path / "chisel.exe"
+    source.write_bytes(b"binary")
+    serve_dir, name, digest = reverse_pivot._stage_client_binary(source, "chisel")
+    assert (serve_dir / name).read_bytes() == b"binary"
+    assert name.startswith("chisel_") and name.endswith(".exe")
+    assert len(digest) == 64

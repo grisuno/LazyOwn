@@ -109,4 +109,47 @@ def command_scope_refusal(
     return ""
 
 
-__all__ = ["command_scope_refusal", "extract_scope_targets"]
+def payload_scope_refusal(command: str) -> str:
+    """Return the first scope refusal for a command under the payload scope.
+
+    Single implementation of the operator-side scope gate for surfaces
+    that carry no per-task scope store (beacon command queues, C2
+    retest replays). Reads ``scope``, ``scope_deny`` and
+    ``scope_enforcement`` from ``payload.json``; an unreadable payload
+    fails closed.
+
+    Args:
+        command: Rendered command line about to run.
+
+    Returns:
+        The refusal text, or "" when authorized or enforcement is off.
+    """
+    try:
+        from cli.scope_guard import (
+            ScopeMode,
+            normalize_scope,
+            target_in_deny,
+            target_in_scope,
+        )
+        from core.config import load_payload
+
+        payload = load_payload() or {}
+        mode = ScopeMode.from_value(payload.get("scope_enforcement"))
+        scope = normalize_scope(payload.get("scope"))
+        deny = normalize_scope(payload.get("scope_deny"))
+        if mode is ScopeMode.OFF or (not scope and not deny):
+            return ""
+
+        def _check_host(host: str) -> str:
+            if deny and target_in_deny(host, deny):
+                return f"scope denied: {host}"
+            if scope and not target_in_scope(host, scope):
+                return f"scope {host} not authorized"
+            return ""
+
+        return command_scope_refusal(command, _check_host, lambda _network: "")
+    except Exception as exc:
+        return f"scope check unavailable: {exc}"[:300]
+
+
+__all__ = ["command_scope_refusal", "extract_scope_targets", "payload_scope_refusal"]

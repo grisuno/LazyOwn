@@ -56,7 +56,11 @@ async def handle(arguments: dict[str, Any], tool_name: str, ctx: MCPContext) -> 
         payload = ctx.load_payload()
 
         def _authorize(candidate_target: str) -> str:
-            """Refuse a target outside the payload scope (fail closed)."""
+            """Refuse a target outside the payload scope.
+
+            Same policy as ScopeGuard: with no scope configured nothing
+            is filtered, otherwise deny wins over allow.
+            """
             from cli.scope_guard import (
                 ScopeMode,
                 normalize_scope,
@@ -75,8 +79,7 @@ async def handle(arguments: dict[str, Any], tool_name: str, ctx: MCPContext) -> 
                 return f"scope {candidate_target} not authorized"
             return ""
 
-        engine = AutonomousExploitEngine()
-        engine.enable_stealth(stealth)
+        engine = AutonomousExploitEngine.get_instance()
         result = engine.full_auto_pwn(
             target,
             enable_pivot=enable_pivot,

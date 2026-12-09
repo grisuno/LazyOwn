@@ -456,7 +456,7 @@ class PwnCommandSet(LazyOwnCommandSet):
             print_error("Usage: exploit_chain <target_ip>")
             return
 
-        engine = AutonomousExploitEngine()
+        engine = AutonomousExploitEngine.get_instance()
         profile = engine.profile(target)
         chainer = AIExploitChainer()
 

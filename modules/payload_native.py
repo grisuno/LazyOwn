@@ -19,6 +19,7 @@ import shutil
 from pathlib import Path
 from typing import Any
 
+from core.defaults import GARBLE_INSTALL_SPEC
 from core.safe_exec import safe_run_argv
 
 DONUT_ARCH_CODES: dict[str, int] = {"x86": 1, "x64": 2, "x86+x64": 3, "any": 3}
@@ -159,7 +160,7 @@ def build_garble(
     """
     garble_path = shutil.which("garble")
     if not garble_path:
-        raise PayloadNativeError("garble binary not found: go install mvdan.cc/garble@latest")
+        raise PayloadNativeError(f"garble binary not found: go install {GARBLE_INSTALL_SPEC}")
     payload = config if config is not None else _payload()
     level = str(payload.get("garble_level", "standard") or "standard")
     seed = str(payload.get("garble_seed", "random") or "random")

@@ -24,6 +24,7 @@ from modules.security_sanitizers import sanitize_client_id
 _log = logging.getLogger(__name__)
 
 DEFAULT_HISTORY_SUFFIX: str = ".records.jsonl"
+RECORD_LOCK_TIMEOUT_S: float = 10.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -92,7 +93,7 @@ def append_record(record: dict[str, Any], config: BeaconHistoryConfig = _DEFAULT
 
         path.parent.mkdir(parents=True, exist_ok=True)
         line = json.dumps(record, ensure_ascii=False)
-        with file_lock(path):
+        with file_lock(path, timeout=RECORD_LOCK_TIMEOUT_S):
             with path.open("a", encoding="utf-8") as handle:
                 handle.write(line + "\n")
                 handle.flush()

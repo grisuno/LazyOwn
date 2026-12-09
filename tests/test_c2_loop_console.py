@@ -134,3 +134,40 @@ def test_loop_engine_mode_defaults_to_harness(monkeypatch):
     assert loop_engine_mode() == LOOP_ENGINE_CLASSIC
     monkeypatch.setattr(core.config, "load_payload", lambda: {"loop_engine": "garbage"})
     assert loop_engine_mode() == LOOP_ENGINE_HARNESS
+
+
+def test_retest_gate_refuses_out_of_scope(monkeypatch):
+    import core.config
+    from lazyc2.blueprints.loop_console import _retest_gate
+
+    monkeypatch.setattr(
+        core.config,
+        "load_payload",
+        lambda *a, **k: {"scope": ["10.0.0.5"], "scope_enforcement": "enforce"},
+    )
+    refusal = _retest_gate("task-x")("curl http://10.9.9.9/x")
+    assert "not authorized" in refusal
+
+
+def test_retest_gate_allows_in_scope(monkeypatch):
+    import core.config
+    from lazyc2.blueprints.loop_console import _retest_gate
+
+    monkeypatch.setattr(
+        core.config,
+        "load_payload",
+        lambda *a, **k: {"scope": ["10.0.0.5"], "scope_enforcement": "enforce"},
+    )
+    assert _retest_gate("task-x")("curl http://10.0.0.5/x") == ""
+
+
+def test_retest_gate_fails_closed_when_guard_raises(monkeypatch):
+    import modules.lazy_loop
+    from lazyc2.blueprints.loop_console import _retest_gate
+
+    class _BrokenGuard:
+        def __init__(self, _task_id):
+            raise RuntimeError("guard store unreadable")
+
+    monkeypatch.setattr(modules.lazy_loop, "Guard", _BrokenGuard)
+    assert "guard unavailable" in _retest_gate("task-x")("id")

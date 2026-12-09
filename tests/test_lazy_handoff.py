@@ -1018,3 +1018,35 @@ def test_linux_deploy_uses_target_scoped_client_id(monkeypatch, tmp_path):
     monkeypatch.setattr(beacon_loop, "write_report", lambda *a, **kw: None)
     lazy_handoff._handoff_worker("10.0.0.5", "test", lambda *_: None, tmp_path, wait_s=1, rounds=1)
     assert captured["beacon_client_id"] == expected
+
+
+class TestChainPrepStdin:
+    """The detached chain-prep worker must never inherit the operator TTY."""
+
+    def test_chain_prep_worker_gets_devnull_stdin(self, monkeypatch, tmp_path):
+        captured = {}
+
+        def fake_popen(args, **kwargs):
+            captured.update(kwargs)
+            return SimpleNamespace()
+
+        monkeypatch.setattr(subprocess, "Popen", fake_popen)
+        monkeypatch.setattr(lazy_handoff, "_CHAIN_PREP_POLL_S", 0)
+        monkeypatch.setattr(lazy_handoff, "_chain_artifacts_fresh", lambda *a, **k: True)
+        assert lazy_handoff._run_chain_prep("10.0.0.5", tmp_path, lambda _m: None, force=True) is True
+        assert captured.get("stdin") is subprocess.DEVNULL
+
+    def test_handoff_worker_gets_devnull_stdin(self, monkeypatch, tmp_path):
+        captured = {}
+
+        def fake_popen(args, **kwargs):
+            captured.update(kwargs)
+            return SimpleNamespace()
+
+        monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
+        monkeypatch.setenv(lazy_handoff.HANDOFF_ENV, "1")
+        monkeypatch.setattr("core.config.load_payload", lambda *a, **kw: {"loop_beacon_handoff": True})
+        monkeypatch.setattr(subprocess, "Popen", fake_popen)
+        monkeypatch.setattr(lazy_handoff, "_resolve_task_id", lambda value: "")
+        assert lazy_handoff.maybe_beacon_handoff("10.0.0.6", sessions_dir=tmp_path) is True
+        assert captured.get("stdin") is subprocess.DEVNULL

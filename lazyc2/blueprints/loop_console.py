@@ -13,6 +13,7 @@ stores (``LazyLoopEngine``, ``SideQuestions``, ``TaskArchive``,
 
 from __future__ import annotations
 
+import logging
 import re
 from pathlib import Path
 from typing import Any
@@ -21,6 +22,8 @@ from flask import Blueprint, jsonify, render_template, request
 
 from lazyc2.blueprints.session_auth import require_operator_session
 from lazyc2.security.csrf_flow import csrf_guard
+
+_log = logging.getLogger("lazyc2.loop_console")
 
 loop_console_bp = Blueprint("loop_console", __name__)
 
@@ -170,7 +173,8 @@ def api_console_overview():
             ),
             200,
         )
-    except Exception:
+    except Exception as exc:
+        _log.warning("overview unavailable: %s", exc)
         return jsonify({"error": "overview unavailable"}), 500
 
 
@@ -198,7 +202,8 @@ def api_loop_config_set():
         from utils import lazyown_set_config
 
         lazyown_set_config("loop_engine", mode)
-    except Exception:
+    except Exception as exc:
+        _log.warning("config write failed: %s", exc)
         return jsonify({"error": "config write failed"}), 500
     return jsonify({"loop_engine": mode}), 200
 
@@ -215,7 +220,8 @@ def api_task_overview(task_id: str):
         return jsonify(_engine().graph_overview(task_id)), 200
     except KeyError:
         return jsonify({"error": "unknown task"}), 404
-    except Exception:
+    except Exception as exc:
+        _log.warning("overview unavailable: %s", exc)
         return jsonify({"error": "overview unavailable"}), 500
 
 
@@ -229,7 +235,8 @@ def api_task_graph(task_id: str):
         return jsonify(graph), 200
     except KeyError:
         return jsonify({"error": "unknown task"}), 404
-    except Exception:
+    except Exception as exc:
+        _log.warning("graph unavailable: %s", exc)
         return jsonify({"error": "graph unavailable"}), 500
 
 
@@ -245,7 +252,8 @@ def api_task_traces(task_id: str):
         return jsonify({"traces": _engine().task_traces(task_id, query=query, limit=limit)}), 200
     except KeyError:
         return jsonify({"error": "unknown task"}), 404
-    except Exception:
+    except Exception as exc:
+        _log.warning("traces unavailable: %s", exc)
         return jsonify({"error": "traces unavailable"}), 500
 
 
@@ -276,8 +284,38 @@ def api_finding_detail(task_id: str, finding_id: int):
         return jsonify({"finding": detail, "evidence": evidence}), 200
     except KeyError:
         return jsonify({"error": "unknown finding or task"}), 404
-    except Exception:
+    except Exception as exc:
+        _log.warning("finding detail unavailable: %s", exc)
         return jsonify({"error": "finding detail unavailable"}), 500
+
+
+def _retest_gate(task_id: str):
+    """Build the authorization gate for a C2-triggered retest replay.
+
+    The console must never replay a finding the CLI would refuse: every
+    command passes the task guard and the operator payload scope first.
+
+    Args:
+        task_id: Loop task the finding belongs to.
+
+    Returns:
+        Callable ``(command) -> refusal``; empty means authorized.
+    """
+
+    def _gate(command: str) -> str:
+        try:
+            from modules.lazy_loop import Guard
+
+            decision = Guard(task_id).check("retest", command, source="retest")
+        except Exception as exc:
+            return f"guard unavailable: {exc}"
+        if str(decision.get("action", "")) != "allow":
+            return f"guard {decision.get('action')}: {decision.get('reason', '')}"
+        from core.command_scope import payload_scope_refusal
+
+        return payload_scope_refusal(command)
+
+    return _gate
 
 
 @loop_console_bp.route("/api/loop/task/<task_id>/findings/<int:finding_id>/retest", methods=["POST"])
@@ -291,12 +329,18 @@ def api_finding_retest(task_id: str, finding_id: int):
         from modules.lazy_loop import ActivityLog, ExplorationGraph, Retester, TrafficLog
 
         graph = ExplorationGraph(task_id)
-        retester = Retester(graph, ActivityLog(task_id), TrafficLog(task_id))
+        retester = Retester(
+            graph,
+            ActivityLog(task_id),
+            TrafficLog(task_id),
+            gate=_retest_gate(task_id),
+        )
         result = retester.retest(finding_id, note=str(_body().get("note", "") or ""))
         return jsonify({"retest": result}), 200
     except KeyError:
         return jsonify({"error": "unknown finding"}), 404
-    except Exception:
+    except Exception as exc:
+        _log.warning("retest failed: %s", exc)
         return jsonify({"error": "retest failed"}), 500
 
 
@@ -329,7 +373,8 @@ def api_assets():
         if query:
             rows = [r for r in rows if query in r["value"].lower() or query in r["kind"].lower()]
         return jsonify({"assets": rows, "total": len(rows)}), 200
-    except Exception:
+    except Exception as exc:
+        _log.warning("assets unavailable: %s", exc)
         return jsonify({"error": "assets unavailable"}), 500
 
 
@@ -356,7 +401,8 @@ def api_task_coverage(task_id: str):
         )
     except KeyError:
         return jsonify({"error": "unknown task"}), 404
-    except Exception:
+    except Exception as exc:
+        _log.warning("coverage unavailable: %s", exc)
         return jsonify({"error": "coverage unavailable"}), 500
 
 
@@ -379,7 +425,8 @@ def api_task_traffic(task_id: str):
         traffic = TrafficLog(task_id)
         rows = traffic.search(query, limit=limit) if query else traffic.read(limit)
         return jsonify({"traffic": rows}), 200
-    except Exception:
+    except Exception as exc:
+        _log.warning("traffic unavailable: %s", exc)
         return jsonify({"error": "traffic unavailable"}), 500
 
 
@@ -395,7 +442,8 @@ def api_task_traffic_detail(task_id: str, digest: str):
             return jsonify({"error": "record not found"}), 404
         body = traffic.recorder_body(digest)
         return jsonify({"record": record, "body": body}), 200
-    except Exception:
+    except Exception as exc:
+        _log.warning("record unavailable: %s", exc)
         return jsonify({"error": "record unavailable"}), 500
 
 
@@ -428,7 +476,8 @@ def api_side_questions():
             ),
             200,
         )
-    except Exception:
+    except Exception as exc:
+        _log.warning("side questions unavailable: %s", exc)
         return jsonify({"error": "side questions unavailable"}), 500
 
 
@@ -462,7 +511,8 @@ def api_side_question_ask():
             session=str(data.get("session", "btw") or "btw"),
         )
         return jsonify(result), 200
-    except Exception:
+    except Exception as exc:
+        _log.warning("side question failed: %s", exc)
         return jsonify({"error": "side question failed"}), 500
 
 
@@ -491,7 +541,8 @@ def api_chat_log():
             ),
             200,
         )
-    except Exception:
+    except Exception as exc:
+        _log.warning("chat unavailable: %s", exc)
         return jsonify({"error": "chat unavailable"}), 500
 
 
@@ -530,7 +581,8 @@ def api_chat_send():
             answer = str(result.get("answer", ""))
     except KeyError:
         return jsonify({"error": "unknown task"}), 404
-    except Exception:
+    except Exception as exc:
+        _log.warning("chat failed: %s", exc)
         return jsonify({"error": "chat failed"}), 500
     return jsonify({"answer": answer, "applied": applied}), 200
 
@@ -631,7 +683,8 @@ def api_archives_save():
         return jsonify({"error": "task is required"}), 400
     try:
         return jsonify({"archive": TaskArchive().save(task_id)}), 201
-    except Exception:
+    except Exception as exc:
+        _log.warning("archive failed: %s", exc)
         return jsonify({"error": "archive failed"}), 500
 
 
@@ -647,7 +700,8 @@ def api_archives_restore():
         return jsonify({"task_id": new_task}), 201
     except ValueError as exc:
         return jsonify({"error": str(exc)}), 400
-    except Exception:
+    except Exception as exc:
+        _log.warning("restore failed: %s", exc)
         return jsonify({"error": "restore failed"}), 500
 
 
@@ -799,7 +853,8 @@ def api_intercept_decide():
         return jsonify({"error": "verdict must be approved or denied"}), 400
     try:
         ok = InterceptQueue(task_id).decide(item_id, verdict)
-    except Exception:
+    except Exception as exc:
+        _log.warning("decide failed: %s", exc)
         return jsonify({"error": "decide failed"}), 500
     if not ok:
         return jsonify({"error": "unknown or already decided"}), 404

@@ -37,8 +37,11 @@ from modules.security_sanitizers import sanitize_client_id
 _log = logging.getLogger(__name__)
 
 DEFAULT_BEACON_TTL_SEC = 900.0
+PRUNE_INTERVAL_SEC = 60.0
+MAX_TRACKED_MARKERS = 4096
 _LAST_SEEN: dict[str, float] = {}
 _LAST_SEEN_LOCK = threading.Lock()
+_LAST_PRUNE_AT: float = 0.0
 _FIRST_CHECKIN: set[str] = set()
 _FIRST_CHECKIN_LOCK = threading.Lock()
 _CONNECTED_SEEN: set[str] = set()
@@ -64,6 +67,8 @@ def mark_beacon_connected(client_id: str) -> bool:
     with _CONNECTED_SEEN_LOCK:
         if key in _CONNECTED_SEEN:
             return False
+        if len(_CONNECTED_SEEN) >= MAX_TRACKED_MARKERS:
+            return False
         _CONNECTED_SEEN.add(key)
         return True
 
@@ -87,6 +92,8 @@ def mark_first_checkin(client_id: str) -> bool:
         return False
     with _FIRST_CHECKIN_LOCK:
         if key in _FIRST_CHECKIN:
+            return False
+        if len(_FIRST_CHECKIN) >= MAX_TRACKED_MARKERS:
             return False
         _FIRST_CHECKIN.add(key)
         return True
@@ -122,10 +129,15 @@ def prune_stale(connected_clients: set, results: dict, ttl_sec: float | None = N
     Returns:
         The beacon ids removed from the live views.
     """
+    global _LAST_PRUNE_AT
+
     ttl = float(ttl_sec if ttl_sec is not None else DEFAULT_BEACON_TTL_SEC)
     now = time.time()
     dead: list[str] = []
     with _LAST_SEEN_LOCK:
+        if now - _LAST_PRUNE_AT < PRUNE_INTERVAL_SEC:
+            return dead
+        _LAST_PRUNE_AT = now
         known = {str(item) for item in connected_clients} | {str(item) for item in results}
         for client_id in known:
             _LAST_SEEN.setdefault(client_id, now)
@@ -134,12 +146,12 @@ def prune_stale(connected_clients: set, results: dict, ttl_sec: float | None = N
                 continue
             dead.append(client_id)
             _LAST_SEEN.pop(client_id, None)
-    for client_id in dead:
-        try:
-            connected_clients.discard(client_id)
-            results.pop(client_id, None)
-        except Exception:
-            continue
+        for client_id in dead:
+            try:
+                connected_clients.discard(client_id)
+                results.pop(client_id, None)
+            except Exception:
+                continue
     return dead
 
 

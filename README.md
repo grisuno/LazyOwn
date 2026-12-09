@@ -9,7 +9,7 @@
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
 [![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/grisuno/LazyOwn)
 
-> **1101 CLI commands. Multi-operator C2. 194 MCP tools for AI agents. Open-source C2 with Linux native C BOF support + built-in YARA/Nuclei marketplaces.**
+> **1101 CLI commands. Multi-operator C2. 838 MCP tools for AI agents. Open-source C2 with Linux native C BOF support + built-in YARA/Nuclei marketplaces.**
 
 ## Install in one command
 
@@ -42,7 +42,7 @@ Automated by [readmenator](https://grisuno.github.io/LazyOwn/readmenator-maps/in
 | Linux BOF support | yes | no | no | no | no | no |
 | Source-compatible `datap` BOF API built into the C2 | yes | no | no | no | no | no |
 | YARA + Nuclei marketplace built-in | yes | no | no | no | no | no |
-| MCP server for AI agents (194 tools) | yes | no | no | no | no | no |
+| MCP server for AI agents (838 tools) | yes | no | no | no | no | no |
 | LLM operator + multi-agent hive | yes | no | no | no | no | no |
 | Multi-operator C2 + phishing engine | yes | partial | partial | partial | partial | partial |
 
@@ -68,11 +68,11 @@ Full table: [`COMPARISON.md`](COMPARISON.md). Found an error? Open an issue, we 
 LazyOwn comes with ABSOLUTELY NO WARRANTY. This is free software, and you are  welcome to redistribute it under the terms of the GNU Affero General Public License v3.
 See the LICENSE file for details about using this software.
 
- # LazyOwn RedTeam Framework v 0.5.0
+ # LazyOwn RedTeam Framework v0.5.4
 
 <img width="1879" height="951" alt="image" src="https://github.com/user-attachments/assets/600a6676-a7ae-4cc9-8cf9-b2b699d58d52" />
 
-LazyOwn is a professional red team framework and Command & Control (C2) platform built for penetration testers, red teams, and security researchers. It delivers 1101 CLI commands, 130 aliases, 194 MCP tools for AI agents, a multi-operator web C2 dashboard, and 137 YAML/Lua plugin integrations covering the full kill chain across Linux, Windows, macOS, and BSD.
+LazyOwn is a professional red team framework and Command & Control (C2) platform built for penetration testers, red teams, and security researchers. It delivers 1101 CLI commands, 130 aliases, 838 MCP tools for AI agents, a multi-operator web C2 dashboard, 235 YAML addon integrations and 57 Lua/YAML plugins covering the full kill chain across Linux, Windows, macOS, and BSD.
 
 **New in this release:** integrated marketplace with YARA rules + Nuclei templates, `auto_loop` autonomous exploitation, `hunt` command for threat-informed recon, post-command tips engine, automatic session data encryption, gamified ELO/badges, and 7 new APT playbooks. Plus: `retry` resume of interrupted chains/loops (with a guarded `--sudo` mode), `chain_distill` to turn one loop trace into a reusable chain YAML, typed verb manifests for the planner, and every installed lazyaddon surfacing as a toggleable `addon:*` verb.
 
@@ -80,7 +80,7 @@ LazyOwn is a professional red team framework and Command & Control (C2) platform
 `config/orchestrator.yaml` profiles (`default`, `stealth`, `lab`, `gym`),
 chains support conditions, timeouts, retries, capture and sink tags, and
 every exploit, emulation step, chain result and finding fans out through
-one outcome bus. Metasploitable 2 ships with 45 indexed vectors, one
+one outcome bus. Metasploitable 2 ships with 46 indexed vectors, one
 exploit and one chain each, including SQLi, XSS, CSRF, LFI/RFI, upload and
 command injection. Lazyaddons opt in to git fast-forward updates with
 `update: true`; every shipped addon is opted in.
@@ -238,7 +238,7 @@ LazyOwn is built around a modular, command-driven architecture that provides fle
 # LazyOwn Skills   MCP Integration
 
 Connect AI agents to the framework via the Model Context Protocol (MCP). The MCP server
-(`skills/lazyown_mcp.py`) exposes 194 tools covering the full engagement lifecycle.
+(`skills/lazyown_mcp.py`) exposes 838 tools covering the full engagement lifecycle.
 
 ```bash
 bash scripts/setup_hermes_mcp.sh   # register the MCP server
@@ -351,7 +351,7 @@ See [`COMMANDS.md`](COMMANDS.md) for the full 1101-command reference and [`ESSEN
 | [`docs/command_chain.md`](docs/command_chain.md) | `prev`/`next`: what runs before and after a verb |
 | [`docs/os-inference.md`](docs/os-inference.md) | Live OS inference: TTL probe, banner fallback, world-model `os_hint`, verb compatibility, profiling merge |
 | [`docs/auto-nuclei.md`](docs/auto-nuclei.md) | Context-ranked Nuclei sweep: evidence tokens, bounded template selection, outcome-bus findings |
-| [`docs/metasploitable-gym.md`](docs/metasploitable-gym.md) | Gym: 45 indexed MS2 vectors, migrations, verified matrix |
+| [`docs/metasploitable-gym.md`](docs/metasploitable-gym.md) | Gym: 46 indexed MS2 vectors, migrations, verified matrix |
 | [`docs/lazymode.md`](docs/lazymode.md) | lazymode (code mode): the `lazy` SDK facade, hybrid Python/Lua runners, the two MCP tools, and the per-vector exploit playbooks |
 | [`docs/lab-gym-toolkit.md`](docs/lab-gym-toolkit.md) | AD Docker gym, self-healing WinBox gym, gym auto-chain, lab scope guard, lazycreds KB, lazyoob canary, web playbook, kerninc addon |
 | [`docs/windows-handoff.md`](docs/windows-handoff.md) | Windows foothold handoff: CompressLoader/beacon chains, Cacti http2shell, WHvP hyperloader, webshell sessions |

@@ -423,10 +423,20 @@ class CommandRegistrationMixin:
                         install_path = os.path.join(os.getcwd(), tool["install_path"])
                         if not os.path.exists(install_path):
                             self.display_toastr(f"{tool['name']} is not installed. Installing...", type="warning")
-                            self.cmd(f"git clone {tool['repo_url']} {install_path}")
+                            from core.safe_exec import safe_git_clone
+
+                            try:
+                                clone = safe_git_clone(tool["repo_url"], install_path)
+                            except Exception as exc:
+                                self.display_toastr(f"{tool['name']} clone failed: {exc}", type="error")
+                                return
+                            if clone.returncode != 0:
+                                detail = (clone.stderr or clone.stdout or "").strip()[-300:]
+                                self.display_toastr(f"{tool['name']} clone failed: {detail}", type="error")
+                                return
                             if "install_command" in tool:
                                 cmdinstall = replace_command_placeholders(tool["install_command"], self.params)
-                                self.cmd(f"cd {install_path} && {cmdinstall}")
+                                self.cmd(f"cd {shlex.quote(install_path)} && {cmdinstall}")
                                 self.cmd("sleep 2")
 
                     if "execute_command" in tool:

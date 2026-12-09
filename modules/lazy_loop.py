@@ -9051,8 +9051,8 @@ class LlmPool:
                     shared_ledger().charge_chars(
                         name, len(prompt or ""), len(text or ""), task_id=task_id, intent_id=intent_id
                     )
-                except Exception:
-                    pass
+                except Exception as exc:
+                    _LOG.warning("token ledger charge failed (%s); budget may under-count", exc)
                 return text
             reason = "empty reply" if not text.strip() else "error reply"
             if live_log is not None:

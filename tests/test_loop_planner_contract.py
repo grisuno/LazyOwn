@@ -58,3 +58,40 @@ def test_edited_batch_assets_are_validated(tmp_path, monkeypatch):
     assert "queued" in tools["add_intent"]("probe SMB signing", asset_ids=[asset.asset_id, 9999])
     node = graph.list("intent")[0]
     assert node.meta["asset_ids"] == [asset.asset_id]
+
+
+def test_detection_cut_semantics_are_positional(tmp_path, monkeypatch):
+    loop, _engine, _task_id, _graph, planner = _planner(tmp_path, monkeypatch)
+    import modules.loop_ai_bridge as bridge
+    import modules.orchestrator_config as cfg
+
+    monkeypatch.setattr(cfg, "limits", lambda: {"detection_budget": 0.5})
+    probabilities = {"loud": 0.9, "quiet": 0.1, "silent": 0.0}
+    monkeypatch.setattr(
+        bridge, "annotate_detection", lambda summary, phase: {"probability": probabilities[summary]}
+    )
+    out = [(summary, [], [], 3) for summary in ("loud", "quiet", "silent")]
+    assert planner._detection_penalties(out) == {"loud": -2, "quiet": -1, "silent": -1}
+
+
+def test_detection_penalties_tolerate_oracle_failure(tmp_path, monkeypatch):
+    loop, _engine, _task_id, _graph, planner = _planner(tmp_path, monkeypatch)
+    import modules.loop_ai_bridge as bridge
+    import modules.orchestrator_config as cfg
+
+    monkeypatch.setattr(cfg, "limits", lambda: {"detection_budget": 0.5})
+
+    def _boom(summary, phase):
+        raise RuntimeError("oracle backend down")
+
+    monkeypatch.setattr(bridge, "annotate_detection", _boom)
+    out = [("probe", [], [], 3)]
+    assert planner._detection_penalties(out) == {}
+
+
+def test_detection_penalties_tolerate_malformed_limits(tmp_path, monkeypatch):
+    loop, _engine, _task_id, _graph, planner = _planner(tmp_path, monkeypatch)
+    import modules.orchestrator_config as cfg
+
+    monkeypatch.setattr(cfg, "limits", lambda: ["not", "a", "mapping"])
+    assert planner._detection_penalties([("probe", [], [], 3)]) == {}

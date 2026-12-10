@@ -133,10 +133,9 @@ def _resolve_task_id(task_id: str) -> str:
         return clean
     try:
         from modules.lazy_loop import TaskStore
-
-        records = TaskStore().list()
-    except Exception:
+    except ImportError:
         return ""
+    records = TaskStore().list()
     running = [record for record in records if str(record.get("status", "")) == "running"]
     pool = running or records
     if not pool:
@@ -182,7 +181,7 @@ def _beacon_checkin(
             beacon_last_seen,
             connected_clients,
         )
-    except Exception:
+    except ImportError:
         return "", ""
     cfg = BofDeliveryConfig(sessions_dir=sessions_dir)
     expected = str(client_id or payload.get("beacon_client_id", "") or "").strip()
@@ -281,10 +280,10 @@ def _live_beacon_client(target: str, sessions_dir: Path, client_id: str = "") ->
     """
     try:
         from core.config import load_payload
-
-        payload = load_payload() or {}
-    except Exception:
+    except ImportError:
         payload = {}
+    else:
+        payload = load_payload() or {}
     wanted = str(client_id or "").strip()
     candidates = [wanted, ""] if wanted else [""]
     for expected in candidates:

@@ -212,7 +212,11 @@ LLM_EMPTY_RETRIES = 2
 LLM_CONNECT_RETRIES = 2
 LLM_MEMBER_RETRIES = 3
 LLM_DEFAULT_PROMPT_CHARS = 12000
-LLM_MIN_PROMPT_CHARS = 2000
+"""Last-resort prompt cap when the orchestrator config cannot be imported.
+
+The live value is ``orchestrator.local_llm.prompt_chars`` (floored by
+``local_llm.min_prompt_chars``); this constant only keeps the loop usable
+with a broken install and must never be the value an operator relies on."""
 DETECTION_HIGH_PRIOR = 0.7
 DETECTION_DEMOTE = -1
 DETECTION_DEMOTE_HIGH = -2
@@ -5086,8 +5090,8 @@ class Planner:
                 if summary not in known:
                     out.append((summary, [], [], 6))
                     known.add(summary)
-        except Exception:
-            pass
+        except Exception as exc:
+            _LOG.debug("custom-tool proposals skipped: %s", exc)
         try:
             from modules.auto_registry import ADDON_TRIGGER_CAP
             from modules.module_registry import ModuleRegistry
@@ -5106,8 +5110,8 @@ class Planner:
                     continue
                 out.append((summary, [], [], 4))
                 known.add(summary)
-        except Exception:
-            pass
+        except Exception as exc:
+            _LOG.debug("module-registry proposals skipped: %s", exc)
         try:
             policy = _lazy_policy()
 
@@ -5119,17 +5123,25 @@ class Planner:
                         if summary not in known:
                             out.append((summary, [], [], 3))
                             known.add(summary)
-        except Exception:
-            pass
+        except Exception as exc:
+            _LOG.debug("policy proposals skipped: %s", exc)
         return self._rl_rank(out)
 
     def _detection_penalties(self, out: list[tuple[str, list[int], list[int], int]]) -> dict[str, int]:
         """Demote candidates once the round's detection budget is spent.
 
         The budget is opt-in (``orchestrator.limits.detection_budget``,
-        zero by default). Each candidate's summary is assessed by the
-        oracle and charged; candidates past the budget lose one priority
-        level, or two when their own probability is high.
+        zero by default). Candidates are walked in their existing order
+        (the graph-heat invariant) and each summary is assessed by the
+        oracle and charged; once the cumulative charge exceeds the budget,
+        that candidate and every later one lose one priority level, or two
+        when their own probability is high. The oracle category is the
+        generic ``execution`` bucket because a candidate summary carries no
+        kill-chain phase.
+
+        Error contract: a failing oracle never breaks ranking. The
+        candidate is charged zero and the failure is logged, because this
+        is an advisory demotion, not the execution gate.
 
         Args:
             out: Candidate tuples ``(summary, asset_ids, parents, priority)``.
@@ -5140,31 +5152,37 @@ class Planner:
         try:
             from modules import orchestrator_config as _detection_config
 
-            budget_value = float((_detection_config.limits() or {}).get("detection_budget", 0.0) or 0.0)
-        except Exception:
+            settings = _detection_config.limits()
+            if not isinstance(settings, dict):
+                settings = {}
+            budget_value = float(settings.get("detection_budget", 0.0) or 0.0)
+        except (ImportError, TypeError, ValueError):
             return {}
         if budget_value <= 0:
             return {}
         try:
             from modules.loop_ai_bridge import annotate_detection
             from modules.loop_guardrails import DetectionPressureBudget
-
-            budget = DetectionPressureBudget(budget_value)
-            penalties: dict[str, int] = {}
-            for summary, *_rest in out:
-                assessment = annotate_detection(summary, "execution") or {}
-                try:
-                    probability = float(assessment.get("probability", 0.0) or 0.0)
-                except (TypeError, ValueError):
-                    probability = 0.0
-                budget.charge(probability)
-                if budget.over():
-                    penalties[summary] = (
-                        DETECTION_DEMOTE_HIGH if probability >= DETECTION_HIGH_PRIOR else DETECTION_DEMOTE
-                    )
-            return penalties
-        except Exception:
+        except ImportError:
             return {}
+        budget = DetectionPressureBudget(budget_value)
+        penalties: dict[str, int] = {}
+        for summary, *_rest in out:
+            try:
+                assessment = annotate_detection(summary, "execution") or {}
+                probability = float(assessment.get("probability", 0.0) or 0.0)
+            except (TypeError, ValueError, AttributeError) as exc:
+                _LOG.warning("detection assessment failed for %s: %s", summary[:60], exc)
+                probability = 0.0
+            except Exception as exc:
+                _LOG.warning("detection oracle unavailable for %s: %s", summary[:60], exc)
+                probability = 0.0
+            budget.charge(probability)
+            if budget.over():
+                penalties[summary] = (
+                    DETECTION_DEMOTE_HIGH if probability >= DETECTION_HIGH_PRIOR else DETECTION_DEMOTE
+                )
+        return penalties
 
     def _rl_rank(self, out: list[tuple[str, list[int], list[int], int]]) -> list[tuple[str, list[int], list[int], int]]:
         """Re-weight candidate priorities by learned decision-quality yield.
@@ -8834,17 +8852,18 @@ class LlmPool:
         """Return the configured prompt character cap.
 
         Returns:
-            ``orchestrator.local_llm.prompt_chars`` or the 12000 default.
+            ``orchestrator.local_llm.prompt_chars`` already floored by the
+            configured minimum, or the documented fallback when the
+            orchestrator config cannot be imported.
         """
         try:
             from modules import orchestrator_config
 
-            configured = int(
+            return int(
                 orchestrator_config.local_llm_config().get("prompt_chars", LLM_DEFAULT_PROMPT_CHARS)
                 or LLM_DEFAULT_PROMPT_CHARS
             )
-            return max(LLM_MIN_PROMPT_CHARS, configured)
-        except Exception:
+        except ImportError:
             return LLM_DEFAULT_PROMPT_CHARS
 
     def add_member(self, name: str, model: str = "", priority: int = 0) -> dict:
@@ -9094,12 +9113,11 @@ class LlmPool:
                             use_stream = False
                     from contextlib import nullcontext
 
-                    is_local = self._is_local_member(member)
                     local_slot = None
                     if str(model_spec).startswith("llamacpp:"):
                         gate = _local_llm_gate()
                         local_slot = gate.acquire() if gate is not None else _LOCAL_LLM_LOCK
-                    prompt_text = prompt[: self._prompt_limit()] if is_local else prompt[:LLM_DEFAULT_PROMPT_CHARS]
+                    prompt_text = prompt[: self._prompt_limit()]
                     with local_slot if local_slot is not None else nullcontext():
                         if use_stream:
                             from modules.llm_factory import stream_complete as _stream

@@ -342,6 +342,7 @@ class CommandRegistrationMixin:
             print_warn("Lazyaddons directory created.")
 
         seen: set[str] = set()
+        policy = external_assets.checksum_policy()
         for directory in external_assets.addon_dirs(primary):
             if not os.path.isdir(directory):
                 continue
@@ -349,6 +350,8 @@ class CommandRegistrationMixin:
                 if not filename.endswith(".yaml"):
                     continue
                 filepath = os.path.join(directory, filename)
+                if not external_assets.integrity_ok(Path(filepath), policy):
+                    continue
                 try:
                     with open(filepath, "r") as file:
                         plugin_data = yaml.safe_load(file)

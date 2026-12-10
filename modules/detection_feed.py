@@ -363,29 +363,49 @@ class DetectionFeed:
                 out[str(rule_id)] = {"probability": float(value), "samples": 0, "observed_rate": float(value)}
         return out
 
-    def write_calibration(self, calibration: dict[str, float]) -> Path:
+    def write_calibration(self, calibration: dict[str, float], source: str = "corpus") -> Path:
         """Persist calibrated probabilities for the oracle to consume.
+
+        Calibration is merged, never replaced: empirical records written by
+        :meth:`adjust_from_feedback` keep their probability, sample count and
+        observed rate, and the corpus estimate is stored beside them under
+        ``corpus_probability``. Rules without empirical evidence take the
+        corpus value. The file is shared by two writers with opposite
+        semantics, so the merge keeps provenance instead of letting the
+        last writer win.
 
         Args:
             calibration: Rule id to probability.
+            source: Provenance tag stored on rules without empirical data.
 
         Returns:
             The written calibration file.
         """
         from core.atomic_store import save_json
 
-        rules = {
-            str(rule_id): {
-                "probability": max(0.0, min(1.0, float(probability))),
-                "samples": 0,
-                "observed_rate": max(0.0, min(1.0, float(probability))),
-            }
-            for rule_id, probability in calibration.items()
-        }
+        merged = self._load_rule_records()
+        for rule_id, probability in calibration.items():
+            key = str(rule_id)
+            value = max(0.0, min(1.0, float(probability)))
+            existing = merged.get(key, {})
+            samples = int(existing.get("samples", 0) or 0)
+            if samples > 0:
+                merged[key] = {
+                    **existing,
+                    "corpus_probability": value,
+                    "corpus_source": source,
+                }
+            else:
+                merged[key] = {
+                    "probability": value,
+                    "samples": 0,
+                    "observed_rate": value,
+                    "source": source,
+                }
         path = self._cache_dir / "calibration.json"
         save_json(
             path,
-            {"schema": "detection-calibration/v1", "generated": time.time(), "rules": rules},
+            {"schema": "detection-calibration/v1", "generated": time.time(), "rules": merged},
         )
         return path
 

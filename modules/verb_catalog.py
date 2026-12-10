@@ -105,7 +105,7 @@ def _default_config() -> VerbCatalogConfig:
         from modules.external_assets import addon_dirs
 
         directories = addon_dirs()
-    except Exception:
+    except ImportError:
         directories = [REPO_ROOT / "lazyaddons"]
     primary = directories[0] if directories else REPO_ROOT / "lazyaddons"
     poc_path = REPO_ROOT / "config" / "poc_verbs.yaml"

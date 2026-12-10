@@ -586,18 +586,24 @@ def iter_addon_triggers() -> list[tuple[str, list[str]]]:
     import re as _re
 
     out: list[tuple[str, list[str]]] = []
+    integrity_ok = None
+    policy: dict[str, str] = {}
     try:
-        from modules.external_assets import addon_dirs
+        from modules.external_assets import addon_dirs, checksum_policy, integrity_ok
 
         directories = addon_dirs()
-    except Exception:
+        policy = checksum_policy()
+    except ImportError:
         directories = [_repo_base() / "lazyaddons"]
     paths: list[Path] = []
     for directory in directories:
         try:
-            paths.extend(sorted(Path(directory).glob("*.yaml")))
+            candidates = sorted(Path(directory).glob("*.yaml"))
         except OSError:
             continue
+        if integrity_ok is not None:
+            candidates = [path for path in candidates if integrity_ok(path, policy)]
+        paths.extend(candidates)
     seen_names: set[str] = set()
     for path in paths:
         try:

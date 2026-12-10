@@ -8,8 +8,13 @@ a local file can never silently shadow a shipped one with the same name.
 
 from __future__ import annotations
 
+import hashlib
+import logging
 import os
+from collections.abc import Mapping
 from pathlib import Path
+
+log = logging.getLogger(__name__)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -50,10 +55,77 @@ def _merged(primary: Path, extras: list[str]) -> list[Path]:
 def _configured(key: str) -> list[str]:
     try:
         from modules import orchestrator_config
-
-        return list(orchestrator_config.overlay_config().get(key, []))
-    except Exception:
+    except ImportError:
         return []
+    return list(orchestrator_config.overlay_config().get(key, []))
+
+
+def checksum_policy() -> dict[str, str]:
+    """Return the configured overlay path to SHA-256 digest policy.
+
+    Returns:
+        Lower-case digests keyed by the path spelling from the profile;
+        empty when integrity checking is not configured.
+    """
+    try:
+        from modules import orchestrator_config
+    except ImportError:
+        return {}
+    raw = orchestrator_config.overlay_checksums()
+    return {str(key).strip(): str(value).strip().lower() for key, value in raw.items() if str(key).strip()}
+
+
+def sha256_file(path: Path) -> str:
+    """Return the hex SHA-256 digest of one file."""
+    hasher = hashlib.sha256()
+    with Path(path).open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1 << 20), b""):
+            hasher.update(chunk)
+    return hasher.hexdigest()
+
+
+def integrity_ok(path: Path, policy: Mapping[str, str] | None = None) -> bool:
+    """Verify one overlay file against the configured digest policy.
+
+    Checking is opt-in per file: a policy only constrains the paths it
+    names, so operators can pin the critical overlays without hashing the
+    whole catalogue. Both the literal and the resolved path are matched.
+    A configured file that is missing or mismatched fails closed, and the
+    reason is logged at warning level so a poisoned overlay is never
+    silently used.
+
+    Args:
+        path: Overlay file about to be read.
+        policy: Digest mapping override; loaded from configuration when
+            omitted.
+
+    Returns:
+        True when the file is unconstrained or matches its digest.
+    """
+    rules = checksum_policy() if policy is None else dict(policy)
+    if not rules:
+        return True
+    candidate = Path(path)
+    expected = rules.get(str(candidate))
+    if expected is None:
+        try:
+            expected = rules.get(str(candidate.resolve()))
+        except OSError:
+            expected = None
+    if expected is None:
+        return True
+    try:
+        actual = sha256_file(candidate)
+    except OSError as exc:
+        log.warning("overlay integrity: cannot read %s (%s); skipping it", candidate, exc)
+        return False
+    if actual != expected:
+        log.warning(
+            "overlay integrity: %s does not match the configured SHA-256; skipping it",
+            candidate,
+        )
+        return False
+    return True
 
 
 def corpus_campaign_dirs(child: str) -> list[Path]:
@@ -68,10 +140,9 @@ def corpus_campaign_dirs(child: str) -> list[Path]:
     """
     try:
         from modules.reference_corpus import reference_root
-
-        root = reference_root()
-    except Exception:
+    except ImportError:
         return []
+    root = reference_root()
     if not root:
         return []
     base = Path(root) / "derived" / "campaigns"

@@ -222,16 +222,23 @@ profiles:
     reference_corpus:
       enabled: true
       root: ''
+      salt_path: ''
       calibration_weight: 0.25
       prior_weight: 0.3
       lessons_in_prompt: false
       batch_prompt_chars: 96000
       pseudonymize: true
+    overlays:
+      addon_dirs: []
+      playbook_dirs: []
+      verb_manifest_files: []
+      checksums: {}
     chains:
       extra_dirs: []
     local_llm:
       slots: 1
       prompt_chars: 12000
+      min_prompt_chars: 2000
       local_only: false
     decoy:
       mode: page

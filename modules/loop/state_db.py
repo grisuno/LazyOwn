@@ -8,6 +8,7 @@ gitignored like every other campaign artefact.
 
 from __future__ import annotations
 
+import os
 import sqlite3
 import threading
 from pathlib import Path
@@ -19,8 +20,19 @@ _BUSY_TIMEOUT_SEC = 10.0
 _local = threading.local()
 
 
+ENV_LOOP_DB = "LAZYOWN_LOOP_DB"
+
+
 def default_db_path() -> Path:
-    """Return the default loop state database path under sessions."""
+    """Return the loop state database path.
+
+    Returns:
+        ``LAZYOWN_LOOP_DB`` when exported (isolated benchmark runs), else
+        the shared file under sessions.
+    """
+    raw = str(os.environ.get(ENV_LOOP_DB, "") or "").strip()
+    if raw:
+        return Path(raw).expanduser()
     return BASE_DIR / DB_DIRNAME / DB_FILENAME
 
 

@@ -698,8 +698,8 @@ def api_archives_restore():
         path = _archive_path(str(_body().get("path", "") or ""))
         new_task = TaskArchive().restore(str(path))
         return jsonify({"task_id": new_task}), 201
-    except ValueError as exc:
-        return jsonify({"error": str(exc)}), 400
+    except ValueError:
+        return jsonify({"error": "invalid archive path"}), 400
     except Exception as exc:
         _log.warning("restore failed: %s", exc)
         return jsonify({"error": "restore failed"}), 500
@@ -763,8 +763,8 @@ def api_prompts_set():
             result = prompt_store.set_wrapup(agent, str(data.get("family", "per_run") or "per_run"), str(data.get("text", "") or ""))
         else:
             result = prompt_store.set_override(agent, str(data.get("text", "") or ""))
-    except ValueError as exc:
-        return jsonify({"error": str(exc)}), 400
+    except ValueError:
+        return jsonify({"error": "invalid prompt payload"}), 400
     return jsonify(result), 200
 
 

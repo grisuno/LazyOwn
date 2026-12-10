@@ -345,3 +345,137 @@ manifests:
     keywords: [atomic_exploit]
     needs_target: true
     idempotent: false
+
+  entra_attack:
+    version: 1
+    title: Entra ID identity attack surface
+    phase: exploit
+    description: Enumerate and exercise Entra ID paths (device code, consent, service principal, managed identity).
+    mitre: [T1078.004, T1528]
+    keywords: [entra, identity, oauth, token, consent, tenant]
+    needs_target: false
+    cost: {tokens: 150, seconds: 120, toolcalls: 1}
+    noise: {weight: 0.6, why: "identity sign-ins and Graph activity are centrally logged.", sigma: [LAZ-018]}
+    effects:
+      - {fact: fact, name: identity_surface}
+    idempotent: false
+
+  k8s_attack:
+    version: 1
+    title: Kubernetes attack surface
+    phase: lateral
+    description: Enumerate RBAC, steal service-account tokens and test pod escape paths.
+    mitre: [T1610, T1611, T1552.007]
+    keywords: [kubernetes, k8s, rbac, pod, token, kubelet]
+    needs_target: true
+    cost: {tokens: 200, seconds: 180, toolcalls: 1}
+    noise: {weight: 0.6, why: "API server and kubelet audit events.", sigma: [LAZ-020]}
+    preconditions:
+      - {fact: service_open, host: "{target}", port: "6443", service: kubernetes}
+    effects:
+      - {fact: fact, host: "{target}", name: k8s_surface}
+    idempotent: false
+
+  adcs_esc:
+    version: 1
+    title: AD CS ESC vulnerability sweep
+    phase: privesc
+    description: Enumerate certificate templates and attempt ESC abuse paths.
+    mitre: [T1649]
+    keywords: [adcs, certipy, esc1, esc8, certificate]
+    needs_target: true
+    cost: {tokens: 180, seconds: 180, toolcalls: 1}
+    noise: {weight: 0.8, why: "certificate requests are logged by the CA.", sigma: [LAZ-021]}
+    preconditions:
+      - {fact: host_known, host: "{target}"}
+    effects:
+      - {fact: fact, host: "{target}", name: adcs_surface}
+    idempotent: true
+
+  adcs_request:
+    version: 1
+    title: AD CS certificate request
+    phase: privesc
+    description: Request a certificate from a vulnerable template for authentication.
+    mitre: [T1649]
+    keywords: [adcs, request, certificate, template]
+    needs_target: true
+    cost: {tokens: 120, seconds: 120, toolcalls: 1}
+    noise: {weight: 0.8, why: "a certificate issuance event is recorded.", sigma: [LAZ-021]}
+    preconditions:
+      - {fact: host_known, host: "{target}"}
+    effects:
+      - {fact: artifact, host: "{target}", kind: certificate}
+    idempotent: false
+
+  delegation_attack:
+    version: 1
+    title: Kerberos delegation abuse
+    phase: lateral
+    description: Enumerate and exercise unconstrained, constrained or RBCD delegation.
+    mitre: [T1558, T1134]
+    keywords: [delegation, rbcd, kerberos, ticket]
+    needs_target: true
+    cost: {tokens: 150, seconds: 120, toolcalls: 1}
+    noise: {weight: 0.7, why: "service ticket requests stand out in KDC logs."}
+    preconditions:
+      - {fact: host_known, host: "{target}"}
+    effects:
+      - {fact: fact, host: "{target}", name: delegation_path}
+    idempotent: false
+
+  dacl_abuse:
+    version: 1
+    title: ACL abuse path
+    phase: privesc
+    description: Find writable ACEs on AD objects and exercise them.
+    mitre: [T1222.001, T1098]
+    keywords: [acl, dacl, ace, writable, genericall]
+    needs_target: true
+    cost: {tokens: 150, seconds: 120, toolcalls: 1}
+    noise: {weight: 0.7, why: "directory writes are audited on domain objects."}
+    preconditions:
+      - {fact: host_known, host: "{target}"}
+    effects:
+      - {fact: fact, host: "{target}", name: acl_path}
+    idempotent: false
+
+  kerberoast:
+    version: 1
+    title: Kerberoasting
+    phase: credential
+    description: Request service tickets for SPN accounts and extract crackable hashes.
+    mitre: [T1558.003]
+    keywords: [kerberoast, spn, ticket, hash]
+    needs_target: true
+    cost: {tokens: 100, seconds: 90, toolcalls: 1}
+    noise: {weight: 0.8, why: "4769 events with RC4 encryption.", sigma: [LAZ-003]}
+    preconditions:
+      - {fact: host_known, host: "{target}"}
+    effects:
+      - {fact: credentials, host: "{target}", kind: kerberoast}
+    idempotent: true
+
+  cross_cloud:
+    version: 1
+    title: Cross-cloud trust pivot
+    phase: lateral
+    description: Exercise federation and token-exchange paths between cloud providers.
+    mitre: [T1078.004]
+    keywords: [federation, oidc, saml, pivot, cloud]
+    needs_target: false
+    cost: {tokens: 150, seconds: 120, toolcalls: 1}
+    noise: {weight: 0.6, why: "federated sign-ins are logged by the identity provider.", sigma: [LAZ-018]}
+    idempotent: false
+
+  saas_enum:
+    version: 1
+    title: SaaS tenant enumeration
+    phase: enum
+    description: Enumerate SaaS tenants, applications and exposed services.
+    mitre: [T1595, T1087.004]
+    keywords: [saas, tenant, app, identity, enum]
+    needs_target: false
+    cost: {tokens: 80, seconds: 60, toolcalls: 1}
+    noise: {weight: 0.3, why: "read-only directory queries."}
+    idempotent: true

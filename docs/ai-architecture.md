@@ -47,6 +47,16 @@ credential access (LSASS, SAM, DCSync), lateral movement (PsExec, WMI, evil-winr
 
 Probability aggregation: `P(detect) = 1 - ∏(1 - P_i)` across all triggered rules.
 
+Optional calibration: `DetectionOracle(calibration=..., calibration_weight=w)`
+blends each rule's base probability with an empirically observed rate.
+`DetectionFeed` persists Beta-smoothed rates from `detection_feedback.jsonl`
+(v2 rows carry `rule_ids`, `observed` and `technique`). Calibration is inert
+until a calibration file exists and the reference-corpus feature is enabled;
+disabling that feature fully disables the blend, and a feedback file that
+yields no rule observations never overwrites an existing calibration. With
+logs-only evidence the corpus yields relative rates, not absolute
+probabilities.
+
 ### Purple Team Closed Loop — `modules/auto_purple.py`
 
 Automated red-vs-blue measurement loop that executes offensive actions, queries LazyOwnBT for detection, and feeds results back to the Detection Oracle for calibration.

@@ -47,6 +47,7 @@ _PURPLE_DIR = _SESSIONS_DIR
 _DATASET_FILE = _PURPLE_DIR / "purple_dataset.csv"
 _AUDIT_FILE = _PURPLE_DIR / "purple_audit.jsonl"
 _FEEDBACK_FILE = _SESSIONS_DIR / "detection_feedback.jsonl"
+FEEDBACK_RECALIBRATE_EVERY = 10
 _SCORE_FILE = _PURPLE_DIR / "purple_score.json"
 _REPORT_FILE = _PURPLE_DIR / "purple_report.json"
 _BT_LOG_FILE = _PURPLE_DIR / "purple_bt_output.log"
@@ -425,6 +426,7 @@ class PurpleTeamLoop(IPurpleLoop, IPurpleEvaluator):
         self._auto_feedback = auto_feedback
         self._session_id = session_id or datetime.now().strftime("%Y%m%d_%H%M%S")
         self._results: list[PurpleResult] = []
+        self._feedback_since_calibration = 0
 
         _PURPLE_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -704,12 +706,30 @@ class PurpleTeamLoop(IPurpleLoop, IPurpleEvaluator):
     def _write_feedback(self, result: PurpleResult) -> None:
         """Write detection feedback for oracle calibration.
 
-        Format matches detection_feed.py expectations:
-            {"rule_id": ..., "detected": bool, "actual": bool}
+        Emits the v2 contract (``rule_ids``, ``observed``, ``predicted``,
+        ``technique``) while keeping the legacy ``rule_id``/``detected``/
+        ``actual`` fields so older readers keep working.
         """
         oracle_said_detected = result.oracle_prediction >= 0.5
+        rule_ids: list[str] = []
+        technique = ""
+        try:
+            from modules.detection_oracle import get_oracle
+
+            oracle = get_oracle()
+            assessment = oracle.assess(result.command, result.args, result.category)
+            rule_ids = list(assessment.triggered_rules)
+            technique = oracle.technique_for_rules(rule_ids)
+        except Exception:
+            rule_ids = []
         fb = {
-            "rule_id": f"PURPLE-{result.category}",
+            "schema": 2,
+            "rule_id": rule_ids[0] if rule_ids else f"PURPLE-{result.category}",
+            "rule_ids": rule_ids,
+            "technique": technique,
+            "sensor_class": result.category,
+            "observed": result.actually_detected,
+            "predicted": oracle_said_detected,
             "detected": result.actually_detected,
             "actual": oracle_said_detected,
             "prediction": result.oracle_prediction,
@@ -720,6 +740,18 @@ class PurpleTeamLoop(IPurpleLoop, IPurpleEvaluator):
         }
         with open(_FEEDBACK_FILE, "a") as f:
             f.write(json.dumps(fb) + "\n")
+        self._feedback_since_calibration += 1
+        if self._feedback_since_calibration < FEEDBACK_RECALIBRATE_EVERY:
+            return
+        self._feedback_since_calibration = 0
+        try:
+            from modules.detection_feed import get_feed
+            from modules.detection_oracle import reset_oracle
+
+            get_feed().adjust_from_feedback(_FEEDBACK_FILE)
+            reset_oracle()
+        except Exception:
+            pass
 
     def _load_audit(self) -> list[PurpleResult]:
         """Load results from JSONL audit file."""

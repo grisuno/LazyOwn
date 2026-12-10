@@ -77,6 +77,8 @@ stages:
     enabled: true
     label: Pre-execution OPSEC noise gating (allow/warn/confirm/block)
     fires_when: before every executed command, alongside detection_oracle
+    params:
+      use_oracle_prior: false
   defense_validate:
     enabled: true
     label: Detection rule replay over attack and control logs
@@ -167,6 +169,11 @@ profiles:
       step_delay_sec: 0.5
       scan_reuse_sec: 21600
       target_concurrency: 3
+      spray_guard_enabled: false
+      spray_max_attempts: 20
+      spray_window_sec: 900
+      spray_throttle_sleep_sec: 2
+      detection_budget: 0
     budget:
       max_rounds: 10
       max_toolcalls: 200
@@ -212,6 +219,20 @@ profiles:
       enabled: true
       max_messages: 6
       cross_task_only: true
+    reference_corpus:
+      enabled: true
+      root: ''
+      calibration_weight: 0.25
+      prior_weight: 0.3
+      lessons_in_prompt: false
+      batch_prompt_chars: 96000
+      pseudonymize: true
+    chains:
+      extra_dirs: []
+    local_llm:
+      slots: 1
+      prompt_chars: 12000
+      local_only: false
     decoy:
       mode: page
       operator_allowlist: 127.0.0.1
@@ -353,6 +374,70 @@ profiles:
       max_rounds: 15
       max_toolcalls: 300
       max_findings: 80
+  reference-bench:
+    description: Offline policy benchmark over recorded command outputs; no network,
+      no proxy, no C2 and no operator intercepts.
+    extends: gym
+    limits:
+      rounds: 8
+      workers: 1
+      worker_parallel_cap: 1
+      heartbeat_sec: 600
+      max_worker_steps: 6
+      step_delay_sec: 0
+    budget:
+      max_rounds: 8
+      max_toolcalls: 200
+      max_findings: 50
+    pacing:
+      enabled: false
+      round_sleep_sec: 0
+    stages:
+      enrich:
+        enabled: false
+      scheduler:
+        enabled: false
+      traffic_ingest:
+        enabled: false
+      retest:
+        enabled: false
+      reporter:
+        enabled: false
+      intel_sync:
+        enabled: false
+      notify:
+        enabled: false
+      archive:
+        enabled: false
+      report:
+        enabled: false
+      ai_bus:
+        enabled: false
+    sinks:
+      world_model: false
+      killchain: false
+      intel_graph: false
+      attack_graph: false
+      c2_surfaces: false
+      campaign_db: false
+      objectives: false
+      event_bus: false
+      report: false
+      findings: false
+      loop_state: false
+  local-first:
+    description: Local-model-only chain for reproducible offline analysis; cloud
+      legs are filtered out of the pool.
+    extends: default
+    local_llm:
+      slots: 1
+      prompt_chars: 12000
+      local_only: true
+  offline-only:
+    description: No network LLM backend; jobs fall back to deterministic output.
+    extends: local-first
+    local_llm:
+      local_only: true
   purple:
     description: Purple-team engagement with defense validation, closed-loop rule
       tuning and hunt verification.

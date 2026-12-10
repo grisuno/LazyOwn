@@ -252,8 +252,15 @@ class WorkerExecutionMixin:
 
         Automation verbs run through the shell and their tooling was
         already gated by the registry, so only raw bash probes are
-        preflighted here.
+        preflighted here. A recorded replay has no host tooling to check.
         """
+        try:
+            from modules.replay_harness import replay_active
+
+            if replay_active():
+                return ""
+        except Exception:
+            pass
         try:
             from modules.auto_registry import is_routable_command, missing_binary
 

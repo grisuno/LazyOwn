@@ -280,6 +280,69 @@ _SIGMA_RULES: list[SigmaRule] = [
         keywords=("process hollow", "inject", "shellcode", "virtualalloc", "writeprocessmemory"),
         category_tags=("payload", "exploit"),
     ),
+    SigmaRule(
+        rule_id="LAZ-018",
+        name="Cloud Identity Token and Role Abuse",
+        log_source="cloud/identity",
+        mitre_technique="T1078.004",
+        base_probability=0.70,
+        keywords=("service principal", "managed identity", "role assignment", "oauth", "consent", "sign-in"),
+        category_tags=("intrusion", "privesc"),
+    ),
+    SigmaRule(
+        rule_id="LAZ-019",
+        name="Cloud Control Plane Remote Execution",
+        log_source="cloud/control-plane",
+        mitre_technique="T1059",
+        base_probability=0.75,
+        keywords=("run command", "run-command", "vmruncommand", "key vault", "sas token", "storage account key"),
+        category_tags=("lateral", "exploit"),
+    ),
+    SigmaRule(
+        rule_id="LAZ-020",
+        name="Container Audit Exec and Privileged Workload",
+        log_source="cloud/kubernetes",
+        mitre_technique="T1610",
+        base_probability=0.65,
+        keywords=("kubectl exec", "privileged pod", "service account token", "kubelet", "etcd", "pod escape"),
+        category_tags=("lateral", "privesc"),
+    ),
+    SigmaRule(
+        rule_id="LAZ-021",
+        name="Certificate Services Abuse",
+        log_source="windows/security",
+        mitre_technique="T1649",
+        base_probability=0.80,
+        keywords=("certipy", "esc1", "esc8", "certificate template", "request_certificate", "adcs"),
+        category_tags=("privesc", "credential"),
+    ),
+    SigmaRule(
+        rule_id="LAZ-022",
+        name="Directory Replication and NTDS Copy",
+        log_source="windows/security",
+        mitre_technique="T1003.003",
+        base_probability=0.90,
+        keywords=("drsuapi", "dcsync", "ntdsutil", "shadow copy", "vssadmin", "ntds.dit"),
+        category_tags=("credential",),
+    ),
+    SigmaRule(
+        rule_id="LAZ-023",
+        name="Application Layer Egress and C2 Channel",
+        log_source="network/firewall",
+        mitre_technique="T1071",
+        base_probability=0.55,
+        keywords=("egress", "proxy", "beacon", "dns tunnel", "http/tls", "c2 channel"),
+        category_tags=("c2", "intrusion"),
+    ),
+    SigmaRule(
+        rule_id="LAZ-024",
+        name="Firewall or Egress Control Tampering",
+        log_source="windows/security",
+        mitre_technique="T1562.004",
+        base_probability=0.70,
+        keywords=("iptables -f", "ufw disable", "firewall-cmd", "netsh advfirewall", "set-mppreference"),
+        category_tags=("payload", "evasion"),
+    ),
 ]
 
 # ---------------------------------------------------------------------------
@@ -369,9 +432,17 @@ class DetectionOracle(IDetectionOracle):
     6. Fall back to _CATEGORY_BASE_PROBABILITY when no rules matched.
     """
 
-    def __init__(self, rules: list[SigmaRule] | None = None, feed: DetectionFeed | None = None) -> None:
+    def __init__(
+        self,
+        rules: list[SigmaRule] | None = None,
+        feed: DetectionFeed | None = None,
+        calibration: dict[str, float] | None = None,
+        calibration_weight: float = 0.0,
+    ) -> None:
         self._rules: list[SigmaRule] = rules if rules is not None else _SIGMA_RULES
         self._feed = feed
+        self._calibration: dict[str, float] = dict(calibration or {})
+        self._calibration_weight = max(0.0, min(1.0, float(calibration_weight or 0.0)))
 
     def refresh(self) -> int:
         """Update rules from the detection feed (if available).
@@ -403,8 +474,25 @@ class DetectionOracle(IDetectionOracle):
             log.info("DetectionOracle: %d rules added from feed", len(new_rules))
 
         self._feed.adjust_from_feedback()
+        if self._calibration_weight > 0:
+            self._calibration = self._feed.calibration()
 
         return len(new_rules)
+
+    def technique_for_rules(self, rule_ids: Sequence[str]) -> str:
+        """Return the first technique bound to any of the given rule ids.
+
+        Args:
+            rule_ids: Rule identifiers to resolve.
+
+        Returns:
+            Technique id, or an empty string when none match.
+        """
+        wanted = {str(rule_id) for rule_id in rule_ids}
+        for rule in self._rules:
+            if rule.rule_id in wanted:
+                return rule.mitre_technique
+        return ""
 
     # IDetectionOracle --------------------------------------------------------
 
@@ -488,16 +576,22 @@ class DetectionOracle(IDetectionOracle):
                 matched.append(rule)
         return matched
 
-    @staticmethod
-    def _effective_probability(rule: SigmaRule, action_category: str) -> float:
+    def _effective_probability(self, rule: SigmaRule, action_category: str) -> float:
         """
         Return the effective probability for a matched rule.
-        Applies a 10% boost when the action category also matches the rule's
-        category_tags, reflecting higher confidence when both signals align.
+
+        The base probability is blended with the locally calibrated rate
+        when a weight is configured; the 10% category boost then applies
+        to the blended value.
         """
+        probability = rule.base_probability
+        calibrated = self._calibration.get(rule.rule_id)
+        if calibrated is not None and self._calibration_weight > 0:
+            weight = self._calibration_weight
+            probability = (1.0 - weight) * probability + weight * float(calibrated)
         if action_category in rule.category_tags:
-            return min(1.0, rule.base_probability * 1.10)
-        return rule.base_probability
+            return min(1.0, probability * 1.10)
+        return probability
 
     def _aggregate_probability(
         self,
@@ -550,12 +644,52 @@ class DetectionOracle(IDetectionOracle):
 _default_oracle: DetectionOracle | None = None
 
 
+def _configured_calibration() -> tuple[dict[str, float], float]:
+    """Return the persisted calibration and its configured weight.
+
+    Calibration is an opt-in of the reference-corpus feature: it is applied
+    only when that feature is enabled and a non-zero weight is configured,
+    so disabling the corpus fully disables the blend.
+    """
+    try:
+        from modules import orchestrator_config
+
+        settings = orchestrator_config.reference_corpus_config()
+    except Exception:
+        return {}, 0.0
+    if not settings.get("enabled", True):
+        return {}, 0.0
+    try:
+        weight = float(settings.get("calibration_weight", 0.0) or 0.0)
+    except (TypeError, ValueError):
+        weight = 0.0
+    if weight <= 0:
+        return {}, 0.0
+    try:
+        from modules.detection_feed import get_feed
+
+        return get_feed().calibration(), weight
+    except Exception:
+        return {}, weight
+
+
 def get_oracle() -> DetectionOracle:
     """Return (or create) the module-level singleton DetectionOracle."""
     global _default_oracle
     if _default_oracle is None:
-        _default_oracle = DetectionOracle()
+        calibration, weight = _configured_calibration()
+        _default_oracle = DetectionOracle(calibration=calibration, calibration_weight=weight)
     return _default_oracle
+
+
+def reset_oracle(oracle: DetectionOracle | None = None) -> None:
+    """Replace the singleton so the next call reloads calibration.
+
+    Args:
+        oracle: Replacement instance, or None to rebuild lazily.
+    """
+    global _default_oracle
+    _default_oracle = oracle
 
 
 # ---------------------------------------------------------------------------

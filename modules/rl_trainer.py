@@ -59,6 +59,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import random
 import threading
 import time
@@ -73,6 +74,26 @@ _BASE_DIR = Path(__file__).resolve().parent.parent
 _SESSIONS_DIR = _BASE_DIR / "sessions"
 _QVAL_FILE = _SESSIONS_DIR / "expert_qvalues.json"
 _EPS_FILE = _SESSIONS_DIR / "rl_epsilon.json"
+
+
+def qvalues_path() -> Path:
+    """Return the Q-table path, honouring a per-run override.
+
+    Returns:
+        ``LAZYOWN_RL_QVALUES`` when exported, else the session default.
+    """
+    raw = str(os.environ.get("LAZYOWN_RL_QVALUES", "") or "").strip()
+    return Path(raw).expanduser() if raw else _QVAL_FILE
+
+
+def epsilon_path() -> Path:
+    """Return the epsilon state path, honouring a per-run override.
+
+    Returns:
+        ``LAZYOWN_RL_EPSILON`` when exported, else the session default.
+    """
+    raw = str(os.environ.get("LAZYOWN_RL_EPSILON", "") or "").strip()
+    return Path(raw).expanduser() if raw else _EPS_FILE
 
 
 # ---------------------------------------------------------------------------
@@ -155,23 +176,59 @@ class QValueStore:
 
     def __init__(
         self,
-        path: Path = _QVAL_FILE,
+        path: Path | None = None,
         optimistic_init: float = 1.0,
     ) -> None:
-        self._path = path
+        self._path = Path(path) if path is not None else qvalues_path()
         self._lock = threading.RLock()
         self._optimistic = optimistic_init
         self._q: dict[str, dict[str, float]] = {}  # state_key → {expert_id → q_value}
+        self._seeds: dict[str, dict[str, str]] = {}
+        self._seed_path = self._path.with_name(f"{self._path.stem}_seeds.json")
         self._path.parent.mkdir(parents=True, exist_ok=True)
         self._load()
+        self._load_seeds()
 
     def get(self, state: str, action: str) -> float:
         with self._lock:
             return self._q.get(state, {}).get(action, self._optimistic)
 
+    def has(self, state: str, action: str) -> bool:
+        """Return True when the cell has an explicit stored value."""
+        with self._lock:
+            return action in self._q.get(state, {})
+
+    def seed(self, state: str, action: str, value: float, source: str = "prior") -> bool:
+        """Initialise an absent cell from a prior and record provenance.
+
+        Args:
+            state: State key.
+            action: Action key.
+            value: Initial Q-value.
+            source: Provenance tag.
+
+        Returns:
+            True when the cell was absent and got seeded.
+        """
+        with self._lock:
+            if action in self._q.get(state, {}):
+                return False
+            self._q.setdefault(state, {})[action] = float(value)
+            self._seeds.setdefault(state, {})[action] = str(source)
+            self._persist()
+            self._save_seeds()
+            return True
+
+    def seeds(self) -> dict[str, dict[str, str]]:
+        """Return a copy of the seeding provenance."""
+        with self._lock:
+            return {state: dict(actions) for state, actions in self._seeds.items()}
+
     def set(self, state: str, action: str, value: float) -> None:
         with self._lock:
             self._q.setdefault(state, {})[action] = value
+            if self._seeds.get(state, {}).pop(action, None) is not None:
+                self._save_seeds()
 
     def max_q(self, state: str, candidates: Sequence[str]) -> float:
         """Return max Q(state, a) over the given candidate actions."""
@@ -206,6 +263,28 @@ class QValueStore:
         except Exception as exc:
             log.warning("QValueStore._load: %s", exc)
 
+    def _load_seeds(self) -> None:
+        """Load seeding provenance, ignoring a corrupt sidecar."""
+        if not self._seed_path.exists():
+            return
+        try:
+            data = json.loads(self._seed_path.read_text(encoding="utf-8"))
+        except Exception:
+            return
+        if isinstance(data, dict):
+            self._seeds = {
+                str(state): {str(action): str(source) for action, source in actions.items()}
+                for state, actions in data.items()
+                if isinstance(actions, dict)
+            }
+
+    def _save_seeds(self) -> None:
+        """Persist seeding provenance next to the Q-table."""
+        try:
+            self._seed_path.write_text(json.dumps(self._seeds, indent=2), encoding="utf-8")
+        except Exception as exc:
+            log.warning("QValueStore._save_seeds: %s", exc)
+
 
 # ---------------------------------------------------------------------------
 # Epsilon tracker  (Single Responsibility: exploration rate management)
@@ -220,12 +299,12 @@ class EpsilonTracker:
         start: float,
         minimum: float,
         decay: float,
-        path: Path = _EPS_FILE,
+        path: Path | None = None,
     ) -> None:
         self._epsilon = start
         self._minimum = minimum
         self._decay = decay
-        self._path = path
+        self._path = Path(path) if path is not None else epsilon_path()
         self._path.parent.mkdir(parents=True, exist_ok=True)
         self._load()
 
@@ -394,6 +473,20 @@ class RLTrainer:
         """Return {expert_id: q_value} for diagnostics."""
         return {a: self._q.get(state, a) for a in candidates}
 
+    def seed_prior(self, state: str, action: str, value: float, source: str = "prior") -> bool:
+        """Seed one absent Q-cell from a prior.
+
+        Args:
+            state: State key.
+            action: Action key.
+            value: Initial Q-value.
+            source: Provenance tag.
+
+        Returns:
+            True when the cell was absent and got seeded.
+        """
+        return self._q.seed(state, action, value, source=source)
+
     def save(self) -> None:
         """Persist Q-table to disk."""
         self._q.save()
@@ -430,6 +523,17 @@ def get_trainer(config: RLConfig | None = None) -> RLTrainer:
             if _default_trainer is None:
                 _default_trainer = RLTrainer(config=config)
     return _default_trainer
+
+
+def reset_trainer(trainer: RLTrainer | None = None) -> None:
+    """Replace the singleton so the next call re-resolves its paths.
+
+    Args:
+        trainer: Replacement instance, or None to rebuild lazily.
+    """
+    global _default_trainer
+    with _trainer_lock:
+        _default_trainer = trainer
 
 
 # ---------------------------------------------------------------------------

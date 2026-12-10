@@ -11,7 +11,10 @@ dependency) degrades to a no-op instead of breaking the loop.
 
 from __future__ import annotations
 
+import logging
 import threading
+
+_log = logging.getLogger(__name__)
 
 STREAM_KINDS = frozenset({"tool", "result", "llm", "agent-turn", "agent-tool", "hb"})
 HIVE_KINDS = frozenset({"finding", "verdict", "round", "finish", "task", "sync", "settle", "block"})
@@ -76,19 +79,19 @@ def seed_planner_priors() -> int:
             seed_qvalues,
         )
         from modules.rl_trainer import get_trainer
-
-        priors = load_tool_class_priors()
-        if not priors:
-            return 0
-        raw_weight = orchestrator_config.reference_corpus_config().get("prior_weight", DEFAULT_PRIOR_WEIGHT)
-        weight = DEFAULT_PRIOR_WEIGHT if raw_weight is None else float(raw_weight)
-        trainer = get_trainer()
-        seeded = seed_qvalues(trainer, priors, weight=weight)
-        if seeded:
-            trainer.save()
-        return seeded
-    except Exception:
+    except ImportError as exc:
+        _log.warning("planner prior seeding skipped, dependency unavailable: %s", exc)
         return 0
+    priors = load_tool_class_priors()
+    if not priors:
+        return 0
+    raw_weight = orchestrator_config.reference_corpus_config().get("prior_weight", DEFAULT_PRIOR_WEIGHT)
+    weight = DEFAULT_PRIOR_WEIGHT if raw_weight is None else float(raw_weight)
+    trainer = get_trainer()
+    seeded = seed_qvalues(trainer, priors, weight=weight)
+    if seeded:
+        trainer.save()
+    return seeded
 
 
 def reset_singletons(*keys: str) -> None:
@@ -202,17 +205,21 @@ def assess_opsec(command: str, rhost: str = "", oracle_prior: float = 0.0) -> di
     try:
         from core.config import load_payload
         from modules.opsec_scorer import OpsecContext, OpsecScorerV2
-
-        payload = load_payload()
-        sleep = payload.get("sleep") or payload.get("sleep_start")
-        prior = float(oracle_prior or 0.0) if _oracle_prior_enabled() else 0.0
-        context = OpsecContext(
-            rhost=str(rhost),
-            evasion_active=bool(sleep and int(sleep) > 0),
-            oracle_prior=max(0.0, min(1.0, prior)),
-        )
+    except ImportError as exc:
+        _log.warning("OPSEC assessment unavailable, dependency missing: %s", exc)
+        return None
+    payload = load_payload()
+    sleep = payload.get("sleep") or payload.get("sleep_start")
+    prior = float(oracle_prior or 0.0) if _oracle_prior_enabled() else 0.0
+    context = OpsecContext(
+        rhost=str(rhost),
+        evasion_active=bool(sleep and int(sleep) > 0),
+        oracle_prior=max(0.0, min(1.0, prior)),
+    )
+    try:
         score = OpsecScorerV2(context=context).assess(str(command))
-    except Exception:
+    except Exception as exc:
+        _log.warning("OPSEC assessment failed for %s: %s", str(command)[:50], exc)
         return None
     return {
         "gate": score.gate_action.name.lower(),

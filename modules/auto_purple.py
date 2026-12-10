@@ -715,13 +715,13 @@ class PurpleTeamLoop(IPurpleLoop, IPurpleEvaluator):
         technique = ""
         try:
             from modules.detection_oracle import get_oracle
-
+        except ImportError:
+            get_oracle = None
+        if get_oracle is not None:
             oracle = get_oracle()
             assessment = oracle.assess(result.command, result.args, result.category)
             rule_ids = list(assessment.triggered_rules)
             technique = oracle.technique_for_rules(rule_ids)
-        except Exception:
-            rule_ids = []
         fb = {
             "schema": 2,
             "rule_id": rule_ids[0] if rule_ids else f"PURPLE-{result.category}",

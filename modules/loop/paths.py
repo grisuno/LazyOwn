@@ -123,7 +123,7 @@ def store_dir_override(path: str | Path):
         from modules import lazy_loop as loop_module
 
         previous_loop = loop_module.STORE_DIR
-    except Exception:
+    except ImportError:
         loop_module = None
     previous = STORE_DIR
     STORE_DIR = resolved

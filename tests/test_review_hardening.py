@@ -30,6 +30,29 @@ def test_replay_flag_crosses_worker_threads():
     assert replay_harness.replay_active() is False
 
 
+def test_replay_scope_is_per_task():
+    assert replay_harness.replay_active("task-a") is False
+    with replay_harness.replay_mode("task-a"):
+        assert replay_harness.replay_active("task-a") is True
+        assert replay_harness.replay_active("task-b") is False
+        assert replay_harness.replay_active() is True
+    assert replay_harness.replay_active("task-a") is False
+    assert replay_harness.replay_active() is False
+
+
+def test_replay_scope_is_visible_from_worker_threads():
+    seen: list[tuple[bool, bool]] = []
+    with replay_harness.replay_mode("task-a"):
+        worker = threading.Thread(
+            target=lambda: seen.append(
+                (replay_harness.replay_active("task-a"), replay_harness.replay_active("task-b"))
+            )
+        )
+        worker.start()
+        worker.join()
+    assert seen == [(True, False)]
+
+
 def test_replay_flag_is_depth_counted():
     with replay_harness.replay_mode():
         with replay_harness.replay_mode():
@@ -52,7 +75,7 @@ def test_spray_guard_reads_opt_in(monkeypatch):
     assert lazy_runner._spray_guard_enabled() is True
 
 
-def _build_executor(monkeypatch, guard_on: bool):
+def _build_executor(monkeypatch, guard_on: bool, audit=None):
     import utils
     from modules import auto_registry, lazy_runner
 
@@ -61,7 +84,9 @@ def _build_executor(monkeypatch, guard_on: bool):
     monkeypatch.setattr(auto_registry, "is_routable_command", lambda _text: False)
     monkeypatch.setattr(auto_registry, "execute_streaming", lambda text, on_output=None, timeout_sec=None: "dispatched")
     monkeypatch.setattr(auto_registry, "execute_shell_verb", lambda *a, **k: "dispatched")
-    return lazy_runner.build_executor(None, lazy_runner.LoopRunConfig(), lambda _s: None, {"flag": False})
+    return lazy_runner.build_executor(
+        None, lazy_runner.LoopRunConfig(), lambda _s: None, {"flag": False}, audit=audit
+    )
 
 
 def test_executor_does_not_throttle_spray_commands_when_guard_off(monkeypatch):
@@ -81,6 +106,30 @@ def test_executor_throttles_when_guard_opted_in(monkeypatch):
         assert executor("hydra -l admin -P rockyou.txt 10.0.0.5").startswith("execution failed: spray rate limited")
     finally:
         lazy_runner.configure_spray_limiter(None)
+
+
+def test_spray_throttle_is_written_to_audit(monkeypatch):
+    from modules import lazy_runner
+    from modules.loop_guardrails import SprayBurstLimiter
+
+    events: list[tuple] = []
+
+    class Audit:
+        def record_command(self, command, outcome, duration):
+            events.append(("command", outcome))
+
+        def blocked(self, source, reason, command="", worker="", intent=0):
+            events.append(("blocked", source, command))
+
+    lazy_runner.configure_spray_limiter(SprayBurstLimiter(max_attempts=1, window_sec=60))
+    try:
+        executor = _build_executor(monkeypatch, guard_on=True, audit=Audit())
+        assert executor("hydra -l admin -P rockyou.txt 10.0.0.5") == "dispatched"
+        assert executor("hydra -l admin -P rockyou.txt 10.0.0.5").startswith("execution failed: spray rate limited")
+    finally:
+        lazy_runner.configure_spray_limiter(None)
+    blocked = [event for event in events if event[0] == "blocked"]
+    assert blocked and blocked[0][1] == "spray_guard"
 
 
 def test_feed_empty_feedback_keeps_existing_calibration(tmp_path):
@@ -110,6 +159,21 @@ def test_feed_merges_new_rule_into_existing_calibration(tmp_path):
     calibration = feed.calibration()
     assert calibration["LAZ-001"] == pytest.approx(2 / 3, abs=1e-4)
     assert calibration["LAZ-009"] == pytest.approx(0.5)
+
+
+def test_feed_corpus_calibration_keeps_empirical_provenance(tmp_path):
+    feed = DetectionFeed(cache_dir=tmp_path / "cache")
+    feedback = tmp_path / "feedback.jsonl"
+    feedback.write_text(json.dumps({"rule_id": "LAZ-001", "detected": True}) + "\n", encoding="utf-8")
+    assert feed.adjust_from_feedback(feedback) == 1
+    feed.write_calibration({"LAZ-001": 0.2, "LAZ-009": 0.5})
+    calibration = feed.calibration()
+    assert calibration["LAZ-001"] == pytest.approx(2 / 3, abs=1e-4)
+    assert calibration["LAZ-009"] == pytest.approx(0.5)
+    records = feed._load_rule_records()
+    assert records["LAZ-001"]["samples"] == 1
+    assert records["LAZ-001"]["corpus_probability"] == pytest.approx(0.2)
+    assert records["LAZ-009"]["source"] == "corpus"
 
 
 def test_feed_tolerates_non_utf8_feedback(tmp_path):
@@ -310,3 +374,11 @@ def test_deliver_windows_beacon_uses_checkin_after_wait(tmp_path, monkeypatch):
 
     assert result == "beacon_late"
     assert calls == ["agent"]
+
+
+def test_replay_scope_cleared_after_exception():
+    with pytest.raises(RuntimeError):
+        with replay_harness.replay_mode("task-a"):
+            raise RuntimeError("boom")
+    assert replay_harness.replay_active("task-a") is False
+    assert replay_harness.replay_active() is False

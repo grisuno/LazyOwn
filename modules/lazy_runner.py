@@ -476,6 +476,11 @@ def build_executor(
                 _spray_observe(command, outcome)
             else:
                 outcome = note
+                if audit is not None:
+                    try:
+                        audit.blocked("spray_guard", note, command=command)
+                    except Exception:
+                        pass
         if audit is not None:
             try:
                 audit.record_command(command, outcome, time.monotonic() - started)
@@ -521,7 +526,7 @@ def _spray_limiter():
                 from modules.orchestrator_config import limits
 
                 settings = limits()
-            except Exception:
+            except ImportError:
                 settings = {}
             max_attempts = settings.get("spray_max_attempts", DEFAULT_SPRAY_MAX_ATTEMPTS)
             window_sec = settings.get("spray_window_sec", DEFAULT_SPRAY_WINDOW_SEC)
@@ -555,20 +560,18 @@ def _spray_guard(command: str) -> tuple[bool, str]:
     """
     try:
         from modules.loop_guardrails import is_spray_command
-
-        if not is_spray_command(command):
-            return True, ""
-        limiter = _spray_limiter()
-        key = limiter.key_for(command)
-        decision, wait = limiter.check(key)
-        if decision == "deny":
-            return False, "execution failed: spray blocked after account lockout"
-        if decision == "throttle":
-            return False, f"execution failed: spray rate limited ({wait}s window)"
-        limiter.record(key)
+    except ImportError:
         return True, ""
-    except Exception:
+    if not is_spray_command(command):
         return True, ""
+    limiter = _spray_limiter()
+    key = limiter.key_for(command)
+    decision, wait = limiter.check_and_record(key)
+    if decision == "deny":
+        return False, "execution failed: spray blocked after account lockout"
+    if decision == "throttle":
+        return False, f"execution failed: spray rate limited ({wait}s window)"
+    return True, ""
 
 
 def _spray_observe(command: str, output: str) -> None:
@@ -581,15 +584,14 @@ def _spray_observe(command: str, output: str) -> None:
     try:
         from modules.failure_verdict import FailureClass, classify_failure
         from modules.loop_guardrails import is_spray_command
-
-        if not is_spray_command(command):
-            return
-        verdict = classify_failure(command, output)
-        if verdict.failure_class == FailureClass.LOCKOUT:
-            limiter = _spray_limiter()
-            limiter.note_lockout(limiter.key_for(command))
-    except Exception:
+    except ImportError:
         return
+    if not is_spray_command(command):
+        return
+    verdict = classify_failure(command, output)
+    if verdict.failure_class == FailureClass.LOCKOUT:
+        limiter = _spray_limiter()
+        limiter.note_lockout(limiter.key_for(command))
 
 
 def _wrap_replay_executor(executor, audit):
@@ -667,8 +669,8 @@ def _prepare_engine(engine, shell, config: LoopRunConfig, params: dict) -> None:
         from modules.loop_ai_bridge import seed_planner_priors
 
         seed_planner_priors()
-    except Exception:
-        pass
+    except Exception as exc:
+        print_warn(f"planner prior seeding skipped: {exc}")
 
 
 def _start_proxy(engine, params: dict) -> None:

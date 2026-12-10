@@ -34,9 +34,11 @@ def load_verb_map(path: Path | str) -> dict[str, str]:
     """
     try:
         import yaml
-
+    except ImportError:
+        return {}
+    try:
         data = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
-    except Exception:
+    except (OSError, yaml.YAMLError):
         return {}
     entries = data.get("verbs", data) if isinstance(data, dict) else {}
     mapping: dict[str, str] = {}

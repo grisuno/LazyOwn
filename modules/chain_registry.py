@@ -53,16 +53,16 @@ def chain_dirs() -> list[Path]:
     extras: list[str] = [item for item in raw_env.split(os.pathsep) if item.strip()] if raw_env else []
     try:
         from modules import orchestrator_config
-
+    except ImportError:
+        orchestrator_config = None
+    if orchestrator_config is not None:
         extras.extend(orchestrator_config.chains_config().get("extra_dirs") or [])
-    except Exception:
-        pass
     try:
         from modules.external_assets import corpus_campaign_dirs
-
+    except ImportError:
+        corpus_campaign_dirs = None
+    if corpus_campaign_dirs is not None:
         extras.extend(str(path) for path in corpus_campaign_dirs("chains"))
-    except Exception:
-        pass
     seen = {str(CHAINS_DIR)}
     for raw in extras:
         candidate = Path(str(raw)).expanduser()
@@ -120,6 +120,34 @@ _MAX_EVIDENCE_PATH_CHARS = 512
 _SHELL_METACHARS = re.compile(r"[;&|<>()`$\\]")
 _SHELL_METACHARS_REASON = "declare variable in raw_vars to interpolate it verbatim, or shell-quote the value in YAML"
 _MAX_SKIP_MAX_AGE = 365 * 86400
+
+
+def _overlay_integrity_policy() -> dict[str, str]:
+    """Return the configured overlay digest policy once per scan.
+
+    Resolving the policy is a config read; a scan must resolve it once and
+    pass it to :func:`_overlay_integrity_ok` per file instead of re-reading
+    configuration for every chain.
+    """
+    try:
+        from modules.external_assets import checksum_policy
+    except ImportError:
+        return {}
+    return checksum_policy()
+
+
+def _overlay_integrity_ok(path: Path, policy: dict[str, str]) -> bool:
+    """Return False when a chain file fails the configured digest policy.
+
+    Chain files execute shell lines, so a poisoned overlay is the highest
+    consequence supply-chain risk in the corpus. With no policy configured
+    every file passes, preserving default behaviour.
+    """
+    if not policy:
+        return True
+    from modules.external_assets import integrity_ok
+
+    return integrity_ok(path, policy)
 
 
 def skip_pending(path: str, max_age: int, now: float | None = None) -> str | None:
@@ -740,10 +768,13 @@ def load_all(chains_dir: Path | str | Sequence[Path | str] | None = None) -> dic
         raise RuntimeError(_YAML_REQUIRED)
     directories = _resolve_dirs(chains_dir)
     raw: dict[str, dict[str, Any]] = {}
+    policy = _overlay_integrity_policy()
     for directory in directories:
         if not directory.exists():
             continue
         for path in sorted(directory.glob("*.yaml")):
+            if not _overlay_integrity_ok(path, policy):
+                continue
             try:
                 if path.stat().st_size > _MAX_YAML_BYTES:
                     log.warning("Skipping oversized chain file: %s", path)
@@ -937,7 +968,10 @@ def _scan_dir(directory: Path, directories: list[Path]) -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
     if not directory.exists():
         return rows
+    policy = _overlay_integrity_policy()
     for path in sorted(directory.glob("*.yaml")):
+        if not _overlay_integrity_ok(path, policy):
+            continue
         try:
             if path.stat().st_size > _MAX_YAML_BYTES:
                 rows.append(

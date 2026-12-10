@@ -199,6 +199,27 @@ MUTATIONS = {
         "new": "            except Exception as exc:\n                raise",
         "tests": ["tests/test_loop_planner_contract.py"],
     },
+    "salt_inside_corpus_tree": {
+        "file": "modules/reference_corpus/normalization.py",
+        "description": "Keep the salt inside the corpus tree that gets exported",
+        "old": "    path = salt_path(root)",
+        "new": "    path = Path(root) / \"labels\" / \"salt.txt\"",
+        "tests": ["tests/test_reference_corpus.py"],
+    },
+    "capability_test_path_traversal_allowed": {
+        "file": "modules/capability_manifest.py",
+        "description": "Accept test paths that escape the repository",
+        "old": "        return [f\"test path escapes the repository: {test_path}\"]",
+        "new": "        return []",
+        "tests": ["tests/test_capability_manifest.py"],
+    },
+    "capability_duplicate_ids_allowed": {
+        "file": "modules/capability_manifest.py",
+        "description": "Let two addons claim the same capability id",
+        "old": "        if capability_id and count > 1:",
+        "new": "        if False:",
+        "tests": ["tests/test_capability_manifest.py"],
+    },
     "addon_trigger_dedup_disabled": {
         "file": "modules/auto_registry.py",
         "description": "List overlay addons twice when they shadow a shipped name",

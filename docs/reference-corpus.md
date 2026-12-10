@@ -17,6 +17,10 @@ committed, bundled or redistributed.
   address taken from it, and do not execute tools shipped inside it.
 - Derived events keep a `raw_ref` pointer instead of raw payloads, mask
   credential-shaped values and pseudonymise host names by default.
+- External overlays (addons, playbooks, verb manifests, chains, fallback and
+  prior overlays) are read from the heavy-asset root. `orchestrator.overlays.checksums`
+  optionally pins their SHA-256: a configured file that does not match is skipped
+  with a warning, never loaded.
 
 ## Layout
 
@@ -105,3 +109,7 @@ With logs only, the corpus supports relative alert rates and coverage gaps,
 not an absolute detection probability. Absolute posteriors require per-step
 labels; until those exist, calibration weight is capped and documented as
 weak evidence.
+
+Calibration is also one-way at the oracle: a corpus rate may raise a rule's
+detection estimate but never lower it. A low rate is absence of evidence under
+weak labels, not proof that an action became stealthier.

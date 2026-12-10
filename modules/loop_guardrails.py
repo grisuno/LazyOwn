@@ -960,6 +960,35 @@ class SprayBurstLimiter:
         with self._lock:
             self._events.setdefault(key, deque()).append(moment)
 
+    def check_and_record(self, key: str, now: float | None = None) -> tuple[str, int]:
+        """Atomically decide and reserve one attempt.
+
+        ``check`` followed by ``record`` is two separate critical sections:
+        two threads can both observe ``allow`` and both execute before
+        either reservation lands. This variant reserves the attempt inside
+        the same lock as the decision, so the cap can never be exceeded.
+
+        Args:
+            key: Bucket key.
+            now: Clock override.
+
+        Returns:
+            ``allow``, ``throttle`` (with seconds until the oldest attempt
+            expires) or ``deny`` after a lockout. Only an ``allow``
+            reserves an attempt.
+        """
+        moment = time.monotonic() if now is None else float(now)
+        with self._lock:
+            if key in self._locked:
+                return "deny", 0
+            stamps = self._events.setdefault(key, deque())
+            self._prune(stamps, moment)
+            if len(stamps) >= self._max:
+                wait = max(1, int(math.ceil(self._window - (moment - stamps[0]))))
+                return "throttle", wait
+            stamps.append(moment)
+            return "allow", 0
+
     def note_lockout(self, key: str) -> None:
         """Block a bucket permanently after an account-lockout observation."""
         with self._lock:

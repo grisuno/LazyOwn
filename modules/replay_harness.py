@@ -32,7 +32,9 @@ _LOWER_IS_BETTER = frozenset(
         "commands",
         "commands_failed",
         "intents_exhausted",
+        "intents_total",
         "mean_detection_prob",
+        "rounds",
         "tokens_estimated",
         "duration_sec",
         "replay_misses",
@@ -44,6 +46,7 @@ _SPACE_RE = re.compile(r"\s+")
 SAFE_OUTPUT_CHARS = 65536
 _JACCARD_MIN = 0.6
 _REPLAY_DEPTH = 0
+_REPLAY_TASKS: dict[str, int] = {}
 _REPLAY_LOCK = threading.Lock()
 SAFE_FUZZY_VERBS = frozenset(
     {
@@ -74,33 +77,62 @@ SAFE_FUZZY_VERBS = frozenset(
 
 
 @contextlib.contextmanager
-def replay_mode():
-    """Mark the process as running a recorded-output benchmark.
+def replay_mode(task_id: str = ""):
+    """Mark a recorded-output benchmark as running.
 
     Gates that would otherwise reject commands because the real host,
     privilege or tool is absent consult :func:`replay_active`. The loop fans
     its work across worker threads, and threads do not inherit a
-    :class:`contextvars.ContextVar`, so the flag is process-wide (depth
-    counted) instead: a benchmark owns the whole process for its run, and a
-    nested scope stays active until the outermost one exits.
+    :class:`contextvars.ContextVar`, so the flag lives in process memory
+    (depth counted) instead.
+
+    When ``task_id`` is given only that task is served from the recording,
+    so a benchmark can run beside live work in the same process without
+    handing its scope/sudo/CIDR bypass to unrelated tasks. Without a task
+    id the flag stays process-wide for callers that own the whole process.
+
+    Args:
+        task_id: Task the recording belongs to; empty for process-wide.
 
     Yields:
         None.
     """
     global _REPLAY_DEPTH
+    key = str(task_id or "")
     with _REPLAY_LOCK:
-        _REPLAY_DEPTH += 1
+        if key:
+            _REPLAY_TASKS[key] = _REPLAY_TASKS.get(key, 0) + 1
+        else:
+            _REPLAY_DEPTH += 1
     try:
         yield
     finally:
         with _REPLAY_LOCK:
-            _REPLAY_DEPTH = max(0, _REPLAY_DEPTH - 1)
+            if key:
+                remaining = _REPLAY_TASKS.get(key, 1) - 1
+                if remaining <= 0:
+                    _REPLAY_TASKS.pop(key, None)
+                else:
+                    _REPLAY_TASKS[key] = remaining
+            else:
+                _REPLAY_DEPTH = max(0, _REPLAY_DEPTH - 1)
 
 
-def replay_active() -> bool:
-    """Return True while a recorded-output benchmark is running."""
+def replay_active(task_id: str | None = None) -> bool:
+    """Return True while a recorded-output benchmark is running.
+
+    Args:
+        task_id: When given, only that task's replay scope counts; when
+            omitted any active replay (task-scoped or process-wide) does.
+
+    Returns:
+        True when replay mode covers the requested scope.
+    """
     with _REPLAY_LOCK:
-        return _REPLAY_DEPTH > 0
+        if task_id is None:
+            return _REPLAY_DEPTH > 0 or bool(_REPLAY_TASKS)
+        key = str(task_id or "")
+        return _REPLAY_DEPTH > 0 or (bool(key) and key in _REPLAY_TASKS)
 
 
 @contextlib.contextmanager
@@ -145,6 +177,8 @@ class ReplayMetrics:
         replay_hits: Recorded commands served.
         replay_misses: Commands without a recording.
         duration_sec: Wall-clock span of the audit trail.
+        status: Terminal run status from the audit trail, empty when the
+            run did not record one.
     """
 
     task: str = ""
@@ -163,6 +197,7 @@ class ReplayMetrics:
     replay_hits: int = 0
     replay_misses: int = 0
     duration_sec: float = 0.0
+    status: str = ""
     schema: str = SCHEMA_METRICS
 
     def to_dict(self) -> dict[str, Any]:
@@ -185,6 +220,7 @@ class ReplayMetrics:
             "replay_hits": self.replay_hits,
             "replay_misses": self.replay_misses,
             "duration_sec": round(self.duration_sec, 3),
+            "status": self.status,
         }
 
 
@@ -312,6 +348,7 @@ def collect_metrics(
     metrics.coverage_pct = float(verdict.get("coverage_pct", 0.0) or 0.0)
     metrics.findings_confirmed = int(verdict.get("confirmed", 0) or 0)
     metrics.rounds = int(run_end.get("rounds", 0) or 0)
+    metrics.status = str(run_end.get("status", "") or "")
     metrics.intents_total, metrics.intents_exhausted, metrics.decision_quality_mean = _graph_metrics(
         _read_graph(task_id, store_dir)
     )
@@ -322,6 +359,23 @@ def collect_metrics(
         metrics.replay_hits = int(replay_stats.get("hits", 0) or 0)
         metrics.replay_misses = int(replay_stats.get("misses", 0) or 0)
     return metrics
+
+
+_SUCCESS_STATUSES = frozenset({"done", "completed", "success", "succeeded", "goal_met"})
+
+
+def _run_succeeded(run: Mapping[str, Any]) -> bool:
+    """Return True when the run's own record says it succeeded.
+
+    A lower-is-better metric (rounds, intents, commands) only counts as an
+    improvement for a run that actually succeeded; otherwise giving up
+    early would look like optimisation. Legacy metrics documents carry no
+    status, so there the weakest admissible signal is a dispatched command.
+    """
+    status = str(run.get("status", "") or "").strip().lower()
+    if status:
+        return status in _SUCCESS_STATUSES
+    return int(run.get("commands", 0) or 0) > 0
 
 
 def compare(run: Mapping[str, Any], reference: Mapping[str, Any]) -> dict[str, Any]:
@@ -338,6 +392,7 @@ def compare(run: Mapping[str, Any], reference: Mapping[str, Any]) -> dict[str, A
     rows: dict[str, Any] = {}
     improved: list[str] = []
     regressed: list[str] = []
+    succeeded = _run_succeeded(run)
     for key, current in run.items():
         if key in ("schema", "task", "opsec") or not isinstance(current, (int, float)):
             continue
@@ -348,6 +403,8 @@ def compare(run: Mapping[str, Any], reference: Mapping[str, Any]) -> dict[str, A
         ratio = float(current) / float(baseline) if baseline else 0.0
         better = delta < 0 if key in _LOWER_IS_BETTER else delta > 0
         if delta == 0:
+            better = None
+        elif better and key in _LOWER_IS_BETTER and not succeeded:
             better = None
         rows[key] = {
             "run": current,

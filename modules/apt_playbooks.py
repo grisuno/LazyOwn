@@ -183,14 +183,19 @@ class AptPlaybookEngine:
         self._load_all()
 
     def _load_all(self) -> None:
+        integrity_ok = None
+        policy: dict[str, str] = {}
         try:
-            from modules.external_assets import playbook_dirs
+            from modules.external_assets import checksum_policy, integrity_ok, playbook_dirs
 
             directories = playbook_dirs(self.playbook_dir)
-        except Exception:
+            policy = checksum_policy()
+        except ImportError:
             directories = [Path(self.playbook_dir)]
         for directory in directories:
             for path in sorted(glob.glob(os.path.join(str(directory), "apt_*.yaml"))):
+                if integrity_ok is not None and not integrity_ok(Path(path), policy):
+                    continue
                 try:
                     with open(path, "r") as f:
                         data = yaml.safe_load(f)

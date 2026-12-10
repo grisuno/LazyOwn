@@ -391,10 +391,11 @@ def manifests(path: Path | str | None = None) -> dict[str, VerbManifest]:
         loaded: dict[str, VerbManifest] = {}
         if merged_mode:
             try:
-                from modules.external_assets import verb_manifest_files
+                from modules.external_assets import checksum_policy, integrity_ok, verb_manifest_files
 
-                files = verb_manifest_files()
-            except Exception:
+                policy = checksum_policy()
+                files = [path for path in verb_manifest_files() if integrity_ok(path, policy)]
+            except ImportError:
                 files = [chosen]
             for extra in reversed(files[1:]):
                 loaded.update(_load_document(extra))

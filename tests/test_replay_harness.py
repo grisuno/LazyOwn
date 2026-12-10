@@ -99,6 +99,20 @@ def test_compare_improvement_direction():
     assert set(result["improved"]) == {"commands", "decision_quality_mean", "tokens_estimated"}
 
 
+def test_compare_rounds_and_intents_are_lower_is_better():
+    run = {"commands": 5, "rounds": 3, "intents_total": 4}
+    reference = {"commands": 8, "rounds": 8, "intents_total": 9}
+    result = replay_harness.compare(run, reference)
+    assert result["rows"]["rounds"]["better"] is True
+    assert result["rows"]["intents_total"]["better"] is True
+
+
+def test_compare_does_not_reward_a_noop_run():
+    result = replay_harness.compare({"commands": 0, "rounds": 0}, {"commands": 10, "rounds": 5})
+    assert result["improved"] == []
+    assert result["rows"]["rounds"]["better"] is None
+
+
 def test_compare_regression():
     result = replay_harness.compare({"commands": 12}, {"commands": 10})
     assert result["rows"]["commands"]["better"] is False
@@ -235,15 +249,20 @@ def test_audit_dir_override_restores(tmp_path):
     assert loop_audit.AUDIT_DIR == original
 
 
-def test_worker_gating_replay_bypass():
+def test_worker_gating_replay_bypass_is_task_scoped():
     from modules.loop.worker_gating import WorkerGatingMixin
 
     class Probe(WorkerGatingMixin):
-        pass
+        task_id = "task-probe"
 
-    assert Probe._replay_active() is False
+    probe = Probe()
+    assert probe._replay_active() is False
+    with replay_harness.replay_mode("task-probe"):
+        assert probe._replay_active() is True
+    with replay_harness.replay_mode("other-task"):
+        assert probe._replay_active() is False
     with replay_harness.replay_mode():
-        assert Probe._replay_active() is True
+        assert probe._replay_active() is True
 
 
 def test_benchmark_profile_disables_network_stages():
@@ -286,3 +305,17 @@ def test_harness_has_no_process_imports():
             if node.module.split(".")[0] in {"subprocess"}:
                 banned.add(node.module)
     assert not banned
+
+
+def test_compare_does_not_reward_a_failed_run():
+    run = {"status": "failed", "commands": 1, "rounds": 0, "intents_total": 0}
+    reference = {"status": "done", "commands": 20, "rounds": 8, "intents_total": 9}
+    result = replay_harness.compare(run, reference)
+    assert result["improved"] == []
+
+
+def test_compare_rewards_a_successful_cheaper_run():
+    run = {"status": "done", "commands": 5, "rounds": 3}
+    reference = {"status": "done", "commands": 10, "rounds": 8}
+    result = replay_harness.compare(run, reference)
+    assert set(result["improved"]) == {"commands", "rounds"}

@@ -9,9 +9,13 @@ ordering. With no prior files the module is a no-op.
 from __future__ import annotations
 
 import json
+import logging
+import math
 from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
+
+_log = logging.getLogger(__name__)
 
 DECISION_TASK_TYPE = "decision_quality"
 DECISION_PHASE = "engage"
@@ -19,8 +23,29 @@ PRIOR_SOURCE = "prior"
 OPTIMISTIC_BASE = 1.0
 DEFAULT_PRIOR_WEIGHT = 0.3
 DEFAULT_CROWN_LIMIT = 5
+HOST_NODE_PREFIX = "host:"
 _PRIOR_MIDPOINT = 0.5
 _PRIOR_SPAN = 2.0
+
+
+def host_key_variants(host: str) -> tuple[str, ...]:
+    """Return every key form a host may carry in a prior file.
+
+    Graph nodes are stored as ``host:<id>`` while operators and engagement
+    code speak bare host names, so a lookup must tolerate both spellings.
+
+    Args:
+        host: Bare host, ``host:``-prefixed node, or empty.
+
+    Returns:
+        Distinct non-empty spellings, most specific first.
+    """
+    text = str(host or "").strip()
+    if not text:
+        return ()
+    bare = text[len(HOST_NODE_PREFIX):] if text.startswith(HOST_NODE_PREFIX) else text
+    variants = (text, bare, f"{HOST_NODE_PREFIX}{bare}")
+    return tuple(dict.fromkeys(variant for variant in variants if variant))
 
 
 def _root(root: Path | str | None = None) -> Path | None:
@@ -28,9 +53,12 @@ def _root(root: Path | str | None = None) -> Path | None:
         return Path(root)
     try:
         from modules.reference_corpus import reference_root
-
+    except ImportError:
+        return None
+    try:
         return reference_root()
-    except Exception:
+    except Exception as exc:
+        _log.warning("prior root unavailable: %s", exc)
         return None
 
 
@@ -85,9 +113,14 @@ def load_crown_jewels(root: Path | str | None = None) -> dict[str, float]:
         for key, value in entries.items():
             raw = value.get("score", 0.0) if isinstance(value, Mapping) else value
             try:
-                scores[str(key)] = max(0.0, min(1.0, float(raw)))
+                number = float(raw)
             except (TypeError, ValueError):
+                _log.warning("crown-jewel prior %r is not numeric; ignored", str(key))
                 continue
+            if not math.isfinite(number):
+                _log.warning("crown-jewel prior %r is not finite; ignored", str(key))
+                continue
+            scores[str(key)] = max(0.0, min(1.0, number))
     return scores
 
 
@@ -116,26 +149,36 @@ def seed_qvalues(trainer: Any, priors: Mapping[str, float], weight: float = DEFA
         try:
             if trainer.seed_prior(state, tool_class, round(value, 4), source=PRIOR_SOURCE):
                 seeded += 1
-        except Exception:
-            continue
+        except Exception as exc:
+            _log.warning("prior seed rejected for %s: %s", tool_class, exc)
     return seeded
 
 
 def crown_jewel_bonus(host: str, priors: Mapping[str, float] | None = None) -> float:
     """Return the bounded centrality bonus for one host.
 
+    The prior file may key hosts with the graph's ``host:`` prefix while
+    callers hold bare host names (or the opposite), so every spelling is
+    tried before giving up.
+
     Args:
-        host: Host identifier as recorded in the prior file.
+        host: Host identifier in either spelling.
         priors: Crown-jewel scores; loaded from the corpus when omitted.
 
     Returns:
         Score in [0, 1], zero when unknown.
     """
     scores = priors if priors is not None else load_crown_jewels()
-    try:
-        return max(0.0, min(1.0, float(scores.get(str(host), 0.0))))
-    except (TypeError, ValueError):
-        return 0.0
+    best = 0.0
+    for variant in host_key_variants(host):
+        try:
+            value = float(scores.get(variant, 0.0))
+        except (TypeError, ValueError):
+            continue
+        if not math.isfinite(value):
+            continue
+        best = max(best, max(0.0, min(1.0, value)))
+    return best
 
 
 def rank_pivots(candidates: Iterable[Mapping[str, Any]], priors: Mapping[str, float] | None = None) -> list[dict]:
@@ -178,5 +221,19 @@ def crown_jewels_context(limit: int = DEFAULT_CROWN_LIMIT, priors: Mapping[str, 
     scores = priors if priors is not None else load_crown_jewels()
     if not scores:
         return ""
-    top = sorted(scores.items(), key=lambda kv: -kv[1])[: max(1, int(limit))]
+    collapsed: dict[str, float] = {}
+    for host, score in scores.items():
+        try:
+            value = float(score)
+        except (TypeError, ValueError):
+            continue
+        if not math.isfinite(value):
+            continue
+        bare = str(host)
+        if bare.startswith(HOST_NODE_PREFIX):
+            bare = bare[len(HOST_NODE_PREFIX):]
+        collapsed[bare] = max(collapsed.get(bare, 0.0), value)
+    if not collapsed:
+        return ""
+    top = sorted(collapsed.items(), key=lambda kv: -kv[1])[: max(1, int(limit))]
     return "Crown jewels (prior): " + ", ".join(f"{host}({score:.2f})" for host, score in top)

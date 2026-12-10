@@ -194,6 +194,14 @@ FALLBACK_OVERLAYS: dict[str, Any] = {
     "verb_manifest_files": [],
 }
 
+FALLBACK_CAPABILITIES: dict[str, Any] = {
+    "enabled": True,
+    "require_declaration": False,
+    "matrix_path": "",
+    "extra_permissions": [],
+    "extra_evidence": [],
+}
+
 FALLBACK_REFERENCE_CORPUS: dict[str, Any] = {
     "enabled": True,
     "root": "",
@@ -432,6 +440,7 @@ def _fallback_profile() -> dict[str, Any]:
         "playbook": "rocke",
         "sinks": dict(FALLBACK_SINKS),
         "reference_corpus": dict(FALLBACK_REFERENCE_CORPUS),
+        "capabilities": copy.deepcopy(FALLBACK_CAPABILITIES),
         "chains": dict(FALLBACK_CHAINS),
         "local_llm": dict(FALLBACK_LOCAL_LLM),
         "overlays": copy.deepcopy(FALLBACK_OVERLAYS),
@@ -1082,6 +1091,30 @@ def reference_corpus_config() -> dict[str, Any]:
         merged["batch_prompt_chars"] = max(_MIN_PROMPT_CHARS, int(merged.get("batch_prompt_chars", 0) or 0))
     except (TypeError, ValueError):
         merged["batch_prompt_chars"] = FALLBACK_REFERENCE_CORPUS["batch_prompt_chars"]
+    return merged
+
+
+def capabilities_config() -> dict[str, Any]:
+    """Return resolved capability-proof settings.
+
+    Precedence: module fallback < YAML profile ``capabilities`` < payload
+    ``orchestrator.capabilities``.
+
+    Returns:
+        Mapping with ``enabled``, ``require_declaration``, ``matrix_path``,
+        ``extra_permissions`` and ``extra_evidence``.
+    """
+    merged = dict(FALLBACK_CAPABILITIES)
+    merged.update(profile_config().get("capabilities") or {})
+    merged.update(_section().get("capabilities") or {})
+    merged["enabled"] = bool(merged.get("enabled", True))
+    merged["require_declaration"] = bool(merged.get("require_declaration", False))
+    merged["matrix_path"] = str(merged.get("matrix_path", "") or "").strip()
+    for key in ("extra_permissions", "extra_evidence"):
+        raw = merged.get(key) or []
+        if isinstance(raw, str):
+            raw = [item for item in raw.replace(",", " ").split() if item]
+        merged[key] = [str(item).strip() for item in raw if str(item or "").strip()]
     return merged
 
 

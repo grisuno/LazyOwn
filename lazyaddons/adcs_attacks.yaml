@@ -36,3 +36,17 @@ params:
   description: Vulnerable template name
   type: string
   required: false
+
+capability:
+  id: ad.certificate_services_abuse
+  permissions: [active_directory, ldap, kerberos, credential_use, network_egress]
+  platforms: [windows]
+  dependencies: [binary:certipy, service:ldap, service:kerberos]
+  evidence: [certificates, users, acls, credentials, hashes, shell]
+  tests: [tests/test_capability_manifest.py]
+  scope:
+    requires_target: true
+    touches_network: true
+    destructive: false
+    privileged: true
+    requires_credentials: true

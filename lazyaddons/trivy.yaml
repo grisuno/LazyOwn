@@ -40,3 +40,17 @@ tool:
     --exit-code 0
     {trivy_target}
 category: 02. Scanning & Enumeration
+
+capability:
+  id: recon.vulnerability_scan
+  permissions: [local_exec, file_read]
+  platforms: [linux, windows, macos, containers]
+  dependencies: [binary:trivy]
+  evidence: [vulnerabilities, findings, files]
+  tests: [tests/test_capability_manifest.py]
+  scope:
+    requires_target: false
+    touches_network: false
+    destructive: false
+    privileged: false
+    requires_credentials: false

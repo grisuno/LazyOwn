@@ -233,6 +233,12 @@ profiles:
       playbook_dirs: []
       verb_manifest_files: []
       checksums: {}
+    capabilities:
+      enabled: true
+      require_declaration: false
+      matrix_path: ''
+      extra_permissions: []
+      extra_evidence: []
     chains:
       extra_dirs: []
     local_llm:

@@ -1,0 +1,197 @@
+"""Mutation runner for the reference-corpus and review-hardening contracts.
+
+Targets the modules introduced or repaired during the corpus review:
+cloud asset extraction, replay-bypass propagation, ingestion collision
+avoidance, detection calibration safety, overlay selection, profile
+merge, OPSEC forwarding, spray gating and the store-dir override.
+
+Each mutant is scoped to the test file that pins its behaviour, so a
+surviving mutant means that test is not sharp enough to detect the
+regression.
+"""
+
+from __future__ import annotations
+
+import subprocess
+import sys
+from pathlib import Path
+
+MUTATIONS = {
+    "cloud_classifies_dc_as_workstation": {
+        "file": "modules/reference_cloud.py",
+        "description": "Map the domain-controller prefix to workstation",
+        "old": '("dc", "domain_controller"),',
+        "new": '("dc", "workstation"),',
+        "tests": ["tests/test_reference_cloud.py"],
+    },
+    "cloud_domain_controller_score_halved": {
+        "file": "modules/reference_cloud.py",
+        "description": "Halve the domain-controller crown-jewel score",
+        "old": '"domain_controller": 1.0,',
+        "new": '"domain_controller": 0.5,',
+        "tests": ["tests/test_reference_cloud.py"],
+    },
+    "cloud_network_allow_misread": {
+        "file": "modules/reference_cloud.py",
+        "description": "Count deny rules as allow-inbound",
+        "old": ').lower() == "allow":',
+        "new": ').lower() == "deny":',
+        "tests": ["tests/test_reference_cloud.py"],
+    },
+    "replay_flag_never_false": {
+        "file": "modules/replay_harness.py",
+        "description": "Treat the replay depth as always active",
+        "old": "        return _REPLAY_DEPTH > 0",
+        "new": "        return _REPLAY_DEPTH >= 0",
+        "tests": ["tests/test_review_hardening.py"],
+    },
+    "secrets_treat_nmap_service_ports_as_password": {
+        "file": "modules/reference_corpus.py",
+        "description": "Drop the port-tool guard so nmap service ports are redacted",
+        "old": '        if token == "-p" and port_tool:\n            continue\n',
+        "new": "",
+        "tests": ["tests/test_reference_corpus.py"],
+    },
+    "ingest_drops_path_digest": {
+        "file": "modules/reference_corpus.py",
+        "description": "Drop the per-file path digest so same-named sources collide",
+        "old": '    return f"{stem}_{digest}"',
+        "new": "    return stem",
+        "tests": ["tests/test_review_hardening.py"],
+    },
+    "feed_calibration_discards_existing": {
+        "file": "modules/detection_feed.py",
+        "description": "Overwrite calibration instead of merging the existing rules",
+        "old": "        merged = self._load_rule_records()",
+        "new": "        merged = {}",
+        "tests": ["tests/test_review_hardening.py"],
+    },
+    "oracle_calibration_ignores_disabled": {
+        "file": "modules/detection_oracle.py",
+        "description": "Apply calibration even when the corpus feature is disabled",
+        "old": '    if not settings.get("enabled", True):\n        return {}, 0.0',
+        "new": "    if False:\n        return {}, 0.0",
+        "tests": ["tests/test_review_hardening.py"],
+    },
+    "scan_all_keeps_disabled_primary": {
+        "file": "modules/chain_registry.py",
+        "description": "Never replace a disabled primary row with an enabled overlay",
+        "old": "            elif priority > selected[name][0]:",
+        "new": "            elif False:",
+        "tests": ["tests/test_chain_overlay_dirs.py"],
+    },
+    "profile_merge_replaces_sections": {
+        "file": "modules/orchestrator_config.py",
+        "description": "Replace instead of shallow-merging a child mapping section",
+        "old": "        if isinstance(value, dict) and isinstance(merged.get(key), dict):",
+        "new": "        if False:",
+        "tests": ["tests/test_review_hardening.py"],
+    },
+    "telemetry_opsec_drops_prior": {
+        "file": "modules/mediation/telemetry_mediator.py",
+        "description": "Drop oracle_prior before forwarding to the scorer",
+        "old": "            return assess_opsec(command, rhost=rhost, oracle_prior=oracle_prior)",
+        "new": "            return assess_opsec(command, rhost=rhost)",
+        "tests": ["tests/test_review_hardening.py"],
+    },
+    "verb_manifest_cache_key_collapses": {
+        "file": "modules/verb_manifest.py",
+        "description": "Use the same cache key for merged and explicit modes",
+        "old": '    cache_key: object = ("merged", chosen) if merged_mode else chosen',
+        "new": "    cache_key: object = chosen",
+        "tests": ["tests/test_review_hardening.py"],
+    },
+    "verb_catalog_drops_overlay_only_dirs": {
+        "file": "modules/verb_catalog.py",
+        "description": "Ignore overlay dirs when no primary dir is configured",
+        "old": "    directories = list(config.extra_addons_dirs)",
+        "new": "    directories: list = []",
+        "tests": ["tests/test_review_hardening.py"],
+    },
+    "spray_guard_always_on": {
+        "file": "modules/lazy_runner.py",
+        "description": "Apply the spray cap regardless of the opt-in flag",
+        "old": "        if not guard_on:",
+        "new": "        if False:",
+        "tests": ["tests/test_review_hardening.py"],
+    },
+    "store_override_skips_loop_binding": {
+        "file": "modules/loop/paths.py",
+        "description": "Rebind only the leaf module, not modules.lazy_loop",
+        "old": "        loop_module.STORE_DIR = resolved",
+        "new": "        pass",
+        "tests": ["tests/test_review_hardening.py"],
+    },
+    "addon_trigger_dedup_disabled": {
+        "file": "modules/auto_registry.py",
+        "description": "List overlay addons twice when they shadow a shipped name",
+        "old": "            if key in seen_names:\n                continue",
+        "new": "            if False:\n                continue",
+        "tests": ["tests/test_review_hardening.py"],
+    },
+}
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
+
+def _run_tests(targets: list[str]) -> bool:
+    result = subprocess.run(
+        [sys.executable, "-m", "pytest", *targets, "-x", "-q", "-p", "no:cacheprovider", "--no-header"],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        timeout=600,
+    )
+    return result.returncode == 0
+
+
+def main() -> int:
+    """Run the baseline, every mutant and restore the sources."""
+    print("=" * 62)
+    print("Mutation Testing - Reference Corpus / Review Hardening")
+    print("=" * 62)
+    baseline_files: set[str] = set()
+    for info in MUTATIONS.values():
+        baseline_files.update(info["tests"])
+    originals: dict[str, str] = {}
+    try:
+        print("\n[1] Baseline (no mutation)...")
+        if not _run_tests(sorted(baseline_files)):
+            print("  FAIL: Baseline tests do not pass.")
+            return 1
+        print("  PASS: Baseline green.")
+        killed = survived = skipped = 0
+        for name, info in MUTATIONS.items():
+            print(f"\n[2] Mutation: {name}")
+            print(f"    {info['description']}")
+            path = REPO_ROOT / info["file"]
+            content = originals.get(info["file"]) or path.read_text(encoding="utf-8")
+            originals.setdefault(info["file"], content)
+            if info["old"] not in content:
+                print("    SKIP: target text not found")
+                skipped += 1
+                continue
+            path.write_text(content.replace(info["old"], info["new"], 1), encoding="utf-8")
+            try:
+                passed = _run_tests(info["tests"])
+            finally:
+                path.write_text(content, encoding="utf-8")
+            if passed:
+                print("    SURVIVED: mutant NOT detected.")
+                survived += 1
+            else:
+                print("    KILLED: mutant detected by the tests.")
+                killed += 1
+        print("\n" + "=" * 62)
+        print(f"Results: {killed} killed, {survived} survived, {skipped} skipped")
+        print("ALL MUTANTS KILLED." if survived == 0 else f"WARNING: {survived} survived.")
+        print("=" * 62)
+        return 0 if survived == 0 else 1
+    finally:
+        print("\n[3] Restoring originals...")
+        for name, content in originals.items():
+            (REPO_ROOT / name).write_text(content, encoding="utf-8")
+
+
+if __name__ == "__main__":
+    sys.exit(main())

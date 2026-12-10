@@ -562,6 +562,7 @@ def _build_test_app(tmp_path: Path) -> Flask:
         "world3d_view",
         "attack_bundle_view",
         "lazybox.lazybox_page",
+        "loop_console.loop_console_page",
         "campaign.campaign_page",
         "login",
         "logout",

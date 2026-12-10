@@ -18,6 +18,7 @@ versionable source of truth.
 from __future__ import annotations
 
 import json
+import os
 import re
 import sqlite3
 import threading
@@ -106,8 +107,19 @@ CREATE TABLE IF NOT EXISTS hebb_edges (
 """
 
 
+ENV_HEBB_DB = "LAZYOWN_HEBB_DB"
+
+
 def default_db_path() -> Path:
-    """Return the default database path under sessions/lazy."""
+    """Return the database path.
+
+    Returns:
+        ``LAZYOWN_HEBB_DB`` when exported (isolated runs), else the
+        shared file under sessions/lazy.
+    """
+    raw = str(os.environ.get(ENV_HEBB_DB, "") or "").strip()
+    if raw:
+        return Path(raw).expanduser()
     return Path("sessions") / "lazy" / DB_FILENAME
 
 

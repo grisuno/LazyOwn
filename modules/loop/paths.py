@@ -10,6 +10,7 @@ which both the loop and the extracted stores then observe.
 
 from __future__ import annotations
 
+import contextlib
 import os
 import time
 from pathlib import Path
@@ -94,3 +95,43 @@ def save_json(path: Path, payload: dict) -> None:
         payload: Mapping to persist.
     """
     _atomic_save_json(path, payload)
+
+
+@contextlib.contextmanager
+def store_dir_override(path: str | Path):
+    """Temporarily rebind the loop store directory for one isolated run.
+
+    Both this leaf module and the historical ``modules.lazy_loop`` alias are
+    rebound so stores that resolve at call time and callers that imported the
+    value observe the same directory. The previous values are restored even
+    when the body raises.
+
+    Args:
+        path: Directory to use while the context is active.
+
+    Yields:
+        The resolved override directory.
+    """
+    global STORE_DIR
+    target = Path(path).expanduser()
+    if not target.is_absolute():
+        target = Path.cwd() / target
+    resolved = target.resolve()
+    loop_module = None
+    previous_loop = None
+    try:
+        from modules import lazy_loop as loop_module
+
+        previous_loop = loop_module.STORE_DIR
+    except Exception:
+        loop_module = None
+    previous = STORE_DIR
+    STORE_DIR = resolved
+    if loop_module is not None:
+        loop_module.STORE_DIR = resolved
+    try:
+        yield STORE_DIR
+    finally:
+        STORE_DIR = previous
+        if loop_module is not None and previous_loop is not None:
+            loop_module.STORE_DIR = previous_loop

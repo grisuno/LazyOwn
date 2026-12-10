@@ -42,9 +42,15 @@ verbs:
     source: cli
   adcs_esc:
     enabled: true
-    phase: uncategorized
-    risk: safe
+    phase: privesc
+    risk: high
     description: Check Active Directory Certificate Services for ESC1-ESC13 vulnerabilities.
+    source: cli
+  adcs_request:
+    enabled: true
+    phase: privesc
+    risk: high
+    description: Request a certificate from a vulnerable AD CS template for authentication.
     source: cli
   add2find:
     enabled: false
@@ -2850,9 +2856,9 @@ verbs:
     description: Schedules a command to run at a specified time.
     source: cli
   cross_cloud:
-    enabled: false
-    phase: uncategorized
-    risk: safe
+    enabled: true
+    phase: lateral
+    risk: exploit
     description: Cross-cloud identity federation attacks.
     source: cli
   crunch:
@@ -2914,9 +2920,9 @@ verbs:
     description: Executes the D3m0n1z3dShell tool for persistence in Linux.
     source: cli
   dacl_abuse:
-    enabled: false
-    phase: uncategorized
-    risk: safe
+    enabled: true
+    phase: privesc
+    risk: high
     description: Enumerate and exploit dangerous AD DACL/SACL entries.
     source: cli
   dacledit:
@@ -3075,8 +3081,8 @@ verbs:
     source: cli
   delegation_attack:
     enabled: true
-    phase: uncategorized
-    risk: safe
+    phase: lateral
+    risk: high
     description: Display computed delegation attack paths with exploitation commands.
     source: cli
   delegation_enum:
@@ -3351,9 +3357,9 @@ verbs:
     description: Drive a single target through the full kill-chain in one command.
     source: cli
   entra_attack:
-    enabled: false
-    phase: uncategorized
-    risk: safe
+    enabled: true
+    phase: exploit
+    risk: high
     description: Microsoft Entra ID / Azure AD attack operations.
     source: cli
   enum4linux:
@@ -4236,9 +4242,9 @@ verbs:
       (JWTs).
     source: cli
   k8s_attack:
-    enabled: false
-    phase: uncategorized
-    risk: safe
+    enabled: true
+    phase: lateral
+    risk: high
     description: "Kubernetes attack \u2014 RBAC enumeration, pod escape, etcd, persistence."
     source: cli
   k8s_enum:
@@ -4274,8 +4280,8 @@ verbs:
     source: cli
   kerberoast:
     enabled: true
-    phase: uncategorized
-    risk: safe
+    phase: credential
+    risk: exploit
     description: "Advanced Kerberoasting \u2014 AES-only mode, targeted SPN enumeration."
     source: cli
   kerberos_ticket:
@@ -6346,8 +6352,8 @@ verbs:
     description: Runs a specific LazyOwn script or active module.
     source: cli
   saas_enum:
-    enabled: false
-    phase: uncategorized
+    enabled: true
+    phase: enum
     risk: safe
     description: "Enumerate SaaS platforms \u2014 M365, Google Workspace, Salesforce,\
       \ Slack, ServiceNow."

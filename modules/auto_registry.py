@@ -587,9 +587,18 @@ def iter_addon_triggers() -> list[tuple[str, list[str]]]:
 
     out: list[tuple[str, list[str]]] = []
     try:
-        paths = sorted(_repo_base().joinpath("lazyaddons").glob("*.yaml"))
-    except OSError:
-        return out
+        from modules.external_assets import addon_dirs
+
+        directories = addon_dirs()
+    except Exception:
+        directories = [_repo_base() / "lazyaddons"]
+    paths: list[Path] = []
+    for directory in directories:
+        try:
+            paths.extend(sorted(Path(directory).glob("*.yaml")))
+        except OSError:
+            continue
+    seen_names: set[str] = set()
     for path in paths:
         try:
             lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
@@ -613,6 +622,10 @@ def iter_addon_triggers() -> list[tuple[str, list[str]]]:
                 continue
             idx += 1
         if enabled and triggers:
+            key = name.strip().lower()
+            if key in seen_names:
+                continue
+            seen_names.add(key)
             out.append((name, triggers))
     return out
 

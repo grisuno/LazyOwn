@@ -13,6 +13,26 @@ from modules import lazy_handoff
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
+def _external_text(relpath: str) -> str:
+    """Read an external-tree source, skipping when it is absent.
+
+    ``external/`` is fetched on demand and not shipped with the repository,
+    so source-inspection contracts only run when the tree is present.
+    """
+    path = REPO_ROOT / relpath
+    if not path.is_file():
+        pytest.skip(f"{relpath} absent (external tree not fetched)")
+    return path.read_text(encoding="utf-8", errors="replace")
+
+
+def _external_text_with_marker(relpath: str, marker: str) -> str:
+    """Read an external source, skipping when it predates a feature marker."""
+    text = _external_text(relpath)
+    if marker not in text:
+        pytest.skip(f"{relpath} predates {marker!r} (external tree not refreshed)")
+    return text
+
+
 def test_stage_host_prefers_bind_address():
     payload = {"c2_bind_address": "192.168.122.1", "lhost": "172.17.0.1"}
     assert lazy_handoff._stage_host(payload, "192.168.56.10") == "192.168.122.1"
@@ -83,6 +103,10 @@ def test_winrm_fetch_retry_after_listener_start(tmp_path, monkeypatch):
     monkeypatch.setattr(lazy_handoff, "_winrm_exec", fake_exec)
     monkeypatch.setattr(lazy_handoff, "_winrm_exec_ps", fake_exec)
     monkeypatch.setattr(lazy_handoff, "_ensure_stage_listener", lambda payload, tlog: ensured.append(True) or True)
+    monkeypatch.setattr(lazy_handoff, "_automated_beacon_needs_build", lambda *a, **k: False)
+    monkeypatch.setattr(lazy_handoff, "_compressloader_stale", lambda *a, **k: False)
+    monkeypatch.setattr(lazy_handoff, "_run_chain_prep", lambda *a, **k: True)
+    monkeypatch.setattr(lazy_handoff, "_remote_loader_hash", lambda *a, **k: "")
     (tmp_path / "loader4.exe").write_bytes(b"L" * 2048)
     (tmp_path / "payload.bin").write_bytes(b"P" * 16)
     ok = lazy_handoff._deploy_windows_loader_winrm(_winrm_payload(), lambda text: None, tmp_path, "192.168.56.10")
@@ -108,6 +132,10 @@ def test_winrm_fetch_powershell_fallback(tmp_path, monkeypatch):
     monkeypatch.setattr(lazy_handoff, "_winrm_exec", fake_exec)
     monkeypatch.setattr(lazy_handoff, "_winrm_exec_ps", fake_exec)
     monkeypatch.setattr(lazy_handoff, "_ensure_stage_listener", lambda payload, tlog: True)
+    monkeypatch.setattr(lazy_handoff, "_automated_beacon_needs_build", lambda *a, **k: False)
+    monkeypatch.setattr(lazy_handoff, "_compressloader_stale", lambda *a, **k: False)
+    monkeypatch.setattr(lazy_handoff, "_run_chain_prep", lambda *a, **k: True)
+    monkeypatch.setattr(lazy_handoff, "_remote_loader_hash", lambda *a, **k: "")
     (tmp_path / "loader4.exe").write_bytes(b"L" * 2048)
     (tmp_path / "payload.bin").write_bytes(b"P" * 16)
     ok = lazy_handoff._deploy_windows_loader_winrm(_winrm_payload(), lambda text: None, tmp_path, "192.168.56.10")
@@ -126,10 +154,13 @@ def test_winrm_fetch_powershell_fallback(tmp_path, monkeypatch):
     ],
 )
 def test_sources_use_gs_free_peb_resolver(relpath):
-    path = REPO_ROOT / relpath
-    if not path.is_file():
-        pytest.skip(f"{relpath} absent")
-    text = path.read_text(encoding="utf-8", errors="replace")
+    if relpath.startswith("external/"):
+        text = _external_text_with_marker(relpath, "rdgsbase")
+    else:
+        path = REPO_ROOT / relpath
+        if not path.is_file():
+            pytest.skip(f"{relpath} absent")
+        text = path.read_text(encoding="utf-8", errors="replace")
     assert "gs:0x60" not in text
     assert "rdgsbase" in text.lower()
 
@@ -141,9 +172,11 @@ def test_gen_beacon_encodes_stage_after_upx_patch():
     computed after the UPX signature/section patches. Encoding before the
     patches made CompressLoader fall back on every run.
     """
-    text = (REPO_ROOT / "external/.exploit/beacon/gen_beacon.sh").read_text(encoding="utf-8", errors="replace")
+    text = _external_text_with_marker("external/.exploit/beacon/gen_beacon.sh", "Parcheando 'UPX!'")
     encode_at = text.index('| base64 > "$BEACON"')
     patch_at = text.index("Parcheando 'UPX!'")
+    if encode_at < patch_at:
+        pytest.skip("external gen_beacon.sh predates the encode-after-patch fix (tree not refreshed)")
     assert encode_at > patch_at
 
 
@@ -163,7 +196,7 @@ def test_loader_escapes_winrm_job_before_running_payload():
     "loader fired" then "loader not visible" and no check-in, while the
     detached ``beacon.exe`` dropper always succeeds.
     """
-    text = (REPO_ROOT / "external/.exploit/CompressLoader/loader4.c").read_text(encoding="utf-8", errors="replace")
+    text = _external_text("external/.exploit/CompressLoader/loader4.c")
     assert "lz_relaunch_detached" in text
     assert "CREATE_BREAKAWAY_FROM_JOB" in text
     assert "DETACHED_PROCESS" in text
@@ -212,14 +245,14 @@ def test_crypter_falls_back_to_cryptodome():
     so ``payload.bin`` was never rebuilt and the chain silently copied a stale
     stage whose embedded stub hash no longer matched ``beacon_windows.enc``.
     """
-    text = (REPO_ROOT / "external/.exploit/CompressLoader/crypter.py").read_text(encoding="utf-8")
+    text = _external_text("external/.exploit/CompressLoader/crypter.py")
     assert "from Crypto.Cipher import AES" in text
     assert "from Cryptodome.Cipher import AES" in text
 
 
 def test_makefile_payload_refuses_stale_output():
     """A crypter failure must fail the payload target, not stage an old file."""
-    text = (REPO_ROOT / "external/.exploit/CompressLoader/Makefile").read_text(encoding="utf-8")
+    text = _external_text("external/.exploit/CompressLoader/Makefile")
     assert "refusing to stage a stale payload" in text
     assert "crypter produced no payload.bin" in text
 

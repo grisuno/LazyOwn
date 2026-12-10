@@ -14,8 +14,20 @@ class WorkerGatingMixin:
     ``task_id``) plus ``_target_for`` and ``_resolved_command``.
     """
 
+    @staticmethod
+    def _replay_active() -> bool:
+        """Return True when commands are served from a recording."""
+        try:
+            from modules.replay_harness import replay_active
+
+            return replay_active()
+        except Exception:
+            return False
+
     def _scope_allows_target(self, target: str) -> bool:
         """Enforce explicit scope: targets outside scope are blocked."""
+        if self._replay_active():
+            return True
         from modules.lazy_loop import scope_allows_target
 
         allowed, reason = scope_allows_target(self.task_id, self.store, target)
@@ -37,6 +49,8 @@ class WorkerGatingMixin:
         Returns:
             True when the target is lab-local or explicitly allowed.
         """
+        if self._replay_active():
+            return True
         from modules.lazy_loop import scope_allows_target
 
         allowed, reason = scope_allows_target(self.task_id, self.store, target)
@@ -107,6 +121,8 @@ class WorkerGatingMixin:
         when it must be skipped before executing, so no INFO panel,
         sudo error or post-tool failure ever reaches the operator.
         """
+        if self._replay_active():
+            return True, ""
         try:
             from utils import needs_sudo, sudo_available
 
@@ -164,6 +180,8 @@ class WorkerGatingMixin:
         A CIDR must be covered by the task scope as a whole, so a sweep
         cannot hide behind one in-scope host inside it.
         """
+        if self._replay_active():
+            return True
         from modules.lazy_loop import scope_allows_network
 
         text = command or ""

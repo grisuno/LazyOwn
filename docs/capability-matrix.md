@@ -36,8 +36,9 @@ technique inventory without execution; `spec` = contract without I/O;
 - **Diskless execution, not invisibility.** The staging payload never lands on
   disk, but the process, memory and network behaviour stay observable. The
   stager forks (`if os.fork(): os._exit(0)`) so the parent exits and the child
-  detaches; that is deliberate crash isolation, not stealth. Doctrine:
-  `external/.exploit/blacksandbeacon/docs/STAGING.md`.
+  detaches; that is deliberate crash isolation, not stealth. The staging
+  doctrine lives in the BlackSandBeacon project, which is fetched on demand
+  and is not part of this repository.
 - **BOF loader provenance.** The in-memory ELF loader (`RunELF`) is native to
   BlackSandBeacon, not to the LazyOwn Python shell; LazyOwn stages and delivers
   the object.

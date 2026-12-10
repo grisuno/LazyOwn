@@ -30,6 +30,7 @@ import json
 import os
 import time
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 import yaml
@@ -182,16 +183,22 @@ class AptPlaybookEngine:
         self._load_all()
 
     def _load_all(self) -> None:
-        pattern = os.path.join(self.playbook_dir, "apt_*.yaml")
-        for path in glob.glob(pattern):
-            try:
-                with open(path, "r") as f:
-                    data = yaml.safe_load(f)
-                pb = AptPlaybook.from_dict(data)
-                key = pb.apt_name.lower().replace(" ", "_")
-                self._playbooks[key] = pb
-            except Exception as e:
-                print_warn(f"[apt_playbook] Failed to load {path}: {e}")
+        try:
+            from modules.external_assets import playbook_dirs
+
+            directories = playbook_dirs(self.playbook_dir)
+        except Exception:
+            directories = [Path(self.playbook_dir)]
+        for directory in directories:
+            for path in sorted(glob.glob(os.path.join(str(directory), "apt_*.yaml"))):
+                try:
+                    with open(path, "r") as f:
+                        data = yaml.safe_load(f)
+                    pb = AptPlaybook.from_dict(data)
+                    key = pb.apt_name.lower().replace(" ", "_")
+                    self._playbooks.setdefault(key, pb)
+                except Exception as e:
+                    print_warn(f"[apt_playbook] Failed to load {path}: {e}")
 
     def list_playbooks(self) -> list[dict[str, Any]]:
         return [pb.to_summary() for pb in self._playbooks.values()]

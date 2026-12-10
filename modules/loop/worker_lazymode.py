@@ -164,6 +164,13 @@ class WorkerLazymodeMixin:
         Returns:
             True when the worker should try a code-mode script first.
         """
+        try:
+            from modules.replay_harness import replay_active
+
+            if replay_active():
+                return False
+        except Exception:
+            pass
         value = self._lazymode_payload().get(LAZYMODE_FIRST_KEY, True)
         if isinstance(value, str):
             return value.strip().lower() not in ("0", "false", "no", "off", "")

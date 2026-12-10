@@ -96,14 +96,22 @@ class VerbCatalogConfig:
     default_enabled: bool = False
     max_yaml_bytes: int = 1_000_000
     search_limit: int = 60
+    extra_addons_dirs: tuple[Path, ...] = ()
 
 
 def _default_config() -> VerbCatalogConfig:
     """Return the process-wide configuration (override point for tests)."""
-    addons_dir = REPO_ROOT / "lazyaddons"
+    try:
+        from modules.external_assets import addon_dirs
+
+        directories = addon_dirs()
+    except Exception:
+        directories = [REPO_ROOT / "lazyaddons"]
+    primary = directories[0] if directories else REPO_ROOT / "lazyaddons"
     poc_path = REPO_ROOT / "config" / "poc_verbs.yaml"
     return VerbCatalogConfig(
-        addons_dir=addons_dir if addons_dir.is_dir() else None,
+        addons_dir=primary if primary.is_dir() else None,
+        extra_addons_dirs=tuple(directories[1:]),
         poc_catalog_path=poc_path if poc_path.is_file() else None,
     )
 
@@ -180,35 +188,40 @@ def _addon_discoveries(config: VerbCatalogConfig) -> dict[str, dict[str, str]]:
         every enabled lazyaddon; a failing parse or read skips the file
         instead of breaking the catalog.
     """
-    base = config.addons_dir
-    if base is None:
+    directories = list(config.extra_addons_dirs)
+    if config.addons_dir is not None:
+        directories = [config.addons_dir, *directories]
+    if not directories:
         return {}
     out: dict[str, dict[str, str]] = {}
-    try:
-        paths = sorted(base.glob("*.yaml"))
-    except OSError as exc:
-        log.warning("lazyaddon dir unreadable at %s: %s", base, exc)
-        return out
-    for path in paths:
+    seen: set[str] = set()
+    for base in directories:
         try:
-            data = yaml.safe_load(path.read_text(encoding="utf-8", errors="replace")) or {}
-        except Exception as exc:
-            log.warning("lazyaddon unreadable at %s: %s", path, exc)
+            paths = sorted(Path(base).glob("*.yaml"))
+        except OSError as exc:
+            log.warning("lazyaddon dir unreadable at %s: %s", base, exc)
             continue
-        if not isinstance(data, dict) or not bool(data.get("enabled", True)):
-            continue
-        name = str(data.get("name", "") or path.stem).strip()
-        if not name:
-            continue
-        category = str(data.get("category", "") or "")
-        prefix = re.match(r"\A(\d{2})", category.strip())
-        phase = ADDON_PHASE_MAP.get(prefix.group(1), "exploit") if prefix else "exploit"
-        summary = (
-            str(data.get("description", "") or "").strip().splitlines()[0]
-            if str(data.get("description", "")).strip()
-            else ""
-        )
-        out[f"{ADDON_VERB_PREFIX}{name}"] = {"summary": summary, "phase": phase}
+        for path in paths:
+            try:
+                data = yaml.safe_load(path.read_text(encoding="utf-8", errors="replace")) or {}
+            except Exception as exc:
+                log.warning("lazyaddon unreadable at %s: %s", path, exc)
+                continue
+            if not isinstance(data, dict) or not bool(data.get("enabled", True)):
+                continue
+            name = str(data.get("name", "") or path.stem).strip()
+            if not name or name.lower() in seen:
+                continue
+            seen.add(name.lower())
+            category = str(data.get("category", "") or "")
+            prefix = re.match(r"\A(\d{2})", category.strip())
+            phase = ADDON_PHASE_MAP.get(prefix.group(1), "exploit") if prefix else "exploit"
+            summary = (
+                str(data.get("description", "") or "").strip().splitlines()[0]
+                if str(data.get("description", "")).strip()
+                else ""
+            )
+            out[f"{ADDON_VERB_PREFIX}{name}"] = {"summary": summary, "phase": phase}
     return out
 
 
@@ -484,6 +497,44 @@ def set_enabled(name: str, enabled: bool, config: VerbCatalogConfig | None = Non
     return dict(entry)
 
 
+RISK_VALUES = frozenset({"safe", "exploit", "high"})
+
+
+def set_metadata(name: str, phase: str = "", risk: str = "", config: VerbCatalogConfig | None = None) -> dict:
+    """Update the phase and risk of one catalogued verb.
+
+    Args:
+        name: Verb name.
+        phase: Kill-chain phase; unchanged when empty.
+        risk: One of ``safe``, ``exploit`` or ``high``; unchanged when empty.
+        config: Active configuration.
+
+    Returns:
+        The updated entry.
+
+    Raises:
+        KeyError: Unknown verb.
+        ValueError: Unsupported risk value.
+    """
+    if risk and risk not in RISK_VALUES:
+        raise ValueError(f"unsupported risk: {risk}")
+    cfg = config or _default_config()
+    with _WRITE_LOCK:
+        raw = load(cfg)
+        key = str(name)
+        if key not in raw:
+            raise KeyError(key)
+        entry = dict(raw[key])
+        if phase:
+            entry["phase"] = str(phase)
+        if risk:
+            entry["risk"] = str(risk)
+        raw[key] = entry
+        _write(cfg, raw)
+    _drop_cache(str(cfg.catalog_path))
+    return entry
+
+
 def sync(config: VerbCatalogConfig | None = None) -> dict[str, int]:
     """Materialise the discovered shell catalogue into the YAML file.
 
@@ -636,8 +687,10 @@ __all__ = [
     "entries",
     "index_commands",
     "load",
+    "RISK_VALUES",
     "search",
     "set_enabled",
+    "set_metadata",
     "stats",
     "sync",
     "validate_catalog",

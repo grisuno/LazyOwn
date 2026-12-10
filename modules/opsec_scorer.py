@@ -163,6 +163,7 @@ MITIGATIONS: dict[str, list[str]] = {
 RISK_THRESHOLD_LOW = 2
 RISK_THRESHOLD_MEDIUM = 4
 RISK_THRESHOLD_HIGH = 7
+ORACLE_CONFIRM_PRIOR = 0.7
 
 RISK_LABELS = ("low", "medium", "high", "critical")
 
@@ -245,6 +246,8 @@ class OpsecContext:
         evasion_active: Whether evasion measures are active.
         artifacts_created: Count of artifacts left so far.
         session_uptime_minutes: Minutes since session start.
+        oracle_prior: Calibrated detection probability for this command,
+            zero when no calibration is available.
     """
 
     killchain_phase: str = "recon"
@@ -259,6 +262,7 @@ class OpsecContext:
     evasion_active: bool = False
     artifacts_created: int = 0
     session_uptime_minutes: int = 0
+    oracle_prior: float = 0.0
 
 
 @dataclass
@@ -673,6 +677,8 @@ class OpsecScorerV2:
 
         risk_level = self._noise_to_risk(noise_score)
         gate_action = self._risk_to_gate(risk_level)
+        if self.context.oracle_prior >= ORACLE_CONFIRM_PRIOR and gate_action < GateAction.CONFIRM:
+            gate_action = GateAction.CONFIRM
         mitigations = self._generate_mitigations(noise_score, detection_surface)
         alternatives = self._find_alternatives(cmd_base)
         explanation = self._build_explanation(cmd_base, noise_score, detection_surface, gate_action)

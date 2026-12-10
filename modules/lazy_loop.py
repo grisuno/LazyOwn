@@ -211,6 +211,11 @@ DEFAULT_MAX_FINDINGS = 50
 LLM_EMPTY_RETRIES = 2
 LLM_CONNECT_RETRIES = 2
 LLM_MEMBER_RETRIES = 3
+LLM_DEFAULT_PROMPT_CHARS = 12000
+LLM_MIN_PROMPT_CHARS = 2000
+DETECTION_HIGH_PRIOR = 0.7
+DETECTION_DEMOTE = -1
+DETECTION_DEMOTE_HIGH = -2
 LLM_CONNECT_BACKOFF_SEC = 0.5
 MODEL_ERROR_RETRIES = 3
 MODEL_ERROR_BACKOFF_SEC = 1.5
@@ -5118,6 +5123,49 @@ class Planner:
             pass
         return self._rl_rank(out)
 
+    def _detection_penalties(self, out: list[tuple[str, list[int], list[int], int]]) -> dict[str, int]:
+        """Demote candidates once the round's detection budget is spent.
+
+        The budget is opt-in (``orchestrator.limits.detection_budget``,
+        zero by default). Each candidate's summary is assessed by the
+        oracle and charged; candidates past the budget lose one priority
+        level, or two when their own probability is high.
+
+        Args:
+            out: Candidate tuples ``(summary, asset_ids, parents, priority)``.
+
+        Returns:
+            Mapping of summary to a non-positive priority delta.
+        """
+        try:
+            from modules import orchestrator_config as _detection_config
+
+            budget_value = float((_detection_config.limits() or {}).get("detection_budget", 0.0) or 0.0)
+        except Exception:
+            return {}
+        if budget_value <= 0:
+            return {}
+        try:
+            from modules.loop_ai_bridge import annotate_detection
+            from modules.loop_guardrails import DetectionPressureBudget
+
+            budget = DetectionPressureBudget(budget_value)
+            penalties: dict[str, int] = {}
+            for summary, *_rest in out:
+                assessment = annotate_detection(summary, "execution") or {}
+                try:
+                    probability = float(assessment.get("probability", 0.0) or 0.0)
+                except (TypeError, ValueError):
+                    probability = 0.0
+                budget.charge(probability)
+                if budget.over():
+                    penalties[summary] = (
+                        DETECTION_DEMOTE_HIGH if probability >= DETECTION_HIGH_PRIOR else DETECTION_DEMOTE
+                    )
+            return penalties
+        except Exception:
+            return {}
+
     def _rl_rank(self, out: list[tuple[str, list[int], list[int], int]]) -> list[tuple[str, list[int], list[int], int]]:
         """Re-weight candidate priorities by learned decision-quality yield.
 
@@ -5143,23 +5191,24 @@ class Planner:
             yields = _telemetry.tool_class_yields([row[0] for row in out]) if _telemetry is not None else {}
         except Exception:
             yields = {}
-        if not yields:
+        pressure = self._detection_penalties(out)
+        if not yields and not pressure:
             return out
         adjusted: list[tuple[str, list[int], list[int], int]] = []
         demoted = 0
         boosted = 0
         for summary, asset_ids, parents, priority in out:
             quality = yields.get(summary)
-            delta = 0
+            delta = pressure.get(summary, 0)
             if quality is not None:
                 if quality >= RL_YIELD_BOOST_STRONG:
-                    delta = 2
+                    delta += 2
                 elif quality >= RL_YIELD_BOOST_WEAK:
-                    delta = 1
+                    delta += 1
                 elif quality <= RL_YIELD_DEMOTE_STRONG:
-                    delta = -2
+                    delta -= 2
                 elif quality <= RL_YIELD_DEMOTE_WEAK:
-                    delta = -1
+                    delta -= 1
             if delta > 0:
                 boosted += 1
             elif delta < 0:
@@ -6037,7 +6086,11 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
         opsec: dict = {}
         try:
             _telemetry = mediation_telemetry()
-            opsec = (_telemetry.assess_opsec(command, rhost=target) or {}) if _telemetry is not None else {}
+            opsec = (
+                _telemetry.assess_opsec(command, rhost=target, oracle_prior=detection_prob) or {}
+                if _telemetry is not None
+                else {}
+            )
         except Exception:
             opsec = {}
         opsec_gate = str(opsec.get("gate", "") or "")
@@ -8102,6 +8155,32 @@ def build_prompt_context(
     except Exception:
         pass
     try:
+        from modules import orchestrator_config as _reference_config
+
+        reference_settings = _reference_config.reference_corpus_config()
+    except Exception:
+        reference_settings = {}
+    if reference_settings.get("lessons_in_prompt"):
+        try:
+            from modules.reference_corpus import lessons_context
+
+            lesson_text = lessons_context(
+                f"{record.get('goal', '')} {' '.join(n.text[:60] for n in facts[-top:])}"
+            )
+            if lesson_text:
+                parts.append(fence("reference_lessons", lesson_text) if boundary_on else lesson_text)
+        except Exception:
+            pass
+    if reference_settings.get("enabled", True):
+        try:
+            from modules.loop.prior_overlay import crown_jewels_context
+
+            jewel_text = crown_jewels_context()
+            if jewel_text:
+                parts.append(fence("crown_jewels", jewel_text) if boundary_on else jewel_text)
+        except Exception:
+            pass
+    try:
         from modules.lazy_cli_bridge import catalog_cli_for_phase
 
         allowed = catalog_cli_for_phase()
@@ -8662,6 +8741,16 @@ class EvidenceStore:
 _LOCAL_LLM_LOCK = threading.Lock()
 
 
+def _local_llm_gate():
+    """Return the shared cross-process local-model gate, or None."""
+    try:
+        from modules.local_llm_gate import shared_gate
+
+        return shared_gate()
+    except Exception:
+        return None
+
+
 class LlmPool:
     """Optional LLM chain with failover + usage ledger like llmpool/llmrec.
 
@@ -8717,7 +8806,46 @@ class LlmPool:
     def members(self) -> list[dict]:
         """Return configured chain in order, seeding defaults on first use."""
         self._seed_defaults()
-        return list(_load_json(self._path, {"members": []}).get("members", []))
+        rows = list(_load_json(self._path, {"members": []}).get("members", []))
+        if self._local_only():
+            rows = [member for member in rows if LlmPool._is_local_member(member)]
+        return rows
+
+    _LOCAL_BACKENDS = frozenset({"llamacpp", "ollama", "pi"})
+
+    @classmethod
+    def _is_local_member(cls, member: dict) -> bool:
+        """Return True when a chain member points at a local backend."""
+        backend = str(member.get("model", "")).split(":", 1)[0].strip().lower()
+        return backend in cls._LOCAL_BACKENDS
+
+    @staticmethod
+    def _local_only() -> bool:
+        """Return whether the pool must exclude network backends."""
+        try:
+            from modules import orchestrator_config
+
+            return bool(orchestrator_config.local_llm_config().get("local_only", False))
+        except Exception:
+            return False
+
+    @staticmethod
+    def _prompt_limit() -> int:
+        """Return the configured prompt character cap.
+
+        Returns:
+            ``orchestrator.local_llm.prompt_chars`` or the 12000 default.
+        """
+        try:
+            from modules import orchestrator_config
+
+            configured = int(
+                orchestrator_config.local_llm_config().get("prompt_chars", LLM_DEFAULT_PROMPT_CHARS)
+                or LLM_DEFAULT_PROMPT_CHARS
+            )
+            return max(LLM_MIN_PROMPT_CHARS, configured)
+        except Exception:
+            return LLM_DEFAULT_PROMPT_CHARS
 
     def add_member(self, name: str, model: str = "", priority: int = 0) -> dict:
         """Append a chain member backed by llm_factory at call time."""
@@ -8927,6 +9055,8 @@ class LlmPool:
             except Exception:
                 live_log = None
         chain = self._reorder_with_ai(chain, live_log) if honor_routing else list(chain)
+        if self._local_only():
+            chain = [member for member in chain if self._is_local_member(member)]
         attempted = ""
         for member in chain:
             name = str(member.get("name", "?"))
@@ -8962,17 +9092,22 @@ class LlmPool:
                             use_stream = stream_enabled()
                         except Exception:
                             use_stream = False
-                    local_lock = _LOCAL_LLM_LOCK if str(model_spec).startswith("llamacpp:") else None
-                    if local_lock is not None:
-                        local_lock.acquire()
-                    try:
+                    from contextlib import nullcontext
+
+                    is_local = self._is_local_member(member)
+                    local_slot = None
+                    if str(model_spec).startswith("llamacpp:"):
+                        gate = _local_llm_gate()
+                        local_slot = gate.acquire() if gate is not None else _LOCAL_LLM_LOCK
+                    prompt_text = prompt[: self._prompt_limit()] if is_local else prompt[:LLM_DEFAULT_PROMPT_CHARS]
+                    with local_slot if local_slot is not None else nullcontext():
                         if use_stream:
                             from modules.llm_factory import stream_complete as _stream
 
                             text = str(
                                 _stream(
                                     model_spec,
-                                    prompt[:12000],
+                                    prompt_text,
                                     max_tokens=max_tokens,
                                     on_delta=on_delta,
                                 )
@@ -8984,15 +9119,12 @@ class LlmPool:
                             try:
                                 text = str(
                                     _complete(
-                                        model_spec, prompt[:12000], max_tokens=max_tokens, temperature=temperature
+                                        model_spec, prompt_text, max_tokens=max_tokens, temperature=temperature
                                     )
                                     or ""
                                 )
                             except TypeError:
-                                text = str(_complete(model_spec, prompt[:12000], max_tokens=max_tokens) or "")
-                    finally:
-                        if local_lock is not None:
-                            local_lock.release()
+                                text = str(_complete(model_spec, prompt_text, max_tokens=max_tokens) or "")
                 except Exception as exc:
                     last_error = str(exc)[:200]
                     if attempt + 1 < max_attempts:

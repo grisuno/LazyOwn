@@ -21,6 +21,7 @@ import logging
 import os
 import re
 import time
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -34,6 +35,63 @@ log = logging.getLogger("chain_registry")
 
 _BASE_DIR = Path(__file__).resolve().parent.parent
 CHAINS_DIR = _BASE_DIR / "chains"
+ENV_CHAIN_DIRS = "LAZYOWN_CHAIN_DIRS"
+
+
+def chain_dirs() -> list[Path]:
+    """Return the ordered chain search path.
+
+    The repository ``chains/`` directory is always first and writable;
+    extra directories from ``LAZYOWN_CHAIN_DIRS`` (``os.pathsep``) and
+    ``orchestrator.chains.extra_dirs`` are appended read-only.
+
+    Returns:
+        Deduplicated resolved directories; the primary stays first.
+    """
+    directories: list[Path] = [CHAINS_DIR]
+    raw_env = str(os.environ.get(ENV_CHAIN_DIRS, "") or "")
+    extras: list[str] = [item for item in raw_env.split(os.pathsep) if item.strip()] if raw_env else []
+    try:
+        from modules import orchestrator_config
+
+        extras.extend(orchestrator_config.chains_config().get("extra_dirs") or [])
+    except Exception:
+        pass
+    try:
+        from modules.external_assets import corpus_campaign_dirs
+
+        extras.extend(str(path) for path in corpus_campaign_dirs("chains"))
+    except Exception:
+        pass
+    seen = {str(CHAINS_DIR)}
+    for raw in extras:
+        candidate = Path(str(raw)).expanduser()
+        if not candidate.is_absolute():
+            candidate = _BASE_DIR / candidate
+        key = str(candidate)
+        if key in seen:
+            continue
+        seen.add(key)
+        directories.append(candidate)
+    return directories
+
+
+def _resolve_dirs(chains_dir: Path | str | Sequence[Path | str] | None) -> list[Path]:
+    """Normalise a chain-directory argument into an ordered list."""
+    if chains_dir is None:
+        return chain_dirs()
+    if isinstance(chains_dir, (str, Path)):
+        return [Path(chains_dir)]
+    return [Path(item) for item in chains_dir]
+
+
+def _chain_file(name: str, chains_dir: Path | str | Sequence[Path | str] | None) -> Path | None:
+    """Return the first existing file for a chain name across directories."""
+    for directory in _resolve_dirs(chains_dir):
+        candidate = directory / f"{name}.yaml"
+        if candidate.is_file():
+            return candidate
+    return None
 
 _NAME_RE = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 _CAPTURE_RE = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
@@ -448,9 +506,8 @@ def validate_chain(data: Any, filename: str = "", chains_dir: Path | str | None 
     if extends and extends == str(data.get("name", "")):
         errors.append("a chain cannot extend itself")
     if extends and extends != str(data.get("name", "")) and chains_dir is not None:
-        parent_file = Path(chains_dir) / f"{extends}.yaml"
-        if not parent_file.is_file():
-            errors.append(f"unknown parent chain file: {parent_file.name}")
+        if _chain_file(extends, chains_dir) is None:
+            errors.append(f"unknown parent chain file: {extends}.yaml")
     fallback = str(data.get("fallback", "") or "")
     if fallback:
         if not _NAME_RE.match(fallback):
@@ -458,9 +515,8 @@ def validate_chain(data: Any, filename: str = "", chains_dir: Path | str | None 
         elif fallback == str(data.get("name", "")):
             errors.append("a chain cannot be its own fallback")
         elif chains_dir is not None:
-            fallback_file = Path(chains_dir) / f"{fallback}.yaml"
-            if not fallback_file.is_file():
-                errors.append(f"unknown fallback chain file: {fallback_file.name}")
+            if _chain_file(fallback, chains_dir) is None:
+                errors.append(f"unknown fallback chain file: {fallback}.yaml")
     total_timeout = data.get("total_timeout", 0)
     if (
         isinstance(total_timeout, bool)
@@ -669,13 +725,24 @@ def chain_preview_lines(chain: Chain) -> list[str]:
     return lines
 
 
-def load_all(chains_dir: Path | str = CHAINS_DIR) -> dict[str, Chain]:
-    """Load every valid, enabled chain file (skips the rest loudly)."""
+def load_all(chains_dir: Path | str | Sequence[Path | str] | None = None) -> dict[str, Chain]:
+    """Load every valid, enabled chain file (skips the rest loudly).
+
+    Args:
+        chains_dir: One directory, a sequence of directories, or None for
+            the configured search path. Earlier directories win on a name
+            conflict, so the repository catalogue stays authoritative.
+
+    Returns:
+        Materialised chains keyed by name.
+    """
     if yaml is None:
         raise RuntimeError(_YAML_REQUIRED)
-    directory = Path(chains_dir)
+    directories = _resolve_dirs(chains_dir)
     raw: dict[str, dict[str, Any]] = {}
-    if directory.exists():
+    for directory in directories:
+        if not directory.exists():
+            continue
         for path in sorted(directory.glob("*.yaml")):
             try:
                 if path.stat().st_size > _MAX_YAML_BYTES:
@@ -686,14 +753,18 @@ def load_all(chains_dir: Path | str = CHAINS_DIR) -> dict[str, Chain]:
             except Exception as exc:
                 log.warning("Skipping unreadable chain file %s: %s", path, exc)
                 continue
-            errors = validate_chain(data, filename=path.stem, chains_dir=directory)
+            errors = validate_chain(data, filename=path.stem, chains_dir=directories)
             if errors:
                 log.warning("Skipping invalid chain %s: %s", path, "; ".join(errors))
                 continue
             if data.get("enabled", True) is False:
                 log.info("Chain disabled, skipping: %s", path)
                 continue
-            raw[str(data["name"])] = {"data": data, "source": str(path)}
+            name = str(data["name"])
+            if name in raw:
+                log.debug("Chain %s shadowed by %s", path, raw[name]["source"])
+                continue
+            raw[name] = {"data": data, "source": str(path)}
     chains: dict[str, Chain] = {}
     for name in raw:
         try:
@@ -830,16 +901,39 @@ def _step_from_raw(item: dict[str, Any]) -> ChainStep:
     )
 
 
-def get(name: str, chains_dir: Path | str = CHAINS_DIR) -> Chain | None:
+def get(name: str, chains_dir: Path | str | Sequence[Path | str] | None = None) -> Chain | None:
     """Return one chain by name, or None."""
     return load_all(chains_dir).get((name or "").strip().lower())
 
 
-def scan_all(chains_dir: Path | str = CHAINS_DIR) -> list[dict[str, Any]]:
-    """List every chain file including disabled ones (for administration)."""
+def scan_all(chains_dir: Path | str | Sequence[Path | str] | None = None) -> list[dict[str, Any]]:
+    """List every chain name once, including disabled ones.
+
+    When several directories carry the same chain name, the row reported is
+    the one :func:`load_all` would select: the first valid, enabled file in
+    directory order; failing that the first valid file, then the first file
+    at all. This keeps ``chain list`` from reporting a disabled primary while
+    execution actually uses an enabled overlay of the same name.
+    """
     if yaml is None:
         raise RuntimeError(_YAML_REQUIRED)
-    directory = Path(chains_dir)
+    directories = _resolve_dirs(chains_dir)
+    selected: dict[str, tuple[tuple[bool, bool], dict[str, Any]]] = {}
+    order: list[str] = []
+    for directory in directories:
+        for row in _scan_dir(directory, directories):
+            name = str(row["name"])
+            priority = (bool(row["valid"] and row["enabled"]), bool(row["valid"]))
+            if name not in selected:
+                selected[name] = (priority, row)
+                order.append(name)
+            elif priority > selected[name][0]:
+                selected[name] = (priority, row)
+    return [selected[name][1] for name in order]
+
+
+def _scan_dir(directory: Path, directories: list[Path]) -> list[dict[str, Any]]:
+    """Return one row per chain file in a directory, without deduplication."""
     rows: list[dict[str, Any]] = []
     if not directory.exists():
         return rows
@@ -870,7 +964,7 @@ def scan_all(chains_dir: Path | str = CHAINS_DIR) -> list[dict[str, Any]]:
             )
             continue
         errors = (
-            validate_chain(data, filename=path.stem, chains_dir=directory)
+            validate_chain(data, filename=path.stem, chains_dir=directories)
             if isinstance(data, dict)
             else ["not a mapping"]
         )

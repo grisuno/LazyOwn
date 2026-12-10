@@ -61,6 +61,50 @@ def _singleton(key: str, factory):
         return _SINGLETONS[key]
 
 
+def seed_planner_priors() -> int:
+    """Seed absent planner Q-cells from the local prior overlay.
+
+    Returns:
+        Number of seeded cells; zero without a corpus or when all cells
+        already carry learned values.
+    """
+    try:
+        from modules import orchestrator_config
+        from modules.loop.prior_overlay import (
+            DEFAULT_PRIOR_WEIGHT,
+            load_tool_class_priors,
+            seed_qvalues,
+        )
+        from modules.rl_trainer import get_trainer
+
+        priors = load_tool_class_priors()
+        if not priors:
+            return 0
+        raw_weight = orchestrator_config.reference_corpus_config().get("prior_weight", DEFAULT_PRIOR_WEIGHT)
+        weight = DEFAULT_PRIOR_WEIGHT if raw_weight is None else float(raw_weight)
+        trainer = get_trainer()
+        seeded = seed_qvalues(trainer, priors, weight=weight)
+        if seeded:
+            trainer.save()
+        return seeded
+    except Exception:
+        return 0
+
+
+def reset_singletons(*keys: str) -> None:
+    """Drop cached bridge singletons so the next call rebuilds them.
+
+    Args:
+        keys: Singleton names to drop; empty clears every cached entry.
+    """
+    with _SINGLETON_LOCK:
+        if not keys:
+            _SINGLETONS.clear()
+            return
+        for key in keys:
+            _SINGLETONS.pop(str(key), None)
+
+
 def _stage(name: str, default: bool = True) -> bool:
     """Return the orchestrator stage flag, tolerant of config failures."""
     try:
@@ -122,7 +166,17 @@ def _hive_store(task_id: str, worker: str, kind: str, text: str) -> None:
         pass
 
 
-def assess_opsec(command: str, rhost: str = "") -> dict | None:
+def _oracle_prior_enabled() -> bool:
+    """Return whether the OPSEC gate may consume oracle calibration."""
+    try:
+        from modules import orchestrator_config as _oc
+
+        return bool((_oc.stage_params("opsec_gate") or {}).get("use_oracle_prior", False))
+    except Exception:
+        return False
+
+
+def assess_opsec(command: str, rhost: str = "", oracle_prior: float = 0.0) -> dict | None:
     """Return a pre-execution OPSEC gate assessment, or None when unavailable.
 
     Wraps :class:`modules.opsec_scorer.OpsecScorerV2` with a fresh context
@@ -135,6 +189,8 @@ def assess_opsec(command: str, rhost: str = "") -> dict | None:
     Args:
         command: Shell command line about to be executed.
         rhost: Target host, used for sensitivity context.
+        oracle_prior: Detection-oracle probability; consumed only when
+            the operator opts in with ``opsec_gate.use_oracle_prior``.
 
     Returns:
         Mapping with ``gate``, ``noise``, ``risk_label``, ``explanation``
@@ -149,7 +205,12 @@ def assess_opsec(command: str, rhost: str = "") -> dict | None:
 
         payload = load_payload()
         sleep = payload.get("sleep") or payload.get("sleep_start")
-        context = OpsecContext(rhost=str(rhost), evasion_active=bool(sleep and int(sleep) > 0))
+        prior = float(oracle_prior or 0.0) if _oracle_prior_enabled() else 0.0
+        context = OpsecContext(
+            rhost=str(rhost),
+            evasion_active=bool(sleep and int(sleep) > 0),
+            oracle_prior=max(0.0, min(1.0, prior)),
+        )
         score = OpsecScorerV2(context=context).assess(str(command))
     except Exception:
         return None
@@ -528,6 +589,8 @@ __all__ = [
     "publish_loop_event",
     "record_outcome_quality",
     "record_step",
+    "reset_singletons",
+    "seed_planner_priors",
     "rl_save",
     "rl_select",
     "rl_update",

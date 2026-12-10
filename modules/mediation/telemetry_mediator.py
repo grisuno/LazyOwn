@@ -56,12 +56,15 @@ class TelemetryMediator:
         except Exception:
             return {}
 
-    def assess_opsec(self, command: str, rhost: str = "") -> dict | None:
+    def assess_opsec(self, command: str, rhost: str = "", oracle_prior: float = 0.0) -> dict | None:
         """Return the pre-execution OPSEC gate assessment for one command.
 
         Args:
             command: Shell command line.
             rhost: Target host for sensitivity context.
+            oracle_prior: Detection-oracle probability forwarded to the
+                scorer; only consumed when the operator opts in through the
+                ``opsec_gate.use_oracle_prior`` stage parameter.
 
         Returns:
             Gate mapping (gate/noise/risk_label/explanation/mitigations),
@@ -70,7 +73,7 @@ class TelemetryMediator:
         try:
             from modules.loop_ai_bridge import assess_opsec
 
-            return assess_opsec(command, rhost=rhost)
+            return assess_opsec(command, rhost=rhost, oracle_prior=oracle_prior)
         except Exception:
             return None
 

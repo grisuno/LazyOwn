@@ -16,8 +16,10 @@ arms the behaviour. Three invariants hold:
 
 from __future__ import annotations
 
+import os
 import threading
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 from modules.failure_verdict import FailureVerdict
@@ -169,6 +171,88 @@ FALLBACK_GRAPH: tuple[TechniqueFallback, ...] = (
 )
 
 
+ENV_FALLBACK_OVERLAY = "LAZYOWN_FALLBACK_OVERLAY"
+
+
+def overlay_path() -> Path | None:
+    """Return the configured fallback overlay file, or None.
+
+    Returns:
+        Explicit ``LAZYOWN_FALLBACK_OVERLAY`` when exported, else
+        ``<corpus root>/derived/fallbacks.yaml`` when the corpus exists.
+    """
+    explicit = str(os.environ.get(ENV_FALLBACK_OVERLAY, "") or "").strip()
+    if explicit:
+        return Path(explicit).expanduser()
+    try:
+        from modules.reference_corpus import reference_root
+
+        root = reference_root()
+    except Exception:
+        root = None
+    return (Path(root) / "derived" / "fallbacks.yaml") if root else None
+
+
+def load_overlay(path: Path | str | None = None) -> tuple[TechniqueFallback, ...]:
+    """Load a local fallback overlay YAML.
+
+    The overlay can only add families; the curated graph stays first. Every
+    alternative technique id is validated against the loaded Atomic
+    catalogue and dropped when unknown, so an overlay can never point the
+    arbiter at a technique that does not exist.
+
+    Args:
+        path: Overlay file; resolved from configuration when omitted.
+
+    Returns:
+        Parsed families, empty on any failure.
+    """
+    target = Path(path) if path is not None else overlay_path()
+    if target is None or not target.is_file():
+        return ()
+    try:
+        import yaml
+
+        data = yaml.safe_load(target.read_text(encoding="utf-8")) or {}
+    except Exception:
+        return ()
+    families = data.get("families") if isinstance(data, dict) else None
+    if not isinstance(families, list):
+        return ()
+    catalogue = catalogue_ids()
+    parsed: list[TechniqueFallback] = []
+    for family in families:
+        if not isinstance(family, dict):
+            continue
+        match = family.get("match") or []
+        if isinstance(match, str):
+            match = [match]
+        keywords = tuple(str(item).strip().lower() for item in match if str(item or "").strip())
+        if not keywords:
+            continue
+        alternatives: list[Alternative] = []
+        for item in family.get("alternatives") or []:
+            if not isinstance(item, dict):
+                continue
+            technique_id = str(item.get("technique_id", "") or "").strip()
+            if not technique_id or (catalogue is not None and technique_id not in catalogue):
+                continue
+            services = item.get("requires_services") or []
+            if isinstance(services, str):
+                services = [services]
+            alternatives.append(
+                Alternative(
+                    technique_id=technique_id,
+                    reason=str(item.get("reason", "") or "overlay alternative"),
+                    requires_services=tuple(str(s).strip().lower() for s in services if str(s or "").strip()),
+                    requires_credentials=bool(item.get("requires_credentials", False)),
+                )
+            )
+        if alternatives:
+            parsed.append(TechniqueFallback(match=keywords, alternatives=tuple(alternatives)))
+    return tuple(parsed)
+
+
 def _service_satisfied(required: str, services: frozenset[str] | None) -> bool:
     """Return True when the service prerequisite is observable.
 
@@ -190,13 +274,25 @@ class AdaptiveFallbackArbiter:
     consistent tried-set.
     """
 
-    def __init__(self, graph: tuple[TechniqueFallback, ...] = FALLBACK_GRAPH) -> None:
+    def __init__(
+        self,
+        graph: tuple[TechniqueFallback, ...] | None = None,
+        overlay: tuple[TechniqueFallback, ...] | None = None,
+    ) -> None:
         """Bind the fallback graph; the shared graph is the default.
 
         Args:
-            graph: Ordered families; first-declared wins on overlap.
+            graph: Ordered families; first-declared wins on overlap. None
+                uses the curated graph.
+            overlay: Extra families appended after the curated graph.
+                None loads the configured local overlay when the curated
+                graph is used.
         """
-        self._graph = graph
+        if graph is None:
+            extra = overlay if overlay is not None else load_overlay()
+            self._graph = FALLBACK_GRAPH + tuple(extra)
+        else:
+            self._graph = tuple(graph) + tuple(overlay or ())
         self._lock = threading.Lock()
         self._tried: set[tuple[int, int]] = set()
 
@@ -272,7 +368,10 @@ def catalogue_ids() -> frozenset[str] | None:
 __all__ = [
     "AdaptiveFallbackArbiter",
     "Alternative",
+    "ENV_FALLBACK_OVERLAY",
     "FALLBACK_GRAPH",
     "TechniqueFallback",
     "catalogue_ids",
+    "load_overlay",
+    "overlay_path",
 ]

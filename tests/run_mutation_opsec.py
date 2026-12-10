@@ -42,8 +42,8 @@ MUTATIONS = {
     "mimikatz_profile_neutered": {
         "file": "modules/opsec_scorer.py",
         "description": "Neuter mimikatz base_noise in the gating profile",
-        "old": '"mimikatz": {"base_noise": 10,',
-        "new": '"mimikatz": {"base_noise": 1,',
+        "old": '"mimikatz": {\n        "base_noise": 10,',
+        "new": '"mimikatz": {\n        "base_noise": 1,',
         "expected": "test_risk_profiles_shared_table_intact must fail",
     },
     "risk_level_bucket_off_by_one": {
@@ -128,14 +128,16 @@ def main() -> int:
             else "WARNING: mutants survived — improve test coverage."
         )
         print("=" * 60)
-        return 0 if survived == 0 else 1
+        result = 0 if survived == 0 else 1
     finally:
         restore_files(backups, base_dir, MUTATIONS)
-        if run_tests():
-            print("Restored: baseline tests pass.")
-        else:
-            print("ERROR: restoration failed.")
-            return 2
+
+    if run_tests():
+        print("Restored: baseline tests pass.")
+    else:
+        print("ERROR: restoration failed.")
+        return 2
+    return result
 
 
 if __name__ == "__main__":

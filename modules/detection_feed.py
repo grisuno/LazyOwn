@@ -26,6 +26,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -268,59 +269,153 @@ class DetectionFeed:
         return rules
 
     def adjust_from_feedback(self, feedback_file: Path | None = None) -> int:
-        """Adjust rule probabilities based on historical detection feedback.
+        """Persist empirical detection rates from historical feedback.
 
-        Reads ``sessions/detection_feedback.jsonl`` (or a custom path) where
-        each line is::
+        Reads ``sessions/detection_feedback.jsonl`` (or a custom path). The
+        v2 rows carry ``rule_ids`` plus ``observed``; v1 rows carry one
+        ``rule_id`` and ``detected`` (the real detection outcome).
 
-            {"rule_id": "LAZ-001", "detected": true, "actual": false}
-
-        - ``detected=true, actual=false`` → false positive → lower probability
-        - ``detected=false, actual=true``  → missed detection → raise probability
+        Each rule gets a Beta(1, 1) posterior mean over its observations,
+        so one lucky or unlucky event never drives a rule to 0 or 1. The
+        result is written to the feed cache and consumed by
+        :meth:`calibration`; the oracle only applies it when an explicit
+        calibration weight is configured.
 
         Args:
             feedback_file: Optional path to a feedback JSONL file.
 
         Returns:
-            Number of rules whose probability was adjusted.
+            Number of rules with a persisted calibrated probability.
         """
         fb_file = feedback_file or (_SESSIONS_DIR / "detection_feedback.jsonl")
-        if not fb_file.exists():
+        if not fb_file.is_file():
             return 0
 
-        adjustments: dict[str, list[bool]] = {}
+        observations: dict[str, list[bool]] = {}
         try:
-            for line in fb_file.read_text().splitlines():
-                line = line.strip()
-                if not line:
-                    continue
-                try:
-                    entry = json.loads(line)
-                    rule_id = entry.get("rule_id", "")
-                    detected = entry.get("detected", False)
-                    actual = entry.get("actual", False)
-                    if rule_id:
-                        adjustments.setdefault(rule_id, []).append(detected == actual)
-                except Exception:
-                    continue
-        except Exception:
+            lines = fb_file.read_text(encoding="utf-8").splitlines()
+        except (OSError, UnicodeDecodeError):
             return 0
-
-        adjusted = 0
-        for rule_id, correct in adjustments.items():
-            if not correct:
+        for line in lines:
+            text = line.strip()
+            if not text:
                 continue
-            accuracy = sum(correct) / len(correct)
-            delta = (accuracy - 0.5) * 0.1
-            log.debug(
-                "DetectionFeed: rule %s accuracy=%.2f delta=%+.3f",
-                rule_id,
-                accuracy,
-                delta,
-            )
-            adjusted += 1
+            try:
+                entry = json.loads(text)
+            except json.JSONDecodeError:
+                continue
+            if not isinstance(entry, dict):
+                continue
+            raw_ids = entry.get("rule_ids")
+            if isinstance(raw_ids, list):
+                rule_ids = [str(item) for item in raw_ids if str(item or "").strip()]
+            else:
+                single = str(entry.get("rule_id", "") or "").strip()
+                rule_ids = [single] if single and not single.startswith("PURPLE-") else []
+            observed = entry.get("observed", entry.get("detected"))
+            if observed is None:
+                continue
+            for rule_id in rule_ids:
+                observations.setdefault(rule_id, []).append(bool(observed))
 
-        return adjusted
+        if not observations:
+            return 0
+        rules: dict[str, dict[str, float]] = {}
+        for rule_id, values in observations.items():
+            hits = sum(1 for value in values if value)
+            samples = len(values)
+            rules[rule_id] = {
+                "probability": round((hits + 1.0) / (samples + 2.0), 4),
+                "samples": samples,
+                "observed_rate": round(hits / samples, 4),
+            }
+        from core.atomic_store import save_json
+
+        merged = self._load_rule_records()
+        merged.update(rules)
+        try:
+            save_json(
+                self._cache_dir / "calibration.json",
+                {"schema": "detection-calibration/v1", "generated": time.time(), "rules": merged},
+            )
+        except OSError as exc:
+            log.warning("DetectionFeed: calibration write failed: %s", exc)
+            return 0
+        return len(rules)
+
+    def _load_rule_records(self) -> dict[str, dict[str, float]]:
+        """Return the raw calibration records already on disk."""
+        path = self._cache_dir / "calibration.json"
+        if not path.is_file():
+            return {}
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+            return {}
+        rules = data.get("rules") if isinstance(data, dict) else None
+        if not isinstance(rules, dict):
+            return {}
+        out: dict[str, dict[str, float]] = {}
+        for rule_id, value in rules.items():
+            if isinstance(value, dict):
+                out[str(rule_id)] = dict(value)
+            elif isinstance(value, (int, float)):
+                out[str(rule_id)] = {"probability": float(value), "samples": 0, "observed_rate": float(value)}
+        return out
+
+    def write_calibration(self, calibration: dict[str, float]) -> Path:
+        """Persist calibrated probabilities for the oracle to consume.
+
+        Args:
+            calibration: Rule id to probability.
+
+        Returns:
+            The written calibration file.
+        """
+        from core.atomic_store import save_json
+
+        rules = {
+            str(rule_id): {
+                "probability": max(0.0, min(1.0, float(probability))),
+                "samples": 0,
+                "observed_rate": max(0.0, min(1.0, float(probability))),
+            }
+            for rule_id, probability in calibration.items()
+        }
+        path = self._cache_dir / "calibration.json"
+        save_json(
+            path,
+            {"schema": "detection-calibration/v1", "generated": time.time(), "rules": rules},
+        )
+        return path
+
+    def calibration(self) -> dict[str, float]:
+        """Return calibrated rule probabilities from the cache.
+
+        Returns:
+            Mapping of rule id to probability; empty when nothing was
+            calibrated yet.
+        """
+        path = self._cache_dir / "calibration.json"
+        if not path.is_file():
+            return {}
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+            return {}
+        rules = data.get("rules") if isinstance(data, dict) else None
+        if not isinstance(rules, dict):
+            return {}
+        out: dict[str, float] = {}
+        for rule_id, value in rules.items():
+            if isinstance(value, dict):
+                try:
+                    out[str(rule_id)] = float(value.get("probability", 0.0) or 0.0)
+                except (TypeError, ValueError):
+                    continue
+            elif isinstance(value, (int, float)):
+                out[str(rule_id)] = float(value)
+        return out
 
 
 def get_feed() -> DetectionFeed:

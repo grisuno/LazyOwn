@@ -173,6 +173,36 @@ recommend and observe: none of them blocks a command outright.
   goal/intent/target, so the prompt carries relevant history instead of
   the whole transcript. No vector store, no embedding service.
 
+### Spray burst cap and detection budget
+
+Two opt-in limits extend the guardrail set:
+
+- **Spray burst cap** (`orchestrator.limits.spray_guard_enabled`,
+  `spray_max_attempts`, `spray_window_sec`): a per-target sliding window over
+  spray-like commands (`hydra`, `netexec`, `kerbrute`, explicit password-spray
+  markers). It is **off by default** so ordinary enumeration that happens to
+  reuse those tools is never throttled; when armed, a full window refuses the
+  attempt before it runs and an observed account lockout blocks that target for
+  the rest of the process.
+- **Detection budget** (`orchestrator.limits.detection_budget`, zero =
+  off): the planner charges each candidate's oracle probability and demotes
+  candidates once the round budget is spent, so a noisy plan cannot crowd out
+  quieter paths.
+
+### Reference corpus and replay benchmark
+
+`refcorpus` reads a local-only telemetry corpus from the configured gym
+storage root, normalises events, aggregates relative alert priors and can
+replay recorded command outputs through the loop without executing anything.
+Durable artefacts stay on that root; `sessions/reference-corpus/` holds only
+rebuildable scratch. See [`reference-corpus.md`](reference-corpus.md).
+
+`refcorpus bench --replay <file>` runs `auto_loop` with the `reference-bench`
+profile: network stages, proxy, C2 and operator intercepts are off, the
+executor is the recording, and store/audit/RL paths are isolated per run. It
+writes comparable `reference-metrics/v1` documents and diffs them against a
+local baseline.
+
 ## Multi-target runs
 
 One loop per target, capped concurrency, one summary:
@@ -380,6 +410,14 @@ The loop is wired to the framework's AI stack through one bridge
 All of these are stage toggles in the `lazy_orchestrator` Pipeline tab,
 so an operator can disable any of them without touching code, and an
 unavailable dependency degrades to a no-op instead of failing the loop.
+
+### Local model gate and prompt cap
+
+When the serving leg is llama.cpp, calls pass through
+`modules.local_llm_gate`: a cross-process slot gate that keeps the loop and
+offline batch jobs from oversubscribing a server started with a fixed `-np`.
+`orchestrator.local_llm.slots` must match the server; `prompt_chars` caps the
+loop prompt independently of the much larger offline batch cap.
 
 ### Token streaming
 

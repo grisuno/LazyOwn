@@ -803,6 +803,10 @@ def test_winrm_delivery_uses_bind_address_and_leaves_status_to_caller(tmp_path, 
 
     monkeypatch.setattr(lazy_handoff, "_winrm_exec", fake_exec)
     monkeypatch.setattr(lazy_handoff, "_winrm_exec_ps", fake_exec)
+    monkeypatch.setattr(lazy_handoff, "_automated_beacon_needs_build", lambda *a, **k: False)
+    monkeypatch.setattr(lazy_handoff, "_compressloader_stale", lambda *a, **k: False)
+    monkeypatch.setattr(lazy_handoff, "_run_chain_prep", lambda *a, **k: True)
+    monkeypatch.setattr(lazy_handoff, "_remote_loader_hash", lambda *a, **k: "")
     payload = {
         "start_user": "Administrator",
         "start_pass": "DomainAdminPassword.",

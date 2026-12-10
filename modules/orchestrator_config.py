@@ -93,6 +93,8 @@ FALLBACK_STAGES: dict[str, dict[str, Any]] = {
     for name, label, fires in STAGE_DEFS
 }
 
+_MIN_PROMPT_CHARS = 2000
+
 FALLBACK_LIMITS: dict[str, int | float] = {
     "rounds": 10,
     "workers": 3,
@@ -109,7 +111,14 @@ FALLBACK_LIMITS: dict[str, int | float] = {
     "step_delay_sec": 0.5,
     "scan_reuse_sec": 21600,
     "target_concurrency": 3,
+    "spray_guard_enabled": False,
+    "spray_max_attempts": 20,
+    "spray_window_sec": 900,
+    "spray_throttle_sleep_sec": 2,
+    "detection_budget": 0.0,
 }
+
+_BOOLEAN_LIMIT_KEYS = frozenset({"spray_guard_enabled"})
 
 FALLBACK_BUDGET: dict[str, int] = {"max_rounds": 10, "max_toolcalls": 200, "max_findings": 50}
 
@@ -162,6 +171,32 @@ FALLBACK_HEBB: dict[str, Any] = {
     "enabled": True,
     "max_memories": 5,
     "record_outcomes": True,
+}
+
+FALLBACK_CHAINS: dict[str, Any] = {
+    "extra_dirs": [],
+}
+
+FALLBACK_LOCAL_LLM: dict[str, Any] = {
+    "slots": 1,
+    "prompt_chars": 12000,
+    "local_only": False,
+}
+
+FALLBACK_OVERLAYS: dict[str, Any] = {
+    "addon_dirs": [],
+    "playbook_dirs": [],
+    "verb_manifest_files": [],
+}
+
+FALLBACK_REFERENCE_CORPUS: dict[str, Any] = {
+    "enabled": True,
+    "root": "",
+    "calibration_weight": 0.25,
+    "prior_weight": 0.3,
+    "lessons_in_prompt": False,
+    "batch_prompt_chars": 96000,
+    "pseudonymize": True,
 }
 
 DECOY_MODES: tuple[str, ...] = ("off", "page", "deny", "maze")
@@ -357,6 +392,10 @@ def _fallback_profile() -> dict[str, Any]:
         "chain": "apt_chain",
         "playbook": "rocke",
         "sinks": dict(FALLBACK_SINKS),
+        "reference_corpus": dict(FALLBACK_REFERENCE_CORPUS),
+        "chains": dict(FALLBACK_CHAINS),
+        "local_llm": dict(FALLBACK_LOCAL_LLM),
+        "overlays": copy.deepcopy(FALLBACK_OVERLAYS),
     }
 
 
@@ -376,8 +415,20 @@ def _merge_stage(base: dict, override: dict) -> dict:
     return merged
 
 
+_STRUCTURAL_PROFILE_KEYS = frozenset(
+    {"extends", "description", "stages", "harness", "chain", "playbook", "mode"}
+)
+
+
 def _merge_profile(parent: dict, child: dict) -> dict:
-    """Merge a child profile over its parent."""
+    """Merge a child profile over its parent.
+
+    Structural keys (``stages`` and the scalar selectors) keep their special
+    handling; every other mapping section (``limits``, ``local_llm``,
+    ``reference_corpus``, ``chains``, ``overlays``, ``hebb``, ...) is merged
+    shallowly so a profile can override any documented orchestrator section
+    without the merge function having to enumerate it.
+    """
     merged = copy.deepcopy(parent)
     merged["extends"] = str(child.get("extends", "") or "")
     if child.get("description") is not None:
@@ -386,10 +437,15 @@ def _merge_profile(parent: dict, child: dict) -> dict:
     for name, override in (child.get("stages") or {}).items():
         stages[name] = _merge_stage(stages.get(name, {}), override)
     merged["stages"] = stages
-    for key in ("limits", "budget", "sinks", "findings", "progress", "pacing", "environment"):
-        value = dict(merged.get(key) or {})
-        value.update(child.get(key) or {})
-        merged[key] = value
+    for key, value in child.items():
+        if key in _STRUCTURAL_PROFILE_KEYS:
+            continue
+        if isinstance(value, dict) and isinstance(merged.get(key), dict):
+            section = dict(merged.get(key) or {})
+            section.update(value)
+            merged[key] = section
+        else:
+            merged[key] = copy.deepcopy(value)
     for key in ("chain", "playbook", "mode"):
         if child.get(key) is not None:
             merged[key] = str(child.get(key) or "")
@@ -862,6 +918,109 @@ def hebb_config() -> dict[str, Any]:
     return merged
 
 
+def overlay_config() -> dict[str, list[str]]:
+    """Return resolved external asset overlay settings.
+
+    Precedence: module fallback < YAML profile ``overlays`` < payload
+    ``orchestrator.overlays``. Relative paths are repository-rooted by
+    the consumer.
+
+    Returns:
+        Mapping of ``addon_dirs``, ``playbook_dirs`` and
+        ``verb_manifest_files`` to ordered string lists.
+    """
+    merged = {key: list(value) for key, value in FALLBACK_OVERLAYS.items()}
+    for source in (profile_config().get("overlays") or {}, _section().get("overlays") or {}):
+        if not isinstance(source, dict):
+            continue
+        for key in merged:
+            if key in source:
+                merged[key] = source[key]
+    out: dict[str, list[str]] = {}
+    for key, value in merged.items():
+        if isinstance(value, str):
+            value = [item for item in value.split(os.pathsep) if item.strip()]
+        out[key] = [str(item).strip() for item in (value or []) if str(item or "").strip()]
+    return out
+
+
+def local_llm_config() -> dict[str, Any]:
+    """Return resolved local-model settings.
+
+    Precedence: module fallback < YAML profile ``local_llm`` < payload
+    ``orchestrator.local_llm``.
+
+    Returns:
+        Mapping with ``slots`` (must match the server's ``-np``) and
+        ``prompt_chars`` (loop prompt cap).
+    """
+    merged = dict(FALLBACK_LOCAL_LLM)
+    merged.update(profile_config().get("local_llm") or {})
+    merged.update(_section().get("local_llm") or {})
+    try:
+        merged["slots"] = max(1, int(merged.get("slots", 1) or 1))
+    except (TypeError, ValueError):
+        merged["slots"] = FALLBACK_LOCAL_LLM["slots"]
+    try:
+        merged["prompt_chars"] = max(_MIN_PROMPT_CHARS, int(merged.get("prompt_chars", 0) or 0))
+    except (TypeError, ValueError):
+        merged["prompt_chars"] = FALLBACK_LOCAL_LLM["prompt_chars"]
+    merged["local_only"] = bool(merged.get("local_only", False))
+    return merged
+
+
+def chains_config() -> dict[str, Any]:
+    """Return resolved chain-directory settings.
+
+    Precedence: module fallback < YAML profile ``chains`` < payload
+    ``orchestrator.chains``.
+
+    Returns:
+        Mapping with ``extra_dirs`` (ordered read-only chain directories).
+    """
+    merged = dict(FALLBACK_CHAINS)
+    merged.update(profile_config().get("chains") or {})
+    merged.update(_section().get("chains") or {})
+    raw = merged.get("extra_dirs") or []
+    if isinstance(raw, str):
+        raw = [item for item in raw.split(os.pathsep) if item.strip()]
+    merged["extra_dirs"] = [str(item).strip() for item in raw if str(item or "").strip()]
+    return merged
+
+
+def reference_corpus_config() -> dict[str, Any]:
+    """Return resolved reference-corpus settings.
+
+    Precedence: module fallback < YAML profile ``reference_corpus`` <
+    payload ``orchestrator.reference_corpus``. The corpus root defaults to
+    the configured gym storage path plus the ``reference-corpus`` child,
+    so the operator's existing heavy-asset location is reused without
+    changing it.
+
+    Returns:
+        Mapping with ``enabled``, ``root``, ``calibration_weight``,
+        ``prior_weight``, ``lessons_in_prompt``, ``batch_prompt_chars``
+        and ``pseudonymize``.
+    """
+    merged = dict(FALLBACK_REFERENCE_CORPUS)
+    merged.update(profile_config().get("reference_corpus") or {})
+    merged.update(_section().get("reference_corpus") or {})
+    merged["enabled"] = bool(merged.get("enabled", True))
+    merged["root"] = str(merged.get("root", "") or "").strip()
+    merged["lessons_in_prompt"] = bool(merged.get("lessons_in_prompt", False))
+    merged["pseudonymize"] = bool(merged.get("pseudonymize", True))
+    for key in ("calibration_weight", "prior_weight"):
+        try:
+            merged[key] = max(0.0, min(1.0, float(merged.get(key, 0.0) or 0.0)))
+        except (TypeError, ValueError):
+            merged[key] = FALLBACK_REFERENCE_CORPUS[key]
+    try:
+        merged["batch_prompt_chars"] = max(_MIN_PROMPT_CHARS, int(merged.get("batch_prompt_chars", 0) or 0))
+    except (TypeError, ValueError):
+        merged["batch_prompt_chars"] = FALLBACK_REFERENCE_CORPUS["batch_prompt_chars"]
+    return merged
+
+
 def edr_config() -> dict[str, Any]:
     """Return resolved EDR-selection settings for the stealth layer.
 
@@ -1253,18 +1412,23 @@ def stages() -> dict[str, dict]:
         return cached
     profile = profile_config()
     overrides = dict(_section().get("stages") or {})
+    document_stages = dict(_read_yaml().get("stages") or {})
     merged: dict[str, dict] = {}
     for name, base in (profile.get("stages") or FALLBACK_STAGES).items():
-        entry = _merge_stage(FALLBACK_STAGES.get(name, {}), base)
+        entry = _merge_stage(FALLBACK_STAGES.get(name, {}), document_stages.get(name, {}))
+        entry = _merge_stage(entry, base)
         raw_override = overrides.get(name) or {}
-        if isinstance(raw_override, dict) and raw_override.get("enabled") is not None:
-            entry["enabled"] = bool(raw_override["enabled"])
+        if isinstance(raw_override, dict):
+            if raw_override.get("enabled") is not None:
+                entry["enabled"] = bool(raw_override["enabled"])
+            if isinstance(raw_override.get("params"), dict):
+                entry.setdefault("params", {}).update(raw_override["params"])
         entry["name"] = name
         entry["default"] = bool((profile.get("stages") or {}).get(name, {}).get("enabled", entry["enabled"]))
         merged[name] = entry
     for name, base in FALLBACK_STAGES.items():
         if name not in merged:
-            entry = copy.deepcopy(base)
+            entry = _merge_stage(base, document_stages.get(name, {}))
             entry["name"] = name
             entry["default"] = bool(entry["enabled"])
             merged[name] = entry
@@ -1564,6 +1728,10 @@ def validate_config(data: Any) -> list[str]:
             "deception",
             "honeytokens",
             "edr",
+            "reference_corpus",
+            "chains",
+            "local_llm",
+            "overlays",
         ):
             if key in profile and not isinstance(profile[key], dict):
                 errors.append(f"profile {name} {key} must be a mapping")
@@ -1655,10 +1823,21 @@ def validate_config(data: Any) -> list[str]:
         if mode and mode not in ENGAGEMENT_MODES:
             errors.append(f"profile {name} mode must be one of {'/'.join(ENGAGEMENT_MODES)} (got {mode!r})")
         for key, value in (profile.get("limits") or {}).items():
+            if key in _BOOLEAN_LIMIT_KEYS:
+                if not isinstance(value, bool):
+                    errors.append(f"profile {name} limit {key} must be a boolean")
+                continue
             if isinstance(value, bool) or not isinstance(value, (int, float)):
                 errors.append(f"profile {name} limit {key} must be numeric")
             elif value < 0:
                 errors.append(f"profile {name} limit {key} must be non-negative")
+        reference = profile.get("reference_corpus") or {}
+        for key in ("enabled", "lessons_in_prompt", "pseudonymize"):
+            if key in reference and not isinstance(reference[key], bool):
+                errors.append(f"profile {name} reference_corpus {key} must be a boolean")
+        local_llm = profile.get("local_llm") or {}
+        if "local_only" in local_llm and not isinstance(local_llm["local_only"], bool):
+            errors.append(f"profile {name} local_llm local_only must be a boolean")
         for key, value in (profile.get("sinks") or {}).items():
             if not isinstance(value, bool):
                 errors.append(f"profile {name} sink {key} must be a boolean")
@@ -1730,8 +1909,12 @@ __all__ = [
     "FALLBACK_LIMITS",
     "FALLBACK_MODE",
     "FALLBACK_PACING",
+    "FALLBACK_CHAINS",
+    "FALLBACK_LOCAL_LLM",
+    "FALLBACK_OVERLAYS",
     "FALLBACK_PLANNER",
     "FALLBACK_PROGRESS",
+    "FALLBACK_REFERENCE_CORPUS",
     "FALLBACK_SINKS",
     "FALLBACK_SS_CVE",
     "FALLBACK_STAGES",
@@ -1747,6 +1930,7 @@ __all__ = [
     "boundary_config",
     "budget",
     "chain_defaults",
+    "chains_config",
     "effective_verbs",
     "evidence_config",
     "engagement_mode",
@@ -1754,11 +1938,14 @@ __all__ = [
     "findings_config",
     "leases_config",
     "limits",
+    "local_llm_config",
+    "overlay_config",
     "pacing",
     "planner_config",
     "profiles",
     "profile_config",
     "progress_config",
+    "reference_corpus_config",
     "reload",
     "remove_verb",
     "reset",

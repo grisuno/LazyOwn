@@ -378,16 +378,30 @@ def manifests(path: Path | str | None = None) -> dict[str, VerbManifest]:
         Mapping verb -> VerbManifest; empty on any failure.
     """
     chosen = Path(path or DEFAULT_MANIFEST_PATH)
+    merged_mode = path is None
+    cache_key: object = ("merged", chosen) if merged_mode else chosen
     with _CACHE_LOCK:
         hit = (
-            _CACHE["path"] == chosen
+            _CACHE["path"] == cache_key
             and isinstance(_CACHE["manifests"], dict)
             and (time.time() - float(_CACHE["at"])) < _CACHE_TTL_SEC
         )
         if hit:
             return _CACHE["manifests"]  # type: ignore[return-value]
-        loaded = _load_document(chosen)
-        _CACHE["path"] = chosen
+        loaded: dict[str, VerbManifest] = {}
+        if merged_mode:
+            try:
+                from modules.external_assets import verb_manifest_files
+
+                files = verb_manifest_files()
+            except Exception:
+                files = [chosen]
+            for extra in reversed(files[1:]):
+                loaded.update(_load_document(extra))
+            loaded.update(_load_document(chosen))
+        else:
+            loaded = _load_document(chosen)
+        _CACHE["path"] = cache_key
         _CACHE["manifests"] = loaded
         _CACHE["at"] = time.time()
         return dict(loaded)

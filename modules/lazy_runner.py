@@ -139,6 +139,9 @@ class LoopRunConfig:
     targets_file: str = ""
     max_concurrent: int = 0
     mode: str = ""
+    replay: bool = False
+    replay_index: str = ""
+    replay_executor: object = field(default=None, compare=False, repr=False)
 
     def clamped(self) -> LoopRunConfig:
         """Clamp numeric knobs to the supported operating range."""
@@ -454,12 +457,25 @@ def build_executor(
                 return f"execution failed: {exc}"
         return execute_streaming(text, on_output=stream, timeout_sec=verb_timeout)
 
+    guard_on = _spray_guard_enabled()
+
     def _executor(command: str) -> str:
         started = time.monotonic()
-        try:
-            outcome = _dispatch(command)
-        except Exception as exc:
-            outcome = f"execution failed: {exc}"
+        if not guard_on:
+            try:
+                outcome = _dispatch(command)
+            except Exception as exc:
+                outcome = f"execution failed: {exc}"
+        else:
+            allowed, note = _spray_guard(command)
+            if allowed:
+                try:
+                    outcome = _dispatch(command)
+                except Exception as exc:
+                    outcome = f"execution failed: {exc}"
+                _spray_observe(command, outcome)
+            else:
+                outcome = note
         if audit is not None:
             try:
                 audit.record_command(command, outcome, time.monotonic() - started)
@@ -468,6 +484,146 @@ def build_executor(
         return outcome
 
     return _executor
+
+
+_SPRAY_LIMITER = None
+_SPRAY_LIMITER_LOCK = threading.Lock()
+
+
+def _spray_guard_enabled() -> bool:
+    """Return whether the spray burst cap is opted in for this run.
+
+    The cap is off by default so ordinary enumeration that happens to use
+    the same tools as a spray (``rpcclient``, ``netexec``, ``sshpass`` and
+    friends) is never throttled or permanently locked out. Operators arm it
+    with ``orchestrator.limits.spray_guard_enabled``.
+    """
+    try:
+        from modules.orchestrator_config import limits
+
+        return bool((limits() or {}).get("spray_guard_enabled", False))
+    except Exception:
+        return False
+
+
+def _spray_limiter():
+    """Return the process-wide spray limiter configured from payload limits."""
+    global _SPRAY_LIMITER
+    with _SPRAY_LIMITER_LOCK:
+        if _SPRAY_LIMITER is None:
+            from modules.loop_guardrails import (
+                DEFAULT_SPRAY_MAX_ATTEMPTS,
+                DEFAULT_SPRAY_WINDOW_SEC,
+                SprayBurstLimiter,
+            )
+
+            try:
+                from modules.orchestrator_config import limits
+
+                settings = limits()
+            except Exception:
+                settings = {}
+            max_attempts = settings.get("spray_max_attempts", DEFAULT_SPRAY_MAX_ATTEMPTS)
+            window_sec = settings.get("spray_window_sec", DEFAULT_SPRAY_WINDOW_SEC)
+            _SPRAY_LIMITER = SprayBurstLimiter(
+                max_attempts=int(max_attempts or DEFAULT_SPRAY_MAX_ATTEMPTS),
+                window_sec=float(window_sec or DEFAULT_SPRAY_WINDOW_SEC),
+            )
+        return _SPRAY_LIMITER
+
+
+def configure_spray_limiter(limiter) -> None:
+    """Replace the process-wide spray limiter (tests and profiles).
+
+    Args:
+        limiter: A :class:`modules.loop_guardrails.SprayBurstLimiter` or None
+            to force a fresh default on next use.
+    """
+    global _SPRAY_LIMITER
+    with _SPRAY_LIMITER_LOCK:
+        _SPRAY_LIMITER = limiter
+
+
+def _spray_guard(command: str) -> tuple[bool, str]:
+    """Apply the burst cap to one spray-like command.
+
+    Args:
+        command: Command line about to run.
+
+    Returns:
+        ``(allowed, note)``: note is the refusal text when not allowed.
+    """
+    try:
+        from modules.loop_guardrails import is_spray_command
+
+        if not is_spray_command(command):
+            return True, ""
+        limiter = _spray_limiter()
+        key = limiter.key_for(command)
+        decision, wait = limiter.check(key)
+        if decision == "deny":
+            return False, "execution failed: spray blocked after account lockout"
+        if decision == "throttle":
+            return False, f"execution failed: spray rate limited ({wait}s window)"
+        limiter.record(key)
+        return True, ""
+    except Exception:
+        return True, ""
+
+
+def _spray_observe(command: str, output: str) -> None:
+    """Lock a target out for good when the output reports an account lockout.
+
+    Args:
+        command: Executed command.
+        output: Captured output.
+    """
+    try:
+        from modules.failure_verdict import FailureClass, classify_failure
+        from modules.loop_guardrails import is_spray_command
+
+        if not is_spray_command(command):
+            return
+        verdict = classify_failure(command, output)
+        if verdict.failure_class == FailureClass.LOCKOUT:
+            limiter = _spray_limiter()
+            limiter.note_lockout(limiter.key_for(command))
+    except Exception:
+        return
+
+
+def _wrap_replay_executor(executor, audit):
+    """Record replay-served commands in the loop audit timeline.
+
+    The normal executor is built by :func:`build_executor`, which owns the
+    audit wrapper. A recorded executor is injected instead, so without this
+    wrapper the benchmark audit would miss every command and the metrics
+    would read zero.
+
+    Args:
+        executor: Recorded executor callable.
+        audit: Active loop audit handle, or None.
+
+    Returns:
+        A callable with the same contract that also records each command.
+    """
+
+    def _wrapped(command: str) -> str:
+        import time as _time
+
+        started = _time.monotonic()
+        try:
+            outcome = executor(command)
+        except Exception as exc:
+            outcome = f"execution failed: {exc}"
+        if audit is not None:
+            try:
+                audit.record_command(command, outcome, _time.monotonic() - started)
+            except Exception:
+                pass
+        return outcome
+
+    return _wrapped
 
 
 def _abort_run(engine, task_id: str, reason: str) -> None:
@@ -506,6 +662,12 @@ def _prepare_engine(engine, shell, config: LoopRunConfig, params: dict) -> None:
     try:
         engine.set_concurrency(int((params or {}).get("max_concurrent", 0) or 0))
     except (TypeError, ValueError):
+        pass
+    try:
+        from modules.loop_ai_bridge import seed_planner_priors
+
+        seed_planner_priors()
+    except Exception:
         pass
 
 
@@ -1204,15 +1366,19 @@ def _run_with_progress(engine, config: LoopRunConfig) -> dict:
             config.task_id = task_id
             stream(f"[*] sandbox task {task_id} bound to container\n")
     sandbox_image = "" if config.sandbox in ("", "default") else config.sandbox
-    executor = build_executor(
-        engine.shell,
-        config,
-        stream,
-        cancelled,
-        sandbox_task_id=task_id if config.sandbox else "",
-        sandbox_image=sandbox_image,
-        audit=config.audit,
-    )
+    executor = config.replay_executor
+    if executor is None:
+        executor = build_executor(
+            engine.shell,
+            config,
+            stream,
+            cancelled,
+            sandbox_task_id=task_id if config.sandbox else "",
+            sandbox_image=sandbox_image,
+            audit=config.audit,
+        )
+    else:
+        executor = _wrap_replay_executor(executor, config.audit)
     progress = LoopProgress(goal=config.goal, target=config.target)
     progress.start()
     live_sink["emit"] = transcript.put
@@ -1224,7 +1390,7 @@ def _run_with_progress(engine, config: LoopRunConfig) -> dict:
 
     def _run() -> None:
         try:
-            if config.target and not config.no_bootstrap:
+            if config.target and not config.no_bootstrap and not config.replay:
                 _bootstrap(config.target, executor)
             outcome["result"] = engine.orchestrate(
                 goal=config.goal,
@@ -1500,17 +1666,21 @@ def _run_plain(engine, config: LoopRunConfig) -> dict:
             if config.target:
                 engine.ensure_target(config.task_id, config.target, "loop target")
     sandbox_image = "" if config.sandbox in ("", "default") else config.sandbox
-    executor = build_executor(
-        engine.shell,
-        config,
-        _terminal_stream(),
-        cancelled,
-        sandbox_task_id=config.task_id if config.sandbox else "",
-        sandbox_image=sandbox_image,
-        audit=config.audit,
-    )
+    executor = config.replay_executor
+    if executor is None:
+        executor = build_executor(
+            engine.shell,
+            config,
+            _terminal_stream(),
+            cancelled,
+            sandbox_task_id=config.task_id if config.sandbox else "",
+            sandbox_image=sandbox_image,
+            audit=config.audit,
+        )
+    else:
+        executor = _wrap_replay_executor(executor, config.audit)
     try:
-        if config.target and not config.no_bootstrap:
+        if config.target and not config.no_bootstrap and not config.replay:
             _bootstrap(config.target, executor)
         result = engine.orchestrate(
             goal=config.goal,
@@ -1674,6 +1844,10 @@ def _run_loop(shell, params: dict, config: LoopRunConfig) -> dict:
     """
     resolve_loop_defaults(config)
     config.clamped()
+    if config.replay:
+        config.no_bootstrap = True
+        config.no_preflight = True
+        config.progress = False
     if config.targets_file and not config.task_id:
         return _run_targets_file(shell, params, config)
     raw_verb_timeout = (params or {}).get("verb_timeout", 0)
@@ -1696,9 +1870,10 @@ def _run_loop(shell, params: dict, config: LoopRunConfig) -> dict:
     except Exception:
         pass
     _prepare_engine(engine, shell, config, params)
-    _start_proxy(engine, params)
-    _start_browser_sync(params)
-    _maybe_start_c2(params)
+    if not config.replay:
+        _start_proxy(engine, params)
+        _start_browser_sync(params)
+        _maybe_start_c2(params)
     print_msg(f"[*] orchestrator chain: {'/'.join(engine.ORCHESTRATOR_CHAIN)}")
     if _budget_declined(config):
         return {"task_id": config.task_id, "cancelled": True, "error": "budget declined"}
@@ -1821,8 +1996,9 @@ def _run_loop(shell, params: dict, config: LoopRunConfig) -> dict:
             except (ValueError, OSError, RuntimeError):
                 pass
     write_loop_result(config, result)
-    _autogenerate_report(result)
-    autonomous_exit_gate(result)
+    if not config.replay:
+        _autogenerate_report(result)
+        autonomous_exit_gate(result)
     return result
 
 
@@ -1842,6 +2018,13 @@ def _autogenerate_report(result: dict) -> None:
         return
     if result.get("preflight_failed") or str(result.get("status", "")) == "preflight_failed":
         return
+    try:
+        from modules.replay_harness import replay_active
+
+        if replay_active():
+            return
+    except Exception:
+        pass
     try:
         from modules.report_autogen import generate_campaign_report
 

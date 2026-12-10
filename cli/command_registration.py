@@ -330,19 +330,37 @@ class CommandRegistrationMixin:
         Scans the ``lazyaddons/`` directory, reads each YAML file, and
         registers enabled plugins as new commands.
         """
-        if not os.path.exists(self.lazyaddons_dir):
-            os.makedirs(self.lazyaddons_dir)
-            print_warn("Lazyaddons directory created.")
-            return
+        from pathlib import Path
 
-        for filename in os.listdir(self.lazyaddons_dir):
-            if filename.endswith(".yaml"):
-                filepath = os.path.join(self.lazyaddons_dir, filename)
+        from modules import external_assets
+
+        primary = Path(self.lazyaddons_dir)
+        if not primary.is_absolute():
+            primary = external_assets.REPO_ROOT / primary
+        if not primary.exists():
+            primary.mkdir(parents=True, exist_ok=True)
+            print_warn("Lazyaddons directory created.")
+
+        seen: set[str] = set()
+        for directory in external_assets.addon_dirs(primary):
+            if not os.path.isdir(directory):
+                continue
+            for filename in sorted(os.listdir(directory)):
+                if not filename.endswith(".yaml"):
+                    continue
+                filepath = os.path.join(directory, filename)
                 try:
                     with open(filepath, "r") as file:
                         plugin_data = yaml.safe_load(file)
-                        if plugin_data.get("enabled", False):
-                            self.register_yaml_plugin(plugin_data)
+                    if not isinstance(plugin_data, dict):
+                        continue
+                    if not plugin_data.get("enabled", False):
+                        continue
+                    key = str(plugin_data.get("name") or os.path.splitext(filename)[0]).strip().lower()
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                    self.register_yaml_plugin(plugin_data)
                 except Exception as e:
                     print_error(f"Error loading YAML plugin '{filename}': {e}")
 

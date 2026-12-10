@@ -849,13 +849,187 @@ class ListingNoiseDetector:
         return average <= _LISTING_MAX_AVG_LINE
 
 
+DEFAULT_SPRAY_MAX_ATTEMPTS = 20
+DEFAULT_SPRAY_WINDOW_SEC = 900.0
+SPRAY_VERB_HEADS = frozenset(
+    {
+        "hydra",
+        "medusa",
+        "patator",
+        "kerbrute",
+        "crackmapexec",
+        "netexec",
+        "nxc",
+        "rpcclient",
+        "sshpass",
+        "wpscan",
+    }
+)
+_SPRAY_MARKERS = ("password spray", "pass spray", "brute force", "bruteforce", "--passwords")
+_TARGET_RE = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
+
+
+def is_spray_command(command: str) -> bool:
+    """Return True when a command line looks like credential spraying.
+
+    Args:
+        command: Command line.
+
+    Returns:
+        True for known spray/brute heads or explicit spray markers.
+    """
+    text = str(command or "").strip()
+    if not text:
+        return False
+    head = text.split()[0].lower().rsplit("/", 1)[-1]
+    if head in SPRAY_VERB_HEADS:
+        return True
+    lowered = text.lower()
+    return any(marker in lowered for marker in _SPRAY_MARKERS)
+
+
+class SprayBurstLimiter:
+    """Per-target attempt cap over a sliding window.
+
+    A lockout verdict permanently blocks that target for the lifetime of
+    the limiter, mirroring the failure verdict's hard stop.
+    """
+
+    def __init__(
+        self,
+        max_attempts: int = DEFAULT_SPRAY_MAX_ATTEMPTS,
+        window_sec: float = DEFAULT_SPRAY_WINDOW_SEC,
+    ) -> None:
+        """Create a limiter.
+
+        Args:
+            max_attempts: Attempts allowed per target inside the window.
+            window_sec: Sliding window length in seconds.
+        """
+        self._max = max(1, int(max_attempts))
+        self._window = max(1.0, float(window_sec))
+        self._events: dict[str, deque[float]] = {}
+        self._locked: set[str] = set()
+        self._lock = threading.Lock()
+
+    def key_for(self, command: str, target: str = "") -> str:
+        """Return the bucket key for one command.
+
+        Args:
+            command: Command line.
+            target: Explicit target, preferred over the first literal IP.
+
+        Returns:
+            Target key, or ``global`` when no host is present.
+        """
+        host = str(target or "").strip()
+        if not host:
+            match = _TARGET_RE.search(str(command or ""))
+            host = match.group(0) if match else "global"
+        return host
+
+    def _prune(self, stamps: deque[float], now: float) -> None:
+        while stamps and now - stamps[0] > self._window:
+            stamps.popleft()
+
+    def check(self, key: str, now: float | None = None) -> tuple[str, int]:
+        """Return ``(decision, wait_sec)`` for the next attempt.
+
+        Args:
+            key: Bucket key.
+            now: Clock override.
+
+        Returns:
+            ``allow``, ``throttle`` (with seconds until the oldest attempt
+            expires) or ``deny`` after a lockout.
+        """
+        moment = time.monotonic() if now is None else float(now)
+        with self._lock:
+            if key in self._locked:
+                return "deny", 0
+            stamps = self._events.setdefault(key, deque())
+            self._prune(stamps, moment)
+            if len(stamps) >= self._max:
+                wait = max(1, int(math.ceil(self._window - (moment - stamps[0]))))
+                return "throttle", wait
+            return "allow", 0
+
+    def record(self, key: str, now: float | None = None) -> None:
+        """Record one attempt for a bucket."""
+        moment = time.monotonic() if now is None else float(now)
+        with self._lock:
+            self._events.setdefault(key, deque()).append(moment)
+
+    def note_lockout(self, key: str) -> None:
+        """Block a bucket permanently after an account-lockout observation."""
+        with self._lock:
+            self._locked.add(key)
+
+    def is_locked(self, key: str) -> bool:
+        """Return True when a bucket was locked out."""
+        with self._lock:
+            return key in self._locked
+
+    def reset(self) -> None:
+        """Clear every bucket and lockout."""
+        with self._lock:
+            self._events.clear()
+            self._locked.clear()
+
+
+class DetectionPressureBudget:
+    """Cumulative detection probability allowed per planning round."""
+
+    def __init__(self, budget: float) -> None:
+        """Bind the budget.
+
+        Args:
+            budget: Maximum summed detection probability; values <= 0
+                disable the budget.
+        """
+        self._budget = max(0.0, float(budget or 0.0))
+        self._spent = 0.0
+
+    @property
+    def enabled(self) -> bool:
+        """Return True when a positive budget is configured."""
+        return self._budget > 0
+
+    def charge(self, probability: float) -> float:
+        """Add one probability and return the cumulative spend."""
+        try:
+            value = max(0.0, min(1.0, float(probability or 0.0)))
+        except (TypeError, ValueError):
+            value = 0.0
+        self._spent += value
+        return round(self._spent, 6)
+
+    def over(self) -> bool:
+        """Return True when the spend exceeded the budget."""
+        return self.enabled and self._spent > self._budget
+
+    def remaining(self) -> float:
+        """Return the unspent budget (zero when disabled)."""
+        return 0.0 if not self.enabled else max(0.0, self._budget - self._spent)
+
+    def reset(self) -> None:
+        """Clear the spend."""
+        self._spent = 0.0
+
+
 __all__ = [
     "DEFAULT_REPEAT_WINDOW",
+    "DEFAULT_SPRAY_MAX_ATTEMPTS",
+    "DEFAULT_SPRAY_WINDOW_SEC",
+    "DetectionPressureBudget",
     "EdrPacer",
     "Fact",
     "FactVectorStore",
     "ListingNoiseDetector",
     "RepeatDetector",
+    "SPRAY_VERB_HEADS",
+    "SprayBurstLimiter",
     "TargetLimiter",
+    "is_spray_command",
     "listing_forbidden",
 ]

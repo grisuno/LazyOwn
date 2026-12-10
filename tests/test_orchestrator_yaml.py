@@ -271,3 +271,38 @@ def test_validate_config_rejects_bad_environment(payload_store):
     assert any("AUTO_CHAIN_SELECTOR" in error for error in errors)
     assert any("AD_LAB_INSTALL_PATH" in error for error in errors)
     assert any("UNKNOWN_KNOB" in error for error in errors)
+
+
+def test_document_cache_invalidated_by_reload(payload_store, tmp_path, monkeypatch):
+    """Given a cached YAML document, When it changes and reload runs, Then the new value is visible."""
+    import yaml
+
+    from modules import orchestrator_config as config
+
+    target = tmp_path / "orchestrator.yaml"
+    target.write_text(yaml.safe_dump({"version": 1, "profiles": {"default": {"limits": {"rounds": 3}}}}))
+    monkeypatch.setattr(config, "ORCHESTRATOR_YAML_PATH", target)
+    config.reload()
+    assert config.limits()["rounds"] == 3
+    target.write_text(yaml.safe_dump({"version": 1, "profiles": {"default": {"limits": {"rounds": 7}}}}))
+    config.reload()
+    assert config.limits()["rounds"] == 7
+
+
+def test_document_cache_expires_with_ttl(payload_store, tmp_path, monkeypatch):
+    """Given a cached document, When the TTL lapses, Then the file is re-read without reload."""
+    import yaml
+
+    from modules import orchestrator_config as config
+
+    clock = {"now": 1000.0}
+    monkeypatch.setattr(config.time, "monotonic", lambda: clock["now"])
+    target = tmp_path / "orchestrator.yaml"
+    target.write_text(yaml.safe_dump({"version": 1, "profiles": {"default": {"limits": {"rounds": 3}}}}))
+    monkeypatch.setattr(config, "ORCHESTRATOR_YAML_PATH", target)
+    config.reload()
+    assert config.limits()["rounds"] == 3
+    target.write_text(yaml.safe_dump({"version": 1, "profiles": {"default": {"limits": {"rounds": 7}}}}))
+    assert config.limits()["rounds"] == 3
+    clock["now"] += config.CACHE_TTL_SEC + 1
+    assert config.limits()["rounds"] == 7

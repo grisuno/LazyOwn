@@ -14,14 +14,13 @@ class WorkerGatingMixin:
     ``task_id``) plus ``_target_for`` and ``_resolved_command``.
     """
 
-    @staticmethod
-    def _replay_active() -> bool:
-        """Return True when commands are served from a recording."""
+    def _replay_active(self) -> bool:
+        """Return True when this worker's commands are served from a recording."""
         try:
             from modules.replay_harness import replay_active
 
-            return replay_active()
-        except Exception:
+            return replay_active(getattr(self, "task_id", ""))
+        except ImportError:
             return False
 
     def _scope_allows_target(self, target: str) -> bool:

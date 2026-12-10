@@ -186,10 +186,9 @@ def overlay_path() -> Path | None:
         return Path(explicit).expanduser()
     try:
         from modules.reference_corpus import reference_root
-
-        root = reference_root()
-    except Exception:
-        root = None
+    except ImportError:
+        return None
+    root = reference_root()
     return (Path(root) / "derived" / "fallbacks.yaml") if root else None
 
 
@@ -211,10 +210,18 @@ def load_overlay(path: Path | str | None = None) -> tuple[TechniqueFallback, ...
     if target is None or not target.is_file():
         return ()
     try:
+        from modules.external_assets import integrity_ok
+    except ImportError:
+        integrity_ok = None
+    if integrity_ok is not None and not integrity_ok(target):
+        return ()
+    try:
         import yaml
-
+    except ImportError:
+        return ()
+    try:
         data = yaml.safe_load(target.read_text(encoding="utf-8")) or {}
-    except Exception:
+    except (OSError, yaml.YAMLError):
         return ()
     families = data.get("families") if isinstance(data, dict) else None
     if not isinstance(families, list):

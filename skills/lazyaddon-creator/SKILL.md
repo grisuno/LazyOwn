@@ -65,6 +65,47 @@ tool:
   execute_command: ./tool scan {target} --json  # SINGLE braces only. Primary usage, nothing else.
 ```
 
+## Step 3.5 — Capability proof (what the addon can actually do)
+
+Every new addon declares a `capability` block next to `tool:`. It is the
+machine-readable proof agents use to select tools by real capabilities
+instead of names; `capabilities validate` checks it against the
+repository. Fields:
+
+```yaml
+capability:
+  id: recon.subdomain_enumeration   # dotted lower-case tokens, unique across addons
+  permissions: [dns_queries, network_egress]   # see vocabulary below
+  platforms: [linux, windows, macos] # target platforms; defaults to the addon `os`
+  dependencies: [binary:amass, service:ldap]   # kind:name, kind in binary|package|python|service|credential|hardware
+  evidence: [subdomains, dns_records, hosts]   # what the tool actually produces
+  tests: [tests/test_capability_manifest.py]   # repo-relative files that must exist
+  scope:
+    requires_target: true
+    touches_network: true
+    destructive: false
+    privileged: false
+    requires_credentials: false
+```
+
+- Known permissions: `network_egress dns_queries http_client raw_socket local_exec
+  file_read file_write credential_use privilege_escalation c2_channel cloud_api
+  database_access smb ldap kerberos active_directory packet_capture`
+  (extend with `orchestrator.capabilities.extra_permissions`).
+- Known evidence kinds: `hosts ports services versions os_fingerprint subdomains
+  dns_records urls shares users groups acls certificates credentials hashes tokens
+  sessions shell files findings vulnerabilities screenshots cloud_assets
+  network_flows logs` (extend with `orchestrator.capabilities.extra_evidence`).
+- Scope keys are exactly the five booleans above; anything else is a validation
+  error.
+- The single source of truth is `modules/capability_manifest.py`; the matrix is
+  generated with `capabilities export` and queried with
+  `capabilities discover --permission ... --platform ... --evidence ...`.
+- An addon may omit the block (legacy addons still register), but
+  `orchestrator.capabilities.require_declaration: true` turns that into a
+  validation error, and the self-check for a new addon is
+  `capabilities validate` with zero errors.
+
 ## Step 4 — Placeholders (the rule that breaks most addons)
 
 - **Single braces only: `{param}`.** `{{param}}` fails validation and survives substitution visibly.

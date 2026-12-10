@@ -28,6 +28,36 @@ def test_spray_limiter_window():
     assert limiter.check(key, now=61)[0] == "allow"
 
 
+def test_spray_limiter_check_and_record_is_atomic():
+    limiter = SprayBurstLimiter(max_attempts=2, window_sec=60)
+    key = "10.0.0.5"
+    assert limiter.check_and_record(key, now=0)[0] == "allow"
+    assert limiter.check_and_record(key, now=1)[0] == "allow"
+    assert limiter.check_and_record(key, now=2)[0] == "throttle"
+    assert limiter.check_and_record(key, now=61)[0] == "allow"
+    limiter.note_lockout(key)
+    assert limiter.check_and_record(key, now=62) == ("deny", 0)
+
+
+def test_spray_limiter_check_and_record_never_exceeds_cap():
+    import threading
+
+    limiter = SprayBurstLimiter(max_attempts=3, window_sec=600)
+    allowed: list[bool] = []
+    barrier = threading.Barrier(8)
+
+    def attempt():
+        barrier.wait()
+        allowed.append(limiter.check_and_record("10.0.0.7")[0] == "allow")
+
+    threads = [threading.Thread(target=attempt) for _ in range(8)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert sum(allowed) == 3
+
+
 def test_spray_limiter_lockout_and_reset():
     limiter = SprayBurstLimiter()
     limiter.note_lockout("10.0.0.5")

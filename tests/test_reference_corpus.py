@@ -7,26 +7,26 @@ from modules import reference_corpus as rc
 
 
 def test_root_disabled(monkeypatch):
-    monkeypatch.setattr(rc, "reference_corpus_config", lambda: {"enabled": False})
+    monkeypatch.setattr(rc.config, "reference_corpus_config", lambda: {"enabled": False})
     assert rc.reference_root() is None
 
 
 def test_root_env_precedence(monkeypatch, tmp_path):
     monkeypatch.setenv("LAZYOWN_REFERENCE_CORPUS", str(tmp_path / "explicit"))
-    monkeypatch.setattr(rc, "reference_corpus_config", lambda: {"enabled": True, "root": "ignored"})
+    monkeypatch.setattr(rc.config, "reference_corpus_config", lambda: {"enabled": True, "root": "ignored"})
     assert rc.reference_root() == tmp_path / "explicit"
 
 
 def test_root_configured_relative(monkeypatch, tmp_path):
     monkeypatch.delenv("LAZYOWN_REFERENCE_CORPUS", raising=False)
-    monkeypatch.setattr(rc, "reference_corpus_config", lambda: {"enabled": True, "root": "sessions/local-ref"})
+    monkeypatch.setattr(rc.config, "reference_corpus_config", lambda: {"enabled": True, "root": "sessions/local-ref"})
     assert rc.reference_root() == rc.REPO_ROOT / "sessions" / "local-ref"
 
 
 def test_root_defaults_to_gym_storage(monkeypatch, tmp_path):
     monkeypatch.delenv("LAZYOWN_REFERENCE_CORPUS", raising=False)
-    monkeypatch.setattr(rc, "reference_corpus_config", lambda: {"enabled": True, "root": ""})
-    monkeypatch.setattr(rc, "gym_install_path", lambda: tmp_path / "gym")
+    monkeypatch.setattr(rc.config, "reference_corpus_config", lambda: {"enabled": True, "root": ""})
+    monkeypatch.setattr(rc.config, "gym_install_path", lambda: tmp_path / "gym")
     assert rc.reference_root() == tmp_path / "gym" / "reference-corpus"
 
 
@@ -62,6 +62,14 @@ def test_iter_raw_lines_caps(tmp_path):
     path = tmp_path / "a.log"
     path.write_text("\n".join("x" * 10 for _ in range(5)) + "\n", encoding="utf-8")
     assert len(list(rc.iter_raw_lines(path, max_bytes=25))) == 2
+
+
+def test_iter_raw_lines_truncates_giant_line_to_cap(tmp_path):
+    path = tmp_path / "giant.log"
+    path.write_text("x" * 5000 + "\nshort\n", encoding="utf-8")
+    rows = list(rc.iter_raw_lines(path, max_line=100))
+    assert rows[0] == "x" * 100
+    assert rows[1] == "short"
 
 
 def test_iter_raw_lines_gzip(tmp_path):
@@ -125,7 +133,7 @@ def _seed_corpus(root: Path) -> None:
 def test_ingest_and_priors(tmp_path, monkeypatch):
     root = tmp_path / "corpus"
     _seed_corpus(root)
-    monkeypatch.setattr(rc, "reference_corpus_config", lambda: {"enabled": True, "pseudonymize": True})
+    monkeypatch.setattr(rc.config, "reference_corpus_config", lambda: {"enabled": True, "pseudonymize": True})
     report = rc.ingest(root)
     assert report.files == 1
     assert report.written == 3
@@ -157,10 +165,17 @@ def test_command_secrets_and_redaction():
 def test_status_uses_manifest(tmp_path, monkeypatch):
     root = tmp_path / "corpus"
     _seed_corpus(root)
-    monkeypatch.setattr(rc, "reference_corpus_config", lambda: {"enabled": True, "pseudonymize": True})
+    monkeypatch.setattr(rc.config, "reference_corpus_config", lambda: {"enabled": True, "pseudonymize": True})
     rc.ingest(root)
     data = rc.status(root)
     assert data["events"] == 3
+
+
+def test_command_failed_ignores_zero_count_summaries():
+    assert rc._command_failed("scan finished\n0 errors, 0 failures") is False
+    assert rc._command_failed("no errors reported") is False
+    assert rc._command_failed("scan finished\nconnection refused") is True
+    assert rc._command_failed("process exited with exit code 2") is True
 
 
 def test_planner_priors_from_replay(tmp_path):
@@ -248,8 +263,8 @@ def test_append_lessons_deduplicates(tmp_path):
 
 def test_status_absent_root(monkeypatch, tmp_path):
     monkeypatch.delenv("LAZYOWN_REFERENCE_CORPUS", raising=False)
-    monkeypatch.setattr(rc, "reference_corpus_config", lambda: {"enabled": True, "root": ""})
-    monkeypatch.setattr(rc, "gym_install_path", lambda: tmp_path / "missing")
+    monkeypatch.setattr(rc.config, "reference_corpus_config", lambda: {"enabled": True, "root": ""})
+    monkeypatch.setattr(rc.config, "gym_install_path", lambda: tmp_path / "missing")
     data = rc.status()
     assert data["enabled"] is True
     assert data["ready"] is False
@@ -280,3 +295,33 @@ def test_verify_checksums_handles_filenames_with_spaces(tmp_path):
     (tmp_path / "SHA256SUMS").write_text(f"{digest}  a b.txt\n", encoding="utf-8")
     result = rc.verify_checksums(tmp_path)
     assert result == {"checked": 1, "ok": 1, "bad": 0, "missing": 0}
+
+
+def test_local_salt_lives_outside_the_corpus(tmp_path, monkeypatch):
+    override = tmp_path / "salt-store" / "corpus.salt"
+    monkeypatch.setenv("LAZYOWN_CORPUS_SALT", str(override))
+    root = tmp_path / "corpus"
+    root.mkdir()
+    salt = rc.local_salt(root)
+    assert override.read_text(encoding="utf-8").strip() == salt
+    assert not (root / "labels" / "salt.txt").exists()
+    assert rc.local_salt(root) == salt
+
+
+def test_local_salt_path_is_stable_per_root(tmp_path):
+    first = rc.salt_path(tmp_path / "a")
+    second = rc.salt_path(tmp_path / "a")
+    other = rc.salt_path(tmp_path / "b")
+    assert first == second
+    assert first != other
+    assert tmp_path not in first.parents
+
+
+def test_local_salt_warns_about_legacy_in_tree_salt(tmp_path, monkeypatch, caplog):
+    monkeypatch.setenv("LAZYOWN_CORPUS_SALT", str(tmp_path / "salt-store" / "corpus.salt"))
+    root = tmp_path / "corpus"
+    (root / "labels").mkdir(parents=True)
+    (root / "labels" / "salt.txt").write_text("legacy-salt\n", encoding="utf-8")
+    with caplog.at_level("WARNING"):
+        assert rc.local_salt(root) == "legacy-salt"
+    assert "inside the corpus tree" in caplog.text

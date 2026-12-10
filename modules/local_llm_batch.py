@@ -180,10 +180,10 @@ def default_model_spec() -> str:
     """Return the configured model spec (``backend:model``)."""
     try:
         from core.config import load_payload
-
-        payload = load_payload() or {}
-    except Exception:
+    except ImportError:
         payload = {}
+    else:
+        payload = load_payload() or {}
     backend = str(payload.get("llm_backend", "llamacpp") or "llamacpp").strip().lower()
     model = str(payload.get(f"llm_model_{backend}", "local-model") or "local-model").strip()
     return f"{backend}:{model}"

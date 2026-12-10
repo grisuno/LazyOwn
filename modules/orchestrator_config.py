@@ -94,6 +94,10 @@ FALLBACK_STAGES: dict[str, dict[str, Any]] = {
 }
 
 _MIN_PROMPT_CHARS = 2000
+"""Floor for ``local_llm.prompt_chars``: below this a prompt keeps no usable
+tool result plus context, so a misconfigured small value is raised instead of
+silently starving every LLM call. Override with
+``orchestrator.local_llm.min_prompt_chars``."""
 
 FALLBACK_LIMITS: dict[str, int | float] = {
     "rounds": 10,
@@ -180,6 +184,7 @@ FALLBACK_CHAINS: dict[str, Any] = {
 FALLBACK_LOCAL_LLM: dict[str, Any] = {
     "slots": 1,
     "prompt_chars": 12000,
+    "min_prompt_chars": 2000,
     "local_only": False,
 }
 
@@ -189,9 +194,18 @@ FALLBACK_OVERLAYS: dict[str, Any] = {
     "verb_manifest_files": [],
 }
 
+FALLBACK_CAPABILITIES: dict[str, Any] = {
+    "enabled": True,
+    "require_declaration": False,
+    "matrix_path": "",
+    "extra_permissions": [],
+    "extra_evidence": [],
+}
+
 FALLBACK_REFERENCE_CORPUS: dict[str, Any] = {
     "enabled": True,
     "root": "",
+    "salt_path": "",
     "calibration_weight": 0.25,
     "prior_weight": 0.3,
     "lessons_in_prompt": False,
@@ -315,7 +329,14 @@ SLEEPER_WINDOW_RE = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)-([01]\d|2[0-3]):([0-
 DEFAULT_STAGES: dict[str, bool] = {name: bool(data["enabled"]) for name, data in FALLBACK_STAGES.items()}
 
 _CACHE_LOCK = threading.Lock()
-_CACHE: dict[str, Any] = {"at": 0.0, "stages": None, "verbs": None}
+_CACHE: dict[str, Any] = {
+    "at": 0.0,
+    "stages": None,
+    "verbs": None,
+    "document": None,
+    "document_path": "",
+    "document_at": 0.0,
+}
 CACHE_TTL_SEC = 1.0
 
 
@@ -324,7 +345,10 @@ def _invalidate() -> None:
     with _CACHE_LOCK:
         _CACHE["stages"] = None
         _CACHE["verbs"] = None
+        _CACHE["document"] = None
+        _CACHE["document_path"] = ""
         _CACHE["at"] = 0.0
+        _CACHE["document_at"] = 0.0
 
 
 def reload() -> None:
@@ -356,8 +380,26 @@ def _save(payload: dict) -> None:
 
 
 def _read_yaml(path: Path | str | None = None) -> dict:
-    """Read the orchestration YAML, returning an empty mapping on failure."""
+    """Read the orchestration YAML, returning an empty mapping on failure.
+
+    The default document is cached for :data:`CACHE_TTL_SEC` seconds, the
+    same window the merged stage and verb views use: every config section
+    accessor goes through this parse, and an engagement reads them hundreds
+    of times per command. Explicit paths are never cached (tests and
+    tooling read throwaway files), and :func:`reload` clears the entry.
+    """
     target = Path(path or ORCHESTRATOR_YAML_PATH)
+    cacheable = path is None
+    if cacheable:
+        with _CACHE_LOCK:
+            cached = _CACHE["document"]
+            fresh = (
+                cached is not None
+                and _CACHE["document_path"] == str(target)
+                and (time.monotonic() - float(_CACHE["document_at"])) < CACHE_TTL_SEC
+            )
+        if fresh:
+            return copy.deepcopy(cached)
     if yaml is None:
         log.warning("PyYAML is unavailable; orchestrator YAML disabled")
         return {}
@@ -376,6 +418,11 @@ def _read_yaml(path: Path | str | None = None) -> dict:
     if errors:
         log.warning("orchestrator YAML invalid at %s: %s", target, "; ".join(errors))
         return {}
+    if cacheable:
+        with _CACHE_LOCK:
+            _CACHE["document"] = copy.deepcopy(data)
+            _CACHE["document_path"] = str(target)
+            _CACHE["document_at"] = time.monotonic()
     return data
 
 
@@ -393,6 +440,7 @@ def _fallback_profile() -> dict[str, Any]:
         "playbook": "rocke",
         "sinks": dict(FALLBACK_SINKS),
         "reference_corpus": dict(FALLBACK_REFERENCE_CORPUS),
+        "capabilities": copy.deepcopy(FALLBACK_CAPABILITIES),
         "chains": dict(FALLBACK_CHAINS),
         "local_llm": dict(FALLBACK_LOCAL_LLM),
         "overlays": copy.deepcopy(FALLBACK_OVERLAYS),
@@ -944,6 +992,27 @@ def overlay_config() -> dict[str, list[str]]:
     return out
 
 
+def overlay_checksums() -> dict[str, str]:
+    """Return SHA-256 digests pinning critical overlay files.
+
+    Precedence: YAML profile ``overlays.checksums`` < payload
+    ``orchestrator.overlays.checksums``. Files without an entry are not
+    verified; a configured file must match or it is skipped by the
+    consumer.
+
+    Returns:
+        Mapping of overlay path (as configured) to hex digest.
+    """
+    merged: dict[str, str] = {}
+    for source in (profile_config().get("overlays") or {}, _section().get("overlays") or {}):
+        if not isinstance(source, dict):
+            continue
+        checksums = source.get("checksums")
+        if isinstance(checksums, dict):
+            merged.update({str(key).strip(): str(value).strip() for key, value in checksums.items()})
+    return {key: value for key, value in merged.items() if key and value}
+
+
 def local_llm_config() -> dict[str, Any]:
     """Return resolved local-model settings.
 
@@ -962,7 +1031,11 @@ def local_llm_config() -> dict[str, Any]:
     except (TypeError, ValueError):
         merged["slots"] = FALLBACK_LOCAL_LLM["slots"]
     try:
-        merged["prompt_chars"] = max(_MIN_PROMPT_CHARS, int(merged.get("prompt_chars", 0) or 0))
+        floor = max(1, int(merged.get("min_prompt_chars", _MIN_PROMPT_CHARS) or _MIN_PROMPT_CHARS))
+    except (TypeError, ValueError):
+        floor = _MIN_PROMPT_CHARS
+    try:
+        merged["prompt_chars"] = max(floor, int(merged.get("prompt_chars", 0) or 0))
     except (TypeError, ValueError):
         merged["prompt_chars"] = FALLBACK_LOCAL_LLM["prompt_chars"]
     merged["local_only"] = bool(merged.get("local_only", False))
@@ -1018,6 +1091,30 @@ def reference_corpus_config() -> dict[str, Any]:
         merged["batch_prompt_chars"] = max(_MIN_PROMPT_CHARS, int(merged.get("batch_prompt_chars", 0) or 0))
     except (TypeError, ValueError):
         merged["batch_prompt_chars"] = FALLBACK_REFERENCE_CORPUS["batch_prompt_chars"]
+    return merged
+
+
+def capabilities_config() -> dict[str, Any]:
+    """Return resolved capability-proof settings.
+
+    Precedence: module fallback < YAML profile ``capabilities`` < payload
+    ``orchestrator.capabilities``.
+
+    Returns:
+        Mapping with ``enabled``, ``require_declaration``, ``matrix_path``,
+        ``extra_permissions`` and ``extra_evidence``.
+    """
+    merged = dict(FALLBACK_CAPABILITIES)
+    merged.update(profile_config().get("capabilities") or {})
+    merged.update(_section().get("capabilities") or {})
+    merged["enabled"] = bool(merged.get("enabled", True))
+    merged["require_declaration"] = bool(merged.get("require_declaration", False))
+    merged["matrix_path"] = str(merged.get("matrix_path", "") or "").strip()
+    for key in ("extra_permissions", "extra_evidence"):
+        raw = merged.get(key) or []
+        if isinstance(raw, str):
+            raw = [item for item in raw.replace(",", " ").split() if item]
+        merged[key] = [str(item).strip() for item in raw if str(item or "").strip()]
     return merged
 
 
@@ -1285,10 +1382,10 @@ def honeytokens_config() -> dict[str, Any]:
         kinds = kinds.replace(",", " ").split()
     try:
         from modules.honeytokens import TOKEN_KINDS
-
-        known = set(TOKEN_KINDS)
-    except Exception:
+    except ImportError:
         known = None
+    else:
+        known = set(TOKEN_KINDS)
     cleaned = []
     for kind in kinds:
         text = str(kind).strip().lower()
@@ -1483,7 +1580,7 @@ def effective_verbs() -> list[dict]:
         return [dict(entry) for entry in cached]
     try:
         from modules.auto_registry import AUTO_VERBS
-    except Exception:
+    except ImportError:
         AUTO_VERBS = ()
     overrides = dict(_section().get("auto_verbs") or {})
     merged: list[dict] = []
@@ -1541,10 +1638,9 @@ def _catalog_verbs(seen: set[str], overrides: dict) -> list[dict]:
     """
     try:
         from modules.verb_catalog import entries as catalog_entries
-
-        table = catalog_entries()
-    except Exception:
+    except ImportError:
         return []
+    table = catalog_entries()
     out: list[dict] = []
     for name, stored in sorted(table.items()):
         if name in seen:

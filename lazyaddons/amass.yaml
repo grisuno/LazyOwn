@@ -21,3 +21,17 @@ tool:
   execute_command: amass enum -passive -d {domain} -o sessions/amass_{domain}_results.txt
 category: 01. Reconnaissance
 module_type: scanner
+
+capability:
+  id: recon.subdomain_enumeration
+  permissions: [dns_queries, network_egress]
+  platforms: [linux, windows, macos]
+  dependencies: [binary:amass]
+  evidence: [subdomains, dns_records, hosts]
+  tests: [tests/test_capability_manifest.py]
+  scope:
+    requires_target: true
+    touches_network: true
+    destructive: false
+    privileged: false
+    requires_credentials: false

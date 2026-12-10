@@ -17,13 +17,17 @@ def test_oracle_default_unchanged():
     )
 
 
-def test_oracle_blend_moves_toward_calibration():
+def test_oracle_calibration_can_raise_but_never_lower_risk():
     base = DetectionOracle()
-    calibrated = DetectionOracle(calibration={"LAZ-001": 0.05}, calibration_weight=0.5)
-    base_p = base.probability("mimikatz", "sekurlsa::logonpasswords", "credential")
-    cal_p = calibrated.probability("mimikatz", "sekurlsa::logonpasswords", "credential")
-    assert cal_p < base_p
-    assert 0.0 <= cal_p <= 1.0
+    lower = DetectionOracle(calibration={"LAZ-011": 0.05}, calibration_weight=0.5)
+    higher = DetectionOracle(calibration={"LAZ-011": 1.0}, calibration_weight=0.5)
+    args = ("bloodhound-python", "-d lab.local", "enum")
+    base_p = base.probability(*args)
+    lower_p = lower.probability(*args)
+    higher_p = higher.probability(*args)
+    assert lower_p == pytest.approx(base_p)
+    assert higher_p > base_p
+    assert 0.0 <= higher_p <= 1.0
 
 
 def test_oracle_weight_is_clamped():

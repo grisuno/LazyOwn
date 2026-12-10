@@ -41,26 +41,7 @@ import defusedxml.ElementTree as ET
 import yaml
 from defusedxml.common import EntitiesForbidden, ExternalReferenceForbidden
 
-MITRE_PLATFORMS: frozenset[str] = frozenset(
-    {
-        "linux",
-        "windows",
-        "macos",
-        "network",
-        "containers",
-        "saas",
-        "iaas",
-    }
-)
-
-ANY_OS: str = "any"
-ALLOWED_OS_VALUES: frozenset[str] = MITRE_PLATFORMS | {ANY_OS}
-
-OS_ID_TO_PLATFORM: Mapping[int, str] = {
-    1: "linux",
-    2: "windows",
-    3: "macos",
-}
+from core.platforms import ALLOWED_OS_VALUES, ANY_OS, MITRE_PLATFORMS, OS_ID_TO_PLATFORM
 
 TRIGGER_WILDCARD: str = "all"
 

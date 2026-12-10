@@ -43,3 +43,17 @@ tool:
   env:
     LAZYOWN_AES_KEY: "{aes_key}"
 category: 10. Command & Control
+
+capability:
+  id: c2.payload_delivery
+  permissions: [local_exec, file_write, c2_channel, network_egress]
+  platforms: [windows]
+  dependencies: [binary:x86_64-w64-mingw32-gcc]
+  evidence: [sessions, shell, files]
+  tests: [tests/test_capability_manifest.py]
+  scope:
+    requires_target: true
+    touches_network: true
+    destructive: false
+    privileged: false
+    requires_credentials: false

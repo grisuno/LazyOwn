@@ -582,13 +582,17 @@ class DetectionOracle(IDetectionOracle):
 
         The base probability is blended with the locally calibrated rate
         when a weight is configured; the 10% category boost then applies
-        to the blended value.
+        to the blended value. The blend is one-way: calibration may raise
+        the risk estimate but never lower it, because a low corpus rate for
+        a technique is absence of evidence (weak labels, small samples),
+        not evidence that the action became stealthier.
         """
         probability = rule.base_probability
         calibrated = self._calibration.get(rule.rule_id)
         if calibrated is not None and self._calibration_weight > 0:
             weight = self._calibration_weight
-            probability = (1.0 - weight) * probability + weight * float(calibrated)
+            blended = (1.0 - weight) * probability + weight * float(calibrated)
+            probability = max(probability, blended)
         if action_category in rule.category_tags:
             return min(1.0, probability * 1.10)
         return probability
@@ -653,10 +657,9 @@ def _configured_calibration() -> tuple[dict[str, float], float]:
     """
     try:
         from modules import orchestrator_config
-
-        settings = orchestrator_config.reference_corpus_config()
-    except Exception:
+    except ImportError:
         return {}, 0.0
+    settings = orchestrator_config.reference_corpus_config()
     if not settings.get("enabled", True):
         return {}, 0.0
     try:
@@ -669,7 +672,8 @@ def _configured_calibration() -> tuple[dict[str, float], float]:
         from modules.detection_feed import get_feed
 
         return get_feed().calibration(), weight
-    except Exception:
+    except OSError as exc:
+        log.warning("DetectionOracle: calibration unavailable: %s", exc)
         return {}, weight
 
 

@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import logging
 import re
 
 from modules.loop_guardrails import FactVectorStore
+
+log = logging.getLogger(__name__)
 
 _AMBIENT_NOISE_RE = re.compile(r"loop:agent-error|Error code: \d{3}|Rate limit reached", re.IGNORECASE)
 _SHELL_EVIDENCE_RE = re.compile(r"uid=\d+\(|\[SHELL\]|SHELL OBTAINED|interactive shell obtained", re.IGNORECASE)
@@ -48,6 +51,15 @@ class WorkerMemoryMixin:
             self._fact_store = FactVectorStore(_store_path(f"vector_facts_{self.task_id}.json"))
         return self._fact_store
 
+    def _campaign_memory(self):
+        """Campaign-scoped memory shared across tasks, created on first use."""
+        if self._campaign_fact_store is None:
+            from modules.campaign_store import CampaignStore
+            from modules.session_cortex import CampaignMemory
+
+            self._campaign_fact_store = CampaignMemory(CampaignStore())
+        return self._campaign_fact_store
+
     def _remember_fact(self, intent, command: str, output: str) -> None:
         """Embed one successful step into the task's vector memory."""
         try:
@@ -58,11 +70,39 @@ class WorkerMemoryMixin:
             pass
 
     def _recall_facts(self, query: str, k: int = 4) -> str:
-        """Retrieve the facts most relevant to the current step, prompt-ready."""
+        """Retrieve task and campaign facts relevant to the current step.
+
+        Task memory is the freshest evidence; campaign memory adds what
+        every earlier task learned. Results are deduplicated line-wise so
+        one shared fact never appears twice in the prompt.
+
+        Args:
+            query: Current goal or step context.
+            k: Maximum facts per memory.
+
+        Returns:
+            Prompt-ready lines, possibly empty.
+        """
+        blocks: list[str] = []
         try:
-            return self._fact_memory_store().search_block(query, k=k)
-        except Exception:
-            return ""
+            blocks.append(self._fact_memory_store().search_block(query, k=k))
+        except Exception as exc:
+            log.debug("task fact recall unavailable: %s", type(exc).__name__)
+        try:
+            from modules.orchestrator_config import campaign_config
+
+            cap = int(campaign_config().get("recall_facts", k) or k)
+            blocks.append(self._campaign_memory().recall(query, k=max(1, min(k, cap))))
+        except Exception as exc:
+            log.debug("campaign fact recall unavailable: %s", type(exc).__name__)
+        seen: set[str] = set()
+        lines: list[str] = []
+        for block in blocks:
+            for line in str(block or "").splitlines():
+                if line and line not in seen:
+                    seen.add(line)
+                    lines.append(line)
+        return "\n".join(lines)
 
     def _absorb_reaction(self, intent, command: str, output: str) -> None:
         """Park reactive decisions and reuse captured credentials in-session."""

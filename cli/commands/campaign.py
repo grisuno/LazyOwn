@@ -16,7 +16,7 @@ from pathlib import Path
 
 import cmd2
 
-from cli.commands._base import LazyOwnCommandSet
+from cli.commands._base import LazyOwnCommandSet, extract_flag
 from core.safe_import import filter_columns, safe_copy_tree, safe_extract_zip
 from modules.db import LazyOwnDB
 from modules.world_model import read_state_dict
@@ -241,7 +241,7 @@ class CampaignCommandSet(LazyOwnCommandSet):
                     imported = 0
                     for table in tables:
                         try:
-                            rows = src_conn.execute(f"SELECT * FROM {table}").fetchall()
+                            rows = src_conn.execute(f"SELECT * FROM {table}").fetchall()  # nosec B608 - table from a fixed list
                         except sqlite3.OperationalError:
                             continue
 
@@ -266,7 +266,7 @@ class CampaignCommandSet(LazyOwnCommandSet):
                                 values[idx] = None
 
                             with db._cursor() as cur:
-                                cur.execute(
+                                cur.execute(  # nosec B608 - fixed table list and schema-filtered columns
                                     f"INSERT OR IGNORE INTO {table} ({col_str}) VALUES ({placeholders})",
                                     values,
                                 )
@@ -351,3 +351,165 @@ class CampaignCommandSet(LazyOwnCommandSet):
         print_msg(f"{'=' * 60}")
         print_msg("  Share with team: campaign export <name>  →  campaign import <file>")
         print_msg("  Operators board: collab_join  →  team_status")
+
+    @cmd2.with_category(miscellaneous_category)
+    def do_lazy_campaign(self, line):
+        """Index and query the campaign timeline spine.
+
+        Usage:
+            lazy_campaign sync [--max-sources N]   index new ledger lines
+            lazy_campaign query [--host H] [--kind K] [--task T]
+                                [--phase P] [--source S] [--from TS]
+                                [--to TS] [--limit N] [--after SEQ]
+            lazy_campaign stats                   spine counters
+            lazy_campaign prune [days]            apply retention
+
+        The spine is a read-side projection over sessions/: indexing never
+        executes ledger content, commands are redacted and output is stored
+        as a digest reference. Replaying a source is idempotent.
+        """
+        import shlex
+
+        from modules.campaign_ledger import CampaignLedger
+        from modules.campaign_store import CampaignStore, DEFAULT_RETENTION_DAYS
+
+        args = shlex.split(line)
+        action = args[0].lower() if args else "stats"
+        store = CampaignStore()
+        try:
+            if action == "sync":
+                max_sources = self._campaign_int_flag(args, "--max-sources")
+                ledger = CampaignLedger(store=store)
+                sources = ledger.discover()
+                result = ledger.sync(sources=sources, max_sources=max_sources)
+                print_msg(
+                    f"campaign sync: {result.events_inserted} events, "
+                    f"{result.frames_inserted} world frames, "
+                    f"{result.sources_scanned} sources, {result.sources_skipped} encrypted skipped, "
+                    f"{result.line_errors} bad lines"
+                )
+            elif action == "query":
+                filters = {
+                    column: value
+                    for column, value in (
+                        ("host", extract_flag(args, "--host")),
+                        ("kind", extract_flag(args, "--kind")),
+                        ("task_id", extract_flag(args, "--task")),
+                        ("phase", extract_flag(args, "--phase")),
+                        ("source", extract_flag(args, "--source")),
+                        ("worker", extract_flag(args, "--worker")),
+                        ("guard", extract_flag(args, "--guard")),
+                    )
+                    if value
+                }
+                rows = store.query(
+                    from_ts=self._campaign_float_flag(args, "--from"),
+                    to_ts=self._campaign_float_flag(args, "--to"),
+                    after_seq=self._campaign_int_flag(args, "--after") or 0,
+                    filters=filters,
+                    limit=self._campaign_int_flag(args, "--limit") or 100,
+                )
+                for row in rows:
+                    host = row.get("host") or "-"
+                    task = row.get("task_id") or "-"
+                    print_msg(
+                        f"[{row['seq']:>5}] {row['ts']:.0f} {host:<16} {task:<7} "
+                        f"{row.get('kind', '')[:18]:<18} {row.get('title', '')[:70]}"
+                    )
+                print_msg(f"{len(rows)} event(s)")
+            elif action == "stats":
+                stats = store.stats()
+                print_msg(
+                    f"events={stats['events']} sources={stats['sources']} "
+                    f"artifacts={stats['artifacts']} world_frames={stats['world_frames']} "
+                    f"span={stats['min_ts']:.0f}..{stats['max_ts']:.0f}"
+                )
+            elif action == "prune":
+                days = int(args[1]) if len(args) > 1 and args[1].isdigit() else DEFAULT_RETENTION_DAYS
+                removed = store.prune_days(days)
+                print_msg(f"pruned: {removed['events']} events, {removed['world_frames']} world frames (older than {days}d)")
+            else:
+                print_error(f"Unknown action: {action}. Use sync, query, stats or prune.")
+        finally:
+            store.close()
+
+    @staticmethod
+    def _campaign_int_flag(args: list[str], flag: str) -> int | None:
+        """Parse one integer flag, ignoring invalid values."""
+        raw = extract_flag(args, flag)
+        if raw is None:
+            return None
+        try:
+            return int(raw)
+        except ValueError:
+            return None
+
+    @staticmethod
+    def _campaign_float_flag(args: list[str], flag: str) -> float | None:
+        """Parse one float flag, ignoring invalid values."""
+        raw = extract_flag(args, flag)
+        if raw is None:
+            return None
+        try:
+            return float(raw)
+        except ValueError:
+            return None
+
+    @cmd2.with_category(miscellaneous_category)
+    def do_lazy_cortex(self, line):
+        """Catalogue and fuse the campaign evidence into memory.
+
+        Usage:
+            lazy_cortex index [--max N]     hash, manifest and fuse
+            lazy_cortex fuse               alias of index
+            lazy_cortex status             manifest and spine counters
+            lazy_cortex query <text>       recall campaign-scoped facts
+            lazy_cortex watch [N]          repeat the index N times
+
+        Historical artefacts are tagged prior: they are context, never
+        evidence that this campaign already succeeded. Artefact content is
+        untrusted and is never executed by the indexer.
+        """
+        import shlex
+
+        from modules.session_cortex import SessionCortex
+
+        args = shlex.split(line)
+        action = args[0].lower() if args else "status"
+        cortex = SessionCortex(max_artifacts=self._campaign_int_flag(args, "--max"))
+        try:
+            if action in ("index", "fuse"):
+                result = cortex.index()
+                print_msg(
+                    f"cortex: {result.indexed} indexed, {result.changed} changed, "
+                    f"{result.fused} fused, {result.ledger_events} ledger events, "
+                    f"{result.skipped} skipped, {result.errors} errors"
+                )
+                print_msg(f"manifest: {result.manifest_path}")
+            elif action == "status":
+                status = cortex.status()
+                print_msg(
+                    f"artifacts={status['artifacts']} fused={status['fused']} prior={status['prior']} "
+                    f"events={status['store']['events']} sources={status['store']['sources']}"
+                )
+                for kind, count in status["by_kind"].items():
+                    print_msg(f"  {kind:<20} {count}")
+            elif action == "query":
+                query = " ".join(args[1:]).strip()
+                if not query:
+                    print_error("Usage: lazy_cortex query <text>")
+                    return
+                memory = cortex.memory()
+                memory.index()
+                block = memory.recall(query)
+                print_msg(block or "no campaign memory matched")
+            elif action == "watch":
+                iterations = int(args[1]) if len(args) > 1 and args[1].isdigit() else 1
+                result = cortex.watch(iterations=iterations)
+                print_msg(f"cortex watch: {iterations} pass(es), last {result.changed} changed, {result.fused} fused")
+            else:
+                print_error(f"Unknown action: {action}. Use index, fuse, status, query or watch.")
+        except KeyboardInterrupt:
+            print_warn("cortex watch interrupted")
+        finally:
+            cortex.close()

@@ -5433,6 +5433,7 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
         self._repeats = RepeatDetector(window=16)
         self._listing_noise = ListingNoiseDetector()
         self._fact_store: FactVectorStore | None = None
+        self._campaign_fact_store: Any = None
         register_worker(self)
 
     def rebind(
@@ -8061,6 +8062,27 @@ def terminal_hint(reason: str, state: str = "") -> str:
     return ""
 
 
+_CAMPAIGN_MEMORY: Any = None
+_CAMPAIGN_MEMORY_LOCK = threading.Lock()
+
+
+def campaign_memory_store():
+    """Return the process-wide campaign-scoped fact memory.
+
+    Returns:
+        A cached :class:`modules.session_cortex.CampaignMemory` over the
+        default spine.
+    """
+    global _CAMPAIGN_MEMORY
+    with _CAMPAIGN_MEMORY_LOCK:
+        if _CAMPAIGN_MEMORY is None:
+            from modules.campaign_store import CampaignStore
+            from modules.session_cortex import CampaignMemory
+
+            _CAMPAIGN_MEMORY = CampaignMemory(CampaignStore())
+        return _CAMPAIGN_MEMORY
+
+
 def build_prompt_context(
     task_id: str,
     graph: ExplorationGraph,
@@ -8172,6 +8194,23 @@ def build_prompt_context(
             parts.append(fence("hebb_intel", hebb_text) if boundary_on else hebb_text)
     except Exception:
         pass
+    if not worker_view:
+        try:
+            from modules import orchestrator_config as _campaign_config
+
+            campaign_settings = _campaign_config.campaign_config()
+            campaign_text = (
+                campaign_memory_store().recall(
+                    f"{record.get('goal', '')} {' '.join(n.text[:60] for n in facts[-top:])}",
+                    k=int(campaign_settings.get("recall_facts", 4) or 4),
+                )
+                if campaign_settings.get("enabled", True)
+                else ""
+            )
+            if campaign_text:
+                parts.append(fence("campaign_memory", campaign_text) if boundary_on else campaign_text)
+        except Exception:
+            pass
     try:
         from modules import orchestrator_config as _reference_config
 

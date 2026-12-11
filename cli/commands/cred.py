@@ -111,12 +111,6 @@ class CredentialAccessCommandSet(LazyOwnCommandSet):
             self.cmd(f"cewl {line}")
 
     @cmd2.with_category(credential_access_category)
-    def do_sshkey(self, line):
-        """Generate an SSH key pair."""
-        self.cmd("ssh-keygen -t rsa -b 4096 -f sessions/id_rsa -N ''")
-        print_msg("[+] SSH key pair created in sessions/")
-
-    @cmd2.with_category(credential_access_category)
     def do_creds_py(self, line):
         """Extract credentials from a file or command output."""
         self.cmd(f"python3 modules/creds.py {line}")

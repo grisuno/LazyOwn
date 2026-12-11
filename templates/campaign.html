@@ -40,13 +40,13 @@
         <a class="btn btn-sm btn-outline-success" href="/campaign/timeline">Timeline ▸</a>
         <span class="text-muted" id="campaign-header-meta"></span>
     </div>
-    <p class="text-secondary">Campaña → Host → Evidencia. Vista read-only sobre sessions/; ejecutar sigue pasando por el shell y el scope guard.</p>
+    <p class="text-secondary">Campaign → Host → Evidence. Read-only view over sessions/; execution still goes through the shell and the scope guard.</p>
 
     <div class="row g-3">
         <div class="col-lg-3 campaign-pane p-3">
             <h5 class="text-success">Hosts</h5>
             <div id="campaign-hosts"></div>
-            <h5 class="text-success mt-3">Artefactos</h5>
+            <h5 class="text-success mt-3">Artifacts</h5>
             <div id="campaign-kinds" class="small text-secondary"></div>
         </div>
 
@@ -54,12 +54,12 @@
             <h5 class="text-success" id="campaign-host-title">Host</h5>
             <div id="campaign-host-detail" class="small mb-2"></div>
             <div class="d-flex gap-2 mb-2">
-                <input class="form-control form-control-sm bg-dark text-light" id="campaign-search-q" placeholder="grep regex en toda la evidencia...">
-                <button class="btn btn-sm btn-outline-success" id="campaign-search-btn">Buscar</button>
+                <input class="form-control form-control-sm bg-dark text-light" id="campaign-search-q" placeholder="grep regex across all evidence...">
+                <button class="btn btn-sm btn-outline-success" id="campaign-search-btn">Search</button>
             </div>
             <div id="campaign-search-results" class="small mb-2"></div>
             <div class="text-secondary" id="campaign-file-meta"></div>
-            <pre class="campaign-viewer mt-2" id="campaign-file-viewer">Selecciona un artefacto del host…</pre>
+            <pre class="campaign-viewer mt-2" id="campaign-file-viewer">Select a host artifact…</pre>
             <div class="d-flex flex-wrap gap-2 mt-2" id="campaign-file-buttons"></div>
         </div>
 
@@ -98,7 +98,7 @@
         var meta = el("span", "text-muted", [
             data.totals.hosts + " hosts · " + data.totals.artifacts + " artefactos · " +
             data.totals.shells + " shells · " + data.totals.beacons + " beacons · scope: " +
-            (data.scope.entries.length ? data.scope.entries.join(", ") : "(sin definir)")
+            (data.scope.entries.length ? data.scope.entries.join(", ") : "(undefined)")
         ].join(""));
         var header = document.getElementById("campaign-header-meta");
         header.replaceChildren(meta);
@@ -121,7 +121,7 @@
             });
             if (card.stale_recon) chips.appendChild(badge("recon stale", "sev-medium"));
             if (data.scope.entries.length && !inScope(card.ip, data.scope.entries)) {
-                chips.appendChild(badge("fuera de scope", "scope-out"));
+                chips.appendChild(badge("out of scope", "scope-out"));
             }
             row.appendChild(left);
             row.appendChild(chips);
@@ -172,11 +172,11 @@
                 link.target = "_blank";
                 row.appendChild(link);
             });
-            row.appendChild(el("div", null, f.in_scope ? badge("in scope") : badge("requiere aprobación", "scope-out")));
+            row.appendChild(el("div", null, f.in_scope ? badge("in scope") : badge("requires approval", "scope-out")));
             row.addEventListener("click", function () { selectHost(f.ip); });
             box.appendChild(row);
         });
-        if (!box.childNodes.length) box.appendChild(el("div", "text-secondary", "Sin candidatos: todo trabajado o sin datos."));
+        if (!box.childNodes.length) box.appendChild(el("div", "text-secondary", "No candidates: everything worked or no data."));
     }
 
     function selectHost(ip) {
@@ -189,9 +189,9 @@
             var detail = document.getElementById("campaign-host-detail");
             detail.replaceChildren();
             var chips = el("div", "d-flex flex-wrap gap-1");
-            if (card.state) chips.appendChild(badge("estado: " + card.state));
+            if (card.state) chips.appendChild(badge("state: " + card.state));
             if (card.os_hint) chips.appendChild(badge("os: " + card.os_hint));
-            chips.appendChild(badge(card.in_scope ? "in scope" : "requiere aprobación", card.in_scope ? "" : "scope-out"));
+            chips.appendChild(badge(card.in_scope ? "in scope" : "requires approval", card.in_scope ? "" : "scope-out"));
             detail.appendChild(chips);
             card.services.forEach(function (svc) {
                 detail.appendChild(el("div", null, "· " + svc.port + "/" + svc.protocol + " " + svc.name + " " + svc.version));
@@ -200,10 +200,10 @@
                 detail.appendChild(el("div", "text-warning", "cred: " + cred.display + (cred.service ? " @" + cred.service : "") + (cred.confirmed ? " ✔" : "")));
             });
             if (card.findings.total) {
-                detail.appendChild(el("div", null, "findings: " + card.findings.total + " confirmados " + card.findings.confirmed + " top " + card.findings.top_severity));
+                detail.appendChild(el("div", null, "findings: " + card.findings.total + " confirmed " + card.findings.confirmed + " top " + card.findings.top_severity));
             }
             if (card.outcomes.total) {
-                detail.appendChild(el("div", null, "outcomes: " + card.outcomes.total + " éxito " + card.outcomes.success + " shells " + card.outcomes.shells));
+                detail.appendChild(el("div", null, "outcomes: " + card.outcomes.total + " success " + card.outcomes.success + " shells " + card.outcomes.shells));
             }
             card.beacons.forEach(function (b) {
                 detail.appendChild(el("div", b.active ? "beacon-live" : "text-secondary", "beacon " + b.client_id + " user " + b.user + "@" + b.hostname + " last_seen " + b.last_seen_age + "s"));
@@ -216,7 +216,7 @@
                 buttons.appendChild(btn);
             });
         }).catch(function () {
-            document.getElementById("campaign-host-title").textContent = "Host no encontrado";
+            document.getElementById("campaign-host-title").textContent = "Host not found";
         });
     }
 
@@ -238,7 +238,7 @@
         fetchJson("/api/campaign/search?q=" + encodeURIComponent(q)).then(function (data) {
             var box = document.getElementById("campaign-search-results");
             box.replaceChildren();
-            box.appendChild(el("div", "text-secondary", data.match_count + " matches en " + data.scanned + " archivos" + (data.truncated ? " (truncado)" : "")));
+            box.appendChild(el("div", "text-secondary", data.match_count + " matches in " + data.scanned + " files" + (data.truncated ? " (truncated)" : "")));
             data.matches.forEach(function (m) {
                 var row = el("a", "d-block", m.path + ":" + m.line_no + " " + m.line);
                 row.href = "#";

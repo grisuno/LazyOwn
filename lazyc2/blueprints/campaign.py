@@ -26,6 +26,8 @@ require_operator_session(campaign_bp)
 
 DEFAULT_QUERY_LIMIT = 100
 EXPORT_MAX_EVENTS = 5000
+ORACLE_READ_CAP = 2 * 1024 * 1024
+_ACCESS_RANK: dict[str, tuple[int, str]] = {"lateral": (1, "lateral"), "exploit": (2, "exploited"), "shell": (3, "owned")}
 MAX_STREAM_SECONDS_LIMIT = 1800.0
 MIN_STREAM_SECONDS = 2.0
 STREAM_BATCH = 200
@@ -204,6 +206,33 @@ def _float_arg(name: str, default: float, low: float, high: float) -> float:
     return max(low, min(high, value))
 
 
+def _read_session_json(rel: str, cap: int = ORACLE_READ_CAP):
+    """Read one JSON artefact confined to the sessions root.
+
+    Args:
+        rel: Sessions-relative path.
+        cap: Maximum bytes read.
+
+    Returns:
+        Parsed JSON, or None when absent, unreadable or oversized-garbage.
+
+    Raises:
+        werkzeug.exceptions.Forbidden: When the path escapes the root.
+    """
+    try:
+        resolved = _index().resolve_safe(rel)
+    except (PermissionError, ValueError):
+        abort(403)
+    if not resolved.is_file():
+        return None
+    try:
+        with resolved.open("rb") as handle:
+            raw = handle.read(cap)
+        return json.loads(raw.decode("utf-8", "replace"))
+    except (OSError, json.JSONDecodeError):
+        return None
+
+
 def _filters() -> dict[str, str]:
     """Collect the allowlisted equality filters from the query string."""
     return {
@@ -224,6 +253,7 @@ def api_events():
             after_seq=_int_arg("after", 0),
             filters=_filters(),
             limit=_int_arg("limit", DEFAULT_QUERY_LIMIT, 1, 5000),
+            newest_first=request.args.get("tail", "").strip().lower() in ("1", "true", "yes", "on"),
         )
     except ValueError as exc:
         return jsonify({"error": str(exc)}), 400
@@ -286,11 +316,8 @@ def api_stream():
         return jsonify({"error": "campaign timeline disabled"}), 404
     if not _acquire_stream_slot(int(config["max_stream_clients"])):
         return jsonify({"error": "too many campaign streams"}), 429
-    since = (
-        _int_arg("since", 0)
-        if "since" in request.args
-        else _to_int(request.headers.get("Last-Event-ID", "0"), 0)
-    )
+    resume = request.headers.get("Last-Event-ID", "")
+    since = _to_int(resume, 0) if resume else _int_arg("since", 0)
     live = request.args.get("live", "1").strip().lower() not in ("0", "false", "no", "off")
     deadline = _float_arg("deadline", float(config["stream_deadline_sec"]), MIN_STREAM_SECONDS, MAX_STREAM_SECONDS_LIMIT)
     interval = float(config["tail_interval_sec"])
@@ -323,12 +350,29 @@ def api_stream():
     return Response(_generate(), mimetype="text/event-stream", headers=STREAM_HEADERS)
 
 
-@campaign_bp.route("/api/campaign/stream/status", methods=["GET"])
-def api_stream_status():
-    """Return the shared tailer health counters."""
-    from modules.campaign_stream import shared_tailer
+@campaign_bp.route("/api/campaign/status", methods=["GET"])
+def api_campaign_status():
+    """Return spine, tailer and sealed-source counters."""
+    from modules.campaign_ledger import CampaignLedger
+    from modules.campaign_stream import tailer_stats
 
-    return jsonify(shared_tailer().stats()), 200
+    store = _campaign_store()
+    try:
+        stats = store.stats()
+    finally:
+        store.close()
+    sealed = CampaignLedger(_sessions_dir()).sealed_sources()
+    return jsonify({"store": stats, "tailer": tailer_stats(), "sealed_sources": sealed}), 200
+
+
+@campaign_bp.route("/api/campaign/oracle", methods=["GET"])
+def api_campaign_oracle():
+    """Return the bounded oracle weights that ranked loop actions."""
+    from modules.campaign_oracle import summarize
+
+    epsilon = _read_session_json("rl_epsilon.json")
+    qvalues = _read_session_json("expert_qvalues.json")
+    return jsonify(summarize(qvalues, epsilon)), 200
 
 
 @campaign_bp.route("/api/campaign/index", methods=["GET"])
@@ -363,10 +407,17 @@ def api_campaign_diff():
 
 @campaign_bp.route("/api/campaign/graph", methods=["GET"])
 def api_campaign_graph():
-    """Reconstruct the attack graph at one timestamp from stored frames."""
+    """Reconstruct the attack graph at one timestamp from frames and events.
+
+    Surface nodes (host, service) come from the stored world-diff frames;
+    successful access events up to the same timestamp recolour the host:
+    ``lateral``, ``exploited`` or ``owned`` (shell wins over exploit).
+    """
+    ts = request.args.get("ts", type=float)
     store = _campaign_store()
     try:
-        frames = store.world_frames(until_ts=request.args.get("ts", type=float))
+        frames = store.world_frames(until_ts=ts)
+        events = store.query(to_ts=ts, limit=EXPORT_MAX_EVENTS)
     finally:
         store.close()
     nodes: dict[str, dict] = {}
@@ -396,6 +447,20 @@ def api_campaign_graph():
                 "to": service_id,
                 "label": kind,
             }
+    access: dict[str, tuple[int, str]] = {}
+    for event in events:
+        host = str(event.get("host") or "")
+        kind = str(event.get("kind") or "")
+        if not host or not event.get("success"):
+            continue
+        rank, group = _ACCESS_RANK.get(kind, (0, ""))
+        if rank and rank > access.get(host, (0, ""))[0]:
+            access[host] = (rank, group)
+    for host, (_rank, group) in access.items():
+        host_id = f"host:{host}"
+        nodes.setdefault(host_id, {"id": host_id, "label": host, "group": group, "title": host})
+        nodes[host_id]["group"] = group
+        nodes[host_id]["title"] = f"{host} ({group})"
     return jsonify({"nodes": list(nodes.values()), "edges": list(edges.values())}), 200
 
 

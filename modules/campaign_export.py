@@ -22,6 +22,7 @@ from typing import Any
 EXPORT_VERSION = 1
 EXPORT_FORMATS: tuple[str, ...] = ("json", "md")
 MAX_COMMAND_LINES = 200
+MAX_NARRATIVE_LINES = 200
 
 
 def _generated_at(value: float | None) -> float:
@@ -107,6 +108,9 @@ def render_markdown(
                 _cell(row.get("title")),
             )
         )
+    narrative = _narrative_lines(events)
+    if narrative:
+        lines += ["", "## Narrative", ""] + narrative
     commands = [row for row in events if row.get("command")][:MAX_COMMAND_LINES]
     if commands:
         lines += ["", "## Commands", ""]
@@ -114,6 +118,39 @@ def render_markdown(
             command = " ".join(str(row.get("command") or "").split())
             lines.append(f"- `{_iso(float(row.get('ts') or 0.0))}` {row.get('host') or '-'}: `{command}`")
     return "\n".join(lines) + "\n"
+
+
+def _narrative_lines(events: list[dict[str, Any]]) -> list[str]:
+    """Weave planned-versus-actual rows into a case-file narrative.
+
+    Deviations, planner decisions, guard denials and successful access
+    events become one chronological line each, so the export tells what
+    was planned, what changed and what actually happened.
+
+    Args:
+        events: Spine rows in chronological order.
+
+    Returns:
+        Bounded Markdown bullet lines.
+    """
+    lines: list[str] = []
+    for row in events:
+        if len(lines) >= MAX_NARRATIVE_LINES:
+            break
+        stamp = _iso(float(row.get("ts") or 0.0))
+        kind = str(row.get("kind") or "")
+        title = _cell(row.get("title"), 100)
+        detail = _cell(row.get("text"), 160)
+        host = _cell(row.get("host"), 40) or "-"
+        if kind == "deviation":
+            lines.append(f"- `{stamp}` deviation: {detail}")
+        elif kind == "decision":
+            lines.append(f"- `{stamp}` decision: {title}" + (f" ({detail})" if detail else ""))
+        elif kind == "guard" and str(row.get("guard") or "") == "deny":
+            lines.append(f"- `{stamp}` guard denied: {title}")
+        elif kind in ("shell", "exploit", "lateral", "exfil") and row.get("success"):
+            lines.append(f"- `{stamp}` {kind} on {host}: {title}")
+    return lines
 
 
 def render(

@@ -254,6 +254,13 @@ def stop_tailer() -> bool:
     return tailer.stop() if tailer is not None else True
 
 
+def tailer_stats() -> dict[str, Any]:
+    """Return the shared tailer counters, or an idle mapping when unstarted."""
+    with _TAILER_LOCK:
+        tailer = _TAILER
+    return tailer.stats() if tailer is not None else {"running": False, "passes": 0, "last_error": ""}
+
+
 def reset_tailer() -> None:
     """Stop and drop the shared tailer (tests)."""
     global _TAILER
@@ -273,4 +280,5 @@ __all__ = [
     "sse_frame",
     "start_tailer",
     "stop_tailer",
+    "tailer_stats",
 ]

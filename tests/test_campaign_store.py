@@ -129,3 +129,60 @@ def test_read_only_missing_database_is_empty(tmp_path):
     assert instance.stats()["events"] == 0
     assert instance.max_seq() == 0
     instance.close()
+
+
+def test_query_tail_returns_newest_rows_in_order(store):
+    store.insert_events([_event("a", ts=1.0), _event("b", ts=2.0), _event("c", ts=3.0)])
+    assert [row["id"] for row in store.query(limit=2, newest_first=True)] == ["b", "c"]
+    assert [row["id"] for row in store.query(limit=2)] == ["a", "b"]
+
+
+def test_schema_migrates_v1_database(tmp_path):
+    import sqlite3
+
+    path = tmp_path / "old.db"
+    conn = sqlite3.connect(path)
+    conn.executescript(
+        """
+        CREATE TABLE campaign_events (
+            seq INTEGER PRIMARY KEY AUTOINCREMENT,
+            id TEXT NOT NULL UNIQUE,
+            ts REAL NOT NULL,
+            task_id TEXT NOT NULL DEFAULT '',
+            intent_id TEXT NOT NULL DEFAULT '',
+            worker TEXT NOT NULL DEFAULT '',
+            host TEXT NOT NULL DEFAULT '',
+            kind TEXT NOT NULL DEFAULT '',
+            phase TEXT NOT NULL DEFAULT '',
+            mitre_id TEXT NOT NULL DEFAULT '',
+            cve TEXT NOT NULL DEFAULT '',
+            severity TEXT NOT NULL DEFAULT '',
+            confidence REAL NOT NULL DEFAULT 0,
+            success INTEGER NOT NULL DEFAULT 0,
+            guard TEXT NOT NULL DEFAULT '',
+            detection_prob REAL NOT NULL DEFAULT 0,
+            title TEXT NOT NULL DEFAULT '',
+            text TEXT NOT NULL DEFAULT '',
+            command TEXT NOT NULL DEFAULT '',
+            output_ref TEXT NOT NULL DEFAULT '',
+            artifacts TEXT NOT NULL DEFAULT '[]',
+            source TEXT NOT NULL DEFAULT '',
+            line_offset INTEGER NOT NULL DEFAULT 0,
+            provenance TEXT NOT NULL DEFAULT 'campaign',
+            trust TEXT NOT NULL DEFAULT 'untrusted'
+        );
+        PRAGMA user_version=1;
+        """
+    )
+    conn.execute("INSERT INTO campaign_events (id, ts, source) VALUES ('old', 1.0, 'events.jsonl')")
+    conn.commit()
+    conn.close()
+
+    instance = CampaignStore(path)
+    instance.initialize()
+    rows = instance.query()
+    assert rows[0]["id"] == "old"
+    assert rows[0]["metadata"] == {}
+    instance.insert_events([_event("new", metadata={"chosen": "bloodhound"})])
+    assert instance.query()[-1]["metadata"] == {"chosen": "bloodhound"}
+    instance.close()

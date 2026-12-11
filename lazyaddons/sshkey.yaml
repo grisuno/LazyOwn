@@ -1,0 +1,24 @@
+name: sshkey
+description: |
+  Generate an RSA SSH key pair into the campaign session directory.
+
+  Operator flow: run `sshkey`. The key pair is written to
+  sessions/id_rsa (private) and sessions/id_rsa.pub (public) with no
+  passphrase, ready for key-based authentication against a target.
+
+  Examples:
+    sshkey
+
+  Requirements: ssh-keygen in PATH (part of openssh-client).
+author: LazyOwn RedTeam
+version: '1.0'
+enabled: true
+update: false
+os: any
+trigger: []
+params: []
+tool:
+  name: ssh-keygen
+  execute_command: ssh-keygen -t rsa -b 4096 -f sessions/id_rsa -N ''
+category: 07. Credential Access
+module_type: credential

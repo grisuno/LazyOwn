@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block content %}
+<link rel="stylesheet" href="/static/css/campaign_timeline.css">
+<div class="ct-root" id="ct-root"
+     data-events-url="/api/campaign/events"
+     data-stream-url="/api/campaign/stream"
+     data-diff-url="/api/campaign/diff"
+     data-graph-url="/api/campaign/graph">
+    <header class="ct-toolbar">
+        <div class="ct-title">
+            <a class="ct-back" href="/campaign">◂ Explorer</a>
+            <h1>▓▒░ Campaign Timeline ░▒▓</h1>
+            <span class="ct-campaign">{{ campaign }}</span>
+        </div>
+        <div class="ct-controls">
+            <button type="button" id="ct-play" class="ct-btn" aria-label="Play">▶</button>
+            <label class="ct-field">Speed
+                <select id="ct-speed">
+                    <option value="0.5">0.5×</option>
+                    <option value="1" selected>1×</option>
+                    <option value="2">2×</option>
+                    <option value="4">4×</option>
+                    <option value="8">8×</option>
+                </select>
+            </label>
+            <label class="ct-field ct-live"><input type="checkbox" id="ct-live" checked> LIVE</label>
+            <label class="ct-field">Host
+                <select id="ct-host"><option value="">all</option></select>
+            </label>
+            <label class="ct-field">Kind
+                <select id="ct-kind"><option value="">all</option></select>
+            </label>
+            <span class="ct-clock" id="ct-clock">--</span>
+        </div>
+        <input type="range" id="ct-scrub" class="ct-scrub" min="0" max="0" value="0" aria-label="Timeline scrub">
+    </header>
+
+    <section class="ct-layout">
+        <div class="ct-panel ct-main">
+            <div class="ct-panel-head">
+                <h2>Swimlanes</h2>
+                <span id="ct-count" class="ct-muted"></span>
+            </div>
+            <svg id="ct-timeline" class="ct-timeline" role="img" aria-label="Campaign events by host over time"></svg>
+        </div>
+        <aside class="ct-side">
+            <div class="ct-panel">
+                <div class="ct-panel-head"><h2>Attack graph</h2><span class="ct-muted">at playhead</span></div>
+                <div id="ct-graph" class="ct-graph"></div>
+            </div>
+            <div class="ct-panel">
+                <div class="ct-panel-head"><h2>World diff</h2></div>
+                <ul id="ct-diff" class="ct-list"></ul>
+            </div>
+            <div class="ct-panel">
+                <div class="ct-panel-head"><h2>ATT&amp;CK</h2></div>
+                <div id="ct-attack" class="ct-attack"></div>
+            </div>
+            <div class="ct-panel">
+                <div class="ct-panel-head"><h2>Story</h2></div>
+                <ol id="ct-story" class="ct-story"></ol>
+            </div>
+        </aside>
+    </section>
+
+    <aside id="ct-drawer" class="ct-drawer" hidden aria-live="polite">
+        <button type="button" id="ct-drawer-close" class="ct-drawer-close" aria-label="Close">×</button>
+        <h2 id="ct-drawer-title">Event</h2>
+        <dl id="ct-drawer-body" class="ct-drawer-body"></dl>
+    </aside>
+    <div id="ct-toasts" class="ct-toasts" aria-live="polite"></div>
+</div>
+<script src="/static/js/vis-network-9.1.2.min.js"></script>
+<script src="/static/js/campaign_timeline.js"></script>
+{% endblock %}

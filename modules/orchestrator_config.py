@@ -177,6 +177,17 @@ FALLBACK_HEBB: dict[str, Any] = {
     "record_outcomes": True,
 }
 
+FALLBACK_CAMPAIGN: dict[str, Any] = {
+    "enabled": True,
+    "tail_interval_sec": 1.0,
+    "max_events_per_tick": 500,
+    "retention_days": 30,
+    "decrypt_replay": False,
+    "max_stream_clients": 8,
+    "stream_deadline_sec": 1800,
+    "recall_facts": 4,
+}
+
 FALLBACK_CHAINS: dict[str, Any] = {
     "extra_dirs": [],
 }
@@ -963,6 +974,41 @@ def hebb_config() -> dict[str, Any]:
     merged["enabled"] = bool(merged.get("enabled", True))
     merged["max_memories"] = max(1, min(12, int(merged.get("max_memories", 5) or 5)))
     merged["record_outcomes"] = bool(merged.get("record_outcomes", True))
+    return merged
+
+
+def campaign_config() -> dict[str, Any]:
+    """Return resolved campaign timeline settings.
+
+    Precedence: module fallback < YAML profile ``campaign`` < payload
+    ``orchestrator.campaign``.
+
+    Returns:
+        Mapping with ``enabled``, ``tail_interval_sec``,
+        ``max_events_per_tick``, ``retention_days``, ``decrypt_replay``,
+        ``max_stream_clients``, ``stream_deadline_sec`` and
+        ``recall_facts``.
+    """
+    merged = dict(FALLBACK_CAMPAIGN)
+    merged.update(profile_config().get("campaign") or {})
+    merged.update(_section().get("campaign") or {})
+    merged["enabled"] = bool(merged.get("enabled", True))
+    merged["decrypt_replay"] = bool(merged.get("decrypt_replay", False))
+
+    def _bounded(key: str, low: float, high: float, integer: bool) -> None:
+        try:
+            value = float(merged.get(key, FALLBACK_CAMPAIGN[key]))
+        except (TypeError, ValueError):
+            value = float(FALLBACK_CAMPAIGN[key])
+        value = max(low, min(high, value))
+        merged[key] = int(value) if integer else value
+
+    _bounded("tail_interval_sec", 0.2, 10.0, False)
+    _bounded("max_events_per_tick", 1, 5000, True)
+    _bounded("retention_days", 1, 3650, True)
+    _bounded("max_stream_clients", 1, 64, True)
+    _bounded("stream_deadline_sec", 2, 1800, True)
+    _bounded("recall_facts", 1, 16, True)
     return merged
 
 

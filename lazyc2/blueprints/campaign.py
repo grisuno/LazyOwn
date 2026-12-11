@@ -12,6 +12,9 @@ operator shell and the scope guard.
 from __future__ import annotations
 
 import json
+import threading
+import time
+from pathlib import Path
 
 from flask import Blueprint, Response, abort, current_app, jsonify, render_template, request
 
@@ -22,6 +25,42 @@ campaign_bp = Blueprint("campaign", __name__)
 require_operator_session(campaign_bp)
 
 DEFAULT_QUERY_LIMIT = 100
+EXPORT_MAX_EVENTS = 5000
+MAX_STREAM_SECONDS_LIMIT = 1800.0
+MIN_STREAM_SECONDS = 2.0
+STREAM_BATCH = 200
+STREAM_HEADERS = {
+    "Cache-Control": "no-cache",
+    "X-Accel-Buffering": "no",
+    "Connection": "keep-alive",
+}
+
+_stream_clients = 0
+_stream_lock = threading.Lock()
+
+
+def _acquire_stream_slot(limit: int) -> bool:
+    """Reserve one SSE client slot.
+
+    Args:
+        limit: Maximum concurrent streams.
+
+    Returns:
+        True when a slot was reserved.
+    """
+    global _stream_clients
+    with _stream_lock:
+        if _stream_clients >= limit:
+            return False
+        _stream_clients += 1
+        return True
+
+
+def _release_stream_slot() -> None:
+    """Release one SSE client slot."""
+    global _stream_clients
+    with _stream_lock:
+        _stream_clients = max(0, _stream_clients - 1)
 
 
 def _payload_entries() -> list[str]:
@@ -114,6 +153,12 @@ def api_file():
     return response
 
 
+@campaign_bp.route("/campaign/timeline", methods=["GET"])
+def campaign_timeline_page():
+    """Render the replayable campaign timeline."""
+    return render_template("campaign_timeline.html", campaign=_campaign_label())
+
+
 @campaign_bp.route("/api/campaign/search", methods=["GET"])
 def api_search():
     """Run a regex search across the indexed artefacts."""
@@ -122,6 +167,236 @@ def api_search():
         return jsonify({"error": "q required"}), 400
     result = _index().search(query, max_matches=DEFAULT_QUERY_LIMIT)
     return jsonify(result), 200
+
+
+def _sessions_dir() -> str:
+    """Return the configured sessions root."""
+    return str(current_app.config.get("SESSIONS_DIR", "sessions"))
+
+
+def _campaign_store():
+    """Build a spine reader bound to the configured sessions root."""
+    from modules.campaign_store import CampaignStore
+
+    return CampaignStore(Path(_sessions_dir()) / "db" / "campaign.db")
+
+
+def _to_int(value, default: int, low: int = 0, high: int = 2**63 - 1) -> int:
+    """Parse one bounded integer, falling back to the default."""
+    try:
+        parsed = int(value)
+    except (TypeError, ValueError):
+        parsed = default
+    return max(low, min(high, parsed))
+
+
+def _int_arg(name: str, default: int, low: int = 0, high: int = 2**63 - 1) -> int:
+    """Parse one bounded integer query parameter."""
+    return _to_int(request.args.get(name, default), default, low, high)
+
+
+def _float_arg(name: str, default: float, low: float, high: float) -> float:
+    """Parse one bounded float query parameter."""
+    try:
+        value = float(request.args.get(name, default))
+    except (TypeError, ValueError):
+        value = default
+    return max(low, min(high, value))
+
+
+def _filters() -> dict[str, str]:
+    """Collect the allowlisted equality filters from the query string."""
+    return {
+        column: value
+        for column in ("host", "task_id", "kind", "phase", "source", "worker", "guard")
+        if (value := request.args.get(column, "").strip())
+    }
+
+
+@campaign_bp.route("/api/campaign/events", methods=["GET"])
+def api_events():
+    """Return spine events with timestamp, sequence and column filters."""
+    store = _campaign_store()
+    try:
+        rows = store.query(
+            from_ts=request.args.get("from", type=float),
+            to_ts=request.args.get("to", type=float),
+            after_seq=_int_arg("after", 0),
+            filters=_filters(),
+            limit=_int_arg("limit", DEFAULT_QUERY_LIMIT, 1, 5000),
+        )
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    finally:
+        store.close()
+    return jsonify({"events": rows, "next_seq": rows[-1]["seq"] if rows else _int_arg("after", 0)}), 200
+
+
+@campaign_bp.route("/api/campaign/export", methods=["GET"])
+def api_campaign_export():
+    """Export a campaign slice as a downloadable case file.
+
+    Query params: ``format`` (``json`` or ``md``), ``from``, ``to`` and the
+    event filters. Rows are already redacted in the spine.
+    """
+    from modules.campaign_export import EXPORT_FORMATS, render
+
+    fmt = request.args.get("format", "json").strip().lower()
+    if fmt not in EXPORT_FORMATS:
+        return jsonify({"error": "format must be json or md"}), 400
+    filters = _filters()
+    store = _campaign_store()
+    try:
+        rows = store.query(
+            from_ts=request.args.get("from", type=float),
+            to_ts=request.args.get("to", type=float),
+            filters=filters,
+            limit=EXPORT_MAX_EVENTS,
+        )
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    finally:
+        store.close()
+    body = render(rows, fmt, filters=filters)
+    mimetype = "application/json" if fmt == "json" else "text/markdown"
+    filename = f"campaign_case_{int(time.time())}.{fmt}"
+    return Response(
+        body,
+        mimetype=mimetype,
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
+@campaign_bp.route("/api/campaign/stream", methods=["GET"])
+def api_stream():
+    """Stream campaign events as Server-Sent Events.
+
+    Query params: ``since`` (sequence cursor), ``live`` (0 closes after the
+    replay), ``deadline`` (seconds) plus the event filters. The tailer is
+    started on demand so a loop launched from any process becomes visible.
+    """
+    from modules.campaign_stream import event_frames, sse_frame, start_tailer
+    from modules.orchestrator_config import campaign_config
+
+    config = campaign_config()
+    if not config.get("enabled", True):
+        return jsonify({"error": "campaign timeline disabled"}), 404
+    if not _acquire_stream_slot(int(config["max_stream_clients"])):
+        return jsonify({"error": "too many campaign streams"}), 429
+    since = (
+        _int_arg("since", 0)
+        if "since" in request.args
+        else _to_int(request.headers.get("Last-Event-ID", "0"), 0)
+    )
+    live = request.args.get("live", "1").strip().lower() not in ("0", "false", "no", "off")
+    deadline = _float_arg("deadline", float(config["stream_deadline_sec"]), MIN_STREAM_SECONDS, MAX_STREAM_SECONDS_LIMIT)
+    interval = float(config["tail_interval_sec"])
+    filters = _filters()
+    try:
+        store = _campaign_store()
+        if live:
+            start_tailer(sessions_dir=_sessions_dir(), interval=interval)
+    except Exception:
+        _release_stream_slot()
+        raise
+
+    def _generate():
+        try:
+            for name, payload in event_frames(
+                store=store,
+                since=since,
+                filters=filters,
+                interval=interval,
+                deadline_sec=deadline,
+                live=live,
+                batch=STREAM_BATCH,
+            ):
+                seq = payload.get("seq") if isinstance(payload, dict) else None
+                yield sse_frame(name, payload, seq=seq if isinstance(seq, int) else None)
+        finally:
+            store.close()
+            _release_stream_slot()
+
+    return Response(_generate(), mimetype="text/event-stream", headers=STREAM_HEADERS)
+
+
+@campaign_bp.route("/api/campaign/stream/status", methods=["GET"])
+def api_stream_status():
+    """Return the shared tailer health counters."""
+    from modules.campaign_stream import shared_tailer
+
+    return jsonify(shared_tailer().stats()), 200
+
+
+@campaign_bp.route("/api/campaign/index", methods=["GET"])
+def api_campaign_index():
+    """Return the cortex manifest, confined to the sessions root."""
+    try:
+        resolved = _index().resolve_safe("campaign_index.json")
+    except (PermissionError, ValueError):
+        abort(403)
+    if not resolved.is_file():
+        return jsonify({"version": 0, "artifacts": []}), 200
+    try:
+        data = json.loads(resolved.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return jsonify({"error": "manifest unreadable"}), 500
+    return jsonify(data if isinstance(data, dict) else {}), 200
+
+
+@campaign_bp.route("/api/campaign/diff", methods=["GET"])
+def api_campaign_diff():
+    """Return world-diff frames up to a timestamp."""
+    store = _campaign_store()
+    try:
+        frames = store.world_frames(
+            until_ts=request.args.get("ts", type=float),
+            ip=request.args.get("host", "").strip(),
+        )
+    finally:
+        store.close()
+    return jsonify({"frames": frames}), 200
+
+
+@campaign_bp.route("/api/campaign/graph", methods=["GET"])
+def api_campaign_graph():
+    """Reconstruct the attack graph at one timestamp from stored frames."""
+    store = _campaign_store()
+    try:
+        frames = store.world_frames(until_ts=request.args.get("ts", type=float))
+    finally:
+        store.close()
+    nodes: dict[str, dict] = {}
+    edges: dict[str, dict] = {}
+    for frame in frames:
+        ip = str(frame.get("ip") or "")
+        if not ip:
+            continue
+        host_id = f"host:{ip}"
+        nodes.setdefault(host_id, {"id": host_id, "label": ip, "group": "host", "title": ip})
+        kind = str(frame.get("kind") or "")
+        after = frame.get("after") if isinstance(frame.get("after"), dict) else {}
+        port = int(frame.get("port") or 0)
+        if kind == "host_new":
+            nodes[host_id]["group"] = "new"
+        elif port:
+            service = str(after.get("service") or "tcp")
+            service_id = f"svc:{ip}:{port}"
+            nodes[service_id] = {
+                "id": service_id,
+                "label": f"{port}/{service}",
+                "group": service,
+                "title": f"{ip}:{port} {kind}",
+            }
+            edges[f"{host_id}->{service_id}"] = {
+                "from": host_id,
+                "to": service_id,
+                "label": kind,
+            }
+    return jsonify({"nodes": list(nodes.values()), "edges": list(edges.values())}), 200
 
 
 __all__ = ["campaign_bp"]

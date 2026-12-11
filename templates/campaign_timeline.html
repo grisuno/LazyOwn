@@ -5,7 +5,10 @@
      data-events-url="/api/campaign/events"
      data-stream-url="/api/campaign/stream"
      data-diff-url="/api/campaign/diff"
-     data-graph-url="/api/campaign/graph">
+     data-graph-url="/api/campaign/graph"
+     data-status-url="/api/campaign/status"
+     data-manifest-url="/api/campaign/index"
+     data-oracle-url="/api/campaign/oracle">
     <header class="ct-toolbar">
         <div class="ct-title">
             <a class="ct-back" href="/campaign">◂ Explorer</a>
@@ -21,6 +24,9 @@
                     <option value="2">2×</option>
                     <option value="4">4×</option>
                     <option value="8">8×</option>
+                    <option value="16">16×</option>
+                    <option value="32">32×</option>
+                    <option value="64">64×</option>
                 </select>
             </label>
             <label class="ct-field ct-live"><input type="checkbox" id="ct-live" checked> LIVE</label>
@@ -30,6 +36,7 @@
             <label class="ct-field">Kind
                 <select id="ct-kind"><option value="">all</option></select>
             </label>
+            <span class="ct-sealed" id="ct-sealed" hidden></span>
             <span class="ct-clock" id="ct-clock">--</span>
         </div>
         <input type="range" id="ct-scrub" class="ct-scrub" min="0" max="0" value="0" aria-label="Timeline scrub">
@@ -41,7 +48,11 @@
                 <h2>Swimlanes</h2>
                 <span id="ct-count" class="ct-muted"></span>
             </div>
-            <svg id="ct-timeline" class="ct-timeline" role="img" aria-label="Campaign events by host over time"></svg>
+            <div class="ct-narrator" id="ct-narrator">Timeline idle.</div>
+            <div class="ct-timeline-wrap">
+                <svg id="ct-timeline" class="ct-timeline" role="img" aria-label="Campaign events by host over time"></svg>
+                <div id="ct-playhead-tip" class="ct-playhead-tip" hidden></div>
+            </div>
         </div>
         <aside class="ct-side">
             <div class="ct-panel">

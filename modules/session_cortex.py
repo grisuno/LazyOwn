@@ -274,7 +274,11 @@ class SessionCortex:
 
         Returns:
             ``(handled, event_ids)``; errors leave the artefact pending.
+            Prior memory is never published as an outcome: it is context
+            for recall, not evidence that this campaign succeeded.
         """
+        if entry.provenance == "prior":
+            return True, ()
         summary = FUSABLE_SUMMARIES.get(entry.kind)
         if summary is None:
             return False, ()
@@ -528,8 +532,34 @@ class CampaignMemory:
                 last = max(last, int(row.get("seq") or 0))
             if len(rows) < MEMORY_BATCH:
                 break
+        added += self._index_prior_artifacts(state)
         self._state_path.parent.mkdir(parents=True, exist_ok=True)
-        save_json(self._state_path, {"last_seq": last, "updated_at": float(self._clock())})
+        save_json(self._state_path, {**state, "last_seq": last, "updated_at": float(self._clock())})
+        return added
+
+    def _index_prior_artifacts(self, state: dict[str, Any]) -> int:
+        """Embed prior artefacts as memory without publishing outcomes.
+
+        Args:
+            state: Persisted memory state; the prior signature is updated
+                in place when the artefact set changed.
+
+        Returns:
+            Number of new prior facts stored.
+        """
+        rows = [row for row in self._store.artifacts() if str(row.get("provenance")) == "prior"]
+        signature = hashlib.sha1(
+            "|".join(f"{row.get('path')}:{row.get('sha256')}" for row in rows).encode("utf-8"),
+            usedforsecurity=False,
+        ).hexdigest()
+        if state.get("prior_signature") == signature:
+            return 0
+        added = 0
+        for row in rows:
+            text = f"prior {row.get('kind', '')} {row.get('host', '')} {row.get('task_id', '')} {row.get('path', '')}"
+            if self._facts.add(text, meta={"path": row.get("path"), "provenance": "prior"}):
+                added += 1
+        state["prior_signature"] = signature
         return added
 
     def search(self, query: str, k: int = 4) -> list[dict[str, Any]]:

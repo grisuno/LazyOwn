@@ -59,8 +59,9 @@ def test_new_routes_are_mounted(client):
     for route in (
         "/api/campaign/events",
         "/api/campaign/stream",
-        "/api/campaign/stream/status",
+        "/api/campaign/status",
         "/api/campaign/index",
+        "/api/campaign/oracle",
         "/api/campaign/diff",
         "/api/campaign/graph",
     ):
@@ -189,3 +190,69 @@ def test_export_case_file(client, seeded):
     assert "10.0.0.6" not in body
 
     assert client.get("/api/campaign/export?format=yaml").status_code == 400
+
+
+def test_events_tail_returns_newest_in_order(client, seeded):
+    data = client.get("/api/campaign/events?tail=1&limit=2").get_json()
+    assert [row["id"] for row in data["events"]] == ["b", "c"]
+    assert data["next_seq"] == seeded.query()[-1]["seq"]
+
+
+def test_graph_colours_access_from_spine_events(client, seeded):
+    seeded.insert_events(
+        [{"id": "d", "ts": 15.0, "source": "outcomes.jsonl", "kind": "shell", "host": "10.0.0.5", "success": True, "title": "root shell"}]
+    )
+    before = client.get("/api/campaign/graph?ts=14").get_json()
+    host_before = next(node for node in before["nodes"] if node["id"] == "host:10.0.0.5")
+    assert host_before["group"] != "owned"
+    after = client.get("/api/campaign/graph?ts=16").get_json()
+    host_after = next(node for node in after["nodes"] if node["id"] == "host:10.0.0.5")
+    assert host_after["group"] == "owned"
+    assert "owned" in host_after["title"]
+
+
+def test_graph_ignores_failed_access(client, seeded):
+    seeded.insert_events(
+        [{"id": "e", "ts": 15.0, "source": "outcomes.jsonl", "kind": "shell", "host": "10.0.0.5", "success": False, "title": "failed"}]
+    )
+    data = client.get("/api/campaign/graph?ts=16").get_json()
+    host = next(node for node in data["nodes"] if node["id"] == "host:10.0.0.5")
+    assert host["group"] != "owned"
+
+
+def test_status_reports_sealed_sources(client, sessions):
+    (sessions / "outcomes.jsonl.encrypted").write_bytes(b"ciphertext")
+    data = client.get("/api/campaign/status").get_json()
+    assert data["sealed_sources"] == 1
+    assert data["store"]["events"] == 0
+    assert data["tailer"]["running"] is False
+
+
+def test_stream_resumes_from_last_event_id(client, seeded):
+    response = client.get(
+        "/api/campaign/stream?live=0&deadline=2",
+        headers={"Last-Event-ID": "2"},
+    )
+    body = response.get_data(as_text=True)
+    assert body.count("event: event") == 1
+    assert "port_opened" in body
+
+
+def test_timeline_offers_fast_speeds_and_narrator():
+    template = (REPO_ROOT / "templates" / "campaign_timeline.html").read_text(encoding="utf-8")
+    for speed in ("16", "32", "64"):
+        assert f'value="{speed}"' in template
+    assert 'id="ct-narrator"' in template
+    assert 'id="ct-playhead-tip"' in template
+
+
+def test_oracle_endpoint_reads_confined_weights(client, sessions):
+    assert client.get("/api/campaign/oracle").get_json() == {"epsilon": None, "contexts": []}
+    (sessions / "expert_qvalues.json").write_text(
+        json.dumps({"recon:recon:medium": {"nmap": 2.5, "test": 1.0, "prior": "prior"}}),
+        encoding="utf-8",
+    )
+    (sessions / "rl_epsilon.json").write_text(json.dumps({"epsilon": 0.05}), encoding="utf-8")
+    data = client.get("/api/campaign/oracle").get_json()
+    assert data["epsilon"] == 0.05
+    assert data["contexts"][0]["actions"] == [["nmap", 2.5], ["test", 1.0]]

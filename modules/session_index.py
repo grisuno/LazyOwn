@@ -83,6 +83,7 @@ KIND_RULES: tuple[tuple[re.Pattern[str], str], ...] = tuple(
         (r"^lazy/(?:traffic|guard_audit)_(?P<task>t\d+)\.jsonl$", "loop_ledger"),
         (r"^lazy/deviations\.jsonl$", "deviations"),
         (r"^attribution_(?P<task>t\d+)\.json$", "attribution"),
+        (r"^digest_(?P<task>t\d+)\.md$", "digest"),
         (r"_bloodhound\.zip$", "bloodhound"),
         (r"^engagement\.log$", "engagement_log"),
         (r"_cli_transcript\.jsonl$", "transcript"),

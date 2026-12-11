@@ -110,6 +110,14 @@
 
 .ct-btn:hover { background: #00ff9c11; }
 
+.ct-sealed {
+    border: 1px solid var(--ct-warn);
+    border-radius: 6px;
+    color: var(--ct-warn);
+    font-size: 0.68rem;
+    padding: 0.1rem 0.4rem;
+}
+
 .ct-clock {
     color: var(--ct-accent);
     font-family: "Courier New", monospace;
@@ -154,6 +162,56 @@
 }
 
 .ct-main { min-height: 340px; }
+
+.ct-narrator {
+    border-left: 3px solid var(--ct-accent);
+    color: var(--ct-text);
+    font-family: "Courier New", monospace;
+    font-size: 0.78rem;
+    margin: 0.2rem 0 0.5rem;
+    min-height: 1.3rem;
+    padding: 0.2rem 0.5rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.ct-narrator.ct-narrator-hot {
+    border-left-color: var(--ct-danger);
+    color: #ffb3b3;
+}
+
+.ct-timeline-wrap { position: relative; }
+
+.ct-playhead-tip {
+    background: #0d1117f2;
+    border: 1px solid var(--ct-border-strong);
+    border-radius: 8px;
+    box-shadow: 0 8px 24px #00000088;
+    font-size: 0.68rem;
+    max-width: 320px;
+    padding: 0.35rem 0.5rem;
+    pointer-events: none;
+    position: absolute;
+    top: 0;
+    transform: translateX(-50%);
+    z-index: 5;
+}
+
+.ct-playhead-tip strong {
+    color: var(--ct-accent);
+    display: block;
+    font-family: "Courier New", monospace;
+    margin-bottom: 0.15rem;
+}
+
+.ct-playhead-tip code {
+    color: var(--ct-warn);
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
 
 .ct-timeline {
     display: block;

@@ -39,6 +39,9 @@ TEXT_LIMIT = 2000
 TITLE_LIMIT = 240
 COMMAND_LIMIT = 2000
 ARTIFACT_LIMIT = 32
+META_KEY_LIMIT = 64
+META_VALUE_LIMIT = 500
+META_ENTRIES_LIMIT = 30
 HOST_LIMIT = 253
 DEFAULT_TASK = ""
 
@@ -107,6 +110,7 @@ class CampaignEvent:
     command: str = ""
     output_ref: str = ""
     artifacts: list[str] = field(default_factory=list)
+    metadata: dict[str, Any] = field(default_factory=dict)
     provenance: str = "campaign"
     trust: str = "untrusted"
 
@@ -260,6 +264,37 @@ def _redact_with(redact: Callable[[str], str], value: Any, limit: int = TEXT_LIM
         return text
 
 
+def _meta(
+    values: Mapping[str, Any],
+    redact: Callable[[str], str],
+    *,
+    exclude: tuple[str, ...] = (),
+) -> dict[str, str]:
+    """Flatten, redact and bound one event's auxiliary metadata.
+
+    Nested values become compact JSON strings so the spine stays a flat
+    table and the drawer can render every decision input generically.
+
+    Args:
+        values: Source row or payload mapping.
+        redact: Secret redactor.
+        exclude: Keys already promoted to first-class columns.
+
+    Returns:
+        Bounded mapping of key to redacted string.
+    """
+    clean: dict[str, str] = {}
+    for key, value in values.items():
+        name = str(key)[:META_KEY_LIMIT]
+        if name in exclude or value in (None, "", [], {}):
+            continue
+        if len(clean) >= META_ENTRIES_LIMIT:
+            break
+        text = json.dumps(value, ensure_ascii=False, default=str) if isinstance(value, (dict, list)) else str(value)
+        clean[name] = _redact_with(redact, text, META_VALUE_LIMIT)
+    return clean
+
+
 def _base_fields(source: Source) -> dict[str, Any]:
     """Return the fields every normaliser shares."""
     return {
@@ -295,6 +330,7 @@ def _normalize_outcome(row: Mapping[str, Any], source: Source, redact: Callable[
             "command": _redact_with(redact, event.get("command"), COMMAND_LIMIT),
             "output_ref": _output_ref(str(event.get("output") or "")),
             "artifacts": [str(item)[:512] for item in (event.get("artifacts") or [])][:ARTIFACT_LIMIT],
+            "metadata": _meta({"sinks": row.get("sinks"), "port": event.get("port"), "service": event.get("service"), "protocol": event.get("protocol")}, redact),
         }
     )
     return fields
@@ -320,6 +356,7 @@ def _normalize_event(row: Mapping[str, Any], source: Source, redact: Callable[[s
             "command": _redact_with(redact, _as_str(payload, "command", "args"), COMMAND_LIMIT),
             "trust": "operator" if _as_str(row, "source") == "cli" else "untrusted",
             "worker": _as_str(row, "operator"),
+            "metadata": _meta({"operator": row.get("operator"), "session_id": row.get("session_id"), "payload": payload}, redact, exclude=("command", "args", "output_snippet")),
         }
     )
     return fields
@@ -358,6 +395,7 @@ def _normalize_world_diff(row: Mapping[str, Any], source: Source, redact: Callab
             "title": _redact_with(redact, f"{kind} {ip}:{port}", TITLE_LIMIT),
             "text": _redact_with(redact, service),
             "success": False,
+            "metadata": _meta({"before": row.get("before"), "after": row.get("after")}, redact),
         }
     )
     return fields
@@ -376,6 +414,7 @@ def _normalize_activity(row: Mapping[str, Any], source: Source, redact: Callable
             "intent_id": str(row.get("intent_id") or ""),
             "title": _redact_with(redact, kind, TITLE_LIMIT),
             "text": _redact_with(redact, row.get("text")),
+            "metadata": _meta({"tool_use_id": row.get("tool_use_id"), "intent_id": row.get("intent_id")}, redact),
         }
     )
     return fields
@@ -396,6 +435,7 @@ def _normalize_traffic(row: Mapping[str, Any], source: Source, redact: Callable[
             "title": _redact_with(redact, command, TITLE_LIMIT),
             "command": _redact_with(redact, command, COMMAND_LIMIT),
             "output_ref": _output_ref(str(row.get("output") or "")),
+            "metadata": _meta({"digest": row.get("digest"), "intent": meta.get("intent"), "kind": row.get("kind")}, redact),
         }
     )
     return fields
@@ -417,6 +457,7 @@ def _normalize_guard(row: Mapping[str, Any], source: Source, redact: Callable[[s
             "title": _redact_with(redact, f"{tool} {action}".strip(), TITLE_LIMIT),
             "text": _redact_with(redact, row.get("reason")),
             "command": _redact_with(redact, row.get("command"), COMMAND_LIMIT),
+            "metadata": _meta({"tool": row.get("tool"), "tool_use_id": row.get("tool_use_id"), "source": row.get("source")}, redact),
         }
     )
     return fields
@@ -435,6 +476,7 @@ def _normalize_deviation(row: Mapping[str, Any], source: Source, redact: Callabl
             "title": _redact_with(redact, f"deviation {scope}".strip(), TITLE_LIMIT),
             "text": _redact_with(redact, f"planned={row.get('planned', '')} actual={row.get('actual', '')}"),
             "command": _redact_with(redact, row.get("actual"), COMMAND_LIMIT),
+            "metadata": _meta({"scope": scope, "planned": row.get("planned"), "actual": row.get("actual"), "source": row.get("source")}, redact),
         }
     )
     return fields
@@ -454,6 +496,7 @@ def _normalize_decision(row: Mapping[str, Any], source: Source, redact: Callable
             "text": _redact_with(redact, row.get("reason")),
             "command": _redact_with(redact, chosen, COMMAND_LIMIT),
             "success": bool(chosen),
+            "metadata": _meta({key: value for key, value in row.items() if key != "ts"}, redact),
         }
     )
     return fields
@@ -475,6 +518,7 @@ def _normalize_autonomous(row: Mapping[str, Any], source: Source, redact: Callab
             "severity": _severity(row.get("severity")),
             "title": _redact_with(redact, kind, TITLE_LIMIT),
             "text": _redact_with(redact, summary),
+            "metadata": _meta(payload, redact),
         }
     )
     return fields
@@ -495,6 +539,7 @@ def _normalize_worker_trace(row: Mapping[str, Any], source: Source, redact: Call
             "title": _redact_with(redact, command, TITLE_LIMIT),
             "command": _redact_with(redact, command, COMMAND_LIMIT),
             "text": _redact_with(redact, row.get("blocked")),
+            "metadata": _meta({"via": row.get("via"), "evidence": row.get("evidence"), "traffic": row.get("traffic"), "state": row.get("state"), "goals": row.get("goals")}, redact),
         }
     )
     return fields
@@ -516,6 +561,7 @@ def _normalize_beacon(row: Mapping[str, Any], source: Source, redact: Callable[[
             "text": _redact_with(redact, f"{_as_str(row, 'hostname')} {_as_str(row, 'user')}".strip()),
             "command": _redact_with(redact, command, COMMAND_LIMIT),
             "output_ref": _output_ref(str(row.get("output") or "")),
+            "metadata": _meta({"client_id": row.get("client_id"), "hostname": row.get("hostname"), "user": row.get("user"), "pid": row.get("pid"), "ips": row.get("ips")}, redact),
         }
     )
     return fields
@@ -536,6 +582,7 @@ def _normalize_metrics(row: Mapping[str, Any], source: Source, redact: Callable[
             "title": _redact_with(redact, line, TITLE_LIMIT),
             "text": _redact_with(redact, f"duration_ms={row.get('duration_ms', '')} exit={row.get('exit_code', '')}"),
             "command": _redact_with(redact, line, COMMAND_LIMIT),
+            "metadata": _meta({"args": args, "duration_ms": row.get("duration_ms"), "exit_code": row.get("exit_code"), "source": row.get("source")}, redact),
         }
     )
     return fields
@@ -653,6 +700,15 @@ class CampaignLedger:
                 if source is not None:
                     found.append(source)
         return sorted(found, key=lambda item: item.rel)
+
+    def sealed_sources(self) -> int:
+        """Return how many discovered sources are encrypted at rest.
+
+        Returns:
+            Count of ``*.encrypted`` ledger sources. The UI shows it so a
+            sealed campaign never looks like an empty timeline.
+        """
+        return sum(1 for source in self.discover() if source.encrypted)
 
     def _decrypt(self, path: Path) -> bytes | None:
         """Decrypt one at-rest source with the injected decryptor."""

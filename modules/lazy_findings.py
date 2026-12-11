@@ -248,6 +248,8 @@ def row_from_event(payload: dict[str, Any], limits: LedgerLimits | None = None) 
         return None
     kind = str(payload.get("kind", "") or "")
     metadata = dict(payload.get("metadata") or {})
+    if str(metadata.get("provenance", "") or "").strip().lower() == "prior":
+        return None
     verdict = str(metadata.get("verdict", "") or "").strip().lower()
     if kind == "finding":
         if verdict:

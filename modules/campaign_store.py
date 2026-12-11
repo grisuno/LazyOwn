@@ -32,7 +32,7 @@ DB_FILENAME = "campaign.db"
 ENV_CAMPAIGN_DB = "LAZYOWN_CAMPAIGN_DB"
 
 BUSY_TIMEOUT_SEC = 10.0
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 DEFAULT_QUERY_LIMIT = 500
 MAX_QUERY_LIMIT = 5000
 DEFAULT_RETENTION_DAYS = 30
@@ -59,6 +59,7 @@ EVENT_COLUMNS: tuple[str, ...] = (
     "command",
     "output_ref",
     "artifacts",
+    "metadata",
     "source",
     "line_offset",
     "provenance",
@@ -69,7 +70,7 @@ FILTER_COLUMNS = frozenset(
     {"host", "task_id", "kind", "phase", "source", "worker", "guard", "severity", "provenance", "trust", "mitre_id", "cve"}
 )
 ORDER_COLUMNS = frozenset({"seq", "ts"})
-JSON_COLUMNS = frozenset({"artifacts"})
+JSON_COLUMNS = frozenset({"artifacts", "metadata"})
 BOOL_COLUMNS = frozenset({"success"})
 
 _SCHEMA_SQL = """
@@ -95,6 +96,7 @@ CREATE TABLE IF NOT EXISTS campaign_events (
     command TEXT NOT NULL DEFAULT '',
     output_ref TEXT NOT NULL DEFAULT '',
     artifacts TEXT NOT NULL DEFAULT '[]',
+    metadata TEXT NOT NULL DEFAULT '{}',
     source TEXT NOT NULL DEFAULT '',
     line_offset INTEGER NOT NULL DEFAULT 0,
     provenance TEXT NOT NULL DEFAULT 'campaign',
@@ -202,6 +204,8 @@ def _event_values(row: Mapping[str, Any]) -> tuple[Any, ...]:
             value = int(value or 0)
         elif column == "artifacts":
             value = json.dumps(list(value or []), ensure_ascii=False)
+        elif column == "metadata":
+            value = json.dumps(dict(value or {}), ensure_ascii=False, default=str)
         else:
             value = str(value or "")
         values.append(value)
@@ -212,11 +216,15 @@ def _row_to_event(row: sqlite3.Row) -> dict[str, Any]:
     """Convert one SQLite row into a typed event mapping."""
     data = dict(row)
     for column in JSON_COLUMNS:
-        raw = data.get(column) or "[]"
+        fallback: Any = {} if column == "metadata" else []
+        raw = data.get(column)
+        if not raw:
+            data[column] = fallback
+            continue
         try:
             data[column] = json.loads(raw)
         except (TypeError, json.JSONDecodeError):
-            data[column] = []
+            data[column] = fallback
     for column in BOOL_COLUMNS:
         data[column] = bool(data.get(column))
     return data
@@ -277,11 +285,14 @@ class CampaignStore:
         return conn
 
     def _ensure_schema(self, conn: sqlite3.Connection) -> None:
-        """Create the schema once per database file."""
+        """Create or migrate the schema once per database file."""
         version = int(conn.execute("PRAGMA user_version").fetchone()[0])
         if version == SCHEMA_VERSION:
             return
         conn.executescript(_SCHEMA_SQL)
+        columns = {str(row[1]) for row in conn.execute("PRAGMA table_info(campaign_events)")}
+        if "metadata" not in columns:
+            conn.execute("ALTER TABLE campaign_events ADD COLUMN metadata TEXT NOT NULL DEFAULT '{}'")
         conn.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
         conn.commit()
 
@@ -324,6 +335,7 @@ class CampaignStore:
         filters: Mapping[str, str] | None = None,
         limit: int = DEFAULT_QUERY_LIMIT,
         order: str = "seq",
+        newest_first: bool = False,
     ) -> list[dict[str, Any]]:
         """Return events matching the filters.
 
@@ -334,6 +346,8 @@ class CampaignStore:
             filters: Equality filters over :data:`FILTER_COLUMNS`.
             limit: Row cap, clamped to :data:`MAX_QUERY_LIMIT`.
             order: ``seq`` or ``ts``.
+            newest_first: Select the newest ``limit`` rows, then return
+                them in ascending order (tail mode for long campaigns).
 
         Returns:
             Event mappings ordered ascending.
@@ -362,16 +376,20 @@ class CampaignStore:
             raise ValueError(f"unsupported campaign order: {order}")
         capped = max(1, min(MAX_QUERY_LIMIT, int(limit)))
         params.append(capped)
+        direction = "DESC" if newest_first else "ASC"
         sql = (
             "SELECT * FROM campaign_events WHERE "  # nosec B608 - column names come from a frozenset allowlist
             + " AND ".join(clauses)
-            + f" ORDER BY {order_column} ASC, seq ASC LIMIT ?"
+            + f" ORDER BY {order_column} {direction}, seq {direction} LIMIT ?"
         )
         conn = self._connect(readonly=True)
         if conn is None:
             return []
         rows = conn.execute(sql, params).fetchall()
-        return [_row_to_event(row) for row in rows]
+        events = [_row_to_event(row) for row in rows]
+        if newest_first:
+            events.reverse()
+        return events
 
     def get_offset(self, source: str) -> Offset | None:
         """Return the stored read offset for one source."""

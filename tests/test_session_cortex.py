@@ -141,3 +141,14 @@ def test_status_and_watch(sessions, store, bus):
     result = cortex.watch(iterations=2, sleep=lambda _seconds: None)
     assert result.indexed == 6
     assert _manifest(sessions)["version"] == 1
+
+
+def test_prior_artifact_is_memory_not_outcome(sessions, store, bus):
+    old = 1_600_000_000.0
+    os.utime(sessions / "credentials_10.0.0.5.txt", (old, old))
+    cortex = _cortex(sessions, store, bus, runtime_start=old + 60)
+    cortex.index()
+    assert not [event for event, _sinks in bus.events if "credentials" in event.source]
+    memory = cortex.memory()
+    memory.index()
+    assert "prior" in memory.recall("credentials")

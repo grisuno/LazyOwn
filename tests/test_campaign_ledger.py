@@ -141,12 +141,16 @@ def test_sync_normalizes_every_family(tree, store):
     assert "***" in outcome["command"]
     assert outcome["output_ref"].startswith("blob:")
     assert outcome["mitre_id"] == "T1078"
+    assert outcome["metadata"]["sinks"] == '{"world_model": true}'
     traffic = store.query(filters={"source": "lazy/traffic_t0001.jsonl"})[0]
     assert traffic["output_ref"].startswith("blob:")
+    assert traffic["metadata"]["digest"] == "abc"
     assert rows["guard"]["guard"] == "deny"
     assert rows["beacon"]["host"] == "10.0.0.5"
     assert rows["trace"]["success"] is True
     assert rows["decision"]["task_id"] == "t0001"
+    assert rows["decision"]["metadata"]["chosen"] == "bloodhound 10.0.0.5"
+    assert rows["decision"]["metadata"]["source"] == "bloodhound"
     assert rows["lazynmap.recon_plan"]["host"] == "10.0.0.5"
     assert rows["command"]["success"] is True
 

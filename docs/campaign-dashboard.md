@@ -97,13 +97,23 @@ bad payload value can never disable the caps.
 | Timeline | `/campaign/timeline` | SVG swimlanes, scrub, graph, ATT&CK, story |
 | Events | `/api/campaign/events` | `from`, `to`, `after`, `limit` + column filters |
 | SSE | `/api/campaign/stream` | replay from `since`/`Last-Event-ID`, then live tail |
-| Stream health | `/api/campaign/stream/status` | tailer counters |
+| Campaign status | `/api/campaign/status` | spine, tailer and sealed-source counters |
 | Cortex manifest | `/api/campaign/index` | read through `SessionIndex.resolve_safe` |
 | World diff | `/api/campaign/diff` | frames up to `ts` |
 | Attack graph | `/api/campaign/graph` | reconstructed at `ts` |
 | Case file | `/api/campaign/export` | `format=json|md` + filters |
 
 Every route runs behind `require_operator_session`; all of them are GET-only.
+
+`GET /api/campaign/events` accepts `tail=1`: it selects the newest rows and
+returns them in ascending order, so a campaign larger than the page cap opens
+at the present instead of the oldest round. The attack graph overlays
+successful access events (`lateral`, `exploited`, `owned`) on the surface nodes
+at the requested timestamp. Sealed `*.encrypted` sources are counted by
+`/api/campaign/status` and shown in the UI, so a sealed campaign never looks
+like an empty timeline. Prior artefacts are recall memory only: the cortex
+never publishes them as outcomes, and the findings and access gates ignore
+rows tagged `provenance=prior`.
 
 ## CLI
 

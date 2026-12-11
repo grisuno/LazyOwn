@@ -9,6 +9,8 @@
     var MARGIN = { top: 24, right: 24, bottom: 30, left: 124 };
     var MAX_EVENTS = 5000;
     var DETAIL_DEBOUNCE_MS = 90;
+    var DETAIL_PLAY_INTERVAL_MS = 250;
+    var MIN_TICK_MS = 16;
     var PLAY_STEP_MS = 600;
     var TOAST_MS = 4500;
     var TOAST_KINDS = {
@@ -17,11 +19,15 @@
         deny: ["Guard blocked", "warn"],
         lateral: ["Lateral move", "warn"]
     };
+    var ACCESS_GROUPS = ["owned", "exploited", "lateral"];
     var urls = {
         events: root.dataset.eventsUrl,
         stream: root.dataset.streamUrl,
         diff: root.dataset.diffUrl,
-        graph: root.dataset.graphUrl
+        graph: root.dataset.graphUrl,
+        status: root.dataset.statusUrl,
+        manifest: root.dataset.manifestUrl,
+        oracle: root.dataset.oracleUrl
     };
 
     function byId(id) {
@@ -35,6 +41,9 @@
         host: byId("ct-host"),
         kind: byId("ct-kind"),
         clock: byId("ct-clock"),
+        narrator: byId("ct-narrator"),
+        tip: byId("ct-playhead-tip"),
+        sealed: byId("ct-sealed"),
         scrub: byId("ct-scrub"),
         count: byId("ct-count"),
         timeline: byId("ct-timeline"),
@@ -52,6 +61,9 @@
     var state = {
         events: [],
         bySeq: Object.create(null),
+        hostSet: Object.create(null),
+        kindSet: Object.create(null),
+        filtersDirty: false,
         visible: [],
         lanes: [],
         laneOf: Object.create(null),
@@ -61,6 +73,8 @@
         live: true,
         source: null,
         timer: null,
+        renderPending: false,
+        followPending: false,
         lastSeq: 0,
         domain: { min: 0, max: 1 },
         width: 800,
@@ -68,7 +82,15 @@
         playheadLine: null,
         detailSeq: 0,
         detailTimer: null,
-        graph: null
+        lastDetailsAt: 0,
+        attackCounts: Object.create(null),
+        attackCursor: -1,
+        graphNetwork: null,
+        graphNodes: null,
+        graphEdges: null,
+        graphCount: 0,
+        digests: [],
+        oracle: null
     };
 
     function fetchJson(url) {
@@ -116,17 +138,27 @@
     }
 
     function populateFilters() {
-        var hosts = Object.create(null);
-        var kinds = Object.create(null);
-        state.events.forEach(function (event) {
-            if (event.host) hosts[event.host] = true;
-            if (event.kind) kinds[event.kind] = true;
-        });
-        fillSelect(dom.host, Object.keys(hosts).sort());
-        fillSelect(dom.kind, Object.keys(kinds).sort());
+        fillSelect(dom.host, Object.keys(state.hostSet).sort());
+        fillSelect(dom.kind, Object.keys(state.kindSet).sort());
+        state.filtersDirty = false;
     }
 
-    function appendEvents(rows) {
+    function scheduleRender() {
+        if (state.renderPending) return;
+        state.renderPending = true;
+        window.requestAnimationFrame(function () {
+            state.renderPending = false;
+            applyFilters();
+            if (state.filtersDirty) populateFilters();
+            renderTimeline();
+            if (state.followPending) {
+                state.followPending = false;
+                setPlayhead(state.visible.length - 1);
+            }
+        });
+    }
+
+    function appendEvents(rows, announce) {
         var follow = state.live && state.playhead >= state.visible.length - 1;
         var added = 0;
         (rows || []).forEach(function (row) {
@@ -135,13 +167,20 @@
             state.bySeq[seq] = true;
             state.events.push(row);
             state.lastSeq = Math.max(state.lastSeq, seq);
+            if (row.host && !state.hostSet[row.host]) {
+                state.hostSet[row.host] = true;
+                state.filtersDirty = true;
+            }
+            if (row.kind && !state.kindSet[row.kind]) {
+                state.kindSet[row.kind] = true;
+                state.filtersDirty = true;
+            }
             added += 1;
-            maybeToast(row);
+            if (announce) maybeToast(row);
         });
         if (!added) return;
-        applyFilters();
-        renderTimeline();
-        if (follow) setPlayhead(state.visible.length - 1);
+        state.followPending = state.followPending || follow;
+        scheduleRender();
     }
 
     function applyFilters() {
@@ -189,6 +228,8 @@
         dom.timeline.replaceChildren();
         state.pins = [];
         state.playheadLine = null;
+        state.attackCounts = Object.create(null);
+        state.attackCursor = -1;
         if (!state.visible.length) {
             state.width = Math.max(640, dom.timeline.clientWidth || 640);
             var empty = svgNode("text", { x: 20, y: 60, class: "ct-axis-label" });
@@ -265,15 +306,54 @@
         var event = state.visible[state.playhead];
         dom.scrub.value = String(state.playhead);
         dom.clock.textContent = event ? formatTime(event.ts) : "--";
+        var x = event ? xScale(event.ts) : state.width - MARGIN.right;
         if (state.playheadLine) {
-            var x = event ? xScale(event.ts) : state.width - MARGIN.right;
             state.playheadLine.setAttribute("x1", x);
             state.playheadLine.setAttribute("x2", x);
         }
         state.pins.forEach(function (pin, index) {
             pin.classList.toggle("ct-past", index <= state.playhead);
         });
-        scheduleDetails(event);
+        updateNarrator(event);
+        updatePlayheadTip(event, x);
+        if (!dom.drawer.hidden && event) openDrawer(state.playhead);
+        scheduleDetails();
+    }
+
+    function updateNarrator(event) {
+        if (!event) {
+            dom.narrator.textContent = "Timeline idle.";
+            dom.narrator.className = "ct-narrator";
+            return;
+        }
+        dom.narrator.textContent = formatTime(event.ts) + "  " + storyLine(event);
+        var hot = event.guard === "deny" || event.kind === "shell" || event.kind === "exploit";
+        dom.narrator.className = "ct-narrator" + (hot ? " ct-narrator-hot" : "");
+    }
+
+    function tipLines(event) {
+        var lines = [];
+        if (event.severity) lines.push("severity: " + event.severity);
+        if (event.command) lines.push(event.command);
+        var access = ["shell", "exploit", "lateral", "exfil"].indexOf(event.kind) !== -1;
+        if (event.success || access) lines.push("success: " + (event.success ? "yes" : "no"));
+        return lines;
+    }
+
+    function updatePlayheadTip(event, x) {
+        if (!event || !dom.drawer.hidden) {
+            dom.tip.hidden = true;
+            return;
+        }
+        dom.tip.replaceChildren();
+        dom.tip.appendChild(textNode("strong", (event.kind || "event") + (event.phase ? " · " + event.phase : "")));
+        tipLines(event).forEach(function (line) {
+            if (line === event.command) dom.tip.appendChild(textNode("code", line));
+            else dom.tip.appendChild(textNode("div", line));
+        });
+        var pct = Math.max(2, Math.min(98, (x / state.width) * 100));
+        dom.tip.style.left = pct + "%";
+        dom.tip.hidden = false;
     }
 
     function setPlayhead(index) {
@@ -286,17 +366,23 @@
         updatePlayhead();
     }
 
-    function scheduleDetails(event) {
+    function scheduleDetails() {
         if (state.detailTimer) clearTimeout(state.detailTimer);
+        var delay = DETAIL_DEBOUNCE_MS;
+        var since = Date.now() - state.lastDetailsAt;
+        if (state.playing && since < DETAIL_PLAY_INTERVAL_MS) {
+            delay = Math.max(delay, DETAIL_PLAY_INTERVAL_MS - since);
+        }
         state.detailTimer = setTimeout(function () {
+            state.lastDetailsAt = Date.now();
             renderAttack();
             renderStory();
-            if (event) {
-                loadDiff(event.ts);
-                loadGraph(event.ts);
-                openDrawer(state.playhead);
-            }
-        }, DETAIL_DEBOUNCE_MS);
+            var event = state.visible[state.playhead];
+            if (!event) return;
+            state.detailSeq += 1;
+            loadDiff(event.ts);
+            loadGraph(event.ts);
+        }, delay);
     }
 
     function renderDiff(frames) {
@@ -312,7 +398,7 @@
     }
 
     function loadDiff(ts) {
-        var token = ++state.detailSeq;
+        var token = state.detailSeq;
         fetchJson(urls.diff + "?ts=" + encodeURIComponent(ts))
             .then(function (data) {
                 if (token !== state.detailSeq) return;
@@ -324,35 +410,54 @@
             });
     }
 
-    function renderGraph(data) {
+    function ensureGraph() {
+        if (state.graphNetwork || !(window.vis && window.vis.Network)) return;
+        state.graphNodes = new window.vis.DataSet([]);
+        state.graphEdges = new window.vis.DataSet([]);
         dom.graph.replaceChildren();
+        state.graphNetwork = new window.vis.Network(
+            dom.graph,
+            { nodes: state.graphNodes, edges: state.graphEdges },
+            {
+                physics: false,
+                interaction: { hover: true },
+                nodes: { shape: "dot", size: 12, font: { color: "#c9d1d9", size: 10 } },
+                edges: { arrows: "to", color: { color: "#2ea04355" }, font: { color: "#8b949e", size: 8 } },
+                groups: {
+                    owned: { color: { background: "#ff5555", border: "#ff5555" } },
+                    exploited: { color: { background: "#ffbf00", border: "#ffbf00" } },
+                    lateral: { color: { background: "#d2a8ff", border: "#d2a8ff" } },
+                    new: { color: { background: "#56d364", border: "#56d364" } },
+                    host: { color: { background: "#00ff9c", border: "#00ff9c" } }
+                }
+            }
+        );
+    }
+
+    function renderGraph(data) {
         var nodes = data.nodes || [];
         var edges = data.edges || [];
         if (!nodes.length) {
-            dom.graph.appendChild(textNode("div", "no world state at this instant", "ct-graph-empty"));
+            if (state.graphNetwork) {
+                state.graphNetwork.destroy();
+                state.graphNetwork = null;
+            }
+            state.graphCount = 0;
+            dom.graph.replaceChildren(textNode("div", "no world state at this instant", "ct-graph-empty"));
             return;
         }
         if (window.vis && window.vis.Network) {
-            if (state.graph) {
-                state.graph.destroy();
-                state.graph = null;
-            }
-            dom.graph.replaceChildren();
-            state.graph = new window.vis.Network(
-                dom.graph,
-                {
-                    nodes: new window.vis.DataSet(nodes),
-                    edges: new window.vis.DataSet(edges)
-                },
-                {
-                    physics: false,
-                    interaction: { hover: true },
-                    nodes: { shape: "dot", size: 12, font: { color: "#c9d1d9", size: 10 } },
-                    edges: { arrows: "to", color: { color: "#2ea04355" }, font: { color: "#8b949e", size: 8 } }
-                }
-            );
+            ensureGraph();
+            var changed = state.graphCount !== nodes.length;
+            state.graphCount = nodes.length;
+            state.graphNodes.clear();
+            state.graphEdges.clear();
+            state.graphNodes.add(nodes);
+            state.graphEdges.add(edges);
+            if (changed) state.graphNetwork.fit({ animation: true });
             return;
         }
+        dom.graph.replaceChildren();
         nodes.slice(0, 40).forEach(function (node) {
             dom.graph.appendChild(textNode("div", node.label, "ct-muted"));
         });
@@ -371,23 +476,58 @@
             });
     }
 
+    function updateAttackCounts() {
+        if (state.playhead < state.attackCursor) {
+            state.attackCounts = Object.create(null);
+            state.attackCursor = -1;
+        }
+        for (var index = state.attackCursor + 1; index <= state.playhead; index += 1) {
+            var event = state.visible[index];
+            var id = event && event.mitre_id;
+            if (id) state.attackCounts[id] = (state.attackCounts[id] || 0) + 1;
+        }
+        state.attackCursor = state.playhead;
+    }
+
     function renderAttack() {
+        updateAttackCounts();
         dom.attack.replaceChildren();
-        var counts = Object.create(null);
-        state.visible.slice(0, state.playhead + 1).forEach(function (event) {
-            if (!event.mitre_id) return;
-            counts[event.mitre_id] = (counts[event.mitre_id] || 0) + 1;
-        });
-        var ids = Object.keys(counts).sort();
+        var ids = Object.keys(state.attackCounts).sort();
         if (!ids.length) {
             dom.attack.appendChild(textNode("span", "no ATT&CK techniques yet", "ct-muted"));
             return;
         }
         ids.forEach(function (id) {
-            var cell = textNode("span", id + " ×" + counts[id], "ct-tech");
-            cell.dataset.level = counts[id] >= 3 ? "hot" : counts[id] === 2 ? "warm" : "cold";
+            var count = state.attackCounts[id];
+            var cell = textNode("span", id + " ×" + count, "ct-tech");
+            cell.dataset.level = count >= 3 ? "hot" : count === 2 ? "warm" : "cold";
             dom.attack.appendChild(cell);
         });
+    }
+
+    function storyLine(event) {
+        var task = event.task_id ? "[" + event.task_id + "] " : "";
+        if (event.kind === "deviation") return task + "plan changed: " + (event.text || event.title || "");
+        if (event.kind === "decision") {
+            var reason = event.text ? " (" + event.text + ")" : "";
+            return task + "decision: " + (event.title || "") + reason;
+        }
+        if (event.guard === "deny") return task + "guard denied: " + (event.title || event.command || "");
+        if (event.kind === "guard") return task + "guard " + (event.guard || "") + ": " + (event.title || "");
+        if (event.success && (event.kind === "shell" || event.kind === "exploit")) {
+            return task + event.kind + ": " + (event.title || "") + " @ " + (event.host || "");
+        }
+        return task + (event.title || event.kind || "");
+    }
+
+    function digestFor(task, ts) {
+        var best = null;
+        state.digests.forEach(function (row) {
+            if (row.task_id !== task) return;
+            if (row.ts && row.ts > ts) return;
+            if (!best || row.ts > best.ts) best = row;
+        });
+        return best;
     }
 
     function renderStory() {
@@ -397,11 +537,16 @@
             dom.story.appendChild(textNode("li", "no narrative yet", "ct-muted"));
             return;
         }
+        var seenTask = Object.create(null);
         windowEvents.forEach(function (event) {
-            var prefix = event.task_id ? "[" + event.task_id + "] " : "";
-            var line = prefix + (event.title || event.kind);
-            dom.story.appendChild(textNode("li", line));
+            if (event.task_id && !seenTask[event.task_id]) {
+                seenTask[event.task_id] = true;
+                var digest = digestFor(event.task_id, event.ts);
+                if (digest) dom.story.appendChild(textNode("li", "round digest: " + digest.path, "ct-muted"));
+            }
+            dom.story.appendChild(textNode("li", storyLine(event)));
         });
+        if (state.playing) dom.story.scrollTop = dom.story.scrollHeight;
     }
 
     function drawerRow(term, value, asCode) {
@@ -427,6 +572,10 @@
             ["kind", event.kind || "-"],
             ["phase", event.phase || "-"],
             ["severity", event.severity || "-"],
+            ["confidence", event.confidence ? String(event.confidence) : "-"],
+            ["detection", event.detection_prob ? String(event.detection_prob) : "-"],
+            ["mitre", event.mitre_id || "-"],
+            ["cve", event.cve || "-"],
             ["guard", event.guard || "-"],
             ["success", event.success ? "yes" : "no"],
             ["command", event.command || "-", true],
@@ -440,7 +589,28 @@
                 dom.drawerBody.appendChild(node);
             });
         });
+        Object.keys(event.metadata || {}).sort().forEach(function (key) {
+            drawerRow("meta." + key, event.metadata[key]).forEach(function (node) {
+                dom.drawerBody.appendChild(node);
+            });
+        });
+        if (state.oracle && (event.kind === "decision" || event.kind === "trace")) {
+            if (state.oracle.epsilon !== null) {
+                drawerRow("oracle.epsilon", state.oracle.epsilon).forEach(function (node) {
+                    dom.drawerBody.appendChild(node);
+                });
+            }
+            state.oracle.contexts.slice(0, 6).forEach(function (row) {
+                var text = row.actions.slice(0, 6).map(function (pair) {
+                    return pair[0] + "=" + pair[1];
+                }).join(", ");
+                drawerRow("oracle." + row.context, text).forEach(function (node) {
+                    dom.drawerBody.appendChild(node);
+                });
+            });
+        }
         dom.drawer.hidden = false;
+        dom.tip.hidden = true;
     }
 
     function closeDrawer() {
@@ -459,9 +629,8 @@
         var key = event.guard === "deny" ? "deny" : classToken(event.kind);
         var spec = TOAST_KINDS[key] || TOAST_KINDS[classToken(event.kind)];
         if (!spec) return;
-        var label = spec[0];
         var detail = event.guard === "deny" ? event.title : event.host || event.title;
-        showToast(label + (detail ? ": " + detail : ""), spec[1]);
+        showToast(spec[0] + (detail ? ": " + detail : ""), spec[1]);
     }
 
     function tick() {
@@ -471,11 +640,11 @@
                 pause();
                 return;
             }
-            state.timer = setTimeout(tick, PLAY_STEP_MS / state.speed);
+            state.timer = setTimeout(tick, Math.max(MIN_TICK_MS, PLAY_STEP_MS / state.speed));
             return;
         }
         setPlayhead(state.playhead + 1);
-        state.timer = setTimeout(tick, PLAY_STEP_MS / state.speed);
+        state.timer = setTimeout(tick, Math.max(MIN_TICK_MS, PLAY_STEP_MS / state.speed));
     }
 
     function play() {
@@ -505,7 +674,7 @@
         var source = new EventSource(urls.stream + "?since=" + state.lastSeq + "&live=1");
         source.addEventListener("event", function (message) {
             try {
-                appendEvents([JSON.parse(message.data)]);
+                appendEvents([JSON.parse(message.data)], true);
             } catch (error) {
                 return;
             }
@@ -522,6 +691,36 @@
             state.source.close();
             state.source = null;
         }
+    }
+
+    function loadStatus() {
+        fetchJson(urls.status)
+            .then(function (data) {
+                var sealed = Number(data.sealed_sources || 0);
+                if (sealed > 0) {
+                    dom.sealed.hidden = false;
+                    dom.sealed.textContent = sealed + " sealed source(s) at rest (decrypt_replay off)";
+                }
+            })
+            .catch(function () {});
+    }
+
+    function loadOracle() {
+        fetchJson(urls.oracle)
+            .then(function (data) {
+                state.oracle = data;
+            })
+            .catch(function () {});
+    }
+
+    function loadManifest() {
+        fetchJson(urls.manifest)
+            .then(function (data) {
+                state.digests = (data.artifacts || []).filter(function (row) {
+                    return row.kind === "digest";
+                });
+            })
+            .catch(function () {});
     }
 
     function bind() {
@@ -556,15 +755,18 @@
         });
         window.addEventListener("beforeunload", disconnectLive);
         window.addEventListener("resize", function () {
-            if (state.visible.length) renderTimeline();
+            if (state.visible.length) scheduleRender();
         });
     }
 
     function init() {
         bind();
-        fetchJson(urls.events + "?limit=" + MAX_EVENTS)
+        loadStatus();
+        loadManifest();
+        loadOracle();
+        fetchJson(urls.events + "?limit=" + MAX_EVENTS + "&tail=1")
             .then(function (data) {
-                appendEvents(data.events || []);
+                appendEvents(data.events || [], false);
                 populateFilters();
                 applyFilters();
                 renderTimeline();

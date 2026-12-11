@@ -129,9 +129,24 @@ a slow consumer drops the oldest frame instead of growing memory.
    best-effort and never changes the fused flag. `fused` means "no pending
    fusion work": ledger artefacts are already ingested by the ledger sync and
    non-fusable kinds carry `event_ids: []`.
+5.1. `provenance=prior` artefacts are never published to the outcome bus.
+   They become campaign memory from the artefact table instead, so recall
+   sees history while no finding, credential or access gate can treat it as
+   current evidence. `row_from_event` also drops any event tagged prior, and
+   the foothold/lateral gates skip prior-tagged ledger rows.
 6. `provenance=prior` for historical artefacts indexed before the runtime
    start; the loop stop gates keep filtering by `recorded_at`, so prior memory
    is context, never evidence.
+
+## Tail, graph and sealed sources
+
+- `GET /api/campaign/events?tail=1` selects the newest rows and returns them
+  ascending, so a long campaign opens at the present.
+- `GET /api/campaign/graph?ts=` overlays successful access events on the
+  surface nodes: `lateral` < `exploit` < `shell` map to `lateral`,
+  `exploited` and `owned`.
+- `GET /api/campaign/status` reports spine counters, tailer health and the
+  number of sealed `*.encrypted` sources; the UI displays the sealed count.
 
 ## Acceptance
 

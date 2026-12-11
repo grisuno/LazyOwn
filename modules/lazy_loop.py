@@ -3656,6 +3656,26 @@ def _row_epoch(value) -> float:
         return 0.0
 
 
+def _row_is_prior(row: Any) -> bool:
+    """Return whether a findings row came from historical prior memory.
+
+    Prior artefacts are recall context, never evidence that the current
+    campaign succeeded, so every evidence gate filters them regardless of
+    how fresh their ledger timestamp looks.
+
+    Args:
+        row: One findings ledger row.
+
+    Returns:
+        True when the row carries ``provenance=prior`` in its metadata.
+    """
+    if not isinstance(row, dict):
+        return False
+    metadata = row.get("metadata") if isinstance(row.get("metadata"), dict) else {}
+    provenance = str(metadata.get("provenance") or row.get("provenance") or "").strip().lower()
+    return provenance == "prior"
+
+
 def _ledger_side_hits(task_id: str, scoped_ips: list[str] | set[str], primary: str, not_before: float = 0.0) -> bool:
     """Return True when this engagement's ledger carries side-host shell evidence.
 
@@ -3685,6 +3705,8 @@ def _ledger_side_hits(task_id: str, scoped_ips: list[str] | set[str], primary: s
         return False
     for row in rows:
         if str(row.get("state", "")) != "confirmed":
+            continue
+        if _row_is_prior(row):
             continue
         if not_before and _row_epoch(row.get("recorded_at", 0)) < not_before:
             continue
@@ -3755,6 +3777,8 @@ def _target_foothold_proven(target: str, task_id: str = "") -> bool:
 
         for row in ledger_for(task_id).rows():
             if str(row.get("state", "")) != "confirmed":
+                continue
+            if _row_is_prior(row):
                 continue
             if _is_foothold(str(row.get("title", "") or ""), row if isinstance(row, dict) else {}):
                 return True

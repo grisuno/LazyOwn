@@ -1,7 +1,7 @@
 """Task status finite state machine for the autonomous loop.
 
 Single source of truth for which task-status transitions are legal.
-The vocabulary lives in ``modules.lazy_loop.TASK_STATUSES``; this module
+The vocabulary lives in ``modules.loop.vocabulary.TASK_STATUSES``; this module
 classifies it into active and terminal states and enforces the observed
 transition table of the loop engine:
 
@@ -17,7 +17,7 @@ call-site handlers keep working).
 
 from __future__ import annotations
 
-from modules.lazy_loop import TASK_STATUSES
+from modules.loop.vocabulary import TASK_STATUSES
 
 ACTIVE_STATUSES = ("queued", "running", "paused")
 TERMINAL_STATUSES = ("done", "failed", "timeout", "exhausted", "handoff")

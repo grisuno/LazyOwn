@@ -64,7 +64,7 @@
         </div>
 
         <div class="col-lg-3 campaign-pane p-3">
-            <h5 class="text-success">★ Next scope</h5>
+            <h5 class="text-success">Next scope</h5>
             <div id="campaign-frontier" class="small"></div>
         </div>
     </div>
@@ -197,7 +197,7 @@
                 detail.appendChild(el("div", null, "· " + svc.port + "/" + svc.protocol + " " + svc.name + " " + svc.version));
             });
             card.credentials.forEach(function (cred) {
-                detail.appendChild(el("div", "text-warning", "cred: " + cred.display + (cred.service ? " @" + cred.service : "") + (cred.confirmed ? " ✔" : "")));
+                detail.appendChild(el("div", "text-warning", "cred: " + cred.display + (cred.service ? " @" + cred.service : "") + (cred.confirmed ? " (confirmed)" : "")));
             });
             if (card.findings.total) {
                 detail.appendChild(el("div", null, "findings: " + card.findings.total + " confirmed " + card.findings.confirmed + " top " + card.findings.top_severity));

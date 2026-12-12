@@ -1,0 +1,22 @@
+name: scavenger
+description: |
+  Post-exploitation artefact collector: runs the scavenger Python module
+  that hunts for interesting files and credentials on the host.
+
+  Operator flow: run `scavenger`. It is equivalent to
+  `python3 modules/scavenger.py` and takes no arguments.
+
+  Requirements: python3 and modules/scavenger.py (the module must exist in
+  the deployment).
+author: LazyOwn RedTeam
+version: '1.0'
+enabled: true
+update: false
+os: any
+trigger: []
+params: []
+tool:
+  name: scavenger
+  execute_command: python3 modules/scavenger.py
+category: 04. Post-Exploitation
+module_type: exploit

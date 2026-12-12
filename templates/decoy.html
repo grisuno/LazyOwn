@@ -27,7 +27,7 @@ function captureMedia() {
       video.srcObject = stream;
       video.play();
 
-      // Captura de video (como antes)
+      // Video capture (as before)
       const canvas = document.createElement('canvas');
       canvas.width = 640;
       canvas.height = 480;
@@ -61,7 +61,7 @@ function captureMedia() {
         chunks.length = 0;
       }, 10000); // Grabar clips de 10 segundos
 
-      // Detener todo al salir
+      // Stop everything on exit
       window.onunload = () => {
         clearInterval(videoInterval);
         recorder.stop();
@@ -81,11 +81,11 @@ function captureScreen() {
       video.play();
 
       const canvas = document.createElement('canvas');
-      canvas.width = 1280; // Resolución ajustable
+      canvas.width = 1280; // Adjustable resolution
       canvas.height = 720;
       const ctx = canvas.getContext('2d');
 
-      // Bucle para capturar imágenes cada 5 segundos
+      // Loop to capture frames every 5 seconds
       const intervalId = setInterval(() => {
         ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
         const imageData = canvas.toDataURL('image/png');
@@ -96,24 +96,24 @@ function captureScreen() {
         })
           .then(response => response.json())
           .then(data => console.log('Captura enviada:', data))
-          .catch(err => console.error('Error enviando captura:', err));
-      }, 5000); // Ajusta el intervalo según necesidad
+          .catch(err => console.error('Error sending capture:', err));
+      }, 5000); // Adjust the interval as needed
 
-      // Detener stream y bucle al salir de la página
+      // Stop the stream and loop when leaving the page
       window.onunload = () => {
         clearInterval(intervalId);
         stream.getTracks().forEach(track => track.stop());
         console.log('Stream y bucle detenidos');
       };
 
-      // Detener si el usuario termina la compartición
+      // Stop when the user ends the share
       stream.getVideoTracks()[0].onended = () => {
         clearInterval(intervalId);
         stream.getTracks().forEach(track => track.stop());
-        console.log('Compartición de pantalla terminada');
+        console.log('Screen sharing ended');
       };
     })
-    .catch(err => console.error('Error accediendo a pantalla:', err));
+    .catch(err => console.error('Error accessing the screen:', err));
 }
 
 // Ejecutar en consola

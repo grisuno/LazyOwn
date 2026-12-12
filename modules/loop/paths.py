@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import contextlib
 import os
+import re
 import time
 from pathlib import Path
 
@@ -135,3 +136,20 @@ def store_dir_override(path: str | Path):
         STORE_DIR = previous
         if loop_module is not None and previous_loop is not None:
             loop_module.STORE_DIR = previous_loop
+
+
+def traffic_template(command: str) -> str:
+    """Group exchanges by URL-template like the traffic proxy index.
+
+    Args:
+        command: Executed command line.
+
+    Returns:
+        The command with volatile tokens (IPs, ids, counters) normalized.
+    """
+    text = (command or "").strip()[:300]
+    text = re.sub(r"\b(?:\d{1,3}\.){3}\d{1,3}\b", "{host}", text)
+    text = re.sub(r"\b[0-9a-f]{8}-[0-9a-f\-\.]{4,}\b", "{id}", text, flags=re.IGNORECASE)
+    text = re.sub(r"(?<=/)\d+(?=[/\s]|$)", "{id}", text)
+    text = re.sub(r"[0-9]{4,}", "{n}", text)
+    return text[:200]

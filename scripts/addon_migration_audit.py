@@ -45,6 +45,8 @@ INTERNAL_RUNNER_NAMES = frozenset({"onecmd", "onecmd_plus_hooks"})
 INPUT_CALL_NAMES = frozenset({"input", "getpass"})
 GUARD_CALL_NAMES = frozenset({"check_rhost", "check_lhost", "check_lport"})
 DISQUALIFYING_CALL_NAMES = frozenset({"subprocess", "open", "Popen"})
+BRANCH_NODE_TYPES = (ast.If, ast.Try, ast.Match, ast.With, ast.AsyncWith)
+SINGLE_RUNNER_COUNT = 1
 
 BUCKET_THIN = "thin_wrapper"
 BUCKET_INTERACTIVE = "interactive_shellout"
@@ -203,6 +205,53 @@ def _param_key(subscript_or_call: ast.AST) -> str | None:
     return None
 
 
+def _count_shell_runners(node: ast.AST) -> int:
+    """Return how many shell runner calls (``cmd``/``run_command``) live under node."""
+    count = 0
+    for child in ast.walk(node):
+        if isinstance(child, ast.Call) and _call_name(child) in SHELL_RUNNER_NAMES:
+            count += 1
+    return count
+
+
+def _uses_line(func: ast.FunctionDef) -> bool:
+    """Return whether the command body references its raw ``line`` argument."""
+    for child in ast.walk(func):
+        if isinstance(child, ast.Name) and child.id == "line":
+            return True
+    return False
+
+
+def _is_single_runner_statement(func: ast.FunctionDef) -> bool:
+    """Return whether the body is exactly one bare shell runner call.
+
+    Prints, helper calls, assignments or any other statement cannot be
+    reproduced by a YAML addon, so a command with more than one statement
+    is never a lossless replacement even when it only shells out once.
+    """
+    statements = [
+        statement
+        for statement in func.body
+        if not (isinstance(statement, ast.Expr) and isinstance(statement.value, ast.Constant))
+    ]
+    if len(statements) != 1:
+        return False
+    only = statements[0]
+    return (
+        isinstance(only, ast.Expr)
+        and isinstance(only.value, ast.Call)
+        and _call_name(only.value) in SHELL_RUNNER_NAMES
+    )
+
+
+def _has_branching(func: ast.FunctionDef) -> bool:
+    """Return whether the command body contains any branching or error handling."""
+    for child in ast.walk(func):
+        if isinstance(child, BRANCH_NODE_TYPES):
+            return True
+    return False
+
+
 def _analyse_function(func: ast.FunctionDef, source: str) -> dict[str, object]:
     """Collect the structural facts needed to bucket one command."""
     shell_binaries: list[str] = []
@@ -256,6 +305,10 @@ def _analyse_function(func: ast.FunctionDef, source: str) -> dict[str, object]:
         "has_file_io": has_file_io,
         "chains_internal": chains_internal,
         "passthrough_line": passthrough_line,
+        "runner_count": _count_shell_runners(func),
+        "uses_line": _uses_line(func),
+        "has_branching": _has_branching(func),
+        "single_runner_statement": _is_single_runner_statement(func),
     }
 
 
@@ -276,6 +329,33 @@ def _classify(facts: dict[str, object], logical_lines: int) -> str:
     ):
         return BUCKET_THIN
     return BUCKET_COMPLEX
+
+
+def _is_lossless_replace(bucket: str, facts: dict[str, object]) -> bool:
+    """Return whether an addon can replace the command with no behaviour change.
+
+    A replacement is only lossless when the command is a thin wrapper, does
+    not reinterpret the raw operator line, has no guards, branches, loops or
+    extra side calls, and performs exactly one shell-out. Anything richer
+    keeps its Python method and may still get a headless twin addon.
+
+    Args:
+        bucket: Migration bucket of the command.
+        facts: Structural facts from :func:`_analyse_function`.
+
+    Returns:
+        True when full replacement preserves every observable behaviour.
+    """
+    return (
+        bucket == BUCKET_THIN
+        and not facts["passthrough_line"]
+        and not facts["uses_line"]
+        and not facts["has_branching"]
+        and not facts["guards"]
+        and int(facts["runner_count"]) == SINGLE_RUNNER_COUNT
+        and len(facts["shell_binaries"]) == SINGLE_RUNNER_COUNT
+        and bool(facts["single_runner_statement"])
+    )
 
 
 def audit_module(path: Path, shared_categories: dict[str, str]) -> list[CommandRecord]:
@@ -312,9 +392,7 @@ def audit_module(path: Path, shared_categories: dict[str, str]) -> list[CommandR
                     has_file_io=bool(facts["has_file_io"]),
                     chains_internal=bool(facts["chains_internal"]),
                     passthrough_line=bool(facts["passthrough_line"]),
-                    lossless_replace=(
-                        bucket == BUCKET_THIN and not facts["passthrough_line"]
-                    ),
+                    lossless_replace=_is_lossless_replace(bucket, facts),
                 )
             )
     return records

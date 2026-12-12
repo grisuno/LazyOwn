@@ -28,28 +28,30 @@
         <h1 class="lazybox-title mb-0">▓▒░ LazyBox ░▒▓</h1>
         <span class="text-muted lazybox-estado" id="lazybox-totals"></span>
     </div>
-    <p class="text-secondary">Red Team Gym + gamificación + inteligencia de campaña, en un solo panel.</p>
+    <p class="text-secondary">Red Team Gym + gamification + campaign intelligence, in a single panel.</p>
 
     <ul class="nav nav-tabs mb-3" role="tablist">
-        <li class="nav-item"><a class="nav-link active" data-bs-toggle="tab" href="#lb-catalogo">Catálogo</a></li>
-        <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#lb-intel">Inteligencia</a></li>
+        <li class="nav-item"><a class="nav-link active" data-bs-toggle="tab" href="#lb-catalogo">Catalogue</a></li>
+        <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#lb-intel">Intelligence</a></li>
         <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#lb-score">Scoreboard</a></li>
     </ul>
 
     <div class="tab-content">
         <div class="tab-pane fade show active" id="lb-catalogo">
-            <h5 class="text-success">Escenarios</h5>
+            <h5 class="text-success">Gym families <span class="text-muted small">(internal + external)</span></h5>
+            <div class="row g-3 mb-4" id="lazybox-families"></div>
+            <h5 class="text-success">Labs and scenarios</h5>
             <div class="row g-3 mb-4" id="lazybox-scenarios"></div>
-            <h5 class="text-success">Retos</h5>
+            <h5 class="text-success">Challenges</h5>
             <div class="row g-3" id="lazybox-challenges"></div>
         </div>
 
         <div class="tab-pane fade" id="lb-intel">
             <div class="row g-3">
                 <div class="col-md-4">
-                    <label class="form-label text-secondary">Reto</label>
+                    <label class="form-label text-secondary">Challenge</label>
                     <select class="form-select bg-dark text-light" id="lazybox-intel-select"></select>
-                    <button class="btn btn-outline-success btn-sm mt-2 w-100" id="lazybox-intel-refresh">Refrescar intel</button>
+                    <button class="btn btn-outline-success btn-sm mt-2 w-100" id="lazybox-intel-refresh">Refresh intel</button>
                 </div>
                 <div class="col-md-8" id="lazybox-intel-panel"></div>
             </div>
@@ -108,6 +110,27 @@
         }).join("");
     }
 
+    function renderFamilies(rows) {
+        const host = document.getElementById("lazybox-families");
+        host.innerHTML = rows.map(function (row) {
+            const origen = row.source === "external"
+                ? '<span class="badge bg-warning text-dark lazybox-estado">EXTERNAL</span>'
+                : '<span class="badge bg-info text-dark lazybox-estado">INTERNAL</span>';
+            const estado = row.running
+                ? '<span class="badge bg-success lazybox-estado">LIVE</span>'
+                : '<span class="badge bg-secondary lazybox-estado">IDLE</span>';
+            const listo = row.ready
+                ? '<span class="badge bg-primary lazybox-estado">READY</span>'
+                : '<span class="badge bg-danger lazybox-estado">SETUP</span>';
+            return '<div class="col-md-4"><div class="lazybox-card p-3 h-100">' +
+                '<h6 class="text-light mb-1">' + esc(row.family) + '</h6>' +
+                '<p class="text-secondary small mb-2">' + esc(row.description) + '</p>' +
+                origen + ' ' + listo + ' ' + estado +
+                '<div class="text-muted small mt-1">' + esc(row.count) + ' items · lab ' + esc(row.lab) +
+                (row.hint ? ' · ' + esc(row.hint) : '') + '</div></div></div>';
+        }).join("");
+    }
+
     function renderChallenges(rows) {
         const host = document.getElementById("lazybox-challenges");
         host.innerHTML = rows.map(function (row) {
@@ -131,11 +154,13 @@
 
     function renderTotals(t) {
         document.getElementById("lazybox-totals").textContent =
-            "escenarios " + t.scenarios_running + "/" + t.scenarios + " vivos · retos " + t.challenges_active + "/" + t.challenges + " activos";
+            "families " + (t.families || 0) + " (" + (t.families_internal || 0) + " int / " + (t.families_external || 0) + " ext) · scenarios " +
+            t.scenarios_running + "/" + t.scenarios + " live · challenges " + t.challenges_active + "/" + t.challenges + " active";
     }
 
     function loadCatalogue() {
         get("/api/lazybox/catalogue").then(function (data) {
+            renderFamilies(data.families || []);
             renderScenarios(data.scenarios || []);
             renderChallenges(data.challenges || []);
             renderTotals(data.totals || {});
@@ -160,12 +185,12 @@
                   return '<span class="badge ' + (st === "owned" ? "bg-danger" : "bg-warning text-dark") + ' me-1">' +
                       esc(ip) + " · " + esc(st) + '</span>';
               }).join("")
-            : '<span class="text-secondary">sin hosts comprometidos todavía</span>';
+            : '<span class="text-secondary">no compromised hosts yet</span>';
         const shells = (eng.live_shells || []).length
             ? (eng.live_shells || []).map(function (s) { return '<span class="badge bg-success me-1">' + esc(s.target) + '</span>'; }).join("")
-            : '<span class="text-secondary">sin shells activos</span>';
+            : '<span class="text-secondary">no active shells</span>';
         const attempts = (data.attempts || []).map(function (a) {
-            return '<tr><td>' + esc(a.operator) + '</td><td>' + (a.success ? "✔" : "✖") + '</td><td>' +
+            return '<tr><td>' + esc(a.operator) + '</td><td>' + (a.success ? "ok" : "fail") + '</td><td>' +
                 esc(a.total_points != null ? a.total_points : a.points) + '</td></tr>';
         }).join("");
         host.innerHTML =
@@ -194,11 +219,11 @@
         }).join("");
         document.getElementById("lazybox-operator").innerHTML =
             '<div class="lazybox-card p-3 h-100">' +
-            '<h6 class="text-success">Operador</h6>' +
+            '<h6 class="text-success">Operator</h6>' +
             '<div class="lazybox-rank h3">' + esc(op.karma_name || "-") + '</div>' +
             '<div class="text-warning h5">' + esc(op.elo || 0) + ' ELO</div>' +
-            '<div class="text-muted small mb-2">sesión: +' + esc(op.elo_session_delta || 0) + ' · total cmds: ' + esc(op.total_commands || 0) + '</div>' +
-            '<div>' + (badges || '<span class="text-secondary">sin badges</span>') + '</div></div>';
+            '<div class="text-muted small mb-2">session: +' + esc(op.elo_session_delta || 0) + ' · total cmds: ' + esc(op.total_commands || 0) + '</div>' +
+            '<div>' + (badges || '<span class="text-secondary">no badges</span>') + '</div></div>';
     }
 
     function renderBoard(rows) {
@@ -208,8 +233,8 @@
         }).join("");
         document.getElementById("lazybox-board").innerHTML =
             '<div class="lazybox-card p-3 h-100"><h6 class="text-success">Leaderboard</h6>' +
-            '<table class="table table-dark table-sm mb-0"><thead><tr><th>#</th><th>Operador</th><th>Puntos</th><th>Retos</th></tr></thead>' +
-            '<tbody>' + (body || '<tr><td colspan="4" class="text-secondary">sin partidas</td></tr>') + '</tbody></table></div>';
+            '<table class="table table-dark table-sm mb-0"><thead><tr><th>#</th><th>Operator</th><th>Points</th><th>Challenges</th></tr></thead>' +
+            '<tbody>' + (body || '<tr><td colspan="4" class="text-secondary">no matches</td></tr>') + '</tbody></table></div>';
     }
 
     function loadScoreboard() {

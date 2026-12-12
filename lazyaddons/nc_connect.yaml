@@ -1,0 +1,35 @@
+name: nc_connect
+description: |
+  Headless netcat client, the non-interactive connect surface of the
+  `nc` command. Where `nc` prompts for listen/connect mode, this addon
+  always connects so it runs unattended.
+
+  Operator flow:
+    assign rhost 10.0.0.5
+    assign rport 445
+    nc_connect
+  or inline:
+    nc_connect --rhost 10.0.0.5 --rport 445
+
+  Requirements: nc (netcat) in PATH.
+author: LazyOwn RedTeam
+version: '1.0'
+enabled: true
+update: false
+os: any
+trigger: []
+params:
+- name: rhost
+  type: string
+  required: true
+  description: Target host.
+- name: rport
+  type: string
+  required: false
+  default: '80'
+  description: Target port.
+tool:
+  name: nc
+  execute_command: nc -vn {rhost} {rport}
+category: 05. Lateral Movement
+module_type: auxiliary

@@ -10,9 +10,10 @@
     <link href="/static/css/quill-snow.css" rel="stylesheet">
     <link href="/static/css/quill-bubble.css" rel="stylesheet" />
     <link rel="stylesheet" href="/static/css/tippy-6.css" />
-    <link href="/static/css/quill-core.css" rel="stylesheet" />    
+    <link href="/static/css/quill-core.css" rel="stylesheet" />
     <link rel="stylesheet" href="/static/css/xterm.css" />
     <link href="/static/css/style.css" rel="stylesheet" />
+    <link href="/static/css/mission_control.css" rel="stylesheet" />
     <link rel="icon" href="/static/favicon.ico" type="image/x-icon">
     <link rel="shortcut icon" href="/static/favicon.ico" type="image/x-icon">
     <script src="/static/js/particles.js"></script>
@@ -22,43 +23,15 @@
         });
     </script>
 </head>
-<!-- particles.js container --> 
-<body  class="bg-dark text-success">
+<body>
     <dev id="particles-js"></dev>
     <div class="loading-container">
         <div class="loading-spinner"></div>
     </div>
-    <div class="container mt-5">
-        <div class="text-center mb-4">
-            <h1 class="neon-text"><div class='console-container'><span id='text'></span><div class='console-underscore' id='console'>&#95;</div></div></h1>
-            <pre class="neon-text-calaca chico">
-                    .-==++++=-:.                                      
-                .=*%@@@@@@@@@@@@@@%+-                                  
-              =%@@%@@@@@@@@@@@@@@@%#%@#-                               
-           .*@@**%@@@@@@@@@@@@@@==#@@@@@@=                             
-          +@@*+@@@@@@@@@@@@@@@%:%@@@@@@@@@@-                           
-         %@@*+@@@@@@@@@@@@@@@@=%@@@@@@@@@@@@:                          
-        +@@@*@@@@@@@@@@@@@@@@@%@@@@@@@@@@@@%*                          
-        *@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@*%                          
-        +@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@=@                          
-        :@@@@@@@@@@@@@@@@@@@@@+@@@@@@@@@@@@:@                          
-         #@#@@@@@@@@@@@@@@#**+-=@%@@@@@@@#@:@                          
-       :%%@@%@@@@@@@@%@@@%@@@@@*:#@@@@@@@+#=#                          
-       =:.:#@@%+@@+*%@@@*-.  .=%@=%@@@@@@@=@+                          
-        +%  :%@%%**@@%=       *%@-#@@@@@@@@@:                          
-        .@:   ::+#**=         %@*%+*#%@@%@@+                           
-        %**==+#*:@%#=-:      +@*@@@@@@@#**:                            
-       -@@@@@%%=:=@@@@@@@%#%%@#%@@#*=:==                               
-         .-:=#+   .=%%@@%%#@@@@@#+=.-*                                 
-             =@# -%%@@@@%++#=**==- =@+                                 
-              #@@@@@@@@@@@#%:++=*%:%@@                                 
-             -*=+#+##**#+==.  ==*@@#@+                                 
-               :=#=--::.    *=#@%@%=                                   
-                :+#-      :%##@@@#.                                    
-                 ===     =%+#@@@=                                      
-                  :--::+#*=%@%@:                                       
-                   *###*#%%#*%.                                        
-                    :======-.                                          
-                    
-</pre></div>
-<span id="loader"" class="loader" style="display: none;"></span>
+    <span id="loader" class="loader" style="display: none;"></span>
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            var bootLoader = document.querySelector('.loading-container');
+            if (bootLoader) { bootLoader.style.display = 'none'; }
+        });
+    </script>

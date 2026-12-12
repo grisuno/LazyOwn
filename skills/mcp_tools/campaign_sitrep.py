@@ -101,7 +101,7 @@ def handle(arguments: dict[str, Any], tool_name: str, ctx: MCPContext) -> list:
                 f"\n[SESSION JSON] ts={sj.get('timestamp', '?')} creds={len(creds_sj)} hashes={len(hashes_sj)} implants={len(implants)} id_rsa={len(id_rsas)}"
             )
             for c in creds_sj[:5]:
-                lines.append(f"  cred: {c.get('username', '?')}:{c.get('contraseña', '?')}")
+                lines.append(f"  cred: {c.get('username', '?')}:{c.get('password', c.get('contraseña', '?'))}")
             for h in hashes_sj[:3]:
                 lines.append(f"  hash: {h}")
             if notes_sj:

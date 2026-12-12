@@ -1,0 +1,23 @@
+name: ligolo_proxy_headless
+description: |
+  Headless Ligolo-ng proxy, the non-interactive proxy surface of the
+  `ligolo` command. Starts the proxy with a self-signed certificate.
+
+  Operator flow:
+    ligolo_proxy_headless
+
+  Pair it with `ligolo_agent_headless` on the compromised host.
+
+  Requirements: ligolo-proxy in PATH.
+author: LazyOwn RedTeam
+version: '1.0'
+enabled: true
+update: false
+os: any
+trigger: []
+params: []
+tool:
+  name: ligolo-proxy
+  execute_command: ligolo-proxy -selfcert
+category: 05. Lateral Movement
+module_type: auxiliary

@@ -7,14 +7,14 @@
 }
 </style>
 <div class="container mt-5" style="z-index:10000 !important;">
-    <h2>Nueva Campaña de Phishing</h2>
+    <h2>New Phishing Campaign</h2>
     <form method="POST" action="{{ url_for('phishing.create_campaign') }}">
         <div class="mb-3">
-            <label for="name" class="form-label">Nombre de la Campaña</label>
+            <label for="name" class="form-label">Campaign Name</label>
             <input type="text" class="form-control" id="name" name="name" required>
         </div>
         <div class="mb-3">
-            <label for="template" class="form-label">Plantilla de Correo</label>
+            <label for="template" class="form-label">Email Template</label>
             <select class="form-select" id="template" name="template" required>
                 {% for template in templates %}
                 <option value="{{ template }}">{{ template }}</option>
@@ -22,14 +22,14 @@
             </select>
         </div>
         <div class="mb-3">
-            <label for="recipients" class="form-label">Destinatarios (separados por coma)</label>
+            <label for="recipients" class="form-label">Recipients (comma separated)</label>
             <input type="text" class="form-control" id="recipients" name="recipients" placeholder="user1@domain.com,user2@domain.com" required>
         </div>
         <div class="mb-3">
-            <label for="beacon_url" class="form-label">URL del Beacon (opcional)</label>
+            <label for="beacon_url" class="form-label">Beacon URL (optional)</label>
             <input type="text" class="form-control" id="beacon_url" name="beacon_url" placeholder="http://c2.lazyown.org/download/beacon">
         </div>
-        <button type="submit" class="btn btn-primary">Lanzar Campaña</button>
+        <button type="submit" class="btn btn-primary">Launch Campaign</button>
     </form>
 </div>
 <div id="dock-container">

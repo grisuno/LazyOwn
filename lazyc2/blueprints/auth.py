@@ -78,6 +78,75 @@ except ImportError:
 
 auth_bp = Blueprint("auth", __name__)
 
+
+def _payload_setting(key: str, default: object = None) -> object:
+    """Read one payload.json setting with a default (fail-soft)."""
+    try:
+        from core.config import load_payload
+
+        return (load_payload() or {}).get(key, default)
+    except Exception:
+        return default
+
+
+def _install_token_cookie(response):
+    """Attach the session-token cookie when the token gate is active."""
+    gate = current_app.extensions.get("lazyown_token_gate")
+    if gate is not None and getattr(gate, "enabled", False):
+        from lazyc2.security.token_gate import AUTH_COOKIE
+
+        response.set_cookie(AUTH_COOKIE, gate.token or "", **gate.issue_session_cookie_kwargs())
+    return response
+
+
+def _forget_csrf_key() -> None:
+    """Drop the current CSRF session key from the session and its policy."""
+    try:
+        from lazyc2.security.csrf_flow import SESSION_KEY
+
+        policy = current_app.config.get("LAZYOWN_CSRF_POLICY")
+        key = session.get(SESSION_KEY)
+        if policy is not None and key:
+            policy.forget(key)
+        session.pop(SESSION_KEY, None)
+    except Exception:
+        return
+
+
+def init_auth_bp(app, limiter=None, login_limit: str = "10 per minute", register_limit: str = "5 per minute") -> None:
+    """Apply the host rate limits to the mounted auth routes.
+
+    Flask 3 defers blueprint views until registration, so the limits are
+    applied to ``app.view_functions`` right after mounting (the limiter
+    stores them per endpoint and resolves them per request). The limiter
+    stays optional and re-initialisation is idempotent.
+
+    Args:
+        app: The Flask application that already mounted ``auth_bp``.
+        limiter: The application rate limiter, if any.
+        login_limit: Limit string for POST ``/login``.
+        register_limit: Limit string for ``/register``.
+    """
+    if limiter is None or app is None:
+        return
+    limits = (
+        ("login", login_limit, ["POST"]),
+        ("register", register_limit, None),
+    )
+    for name, limit_string, methods in limits:
+        endpoint = f"auth.{name}"
+        if not limit_string:
+            continue
+        view = app.view_functions.get(endpoint)
+        if view is None or getattr(view, "_lazyown_limited", False):
+            continue
+        if methods:
+            limited = limiter.limit(limit_string, methods=methods)(view)
+        else:
+            limited = limiter.limit(limit_string)(view)
+        limited._lazyown_limited = True
+        app.view_functions[endpoint] = limited
+
 logger = logging.getLogger("lazyc2.blueprints.auth")
 
 
@@ -90,34 +159,35 @@ def _rbac_available() -> bool:
 
 
 def _get_rbac_store():
-    """Resolve the RBAC store from the C2 monolith."""
+    """Resolve the shared RBAC store from the domain module."""
     if not _rbac_available():
         return None
     try:
-        from lazyc2 import get_rbac_store as _get_store
+        from modules.lazy_rbac import get_rbac_store
 
-        return _get_store()
-    except (ImportError, AttributeError):
+        return get_rbac_store()
+    except Exception:
         return None
 
 
 def _get_rbac_user_obj(flask_user) -> object | None:
     """Resolve the RBAC user object for a Flask-Login user."""
+    store = _get_rbac_store()
+    if store is None or flask_user is None:
+        return None
     try:
-        from lazyc2 import _get_rbac_user_obj
-
-        return _get_rbac_user_obj(flask_user)
-    except (ImportError, AttributeError):
+        return store.find_by_id(int(flask_user.id))
+    except Exception:
         return None
 
 
 def _get_tenant_manager():
-    """Resolve the tenant manager from the C2 monolith."""
+    """Resolve the shared tenant manager from the domain module."""
     try:
-        from lazyc2 import get_tenant_manager
+        from modules.lazy_rbac import get_tenant_manager
 
         return get_tenant_manager()
-    except (ImportError, AttributeError):
+    except Exception:
         return None
 
 
@@ -129,6 +199,9 @@ def register():
     decoy = decoy_response()
     if decoy:
         return decoy
+    if not bool(_payload_setting("c2_open_registration", False)):
+        flash("Registration is disabled on this server.", "error")
+        return redirect(url_for("auth.login"))
     if request.method == "POST":
         username = request.form.get("username", "").strip()
         password = request.form.get("password", "").strip()
@@ -193,7 +266,7 @@ def login():
         password = request.form.get("password", "").strip()
 
         if _rbac_available():
-            from lazyc2 import User
+            from lazyc2.models import User
 
             store = _get_rbac_store()
             rbac_user = store.find_by_username(username) if store else None
@@ -210,8 +283,11 @@ def login():
                 session.pop("mfa_pending_user_id", None)
                 session.pop("mfa_user_id", None)
                 session["mfa_verified"] = True
+                if getattr(rbac_user, "must_change_password", False):
+                    flash("You must change your one-time password before continuing.", "warning")
+                    return redirect(url_for("auth.change_password"))
                 flash("Welcome to LazyOwn.", "success")
-                return redirect(url_for("auth.profile"))
+                return _install_token_cookie(redirect(url_for("auth.profile")))
             flash("Invalid login credentials.", "error")
             return render_template("login.html")
 
@@ -220,11 +296,14 @@ def login():
         users = load_users()
         user_data = next((u for u in users if u["username"] == username), None)
         if user_data and check_password_hash(user_data["password_hash"], password):
-            from lazyc2 import User
+            from lazyc2.models import User
 
             login_user(User(user_data))
+            if user_data.get("must_change_password"):
+                flash("You must change your one-time password before continuing.", "warning")
+                return redirect(url_for("auth.change_password"))
             flash("Welcome to LazyOwn.", "success")
-            return redirect(url_for("auth.profile"))
+            return _install_token_cookie(redirect(url_for("auth.profile")))
         flash("Invalid login credentials.", "error")
     return render_template("login.html")
 
@@ -347,14 +426,14 @@ def mfa_verify():
         return redirect(url_for("auth.login"))
 
     def _complete_login():
-        from lazyc2 import User as _C2User
+        from lazyc2.models import User as _C2User
 
         logout_user()
         login_user(_C2User(rbac_user.to_dict()))
         session["mfa_verified"] = True
         session.pop("mfa_pending_user_id", None)
         session.pop("mfa_user_id", None)
-        return session.pop("mfa_pending_route", url_for("auth.profile"))
+        return _install_token_cookie(redirect(session.pop("mfa_pending_route", url_for("auth.profile"))))
 
     if request.method == "POST":
         code = request.form.get("mfa_code", "").strip()
@@ -384,7 +463,7 @@ def profile():
     decoy = decoy_response()
     if decoy:
         return decoy
-    from lazyc2 import get_karma_name
+    from lazyc2.extensions.users import get_karma_name
 
     ROLE_DEFAULT = current_app.config.get("ROLE_DEFAULT", "user")
     karma_name = get_karma_name(current_user.elo)
@@ -409,6 +488,7 @@ def logout():
     decoy = decoy_response()
     if decoy:
         return decoy
+    _forget_csrf_key()
     session.pop("mfa_verified", None)
     session.pop("mfa_pending_user_id", None)
     session.pop("mfa_user_id", None)
@@ -417,6 +497,77 @@ def logout():
     logout_user()
     flash("Successfully logged out.", "success")
     return redirect(url_for("index"))
+
+
+# ── Password rotation ──────────────────────────────────────────────────────
+
+
+@auth_bp.route("/profile/change_password", methods=["GET", "POST"])
+@login_required
+def change_password():
+    """Force rotation of the initial one-time admin password.
+
+    Both the RBAC store and the legacy JSON store are updated. The
+    ``must_change_password`` flag is cleared once a strong password
+    is set.
+    """
+    decoy = decoy_response()
+    if decoy:
+        return decoy
+    if request.method == "POST":
+        current_password = request.form.get("current_password", "")
+        new_password = request.form.get("new_password", "")
+        confirm_password = request.form.get("confirm_password", "")
+
+        if not current_password or not new_password:
+            flash("All fields are mandatory.", "error")
+            return redirect(url_for("auth.change_password"))
+        if new_password != confirm_password:
+            flash("New passwords do not match.", "error")
+            return redirect(url_for("auth.change_password"))
+        if len(new_password) < 12:
+            flash("Password must be at least 12 chars.", "error")
+            return redirect(url_for("auth.change_password"))
+
+        from lazyc2.extensions.users import is_insecure_credential
+
+        username = current_user.username
+        if is_insecure_credential(username, new_password):
+            flash("Password is too weak or matches a default.", "error")
+            return redirect(url_for("auth.change_password"))
+
+        if _rbac_available():
+            store = _get_rbac_store()
+            rbac_user = store.find_by_id(int(current_user.id))
+            if not rbac_user:
+                flash("User not found.", "error")
+                return redirect(url_for("auth.login"))
+            if not check_password_hash(rbac_user.password_hash, current_password):
+                flash("Current password is incorrect.", "error")
+                return redirect(url_for("auth.change_password"))
+            rbac_user.password_hash = generate_password_hash(new_password)
+            rbac_user.must_change_password = False
+            store.save(rbac_user)
+            flash("Password updated successfully.", "success")
+            return redirect(url_for("auth.profile"))
+
+        from lazyc2.extensions.users import load_users, save_users
+
+        users = load_users()
+        user_data = next((u for u in users if u["username"] == username), None)
+        if not user_data:
+            flash("User not found.", "error")
+            return redirect(url_for("auth.login"))
+        if not check_password_hash(user_data["password_hash"], current_password):
+            flash("Current password is incorrect.", "error")
+            return redirect(url_for("auth.change_password"))
+        user_data["password_hash"] = generate_password_hash(new_password)
+        user_data["must_change_password"] = False
+        save_users(users)
+        flash("Password updated successfully.", "success")
+        return redirect(url_for("auth.profile"))
+
+    return render_template("change_password.html")
 
 
 # ── Admin: Users ────────────────────────────────────────────────────────────
@@ -494,6 +645,7 @@ def admin_delete_user(user_id):
 
 @auth_bp.route("/admin/tenants")
 @login_required
+@require_role(Role.ADMIN.value)
 def admin_tenants():
     if not _rbac_available():
         flash("RBAC module not available.", "error")
@@ -514,6 +666,7 @@ def admin_tenants():
 
 @auth_bp.route("/admin/tenants/create", methods=["POST"])
 @login_required
+@require_role(Role.ADMIN.value)
 def admin_create_tenant():
     if not _rbac_available():
         return jsonify({"error": "RBAC not available"}), 500
@@ -533,6 +686,7 @@ def admin_create_tenant():
 
 @auth_bp.route("/admin/tenants/<tenant_id>/switch", methods=["POST"])
 @login_required
+@require_role(Role.ADMIN.value)
 def admin_switch_tenant(tenant_id):
     if not _rbac_available():
         return jsonify({"error": "RBAC not available"}), 500

@@ -18,7 +18,7 @@ from flask import Flask
 from lazyc2.blueprints.addons import addons_bp
 from lazyc2.blueprints.api import api_bp
 from lazyc2.blueprints.api_v1 import api_v1_bp
-from lazyc2.blueprints.auth import auth_bp
+from lazyc2.blueprints.auth import auth_bp, init_auth_bp
 from lazyc2.blueprints.campaign import campaign_bp
 from lazyc2.blueprints.compliance import compliance_bp
 from lazyc2.blueprints.gym import gym_bp
@@ -65,15 +65,19 @@ def register_blueprints(
     *,
     limiter: Any = None,
     loops_guard: Any = None,
+    auth_limits: dict[str, str] | None = None,
 ) -> list[str]:
     """Register every domain blueprint on one application.
 
     Args:
         app: The Flask application to mount onto.
-        limiter: Optional rate limiter forwarded to ``init_loops_bp``.
+        limiter: Optional rate limiter forwarded to ``init_loops_bp``
+            and ``init_auth_bp``.
         loops_guard: Optional ``(view, needs_csrf)`` wrapper used to
             initialise the loops blueprint auth/CSRF wiring; the
             monolith passes its own guard.
+        auth_limits: Optional ``{"login": ..., "register": ...}`` limit
+            strings for the auth routes.
 
     Returns:
         The list of successfully registered blueprint names.
@@ -91,6 +95,13 @@ def register_blueprints(
         except Exception:
             _logger.exception("[c2] blueprint %s failed to register; aborting boot", blueprint.name)
             raise
+    limits = dict(auth_limits or {})
+    init_auth_bp(
+        app,
+        limiter,
+        login_limit=str(limits.get("login", "10 per minute")),
+        register_limit=str(limits.get("register", "5 per minute")),
+    )
     return registered
 
 
@@ -102,6 +113,7 @@ __all__ = [
     "campaign_bp",
     "compliance_bp",
     "gym_bp",
+    "init_auth_bp",
     "init_loops_bp",
     "lazybox_bp",
     "loop_api_bp",

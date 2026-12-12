@@ -25,6 +25,46 @@ BRAND = "LazyBox"
 
 _GYM_NODE_PREFIX = "gym-"
 
+_SCENARIO_TTL_SEC = 60.0
+_FAMILY_TTL_SEC = 300.0
+_scenario_cache: dict[str, Any] = {"at": 0.0, "rows": []}
+_family_cache: dict[str, Any] = {"at": 0.0, "rows": []}
+
+
+def _cached(cache: dict[str, Any], ttl: float, builder: Callable[[], list[dict[str, Any]]]) -> list[dict[str, Any]]:
+    """Return builder rows memoized for ttl seconds (defensive copies).
+
+    The catalogue fans out into docker, VirtualBox, QEMU and YAML probes
+    that cost seconds each; dashboard polling must not re-run them on
+    every refresh. Cached rows are copied so callers can never mutate
+    the cache.
+
+    Args:
+        cache: Mutable ``{"at": float, "rows": list}`` holder.
+        ttl: Seconds the rows stay valid.
+        builder: Function producing fresh rows.
+
+    Returns:
+        The cached or freshly built rows.
+    """
+    now = time.time()
+    if now - float(cache["at"]) < ttl:
+        return [dict(row) for row in cache["rows"]]
+    rows = builder()
+    cache["at"] = now
+    cache["rows"] = [dict(row) for row in rows]
+    return rows
+
+
+def cached_scenario_rows() -> list[dict[str, Any]]:
+    """Return every lab environment row, memoized briefly."""
+    return _cached(_scenario_cache, _SCENARIO_TTL_SEC, _scenario_rows)
+
+
+def cached_family_rows() -> list[dict[str, Any]]:
+    """Return every gym family row, memoized for a minute."""
+    return _cached(_family_cache, _FAMILY_TTL_SEC, _family_rows)
+
 
 def _challenge_rows() -> list[dict[str, Any]]:
     """Return challenge definitions enriched with active-run state."""
@@ -58,16 +98,30 @@ def _challenge_rows() -> list[dict[str, Any]]:
 
 
 def _scenario_rows() -> list[dict[str, Any]]:
-    """Return docker gym scenarios with live container status."""
+    """Return every lab environment with live status.
+
+    Docker scenarios (:data:`modules.lab_runtime.LAB_SCENARIOS`), ranges
+    (:data:`modules.lab_runtime.RANGE_PROFILES`) and the VM/external labs
+    (WinBox, VoidBox, the operator-managed AD lab) share one row shape so
+    the dashboard renders them uniformly.
+    """
     try:
         from modules.lab_runtime import LAB_SCENARIOS, container_ip, container_name, running_containers
 
         running = set(running_containers())
     except Exception:
-        return []
+        LAB_SCENARIOS = {}
+        running = set()
+        container_ip = container_name = None
     rows: list[dict[str, Any]] = []
     for name, info in sorted(LAB_SCENARIOS.items()):
-        name_full = container_name(name)
+        backend = str(info.get("vm_backend", "") or "docker")
+        if backend == "virtualbox":
+            row = _vm_scenario_row(name, info)
+            if row:
+                rows.append(row)
+            continue
+        name_full = container_name(name) if container_name else name
         live = name_full in running
         rows.append(
             {
@@ -76,13 +130,92 @@ def _scenario_rows() -> list[dict[str, Any]]:
                 "difficulty": str(info.get("difficulty", "")),
                 "running": live,
                 "container": name_full,
-                "ip": container_ip(name_full) if live else "",
+                "ip": container_ip(name_full) if live and container_ip else "",
                 "ports": dict(info.get("ports", {}) or {}),
                 "node_id": f"{_GYM_NODE_PREFIX}{name}",
                 "kind": "docker",
+                "backend": "docker",
+                "source": "internal",
             }
         )
+    rows.extend(_range_rows())
     rows.extend(_vm_lab_rows())
+    external = _external_lab_row()
+    if external:
+        known_ips = {ip for row in rows for ip in str(row.get("ip", "")).split(", ") if ip}
+        if external["ip"] not in known_ips:
+            rows.append(external)
+    return rows
+
+
+def _vm_scenario_row(name: str, info: dict[str, Any]) -> dict[str, Any] | None:
+    """Return one VirtualBox-backed lab scenario row with live VM state."""
+    try:
+        from modules.lab_runtime import vm_status
+
+        status = vm_status(name) or {}
+    except Exception:
+        return None
+    machines = [m for m in (status.get("machines") or []) if isinstance(m, dict)]
+    ips = [str(m.get("ip", "")) for m in machines if m.get("ip")]
+    return {
+        "scenario": name,
+        "description": str(info.get("description", "")),
+        "difficulty": str(info.get("difficulty", "")),
+        "running": bool(status.get("running")),
+        "container": ", ".join(str(m.get("vm", "")) for m in machines) or str(status.get("vm", "")),
+        "ip": ", ".join(ips) if status.get("running") else "",
+        "ports": dict(info.get("ports", {}) or {}),
+        "node_id": f"{_GYM_NODE_PREFIX}{name}",
+        "kind": "vm",
+        "backend": "virtualbox",
+        "source": "internal",
+        "machines": machines,
+        "reachable": bool(status.get("reachable")),
+    }
+
+
+def _range_rows() -> list[dict[str, Any]]:
+    """Return docker-compose ranges (multi-host profiles) with live status."""
+    try:
+        from modules.lab_runtime import RANGE_PROFILES, range_compose, running_range_containers
+
+        live_containers = set(running_range_containers())
+    except Exception:
+        return []
+    rows: list[dict[str, Any]] = []
+    for name, info in sorted(RANGE_PROFILES.items()):
+        expected: set[str] = set()
+        compose = None
+        try:
+            compose = range_compose(name)
+            if compose is not None:
+                import yaml as _yaml
+
+                data = _yaml.safe_load(compose.read_text(encoding="utf-8")) or {}
+                for service in (data.get("services") or {}).values():
+                    container = str((service or {}).get("container_name", "") or "")
+                    if container:
+                        expected.add(container)
+        except Exception:
+            expected = set()
+        live = sorted(expected & live_containers) if expected else sorted(live_containers)
+        rows.append(
+            {
+                "scenario": name,
+                "description": str(info.get("description", "")),
+                "difficulty": str(info.get("difficulty", "")),
+                "running": bool(live),
+                "container": ", ".join(live),
+                "ip": "",
+                "ports": {},
+                "node_id": f"{_GYM_NODE_PREFIX}range-{name}",
+                "kind": "range",
+                "backend": "docker-compose",
+                "source": "internal",
+                "topology": str(info.get("topology", "")),
+            }
+        )
     return rows
 
 
@@ -108,20 +241,23 @@ def _winbox_lab_row() -> dict[str, Any] | None:
     try:
         from modules import winbox_gym
 
-        if winbox_gym.binary_path():
-            status = winbox_gym.vm_status() or {}
-            state = str(status.get("state", "") or "")
-            row = {
-                "scenario": "winbox",
-                "description": "WinBox lab VM (headless Windows, QEMU/libvirt)",
-                "difficulty": "medium",
-                "running": state == "running",
-                "container": "winbox (QEMU VM)",
-                "ip": str(status.get("ip", "") or ""),
-                "ports": {},
-                "node_id": f"{_GYM_NODE_PREFIX}winbox",
-                "kind": "vm",
-            }
+        installed = bool(winbox_gym.binary_path())
+        status = (winbox_gym.vm_status() or {}) if installed else {}
+        state = str(status.get("state", "") or "")
+        row = {
+            "scenario": "winbox",
+            "description": "WinBox lab VM (headless Windows, QEMU/libvirt)",
+            "difficulty": "medium",
+            "running": state == "running",
+            "container": "winbox (QEMU VM)",
+            "ip": str(status.get("ip", "") or ""),
+            "ports": {},
+            "node_id": f"{_GYM_NODE_PREFIX}winbox",
+            "kind": "vm",
+            "source": "internal",
+            "ready": installed,
+            "hint": "" if installed else "winbox setup (installs the upstream winbox CLI)",
+        }
     except Exception:
         row = None
     _winbox_status_cache["at"] = now
@@ -163,25 +299,216 @@ def _external_lab_row() -> dict[str, Any] | None:
         "ports": {},
         "node_id": f"{_GYM_NODE_PREFIX}ad-lab-external",
         "kind": "external",
+        "source": "external",
     }
 
 
 def _vm_lab_rows() -> list[dict[str, Any]]:
-    """Return the non-docker lab rows (winbox VM plus the external lab)."""
+    """Return the non-docker lab rows (winbox VM plus VoidBox)."""
     rows: list[dict[str, Any]] = []
     winbox = _winbox_lab_row()
     if winbox:
         rows.append(winbox)
-    external = _external_lab_row()
-    if external:
-        rows.append(external)
     try:
         from modules.voidbox_gym import status as voidbox_status
 
-        rows.append({k: v for k, v in voidbox_status().items()})
+        rows.append({**voidbox_status(), "source": "external"})
     except Exception:
         pass
     return rows
+
+
+def _payload() -> dict[str, Any]:
+    """Return the live payload configuration (fail-soft empty mapping)."""
+    try:
+        from core.config import load_payload
+
+        return dict(load_payload() or {})
+    except Exception:
+        return {}
+
+
+def _family_row(
+    family: str,
+    source: str,
+    description: str,
+    *,
+    lab: str = "",
+    count: int = 0,
+    ready: bool = False,
+    running: bool = False,
+    hint: str = "",
+    items: list[str] | None = None,
+    by_severity: dict[str, int] | None = None,
+) -> dict[str, Any]:
+    """Build one gym-family row shared by every catalogue source."""
+    return {
+        "family": family,
+        "source": source,
+        "lab": lab,
+        "description": description,
+        "count": int(count),
+        "ready": bool(ready),
+        "running": bool(running),
+        "hint": hint,
+        "items": list(items or []),
+        "by_severity": dict(by_severity or {}),
+    }
+
+
+def _family_rows() -> list[dict[str, Any]]:
+    """Return every gym family LazyOwn knows, internal and external.
+
+    One row per family: the YAML scored gyms, the Metasploitable and
+    WinBox matrices, the Docker AD lab, the cyber range, the VoidBox
+    sandbox and the ExploitGym harness. Every probe fails soft so one
+    missing dependency never hides the rest.
+
+    Returns:
+        Family rows with source, readiness, live state and counts.
+    """
+    families: list[dict[str, Any]] = []
+    payload = _payload()
+    try:
+        from modules import gym_registry
+
+        rows = gym_registry.scan_definitions()
+        valid = [row for row in rows if row.get("valid")]
+        active = gym_registry.get_active_runs(selector="", operator="")
+        families.append(
+            _family_row(
+                "yaml-gym",
+                "internal",
+                "Scored gym challenges declared as YAML (gyms/*.yaml) with chains and phases",
+                lab="mixed",
+                count=len(valid),
+                ready=bool(valid),
+                running=bool(active),
+                hint="gym list / gym start <id>",
+                items=[str(row.get("id", "")) for row in valid],
+            )
+        )
+    except Exception:
+        pass
+    try:
+        from modules import metasploitable_gym
+        from modules.lab_runtime import container_name, running_containers
+
+        summary = metasploitable_gym.summary()
+        live = container_name("metasploitable") in set(running_containers())
+        families.append(
+            _family_row(
+                "metasploitable",
+                "internal",
+                str(summary.get("target", "")),
+                lab="metasploitable",
+                count=int(summary.get("vulnerabilities", 0) or 0),
+                ready=not summary.get("errors"),
+                running=live,
+                hint="gym start metasploitable_full_chain",
+                by_severity=summary.get("by_severity"),
+            )
+        )
+    except Exception:
+        pass
+    try:
+        from modules import winbox_gym
+
+        summary = winbox_gym.summary()
+        winbox_row = _winbox_lab_row() or {}
+        families.append(
+            _family_row(
+                "winbox",
+                "internal",
+                str(summary.get("target", "")),
+                lab="winbox",
+                count=int(summary.get("vulnerabilities", 0) or 0),
+                ready=not summary.get("errors"),
+                running=bool(winbox_row.get("running")),
+                hint="winbox status / gym start winbox_windows_apt",
+                by_severity=summary.get("by_severity"),
+            )
+        )
+    except Exception:
+        pass
+    try:
+        from modules import ad_gym
+
+        summary = ad_gym.summary()
+        readiness = ad_gym.readiness()
+        families.append(
+            _family_row(
+                "ad-lab",
+                "internal",
+                str(summary.get("target", "")),
+                lab="ad-lab",
+                count=int(summary.get("vulnerabilities", 0) or 0),
+                ready=True,
+                running=bool(readiness.get("running")),
+                hint=str(readiness.get("start_hint", "lab start ad-lab")),
+                by_severity=summary.get("by_severity"),
+            )
+        )
+    except Exception:
+        pass
+    try:
+        from modules.lab_runtime import RANGE_PROFILES
+
+        range_rows = {row["scenario"]: row for row in _range_rows()}
+        for name, info in sorted(RANGE_PROFILES.items()):
+            row = range_rows.get(name, {})
+            families.append(
+                _family_row(
+                    f"range-{name}",
+                    "internal",
+                    str(info.get("description", "")),
+                    lab=name,
+                    count=1,
+                    ready=True,
+                    running=bool(row.get("running")),
+                    hint=f"lab start {name}",
+                )
+            )
+    except Exception:
+        pass
+    try:
+        from modules import voidbox_gym
+
+        status = voidbox_gym.status()
+        families.append(
+            _family_row(
+                "voidbox",
+                "external",
+                str(status.get("description", "")),
+                lab="voidbox",
+                count=len(voidbox_gym.catalogue()),
+                ready=bool(status.get("ready")),
+                running=bool(status.get("running")),
+                hint="voidbox import <dir> (drop report.json exports in sessions/voidbox)",
+            )
+        )
+    except Exception:
+        pass
+    try:
+        from modules import exploitgym_gym
+
+        readiness = exploitgym_gym.check_readiness(payload)
+        families.append(
+            _family_row(
+                "exploitgym",
+                "external",
+                "ExploitGym harness (external CyberGym-compatible repo driven by LazyOwn)",
+                lab="exploitgym",
+                count=0,
+                ready=bool(readiness.get("ready")),
+                running=False,
+                hint="exploitgym setup / exploitgym list",
+                items=list(readiness.get("missing_keys", [])),
+            )
+        )
+    except Exception:
+        pass
+    return families
 
 
 def _operator_state() -> dict[str, Any]:
@@ -276,22 +603,30 @@ def catalogue() -> dict[str, Any]:
     """Return the full LazyBox catalogue snapshot.
 
     Returns:
-        Dict with ``brand``, live docker ``scenarios``, ``challenges``
-        (with active-run state), the ``scoreboard`` and the challenge
-        ``totals``.
+        Dict with ``brand``, every lab ``scenarios`` row (docker, range,
+        VM and external), the scored ``challenges`` with active-run
+        state, the gym ``families`` (internal and external), the
+        ``scoreboard`` and the aggregate ``totals``.
     """
-    scenarios = _scenario_rows()
+    scenarios = cached_scenario_rows()
     challenges = _challenge_rows()
+    families = cached_family_rows()
     return {
         "brand": BRAND,
         "scenarios": scenarios,
         "challenges": challenges,
+        "families": families,
         "scoreboard": scoreboard(),
         "totals": {
             "scenarios": len(scenarios),
             "scenarios_running": sum(1 for row in scenarios if row["running"]),
             "challenges": len(challenges),
             "challenges_active": sum(1 for row in challenges if row["active"]),
+            "families": len(families),
+            "families_internal": sum(1 for row in families if row["source"] == "internal"),
+            "families_external": sum(1 for row in families if row["source"] == "external"),
+            "families_ready": sum(1 for row in families if row["ready"]),
+            "labs_external": sum(1 for row in scenarios if row.get("source") == "external"),
         },
     }
 

@@ -46,7 +46,7 @@
             </li>
             {% if current_user.is_authenticated %}
             <li class="nav-item">
-                <a id="profile_user" class="nav-link" href="{{ url_for('profile') }}">Operator: {{ current_user.username }} <br> {{ karma_name }}</a>
+                <a id="profile_user" class="nav-link" href="{{ url_for('auth.profile') }}">Operator: {{ current_user.username }} <br> {{ karma_name }}</a>
             </li>
             {%  endif %}
             <div class="search_bar">
@@ -209,17 +209,17 @@
                     <table class="table table-bordered">
                         <thead>
                             <tr>
-                                <th>Usuario</th>
+                                <th>User</th>
                                 <th>Username</th>
-                                <th>Contraseña</th>
+                                <th>Password</th>
                             </tr>
                         </thead>
                         <tbody>
                             {% for credential in session_data.credentials %}
                             <tr>
-                                <td>{{ credential.usuario }}</td>
+                                <td>{{ credential.user }}</td>
                                 <td>{{ credential.username }}</td>
-                                <td>{{ credential.contraseña }}</td>
+                                <td>{{ credential.password }}</td>
                             </tr>
                             {% endfor %}
                         </tbody>
@@ -637,11 +637,11 @@
 
 <div id="agents" class="section">
     <div class="container mt-5">
-        <h2 class="text-center">Create Maleable Agent</h2>
-        <p>User Agent and Url Maleable is configured in payload.json loaded at start.</p>
+        <h2 class="text-center">Create Malleable Agent</h2>
+        <p>User Agent and Malleable URL are configured in payload.json loaded at start.</p>
         <form id="AgentForm">
             <div class="form-group">
-                <label for="sistemaOperativo">Sistema Operativo</label>
+                <label for="sistemaOperativo">Operating System</label>
                 <select class="form-control" id="sistemaOperativo" required>
                     <option value="1">Windows</option>
                     <option value="2">Linux</option>
@@ -653,12 +653,12 @@
                 </select>
             </div>
             <div class="form-group">
-                <label for="nombreAgente">Nombre del Agente</label>
-                <input type="text" class="form-control" id="nombreAgente" placeholder="Enter agent name" required>
+                <label for="agentName">Agent Name</label>
+                <input type="text" class="form-control" id="agentName" placeholder="Enter agent name" required>
             </div>
             <div class="form-group">
-                <label for="urlMaleable">URL Maleable</label>
-                <input type="text" class="form-control" id="urlMaleable" placeholder="Enter maleable URL" value="{{ c2_route }}" disabled required>
+                <label for="malleableUrl">Malleable URL</label>
+                <input type="text" class="form-control" id="malleableUrl" placeholder="Enter maleable URL" value="{{ c2_route }}" disabled required>
             </div>
             <div class="form-group">
                 <label for="userAgent">User Agent</label>
@@ -678,7 +678,7 @@
                     {% if implants.implants %}
                         {% for implant in implants.implants %}
                             {% set data = implant.content | fromjson %}
-                            <!-- Container para los popups fuera de la tabla -->
+                            <!-- Popup container outside the table -->
 
                             <div onclick="closePopup(this)" id="popupContainer{{ data.name }}" class="popup-container">
                                 <div class="popup-content" id="outputLog{{ data.name }}"></div>
@@ -723,7 +723,7 @@
                                             <td>{{ data.user_agent }}</td>
                                         </tr>
                                         <tr>
-                                            <th>Maleable Route</th>
+                                            <th>Malleable Route</th>
                                             <td>{{ data.maleable_route }}</td>
                                         </tr>
                                         <tr>

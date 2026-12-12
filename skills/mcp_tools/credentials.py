@@ -55,7 +55,7 @@ async def handle(arguments: dict[str, Any], tool_name: str, ctx: MCPContext) -> 
         try:
             session = json.loads(session_file.read_text())
             for cred in session.get("credentials", []):
-                _add(cred.get("username", "?"), cred.get("contraseña", "?"), "?", "session_json", True)
+                _add(cred.get("username", "?"), cred.get("password", cred.get("contraseña", "?")), "?", "session_json", True)
             for hashed in session.get("hashes", []):
                 _add("?", str(hashed), "?", "session_json_hash", False)
             for key in session.get("id_rsa", []):

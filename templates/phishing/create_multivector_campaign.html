@@ -1,12 +1,12 @@
 {% extends "base.html" %}
 {% block content %}
 <div class="container mt-5">
-    <h1 class="mb-4">Crear Campaña Multi-Vector</h1>
+    <h1 class="mb-4">Create Multi-Vector Campaign</h1>
     <form id="createCampaignForm" method="POST">
         <div class="mb-3">
-            <label for="yaml_input" class="form-label">Configuración de Campaña (YAML):</label>
-            <textarea class="form-control" id="yaml_input" name="yaml_input" rows="10" required placeholder="Ejemplo:
-nombre: mi_campaña
+            <label for="yaml_input" class="form-label">Campaign Configuration (YAML):</label>
+            <textarea class="form-control" id="yaml_input" name="yaml_input" rows="10" required placeholder="Example:
+name: my_campaign
 vectors:
   email:
     recipients: [user1@example.com]
@@ -14,13 +14,13 @@ vectors:
     beacon_url: https://example.com/beacon
   sms:
     recipients: [+1234567890]
-    message: Actualiza tu cuenta en https://short.url/a
+    message: Update your account at https://short.url/a
   web:
     landing_page: login.html
 "></textarea>
         <input type="hidden" name="auth_token" value="{{ auth_token }}">
         </div>
-        <button type="submit" class="btn btn-primary" id="submitBtn">Crear Campaña</button>
+        <button type="submit" class="btn btn-primary" id="submitBtn">Create Campaign</button>
     </form>
     <div id="response" class="mt-3"></div>
 </div>
@@ -32,7 +32,7 @@ vectors:
     document.getElementById('createCampaignForm').addEventListener('submit', async event => {
         event.preventDefault();
         const responseDiv = document.getElementById('response');
-        responseDiv.innerHTML = '<div class="alert alert-info">Creando campaña...</div>';
+        responseDiv.innerHTML = '<div class="alert alert-info">Creating campaign...</div>';
 
         try {
             const formData = new FormData(document.getElementById('createCampaignForm'));
@@ -43,12 +43,12 @@ vectors:
             const data = await response.json();
             console.log(response);
             if (response.ok) {
-                responseDiv.innerHTML = `<div class="alert alert-success">Campaña creada! ID: ${data.campaign_id}</div>`;
+                responseDiv.innerHTML = `<div class="alert alert-success">Campaign created! ID: ${data.campaign_id}</div>`;
             } else {
-                responseDiv.innerHTML = `<div class="alert alert-danger">Errorb: ${data.error}</div>`;
+                responseDiv.innerHTML = `<div class="alert alert-danger">Error: ${data.error}</div>`;
             }
         } catch (error) {
-            responseDiv.innerHTML = `<div class="alert alert-danger">Errora: ${error.message}</div>`;
+            responseDiv.innerHTML = `<div class="alert alert-danger">Error: ${error.message}</div>`;
         }
     });
 </script>

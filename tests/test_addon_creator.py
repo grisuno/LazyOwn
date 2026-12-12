@@ -541,7 +541,6 @@ def _build_test_app(tmp_path: Path) -> Flask:
     )
     stub_endpoints = (
         "index",
-        "profile",
         "phishing.list_campaigns",
         "edit_notes",
         "get_event_config_view",
@@ -564,9 +563,10 @@ def _build_test_app(tmp_path: Path) -> Flask:
         "lazybox.lazybox_page",
         "loop_console.loop_console_page",
         "campaign.campaign_page",
-        "login",
-        "logout",
-        "register",
+        "auth.login",
+        "auth.logout",
+        "auth.register",
+        "auth.profile",
     )
     for endpoint in stub_endpoints:
         app.add_url_rule(f"/__stub__/{endpoint}", endpoint=endpoint, view_func=lambda: "stub")
@@ -575,7 +575,7 @@ def _build_test_app(tmp_path: Path) -> Flask:
         """Minimal Flask-Login user for session simulation."""
 
     login_manager = LoginManager(app)
-    login_manager.login_view = "login"
+    login_manager.login_view = "auth.login"
 
     @login_manager.user_loader
     def _load_user(user_id: str):
@@ -601,7 +601,7 @@ class TestBlueprint:
         for path in ("/addons", "/addons/create", "/addons/web_enum/view"):
             response = client.get(path)
             assert response.status_code == 302
-            assert "/__stub__/login" in response.headers["Location"]
+            assert "/__stub__/auth.login" in response.headers["Location"]
 
     def test_create_form_issues_csrf_cookie(self, tmp_path: Path) -> None:
         app = _build_test_app(tmp_path)

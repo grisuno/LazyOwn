@@ -1,0 +1,22 @@
+name: create_session_json
+description: |
+  Session state serializer: runs the session_state Python module that writes
+  the current campaign state to JSON for later resume or reporting.
+
+  Operator flow: run `create_session_json`. It is equivalent to
+  `python3 modules/session_state.py` and takes no arguments.
+
+  Requirements: python3 and modules/session_state.py (shipped with
+  LazyOwn).
+author: LazyOwn RedTeam
+version: '1.0'
+enabled: true
+update: false
+os: any
+trigger: []
+params: []
+tool:
+  name: session_state
+  execute_command: python3 modules/session_state.py
+category: 11. Reporting
+module_type: auxiliary

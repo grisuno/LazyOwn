@@ -85,7 +85,7 @@
                         <a href="#"><img src="/static/Linux.png"/></a>
                     </li>                     
                 </ul>
-                <p class="neon-text">&copy; 2025 LazyOwn RedTeam. All rights GPLv3.</p>
+                <p class="neon-text">&copy; 2026 LazyOwn RedTeam. All rights GPLv3.</p>
             </div>
         </div>        
         
@@ -151,7 +151,7 @@
                     .catch(error => {
                         spinner.style.display = 'none';
                         console.error('Error:', error);
-                        document.getElementById('chatbotResponse').innerHTML += `<p style="color: red;">Error de red: ${DOMPurify.sanitize(error.message)}</p>`;
+                        document.getElementById('chatbotResponse').innerHTML += `<p style="color: red;">Network error: ${DOMPurify.sanitize(error.message)}</p>`;
                     });
                     
                     document.getElementById('chatbotInput').value = '';

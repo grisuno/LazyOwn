@@ -1,0 +1,42 @@
+name: ssh_headless
+description: |
+  Headless SSH client, the non-interactive surface of the `ssh` command.
+  Where `ssh` prompts for the username and port, this addon reads them from
+  parameters (or flags) so it runs unattended in automation and the
+  autonomous loop.
+
+  Operator flow: assign the values
+    assign rhost 10.0.0.5
+    assign user root
+    assign port 22
+  then run `ssh_headless`; or pass them inline as flags:
+    ssh_headless --user root --port 22
+
+  Requirements: ssh in PATH.
+author: LazyOwn RedTeam
+version: '1.0'
+enabled: true
+update: false
+os: any
+trigger:
+- ssh
+params:
+- name: rhost
+  type: string
+  required: true
+  description: Target host.
+- name: user
+  type: string
+  required: false
+  default: root
+  description: Remote username.
+- name: port
+  type: string
+  required: false
+  default: '22'
+  description: Remote SSH port.
+tool:
+  name: ssh
+  execute_command: ssh -o HostKeyAlgorithms=+ssh-rsa,ssh-dss -o PubkeyAcceptedAlgorithms=+ssh-rsa,ssh-dss -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null {user}@{rhost} -p {port}
+category: 05. Lateral Movement
+module_type: auxiliary

@@ -134,6 +134,10 @@
                                             data-short-url="{{ short_url }}">
                                         Update
                                     </button>
+                                    <button class="btn mt-2 delete-btn bg-red-600 text-white px-2 py-1 rounded hover:bg-red-700"
+                                            data-short-url="{{ short_url }}">
+                                        Delete
+                                    </button>
                                 </td>
                             </tr>
                             {% endfor %}
@@ -195,7 +199,7 @@
                     </li>
                 </ul>
 
-                <p class="neon-text">&copy; 2025 LazyOwn RedTeam. All rights GPLv3.</p>
+                <p class="neon-text">&copy; 2026 LazyOwn RedTeam. All rights GPLv3.</p>
 
             </div>
         </div>
@@ -348,7 +352,7 @@
                 fitAddon = new FitAddon.FitAddon();
                 term.loadAddon(fitAddon);
                 term.open(document.getElementById('terminal'));
-                term.write("Welcome to LazyOwn RedTeam Framework: CRIMEN 👋\r\n");
+                term.write("Welcome to LazyOwn RedTeam Framework: CRIMEN\r\n");
                 fitAddon.fit();
                 termSocket = io("/pty", { transports: ["websocket"] });
                 termSocket.on("connect", () => {
@@ -406,7 +410,7 @@
                                 });
                             });
                         } catch (e) {
-                            //console.error("[ERROR] No se pudo parsear result_portscan para", client, ":", e);
+                            //console.error("[ERROR] Could not parse result_portscan for", client, ":", e);
                         }
                     }
                     var allClientIps = [...new Set([...clientDiscoveredIps, ...clientPortscanIps])];
@@ -429,7 +433,7 @@
                                 }
                             });
                         } catch (e) {
-                            //console.error("[ERROR] Error procesando ports para", client, ":", e);
+                            //console.error("[ERROR] Error processing ports for", client, ":", e);
                         }
                     }
                 });
@@ -1556,6 +1560,7 @@
                 if (colors === undefined) colors = ['#fff'];
                     var visible = true;
                     var con = document.getElementById('console');
+                    if (!con || !document.getElementById(id)) { return; }
                     var letterCount = 1;
                     var x = 1;
                     var waiting = false;
@@ -1779,7 +1784,7 @@
                 .catch(error => {
                     spinner.style.display = 'none';
 
-                    document.getElementById('vulnResponse').innerHTML += `<p style="color: red;">Error de red: ${safeHtml(error.message)}</p>`;
+                    document.getElementById('vulnResponse').innerHTML += `<p style="color: red;">Network error: ${safeHtml(error.message)}</p>`;
                 });
             }
             function closePopup(self) {
@@ -1879,7 +1884,7 @@
                     .catch(error => {
                         spinner.style.display = 'none';
 
-                        document.getElementById('generalResponse').innerHTML += `<p style="color: red;">Error de red: ${safeHtml(error.message)}</p>`;
+                        document.getElementById('generalResponse').innerHTML += `<p style="color: red;">Network error: ${safeHtml(error.message)}</p>`;
                     });
             }
             toastr(bot)
@@ -1918,7 +1923,7 @@
                         headers: {
                             'Content-Type': 'application/json',
                         },
-                        body: JSON.stringify({ cantidad: cantidad }),  // Enviar la cantidad en el cuerpo
+                        body: JSON.stringify({ cantidad: cantidad }),  // Send the amount in the request body
                     });
 
                     if (!response.ok) {
@@ -2073,7 +2078,7 @@
                         });
 
                         if (!response.ok) {
-                            throw new Error(`Error en la solicitud: ${response.statusText}`);
+                            throw new Error(`Request error: ${response.statusText}`);
                         }
 
                         const result = await response.json();
@@ -2256,7 +2261,7 @@
                                     const cleanedData = result_portscan[client].replace(/'/g, '"');
                                     portData = JSON.parse(cleanedData);
                                 } catch (e) {
-                                    //console.error("[ERROR] No se pudo parsear result_portscan para", client, ":", e);
+                                    //console.error("[ERROR] Could not parse result_portscan for", client, ":", e);
                                     continue;
                                 }
                             }
@@ -2283,7 +2288,7 @@
                                     }
                                 }
                             } else if (client === 'no_priv' && result_portscan[client] === "None") {
-                                // Para "no_priv" con "None", intenta usar discovered_ips si existen
+                                // For "no_priv" with "None", try discovered_ips when present
                                 const ips = discovered_ips[client].split(',').map(ip => ip.trim()).filter(ip => ip);
                                 if (ips.length > 0) {
                                     ips.forEach(ip => {
@@ -2532,9 +2537,9 @@
                     event.preventDefault();
                     var sistemaOperativo = document.getElementById('sistemaOperativo').value;
                     var userAgent = document.getElementById('userAgent').value;
-                    var urlMaleable = document.getElementById('urlMaleable').value;
-                    var nombreAgente = document.getElementById('nombreAgente').value;
-                    var command = 'c2 ' + nombreAgente + ' ' + sistemaOperativo
+                    var malleableUrl = document.getElementById('malleableUrl').value;
+                    var agentName = document.getElementById('agentName').value;
+                    var command = 'c2 ' + agentName + ' ' + sistemaOperativo
                     RunCmd(command)
                     command = 'create_session_json'
                     RunCmd(command)
@@ -2590,7 +2595,7 @@
                     .catch(error => {
                         spinner.style.display = 'none';
 
-                        document.getElementById('chatbotResponse').innerHTML += `<p style="color: red;">Error de red: ${safeHtml(error.message)}</p>`;
+                        document.getElementById('chatbotResponse').innerHTML += `<p style="color: red;">Network error: ${safeHtml(error.message)}</p>`;
                     });
 
                     document.getElementById('chatbotInput').value = '';
@@ -2632,7 +2637,7 @@
                     .catch(error => {
                         spinner.style.display = 'none';
 
-                        document.getElementById('scriptResponse').innerHTML += `<p style="color: red;">Error de red: ${safeHtml(error.message)}</p>`;
+                        document.getElementById('scriptResponse').innerHTML += `<p style="color: red;">Network error: ${safeHtml(error.message)}</p>`;
                     });
 
                     document.getElementById('scriptInput').value = '';
@@ -2700,7 +2705,7 @@
                     .catch(error => {
                         spinner.style.display = 'none';
 
-                        document.getElementById('searchResponse').innerHTML += `<p style="color: red;">Error de red: ${safeHtml(error.message)}</p>`;
+                        document.getElementById('searchResponse').innerHTML += `<p style="color: red;">Network error: ${safeHtml(error.message)}</p>`;
                     });
 
 
@@ -2742,7 +2747,7 @@
                     .catch(error => {
                         spinner.style.display = 'none';
 
-                        document.getElementById('redopResponse').innerHTML += `<p style="color: red;">Error de red: ${safeHtml(error.message)}</p>`;
+                        document.getElementById('redopResponse').innerHTML += `<p style="color: red;">Network error: ${safeHtml(error.message)}</p>`;
                     });
 
 
@@ -2783,7 +2788,7 @@
                     .catch(error => {
                         spinner.style.display = 'none';
 
-                        document.getElementById('taskResponse').innerHTML += `<p style="color: red;">Error de red: ${safeHtml(error.message)}</p>`;
+                        document.getElementById('taskResponse').innerHTML += `<p style="color: red;">Network error: ${safeHtml(error.message)}</p>`;
                     });
 
                     fetchTasks();
@@ -2839,6 +2844,30 @@
                         messageEl.textContent = 'Error creating short URL';
                         messageEl.className = 'text-red-600';
                     }
+                });
+
+                document.querySelectorAll('.delete-btn').forEach(button => {
+                    button.addEventListener('click', async () => {
+                        const shortUrl = button.dataset.shortUrl;
+                        const row = button.closest('tr');
+                        if (!confirm(`Delete short URL "${shortUrl}"? This cannot be undone.`)) {
+                            return;
+                        }
+                        try {
+                            const response = await fetch(`/delete_short_url/${shortUrl}`, {
+                                method: 'DELETE',
+                                headers: { 'Content-Type': 'application/json' }
+                            });
+                            const data = await response.json();
+                            if (response.ok) {
+                                row.remove();
+                            } else {
+                                alert(data.error);
+                            }
+                        } catch (error) {
+                            alert('Error deleting short URL');
+                        }
+                    });
                 });
 
                 document.querySelectorAll('.update-btn').forEach(button => {

@@ -151,6 +151,25 @@ def update_short_url(short_url):
     return jsonify({"message": "Updated successfully"})
 
 
+@redirect_bp.route("/delete_short_url/<short_url>", methods=["DELETE"])
+@requires_auth
+def delete_short_url(short_url):
+    """Delete an existing short URL.
+
+    Args:
+        short_url: Short code to remove from the store.
+
+    Returns:
+        JSON confirmation; 404 when the code does not exist.
+    """
+    short_urls = load_short_urls()
+    if short_url not in short_urls:
+        return jsonify({"error": "Short URL not found"}), 404
+    del short_urls[short_url]
+    save_short_urls(short_urls)
+    return jsonify({"message": "Deleted successfully", "short_url": short_url})
+
+
 @redirect_bp.route("/<short_url>")
 def redirect_to_file(short_url):
     """Resolve a short URL and redirect (or serve a local file).

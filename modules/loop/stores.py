@@ -25,10 +25,7 @@ from modules.loop.channel_secrets import _decrypt_channel_secret, _encrypt_chann
 
 _LOG = logging.getLogger("modules.lazy_loop")
 INTERCEPT_TIMEOUT_SEC = 30.0
-SEV_RANK = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4, "": 5}
-TASK_STATUSES = ("queued", "running", "paused", "done", "failed", "timeout", "exhausted", "handoff")
-CONSTRAINT_TYPES = ("allow", "deny")
-CONSTRAINT_SCOPES = ("planner", "worker", "both")
+from modules.loop.vocabulary import CONSTRAINT_SCOPES, CONSTRAINT_TYPES, SEV_RANK, TASK_STATUSES
 
 
 def _now() -> float:

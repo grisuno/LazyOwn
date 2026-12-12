@@ -1,0 +1,30 @@
+name: nc_headless
+description: |
+  Headless netcat listener, the non-interactive listen surface of the
+  `nc` command. Where `nc` prompts for listen/connect mode, this addon
+  always listens so it runs unattended.
+
+  Operator flow:
+    assign lport 4444
+    nc_headless
+
+  Pair it with `nc_connect` for the connect surface.
+
+  Requirements: nc (netcat) in PATH.
+author: LazyOwn RedTeam
+version: '1.0'
+enabled: true
+update: false
+os: any
+trigger: []
+params:
+- name: lport
+  type: string
+  required: false
+  default: '4444'
+  description: Local port to listen on.
+tool:
+  name: nc
+  execute_command: nc -lvnp {lport}
+category: 05. Lateral Movement
+module_type: auxiliary

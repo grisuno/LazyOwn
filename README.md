@@ -70,7 +70,28 @@ See the LICENSE file for details about using this software.
 
  # LazyOwn RedTeam Framework v0.5.4
 
-<img width="1879" height="951" alt="image" src="https://github.com/user-attachments/assets/600a6676-a7ae-4cc9-8cf9-b2b699d58d52" />
+<img width="1565" height="912" alt="image" src="https://github.com/user-attachments/assets/ada73e75-aa8c-450c-a276-6b680afc88e5" />
+
+<img width="1565" height="912" alt="image" src="https://github.com/user-attachments/assets/6f566651-5d0c-4be2-955d-516aab48a1f2" />
+
+<img width="1862" height="903" alt="image" src="https://github.com/user-attachments/assets/f7b70e19-f16c-476c-9b65-06d426a25659" />
+
+<img width="1862" height="903" alt="image" src="https://github.com/user-attachments/assets/970189d3-22f4-4d83-913a-29c9f1e8987d" />
+
+<img width="1862" height="903" alt="image" src="https://github.com/user-attachments/assets/ef906bdf-ff6e-4872-941e-0d3b826deef0" />
+
+<img width="1862" height="903" alt="image" src="https://github.com/user-attachments/assets/cc1516f1-6921-4c3b-9f79-5e3161b3a887" />
+
+<img width="1862" height="903" alt="image" src="https://github.com/user-attachments/assets/75087602-cd9e-4478-9339-354dc1c2c59e" />
+
+<img width="1862" height="903" alt="image" src="https://github.com/user-attachments/assets/877b6e7e-2430-4e96-b168-ddbe1519c899" />
+
+<img width="1862" height="903" alt="image" src="https://github.com/user-attachments/assets/080e4cf5-cf25-4b54-a9ec-38e77a76a325" />
+
+<img width="1862" height="903" alt="image" src="https://github.com/user-attachments/assets/aec9f7b9-48cd-4b3d-8ad3-ae98eeff5c52" />
+
+<img width="1862" height="903" alt="image" src="https://github.com/user-attachments/assets/898680c1-686c-4679-8b20-ba4ef815c0df" />
+
 
 LazyOwn is a professional red team framework and Command & Control (C2) platform built for penetration testers, red teams, and security researchers. It delivers 1101 CLI commands, 130 aliases, 838 MCP tools for AI agents, a multi-operator web C2 dashboard, 235 YAML addon integrations and 57 Lua/YAML plugins covering the full kill chain across Linux, Windows, macOS, and BSD.
 
@@ -273,7 +294,8 @@ Agent setup details (Claude Code, Hermes, OpenCode, env vars, tool groups): [`do
 
 4. **Adversary Simulation**: Advanced capabilities for generating red team operation sessions, ensuring meticulous and effective simulations.
 
-![adversay emulator](https://github.com/user-attachments/assets/dc6e3ca2-c70d-46c5-9240-488bbea409ce)
+<img width="1876" height="904" alt="image" src="https://github.com/user-attachments/assets/21fce6cc-9a99-486a-8ac6-702bece3a21b" />
+
 
 5. **Task Scheduling**: Utilize the `cron` command to schedule and automate tasks, enabling persistent threat simulations.
 6. **Real-Time Results**: Obtain immediate feedback and results from security assessments, ensuring timely and accurate insights.
@@ -281,7 +303,6 @@ Agent setup details (Claude Code, Hermes, OpenCode, env vars, tool groups): [`do
 8. **C2 Framework IA Powered**: Acts as a command and control (C2) framework, enabling covert communication and control over compromised systems. and many IA bots to improve your opsec, Developed in Flask, providing a user-friendly interface for seamless interaction. Now with network discovery capabilities, allowing us to see the attack surface on our client map clearly and intuitively with filters and a search panel. New functionalities are coming soon.
 ![image](https://github.com/user-attachments/assets/f0b61d32-a67d-4036-809e-1d6f5e872057)
 
-![vulnbot](https://github.com/user-attachments/assets/86ae6384-f61b-41be-8b87-222399bf2b77)
 
 - **C2 LazyAddon Creator**: Guided `/addons` pages in the C2 dashboard to author `lazyaddons/*.yaml` integrations without touching YAML by hand. One form exposes every addon option (name, description, author, version, enabled, target OS, trigger services, category, module type, install type, parameters, tool block, C2 extras, environment variables) with tooltips, placeholders, and per-field help. Placeholder chips (`{rhost}`, `{url}`, declared params, and every payload.json key) are drag-and-drop into command boxes. Server-side validation rejects unsafe names, path traversal, unknown placeholders, and malformed URLs before the file is written; writes are atomic and secure (temp file created with restrictive permissions via `mkstemp` + `fchmod`, flushed and fsynced, then promoted with `os.replace`). The list and YAML preview pages complete the lifecycle. Every mutating route is CSRF-protected. Contract: `lazyc2/addon_creator.py` + `lazyc2/blueprints/addons.py`, covered by `tests/test_addon_creator.py` and the `tests/run_mutation_addon_creator.py` mutation gate.
 

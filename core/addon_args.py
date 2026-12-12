@@ -126,13 +126,16 @@ def render_command(
         The rendered command line.
 
     Raises:
-        ValueError: If a supplied argument value contains control
-            characters.
+        ValueError: If a supplied argument or context value contains
+            control characters.
     """
     supplied = {**dict(defaults or {}), **dict(cli_args or {})}
     for key, value in supplied.items():
         if _CONTROL_CHARS_RE.search(str(value)):
             raise ValueError(f"argument '{key}': control characters not allowed")
+    for key, value in ctx.items():
+        if _CONTROL_CHARS_RE.search(str(value)):
+            raise ValueError(f"context value '{key}': control characters not allowed")
 
     def _resolve(name: str) -> object:
         value = supplied.get(name)
@@ -189,6 +192,7 @@ def render_command(
     tokens = _ARG_CANONICALISE_RE.sub(lambda m: "{" + (m.group(1) or m.group(2)) + "}", template).split()
     keep = _drop_unresolved(tokens)
     dropped = " ".join(token for index, token in enumerate(tokens) if keep[index])
-    rendered = _DOUBLE_PLACEHOLDER_RE.sub(_sub_double, dropped)
+    collapsed = _WHITESPACE_RE.sub(" ", dropped).strip()
+    rendered = _DOUBLE_PLACEHOLDER_RE.sub(_sub_double, collapsed)
     rendered = _PLACEHOLDER_RE.sub(_sub_single, rendered)
-    return _WHITESPACE_RE.sub(" ", rendered).strip()
+    return rendered

@@ -2225,7 +2225,13 @@ class LazyCommandSet(LazyOwnCommandSet):
                 target = positional[0]
                 subs.setdefault("target", target)
                 subs.setdefault("rhost", target)
-            command = render_command(template, subs, cli_args, defaults=yaml_args)
+            command = render_command(
+                template,
+                subs,
+                cli_args,
+                defaults=yaml_args,
+                quote_classic=bool(data.get("quote_classic", False)),
+            )
             if ("{target}" in template or "{rhost}" in template) and not (target or "").strip():
                 print_error(f"Addon '{name}' needs a target: pass --target or assign rhost.")
                 return

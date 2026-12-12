@@ -481,6 +481,7 @@ class CommandRegistrationMixin:
                             {**self.params, **param_values},
                             cli_args,
                             defaults=yaml_args,
+                            quote_classic=bool(plugin_data.get("quote_classic", False)),
                         ).strip()
                         if install_path:
                             if args:

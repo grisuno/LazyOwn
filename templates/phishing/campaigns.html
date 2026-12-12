@@ -1,20 +1,20 @@
 {% extends "base.html" %} {% block content %}
 <div class="container mt-5">
-    <h2>Campañas de Phishing</h2>
+    <h2>Phishing Campaigns</h2>
     <a
         href="{{ url_for('phishing.create_campaign') }}"
         class="btn btn-primary mb-3"
-        >Nueva Campaña</a
+        >New Campaign</a
     >
-    <a href="/mkendpoint" class="btn btn-primary mb-3">Nuevo Endpoint</a>
+    <a href="/mkendpoint" class="btn btn-primary mb-3">New Endpoint</a>
     <table class="table table-striped">
         <thead>
             <tr>
-                <th>Nombre</th>
-                <th>Plantilla</th>
-                <th>Destinatarios</th>
-                <th>Creada</th>
-                <th>Acciones</th>
+                <th>Name</th>
+                <th>Template</th>
+                <th>Recipients</th>
+                <th>Created</th>
+                <th>Actions</th>
             </tr>
         </thead>
         <tbody>
@@ -28,7 +28,7 @@
                     <a
                         href="{{ url_for('phishing.campaign_report', campaign_id=campaign.id) }}"
                         class="btn btn-info btn-sm"
-                        >Reporte</a
+                        >Report</a
                     >
                 </td>
             </tr>

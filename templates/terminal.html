@@ -68,7 +68,7 @@
             term.write(data.data);
         });
 
-        // Enviar entrada al shell
+        // Send input to the shell
         term.onData((data) => {
             socket.emit("input", { value: data });
         });

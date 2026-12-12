@@ -14,11 +14,11 @@
     <div class="control-panel">
       <div class="mb-2 position-relative">
         <label for="search-input">Buscar:</label>
-        <input type="text" id="search-input" class="form-control" placeholder="Nombre, IP, puerto, servicio...">
+        <input type="text" id="search-input" class="form-control" placeholder="Name, IP, port, service...">
         <div id="autocomplete-suggestions" class="autocomplete-suggestions"></div>
       </div>
       <div class="mb-2">
-        <label for="node-type-filter">Tipo de Nodo:</label>
+        <label for="node-type-filter">Node Type:</label>
         <select id="node-type-filter" class="form-control" multiple>
           <option value="users" selected>Users</option>
           <option value="groups" selected>Groups</option>
@@ -33,7 +33,7 @@
         </select>
       </div>
       <div class="mb-2">
-        <label for="edge-type-filter">Tipo de Relación:</label>
+        <label for="edge-type-filter">Relationship Type:</label>
         <select id="edge-type-filter" class="form-control" multiple>
           <option value="Owns" selected>Owns</option>
           <option value="GenericAll" selected>GenericAll</option>
@@ -58,21 +58,21 @@
       </div>
       <button class="btn btn-primary btn-sm w-100" onclick="resetFilters()">Resetear Filtros</button>
     </div>
-    <!-- Estadísticas -->
+    <!-- Statistics -->
     <div class="stats-panel">
-      <div class="stat-item"><span>Nodos:</span><span id="stats-nodes">0</span></div>
+      <div class="stat-item"><span>Nodes:</span><span id="stats-nodes">0</span></div>
       <div class="stat-item"><span>Edges:</span><span id="stats-edges">0</span></div>
       <div class="stat-item"><span>High Value:</span><span id="stats-highvalue">0</span></div>
       <div class="stat-item"><span>Vulnerables:</span><span id="stats-vulnerable">0</span></div>
     </div>
-    <!-- Lista de nodos -->
+    <!-- Node list -->
     <div class="node-list" id="node-list"></div>
   </div>
-  <!-- Área principal -->
+  <!-- Main area -->
   <div class="network-container">
     <!-- Migas de pan -->
     <div class="breadcrumb-nav" id="breadcrumb-nav">
-      <span class="breadcrumb-item" onclick="resetView()">Todos los nodos</span>
+      <span class="breadcrumb-item" onclick="resetView()">All nodes</span>
     </div>
     <div id="mynetwork"></div>
   </div>
@@ -83,14 +83,14 @@
   <div class="modal-dialog modal-lg modal-dialog-scrollable">
     <div class="modal-content">
       <div class="modal-header">
-        <h5 class="modal-title" id="modalLabel">Detalles</h5>
+        <h5 class="modal-title" id="modalLabel">Details</h5>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
       <div class="modal-body" id="modalBody"></div>
       <div class="modal-footer">
         <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cerrar</button>
         <button type="button" class="btn btn-primary" onclick="highlightRelated()">Resaltar Relacionados</button>
-        <button type="button" class="btn btn-primary" onclick="showShortestPath()">Camino Más Corto</button>
+        <button type="button" class="btn btn-primary" onclick="showShortestPath()">Shortest Path</button>
       </div>
     </div>
   </div>
@@ -291,16 +291,16 @@
   }
 
   function renderHostInfo(host) {
-    if (!host) return '<p>No se encontraron datos para este host.</p>';
+    if (!host) return '<p>No data found for this host.</p>';
     let html = `<p><strong>IP:</strong> ${esc(host.ip || 'N/A')}</p>`;
-    html += `<p><strong>Hostnames:</strong> ${Array.isArray(host.hostnames) && host.hostnames.length > 0 ? esc(host.hostnames.join(', ')) : 'Ninguno'}</p>`;
+    html += `<p><strong>Hostnames:</strong> ${Array.isArray(host.hostnames) && host.hostnames.length > 0 ? esc(host.hostnames.join(', ')) : 'None'}</p>`;
     html += `<p><strong>Puertos abiertos:</strong></p><ul>`;
     if (Array.isArray(host.ports) && host.ports.length > 0) {
       host.ports.forEach(port => {
         html += `<li><button class="btn btn-sm btn-link p-0" onclick="onPortClick('${esc(host.ip)}', ${Number(port) || 0})">${esc(port)}</button></li>`;
       });
     } else {
-      html += `<li><em>No se encontraron puertos abiertos.</em></li>`;
+      html += `<li><em>No open ports found.</em></li>`;
     }
     html += `</ul>`;
     return html;
@@ -308,20 +308,20 @@
 
   function renderPortInfo(ip, port) {
     const service = findService(ip, port);
-    if (!service) return `<p>No se encontró información para el puerto ${esc(port)} en ${esc(ip)}.</p>`;
+    if (!service) return `<p>No information found for port ${esc(port)} on ${esc(ip)}.</p>`;
     let html = `<p><strong>IP:</strong> ${esc(service.ip || 'N/A')}</p>`;
     html += `<p><strong>Puerto:</strong> ${esc(service.port || 'N/A')}</p>`;
     html += `<p><strong>Protocolo:</strong> ${esc(service.protocol || 'N/A')}</p>`;
     html += `<p><strong>Servicio:</strong> ${esc(service.service || 'N/A')}</p>`;
-    html += `<p><strong>Versión:</strong> ${esc(service.version || 'N/A')}</p>`;
+    html += `<p><strong>Version:</strong> ${esc(service.version || 'N/A')}</p>`;
     if (Array.isArray(service.vulnerabilities) && service.vulnerabilities.length > 0) {
       html += `<h5>Vulnerabilidades:</h5><ul>`;
       service.vulnerabilities.forEach(vuln => {
-        html += `<li><strong>${esc(vuln.id || 'N/A')}:</strong> ${esc(vuln.description || 'Sin descripción')}</li>`;
+        html += `<li><strong>${esc(vuln.id || 'N/A')}:</strong> ${esc(vuln.description || 'No description')}</li>`;
       });
       html += `</ul>`;
     } else {
-      html += `<p><em>No se detectaron vulnerabilidades.</em></p>`;
+      html += `<p><em>No vulnerabilities detected.</em></p>`;
     }
     return html;
   }
@@ -334,26 +334,26 @@
       window.globalData = data || {};
       const host = data.hosts ? data.hosts.find(h => h.ip === ip) : null;
       const html = renderHostInfo(host);
-      showModal(`Detalles del host: ${ip}`, html);
+      showModal(`Host details: ${ip}`, html);
       selectedNode = `host-${ip.replace(/\./g, '-')}`;
       updateBreadcrumb();
       updateNodeList();
     } catch (err) {
-      console.error("[ERROR] Fallo al obtener datos del host:", err);
-      showModal(`Error`, `<p>No se pudieron cargar los datos del host: ${esc(err.message)}</p>`);
+      console.error("[ERROR] Failed to fetch host data:", err);
+      showModal(`Error`, `<p>Could not load host data: ${esc(err.message)}</p>`);
     }
   }
 
   function onPortClick(ip, port) {
     try {
       const html = renderPortInfo(ip, port);
-      showModal(`Detalles del puerto ${port} en ${ip}`, html);
+      showModal(`Port details ${port} on ${ip}`, html);
       selectedNode = `port-${ip.replace(/\./g, '-')}-${port}`;
       updateBreadcrumb();
       updateNodeList();
     } catch (err) {
-      console.error("[ERROR] Fallo al mostrar detalles del puerto:", err);
-      showModal(`Error`, `<p>No se pudieron cargar los datos del puerto: ${esc(err.message)}</p>`);
+      console.error("[ERROR] Failed to show port details:", err);
+      showModal(`Error`, `<p>Could not load port data: ${esc(err.message)}</p>`);
     }
   }
 
@@ -365,7 +365,7 @@
       window.globalData = data || {};
       updateNodeList();
     } catch (err) {
-      console.error("[ERROR] Fallo al renderizar hosts:", err);
+      console.error("[ERROR] Failed to render hosts:", err);
     }
   }
 
@@ -373,7 +373,7 @@
     const modalLabel = document.getElementById('modalLabel');
     const modalBody = document.getElementById('modalBody');
     if (modalLabel && modalBody) {
-      modalLabel.textContent = title || 'Detalles';
+      modalLabel.textContent = title || 'Details';
       modalBody.innerHTML = htmlContent || '<p>No hay datos disponibles.</p>';
       const modal = new bootstrap.Modal(document.getElementById('infoModal'));
       modal.show();
@@ -457,10 +457,10 @@
         });
       }
 
-      // Actualizar el grafo después de añadir nodos
+      // Refresh the graph after adding nodes
       network.setData({ nodes: nodes, edges: edges });
     } catch (err) {
-      console.error("[ERROR] Fallo al obtener datos del servidor:", err);
+      console.error("[ERROR] Failed to fetch server data:", err);
     }
   }
 
@@ -619,14 +619,14 @@
 
   function showShortestPath() {
     if (!selectedNode || !nodes.get(selectedNode)) return;
-    const target = prompt("Ingrese el ID del nodo destino (ej: S-1-5-21-... o host-<ip>):");
+    const target = prompt("Enter the target node ID (e.g. S-1-5-21-... or host-<ip>):");
     if (!target || !nodes.get(target)) {
-      alert("Nodo destino inválido.");
+      alert("Invalid target node.");
       return;
     }
     const path = findShortestPath(selectedNode, target);
     if (!path) {
-      alert("No se encontró un camino entre los nodos.");
+      alert("No path found between the nodes.");
       return;
     }
     const filteredNodes = new vis.DataSet();
@@ -729,12 +729,12 @@ function updateNodeList() {
   const nodeList = document.getElementById('node-list');
   if (!nodeList) return;
 
-  // Obtener los nodos visibles (ajusta según tu lógica)
+  // Get the visible nodes (adjust to your logic)
   const visibleNodes = network.body.nodes
     ? Object.values(network.body.nodes).map(n => nodes.get(n.id)).filter(n => n)
     : nodes.get();
 
-  // Generar el HTML con una función auxiliar y unir todo
+  // Build the HTML with a helper and join it
   nodeList.innerHTML = visibleNodes
     .sort((a, b) => {
       const aPriority = a.type === 'c2' ? 3 : a.highvalue ? 2 : 0;
@@ -745,16 +745,16 @@ function updateNodeList() {
     .join('');
 }
 
-// Función auxiliar para generar HTML de un nodo
+// Helper that renders one node as HTML
 function generateNodeHTML(node) {
-  // Valores por defecto para evitar errores
+  // Defaults to avoid errors
   const isSelected = node.id === selectedNode ? ' selected' : '';
   const image = node.image || '/static/box.png';
-  const label = node.label || 'Sin etiqueta';
-  const type = node.type || 'Desconocido';
+  const label = node.label || 'Unlabeled';
+  const type = node.type || 'Unknown';
   const borderColor = node.color?.border || '#666';
 
-  // Retornar el HTML bien formado
+  // Return well-formed HTML
   return `
     <div class="node-item${isSelected}" onclick="selectNodeFromList('${esc(node.id)}')">
       <div class="node-icon" style="background-image: url('${esc(image)}')"></div>
@@ -784,7 +784,7 @@ function generateNodeHTML(node) {
       const [_, ip, port] = node.id.match(/port-(.+)-(\d+)/) || [];
       if (ip && port) onPortClick(ip.replace(/-/g, '.'), parseInt(port));
     } else {
-      showModal(`Detalles del nodo: ${node.label}`, html);
+      showModal(`Node details: ${node.label}`, html);
     }
   }
 
@@ -793,7 +793,7 @@ function generateNodeHTML(node) {
     if (!breadcrumbNav) return;
 
     if (!selectedNode) {
-      breadcrumbNav.innerHTML = `<span class="breadcrumb-item" onclick="resetView()">Todos los nodos</span>`;
+      breadcrumbNav.innerHTML = `<span class="breadcrumb-item" onclick="resetView()">All nodes</span>`;
       return;
     }
 
@@ -802,7 +802,7 @@ function generateNodeHTML(node) {
     breadcrumbPath = breadcrumbPath.filter(p => nodes.get(p));
     if (!breadcrumbPath.includes(selectedNode)) breadcrumbPath.push(selectedNode);
     breadcrumbNav.innerHTML = `
-      <span class="breadcrumb-item" onclick="resetView()">Todos los nodos</span>
+      <span class="breadcrumb-item" onclick="resetView()">All nodes</span>
       ${breadcrumbPath.map(id => {
         const n = nodes.get(id);
         return n ? ` > <span class="breadcrumb-item" onclick="selectNodeFromList('${esc(id)}')">${esc(n.type)}: ${esc(n.label)}</span>` : '';
@@ -961,7 +961,7 @@ function generateNodeHTML(node) {
           const [_, ip, port] = node.id.match(/port-(.+)-(\d+)/) || [];
           if (ip && port) onPortClick(ip.replace(/-/g, '.'), parseInt(port));
         } else {
-          showModal(`Detalles del nodo: ${node.label}`, html);
+          showModal(`Node details: ${node.label}`, html);
         }
       }
     });
@@ -1125,7 +1125,7 @@ function generateNodeHTML(node) {
   }
   ::-webkit-scrollbar {
     width: 8px; /* Ancho de la barra de desplazamiento */
-    height: 8px; /* Alto de la barra de desplazamiento (para scroll horizontal) */
+    height: 8px; /* Scrollbar height (for horizontal scrolling) */
 }
 
 ::-webkit-scrollbar-thumb {

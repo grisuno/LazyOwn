@@ -59,6 +59,18 @@ class GoldenCase:
 MIGRATED_COMMANDS: list[MigratedCommand] = [
     MigratedCommand(addon="sshkey", origin_command="sshkey", mode=MODE_REPLACE),
     MigratedCommand(addon="sqli_headless", origin_command="sqli", mode=MODE_HEADLESS),
+    MigratedCommand(addon="lazypwn", origin_command="lazypwn", mode=MODE_REPLACE),
+    MigratedCommand(addon="mimikatzpy", origin_command="mimikatzpy", mode=MODE_REPLACE),
+    MigratedCommand(addon="scavenger", origin_command="scavenger", mode=MODE_REPLACE),
+    MigratedCommand(addon="follina", origin_command="follina", mode=MODE_REPLACE),
+    MigratedCommand(addon="create_session_json", origin_command="create_session_json", mode=MODE_REPLACE),
+    MigratedCommand(addon="ssh_headless", origin_command="ssh", mode=MODE_HEADLESS),
+    MigratedCommand(addon="nc_headless", origin_command="nc", mode=MODE_HEADLESS),
+    MigratedCommand(addon="nc_connect", origin_command="nc", mode=MODE_HEADLESS),
+    MigratedCommand(addon="chisel_headless", origin_command="chisel", mode=MODE_HEADLESS),
+    MigratedCommand(addon="chisel_client", origin_command="chisel", mode=MODE_HEADLESS),
+    MigratedCommand(addon="ligolo_proxy_headless", origin_command="ligolo", mode=MODE_HEADLESS),
+    MigratedCommand(addon="ligolo_agent_headless", origin_command="ligolo", mode=MODE_HEADLESS),
 ]
 
 GOLDEN_CASES: list[GoldenCase] = [
@@ -67,6 +79,41 @@ GOLDEN_CASES: list[GoldenCase] = [
         params={},
         cli_args={},
         expected="ssh-keygen -t rsa -b 4096 -f sessions/id_rsa -N ''",
+    ),
+    GoldenCase(addon="lazypwn", params={}, cli_args={}, expected="python3 modules/legacy/lazypwn.py"),
+    GoldenCase(addon="mimikatzpy", params={}, cli_args={}, expected="python3 modules/mimikatz.py"),
+    GoldenCase(addon="scavenger", params={}, cli_args={}, expected="python3 modules/scavenger.py"),
+    GoldenCase(addon="follina", params={}, cli_args={}, expected="python3 modules/follina.py"),
+    GoldenCase(addon="create_session_json", params={}, cli_args={}, expected="python3 modules/session_state.py"),
+    GoldenCase(
+        addon="ssh_headless",
+        params={"rhost": "10.0.0.5", "user": "root", "port": "22"},
+        cli_args={},
+        expected=(
+            "ssh -o HostKeyAlgorithms=+ssh-rsa,ssh-dss -o PubkeyAcceptedAlgorithms=+ssh-rsa,ssh-dss "
+            "-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null root@10.0.0.5 -p 22"
+        ),
+    ),
+    GoldenCase(addon="nc_headless", params={"lport": "4444"}, cli_args={}, expected="nc -lvnp 4444"),
+    GoldenCase(
+        addon="nc_connect",
+        params={"rhost": "10.0.0.5", "rport": "445"},
+        cli_args={},
+        expected="nc -vn 10.0.0.5 445",
+    ),
+    GoldenCase(addon="chisel_headless", params={"lport": "1080"}, cli_args={}, expected="chisel server -p 1080 --socks5"),
+    GoldenCase(
+        addon="chisel_client",
+        params={"lhost": "10.0.0.1", "lport": "1080"},
+        cli_args={},
+        expected="chisel client 10.0.0.1:1080 socks",
+    ),
+    GoldenCase(addon="ligolo_proxy_headless", params={}, cli_args={}, expected="ligolo-proxy -selfcert"),
+    GoldenCase(
+        addon="ligolo_agent_headless",
+        params={"lhost": "10.0.0.1"},
+        cli_args={},
+        expected="ligolo-agent -connect 10.0.0.1:11601 -ignore-cert",
     ),
     GoldenCase(
         addon="sqli_headless",
@@ -152,3 +199,57 @@ def test_migration_mode_invariant(migrated: MigratedCommand) -> None:
         )
     else:
         raise AssertionError(f"unknown migration mode: {migrated.mode}")
+
+
+AUDIT_MODULE_PATH = REPO_ROOT / "scripts" / "addon_migration_audit.py"
+
+SAMPLE_LOSSLESS = """
+class DemoCommandSet:
+    def do_single(self, line):
+        self.cmd("tool --target 10.0.0.1")
+
+    def do_two_runners(self, line):
+        self.cmd("first")
+        self.cmd("second")
+
+    def do_with_guard(self, line):
+        rhost = self.params["rhost"]
+        if check_rhost(rhost):
+            self.cmd(f"tool {rhost}")
+
+    def do_with_print(self, line):
+        print_msg("starting")
+        self.cmd("tool")
+
+    def do_uses_line(self, line):
+        self.cmd(f"tool {line}")
+"""
+
+
+def _load_audit_module():
+    """Import ``scripts/addon_migration_audit.py`` as a module for contract tests."""
+    import importlib.util
+    import sys
+
+    name = "addon_migration_audit"
+    if name in sys.modules:
+        return sys.modules[name]
+    spec = importlib.util.spec_from_file_location(name, AUDIT_MODULE_PATH)
+    assert spec and spec.loader, f"cannot load {AUDIT_MODULE_PATH}"
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_audit_lossless_requires_a_single_bare_shellout(tmp_path: Path) -> None:
+    """Given commands with guards, branches, prints, extra runners or raw line use,
+    When the migration audit classifies them,
+    Then only the one-statement single shell-out is marked lossless."""
+    audit = _load_audit_module()
+    source = tmp_path / "demo.py"
+    source.write_text(SAMPLE_LOSSLESS, encoding="utf-8")
+    records = {record.command: record for record in audit.audit_module(source, {})}
+    assert records["single"].lossless_replace is True
+    for command in ("two_runners", "with_guard", "with_print", "uses_line"):
+        assert records[command].lossless_replace is False, command

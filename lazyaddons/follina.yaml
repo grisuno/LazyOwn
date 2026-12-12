@@ -1,0 +1,22 @@
+name: follina
+description: |
+  Windows MSDT exploit helper: runs the follina Python module that builds
+  the Follina (CVE-2022-30190) payload and document.
+
+  Operator flow: run `follina`. It is equivalent to
+  `python3 modules/follina.py` and takes no arguments.
+
+  Requirements: python3 and modules/follina.py (the module must exist in
+  the deployment).
+author: LazyOwn RedTeam
+version: '1.0'
+enabled: true
+update: false
+os: windows
+trigger: []
+params: []
+tool:
+  name: follina
+  execute_command: python3 modules/follina.py
+category: 04. Post-Exploitation
+module_type: exploit

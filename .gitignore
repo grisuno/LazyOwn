@@ -27,6 +27,7 @@ pwntools/
 __pycache__/
 build/
 .git/
+.claude/
 modules/env
 include/
 report

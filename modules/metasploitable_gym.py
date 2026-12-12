@@ -99,9 +99,10 @@ def validate_matrix(path: Path | str = INDEX_PATH) -> list[str]:
         return ["vulnerabilities must be a non-empty list"]
     try:
         from modules.atomic_exploit_bridge import load_all as load_exploits
-        from modules.chain_registry import get as get_chain
+        from modules.chain_registry import load_all as load_chains
 
         exploits = load_exploits(EXPLOITS_DIR)
+        chains = load_chains(CHAINS_DIR)
     except Exception as exc:
         return [f"catalogue unavailable: {exc}"]
     seen: set[str] = set()
@@ -124,7 +125,7 @@ def validate_matrix(path: Path | str = INDEX_PATH) -> list[str]:
         if exploit_id and exploit_id not in exploits:
             errors.append(f"{vuln_id}: exploit {exploit_id!r} not loaded")
         if chain_id:
-            chain = get_chain(chain_id, CHAINS_DIR)
+            chain = chains.get(chain_id)
             if chain is None:
                 errors.append(f"{vuln_id}: chain {chain_id!r} not loaded")
             else:

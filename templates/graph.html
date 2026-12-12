@@ -226,10 +226,12 @@ network.on("stabilizationProgress", function(params) {
     var widthFactor = params.iterations/params.total;
     var width = Math.max(minWidth,maxWidth * widthFactor);
     document.getElementById('bar').style.width = width + 'px';
-    document.getElementById('text').innerHTML = Math.round(widthFactor*100) + '%';
+    var textEl = document.getElementById('text');
+    if (textEl) textEl.innerHTML = Math.round(widthFactor*100) + '%';
 });
 network.once("stabilizationIterationsDone", function() {
-    document.getElementById('text').innerHTML = '100%';
+    var textDone = document.getElementById('text');
+    if (textDone) textDone.innerHTML = '100%';
     document.getElementById('bar').style.width = '496px';
     document.getElementById('loadingBar').style.opacity = 0;
     // really clean the dom element
@@ -248,7 +250,7 @@ drawGraph();
     network.on("selectNode", function(params) {
         if (params.nodes.length > 0) {
             var selectedNodeId = params.nodes[0];
-            console.log("Nodo seleccionado: " + selectedNodeId);
+            console.log("Selected node: " + selectedNodeId);
             navigator.clipboard.writeText(selectedNodeId);
         }
     });

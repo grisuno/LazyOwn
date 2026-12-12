@@ -130,7 +130,7 @@ def test_unauthenticated_request_redirects(sessions, monkeypatch):
     app.config.update(TESTING=True, SESSIONS_DIR=str(sessions))
     app.register_blueprint(campaign_bp)
 
-    @app.route("/login")
+    @app.route("/login", endpoint="auth.login")
     def login():
         return "login"
 

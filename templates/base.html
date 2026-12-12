@@ -63,20 +63,20 @@
                             </ul>
                         </li>
                         <li class="nav-item">
-                            <a class="nav-link" onclick="window.location.href = '{{ url_for('profile') }}';">Profile</a>
+                            <a class="nav-link" onclick="window.location.href = '{{ url_for('auth.profile') }}';">Profile</a>
                         </li>
                         <li class="nav-item">
                             <a class="nav-link" onclick="window.location.href = '{{ url_for('banners') }}';">Target</a>
                         </li>
                         <li class="nav-item">
-                            <a class="nav-link" onclick="window.location.href = '{{ url_for('logout') }}';">Logout</a>
+                            <a class="nav-link" onclick="window.location.href = '{{ url_for('auth.logout') }}';">Logout</a>
                         </li>
                     {% else %}
                         <li class="nav-item">
-                            <a class="nav-link" onclick="window.location.href = '{{ url_for('login') }}';">Login</a>
+                            <a class="nav-link" onclick="window.location.href = '{{ url_for('auth.login') }}';">Login</a>
                         </li>
                         <li class="nav-item">
-                            <a class="nav-link" onclick="window.location.href = '{{ url_for('register') }}';">Register</a>
+                            <a class="nav-link" onclick="window.location.href = '{{ url_for('auth.register') }}';">Register</a>
                         </li>
                     {% endif %}
                 </ul>

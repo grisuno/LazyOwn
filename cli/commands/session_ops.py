@@ -1742,3 +1742,95 @@ class SessionOpsCommandSet(LazyOwnCommandSet):
             self.display_toastr(f"Shellcode successfully generated: {output_file}", type="info")
         else:
             self.display_toastr("Failed to generate shellcode. Check msfvenom output.", type="error")
+
+    @cmd2.with_category("Event Bus")
+    def do_event_log(self, line: str) -> None:
+        """Show recent EventBus events. Usage: event_log [N] [category]"""
+        args = line.strip().split()
+        n = 20
+        category = None
+        for a in args:
+            if a.isdigit():
+                n = int(a)
+            else:
+                category = a
+        try:
+            from modules.event_bus import EventCategory, get_event_bus
+
+            bus = get_event_bus()
+            if category:
+                events = bus.history(n, EventCategory(category))
+            else:
+                events = bus.history(n)
+            print_msg(f"{'=' * 70}")
+            print_msg(f"  EventBus Log (last {len(events)})")
+            print_msg(f"{'=' * 70}")
+            for ev in events:
+                ts = ev.ts if hasattr(ev, "ts") else ""
+                ts_str = time.strftime("%H:%M:%S", time.localtime(ts)) if ts else ""
+                print_msg(f"  [{ts_str}] [{ev.category.value}] {ev.event_type} from {ev.source} target={ev.target}")
+            print_msg(f"{'=' * 70}")
+        except Exception as e:
+            print_error(f"event_log failed: {e}")
+
+    @cmd2.with_category("State Manager")
+    def do_state_snapshot(self, line: str) -> None:
+        """Show unified StateManager snapshot (DB + JSON caches)."""
+        try:
+            from modules.state_manager import get_state_manager
+
+            sm = get_state_manager()
+            snap = sm.session_snapshot()
+            print_msg(f"{'=' * 60}")
+            print_msg("  Campaign Snapshot")
+            print_msg(f"{'=' * 60}")
+            print_msg(f"  Phase:  {snap.phase}")
+            print_msg(f"  Target: {snap.active_target}")
+            print_msg(f"  LHOST:  {snap.lhost}")
+            print_msg(f"  Domain: {snap.domain}")
+            print_msg(
+                f"  Hosts:  {snap.total_hosts} | Services: {snap.total_services} | Vulns: {snap.total_vulns} | Creds: {snap.total_creds}"
+            )
+            print_msg(f"  Pending objectives: {snap.pending_objectives}")
+            if snap.hosts:
+                print_msg("  --- Hosts ---")
+                for h in snap.hosts:
+                    print_msg(
+                        f"    {h.address} [{h.state}] {h.hostname} ({h.os}) svc={h.services_count} creds={h.creds_count} vulns={h.vulns_count}"
+                    )
+            if snap.credentials:
+                print_msg(f"  --- Credentials ({len(snap.credentials)}) ---")
+                for c in snap.credentials[:10]:
+                    print_msg(
+                        f"    {c.get('username', '')}@{c.get('host', '')} [{c.get('type', '')}] via {c.get('origin', '')}"
+                    )
+            if snap.vulnerabilities:
+                print_msg(f"  --- Vulnerabilities ({len(snap.vulnerabilities)}) ---")
+                for v in snap.vulnerabilities[:10]:
+                    print_msg(f"    {v.get('name', '')} [{v.get('severity', '')}] on {v.get('host', '')}")
+            print_msg(f"{'=' * 60}")
+        except Exception as e:
+            print_error(f"state_snapshot failed: {e}")
+
+    @cmd2.with_category("Unified Bridge")
+    def do_route(self, line: str) -> None:
+        """Route a natural-language prompt to a LazyOwn tool. Usage: route <prompt>"""
+        if not line.strip():
+            print_warn("Usage: route <natural language prompt>")
+            return
+        try:
+            from modules.unified_bridge import UnifiedBridge
+
+            bridge = UnifiedBridge.get()
+            result = bridge.route(line.strip())
+            print_msg(f"{'=' * 50}")
+            print_msg(f"  Prompt:     {result.prompt}")
+            print_msg(f"  Tool:       {result.tool}")
+            print_msg(f"  Command:    {result.command}")
+            print_msg(f"  Backend:    {result.backend}")
+            print_msg(f"  Confidence: {result.confidence:.2f}")
+            print_msg(f"  Phase:      {result.phase}")
+            print_msg(f"  Error:      {result.error}")
+            print_msg(f"{'=' * 50}")
+        except Exception as e:
+            print_error(f"route failed: {e}")

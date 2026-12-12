@@ -211,7 +211,7 @@ def create_app() -> Flask:
     app.config["LAZYOWN_SOCKETIO"] = socketio
 
     login_manager = LoginManager(app)
-    login_manager.login_view = "login"
+    login_manager.login_view = "auth.login"
 
     @login_manager.user_loader
     def _factory_load_user(user_id):
@@ -240,7 +240,14 @@ def create_app() -> Flask:
 
     short_urls_ext.configure("sessions/phishing")
 
-    register_blueprints(app, limiter=limiter)
+    register_blueprints(
+        app,
+        limiter=limiter,
+        auth_limits={
+            "login": str(payload.get("c2_login_limit", "10 per minute") or "10 per minute"),
+            "register": str(payload.get("c2_register_limit", "5 per minute") or "5 per minute"),
+        },
+    )
     app.register_blueprint(orchestrator_bp)
     app.register_blueprint(api_v1_bp, url_prefix="/api/v1")
     apply_masquerade(app)

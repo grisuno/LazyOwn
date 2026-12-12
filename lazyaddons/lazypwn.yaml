@@ -1,0 +1,22 @@
+name: lazypwn
+description: |
+  Linux privilege escalation helper: runs the legacy lazypwn module that
+  finds SUID/capability/executable binaries and prepares an attack against
+  a chosen target.
+
+  Operator flow: run `lazypwn`. It is equivalent to
+  `python3 modules/legacy/lazypwn.py` and takes no arguments.
+
+  Requirements: python3 and modules/legacy/lazypwn.py (shipped with LazyOwn).
+author: LazyOwn RedTeam
+version: '1.0'
+enabled: true
+update: false
+os: linux
+trigger: []
+params: []
+tool:
+  name: lazypwn
+  execute_command: python3 modules/legacy/lazypwn.py
+category: 03. Exploitation
+module_type: exploit

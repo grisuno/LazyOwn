@@ -19,7 +19,7 @@ from flask_login import current_user
 
 def require_operator_session(
     blueprint: Blueprint,
-    login_endpoint: str = "login",
+    login_endpoint: str = "auth.login",
 ) -> None:
     """Register a ``before_request`` guard on a blueprint.
 

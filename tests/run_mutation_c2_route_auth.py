@@ -16,12 +16,12 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 MUTATIONS = {
     "graph_unprotected": {
-        "old": "@app.route('/graph')\n@requires_auth_or_session\n",
-        "new": "@app.route('/graph')\n",
+        "old": '@app.route("/graph")\n@requires_auth_or_session\n',
+        "new": '@app.route("/graph")\n',
     },
     "config_json_unprotected": {
-        "old": "@app.route('/config.json')\n@requires_auth_or_session\n",
-        "new": "@app.route('/config.json')\n",
+        "old": '@app.route("/config.json")\n@requires_auth_or_session\n',
+        "new": '@app.route("/config.json")\n',
     },
 }
 

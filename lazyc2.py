@@ -222,6 +222,15 @@ _security_config = build_default_config(_payload_snapshot)
 _output_sanitizer = OutputSanitizer(_security_config)
 
 
+from lazyc2.extensions.text_utils import clean_json  # noqa: E402,F401 (shared helper)
+from lazyc2.extensions.users import get_karma_name, is_insecure_credential  # noqa: E402,F401
+from lazyc2.models import User  # noqa: E402,F401 (shared model)
+from lazyc2.extensions.yaml_loader import (  # noqa: E402,F401 (shared helper)
+    SAFE_YAML_NAME_RE as _SAFE_YAML_NAME_RE,
+)
+from lazyc2.extensions.yaml_loader import load_yaml_safely  # noqa: E402,F401
+from lazyc2.extensions.yaml_loader import resolve_within as _resolve_within  # noqa: E402,F401
+
 def _env_tag() -> str:
     """Return the runtime environment tag from ``payload.json``.
 
@@ -234,16 +243,6 @@ def _env_tag() -> str:
     return str(raw or "DEV").upper()
 
 
-def is_insecure_credential(user: str, pwd: str) -> bool:
-    """Check for weak or default credentials"""
-    weak_users = {"LazyOwn", "admin", "root", "user", ""}
-    weak_passes = {"LazyOwn", "password", "123456", "admin", ""}
-
-    if user in weak_users or pwd in weak_passes:
-        return True
-    if len(pwd) < 12:
-        return True
-    return False
 
 
 _cors_policy = CorsPolicy(
@@ -646,112 +645,12 @@ def clean_expired_tokens():
     conn.close()
 
 
-def clean_json(text):
-    """Extract only the JSON content between ```json and ```, discarding everything else."""
-    match = re.search(r"```json\n(.*?)\n```", text, re.DOTALL)
-    if match:
-        return match.group(1).strip()
-    return ""
 
 
-_SAFE_YAML_NAME_RE = re.compile(r"^[a-zA-Z0-9_\-]+\.(yml|yaml)$")
 
 
-def _resolve_within(allowed_base, name):
-    """Resolve ``name`` strictly within ``allowed_base``.
-
-    Returns the absolute, real path only if it lives under ``allowed_base``.
-    Returns ``None`` for any traversal attempt or symlink escape. The
-    realpath normalisation plus the ``startswith`` containment guard is
-    the shape CodeQL recognises as a path sanitiser.
-    """
-    base_real = os.path.realpath(allowed_base)
-    candidate = os.path.realpath(os.path.join(base_real, name))
-    if not candidate.startswith(base_real + os.sep):
-        return None
-    return candidate
 
 
-def load_yaml_safely(file_path):
-    """Load a YAML file safely with error handling and default values."""
-    try:
-        if not file_path or not isinstance(file_path, str):
-            logger.error("Invalid file_path: must be a non-empty string")
-            return None
-
-        ALLOWED_BASE_DIRS = [
-            os.path.realpath("./templates"),
-            os.path.realpath("./sessions"),
-            os.path.realpath("./config"),
-        ]
-
-        raw_name = os.path.basename(file_path.strip())
-        user_filename = secure_filename(raw_name)
-        if not user_filename or not _SAFE_YAML_NAME_RE.match(user_filename):
-            logger.error("Invalid YAML filename")
-            return None
-
-        clean_path = None
-        for base_dir in ALLOWED_BASE_DIRS:
-            candidate = _resolve_within(base_dir, user_filename)
-            if candidate and os.path.isfile(candidate):
-                clean_path = candidate
-                break
-
-        if clean_path is None:
-            for base_dir in ALLOWED_BASE_DIRS:
-                base_real = os.path.realpath(base_dir)
-                for root, _dirs, files in os.walk(base_real):
-                    if user_filename in files:
-                        candidate = os.path.realpath(os.path.join(root, user_filename))
-                        try:
-                            if os.path.commonpath([base_real, candidate]) != base_real:
-                                continue
-                        except ValueError:
-                            continue
-                        if os.path.isfile(candidate):
-                            clean_path = candidate
-                            break
-                if clean_path:
-                    break
-
-        if clean_path is None:
-            logger.error("YAML file not found in allowed directories")
-            return None
-
-        file_size = os.path.getsize(clean_path)
-        if file_size > 10 * 1024 * 1024:
-            logger.error("YAML file too large")
-            return None
-
-        if not os.access(clean_path, os.R_OK):
-            logger.error("No read permission for YAML file")
-            return None
-
-        with open(clean_path, "r", encoding="utf-8") as f:
-            data = yaml.safe_load(f)
-
-            if data is None:
-                logger.warning("Empty YAML file loaded")
-                data = {}
-
-            if not isinstance(data, dict):
-                logger.error("YAML file must contain a dictionary")
-                return None
-
-            data.setdefault("beacon_url", "")
-            data.setdefault("created_at", datetime.now(timezone.utc).isoformat())
-            return data
-
-    except yaml.YAMLError:
-        logger.exception("Invalid YAML content")
-        return None
-    except FileNotFoundError:
-        logger.error("YAML file not found")
-        return None
-    except Exception:
-        logger.exception("Error loading YAML")
-        return None
 
 
 class Handler(FileSystemEventHandler):
@@ -781,21 +680,6 @@ class Handler(FileSystemEventHandler):
                 logger.info("Error watchdog")
 
 
-def get_karma_name(elo):
-    if elo < 1000:
-        return "Noob"
-    elif elo < 2000:
-        return "Rookie"
-    elif elo < 3000:
-        return "Skidy"
-    elif elo < 4000:
-        return "Hacker"
-    elif elo < 5000:
-        return "Pro"
-    elif elo < 6000:
-        return "Elite"
-    else:
-        return "Godlike"
 
 
 def fromjson(value):
@@ -1077,6 +961,34 @@ def to_serializable(obj):
     if isinstance(obj, (list, dict, str, int, float, bool, type(None))):
         return obj
     return str(obj)
+
+
+def _normalize_credential_keys(session_data):
+    """Mirror legacy Spanish credential keys onto their English names.
+
+    Session JSON written by older tooling stores ``usuario`` and
+    ``contraseña``. Templates and reports read ``user``/``password``, so
+    the English keys are filled in without touching the originals.
+
+    Args:
+        session_data: Session mapping loaded from disk.
+
+    Returns:
+        The same mapping, normalized in place.
+    """
+    if not isinstance(session_data, dict):
+        return session_data
+    credentials = session_data.get("credentials")
+    if not isinstance(credentials, list):
+        return session_data
+    for credential in credentials:
+        if not isinstance(credential, dict):
+            continue
+        if "password" not in credential and "contraseña" in credential:
+            credential["password"] = credential["contraseña"]
+        if "user" not in credential and "usuario" in credential:
+            credential["user"] = credential["usuario"]
+    return session_data
 
 
 def make_serializable(data):
@@ -2195,6 +2107,18 @@ _TOKEN_EXEMPT_ENDPOINTS = {
 }
 
 
+def _short_endpoint(endpoint: str | None) -> str:
+    """Return the endpoint name without its blueprint prefix.
+
+    Args:
+        endpoint: Flask endpoint such as ``auth.login``.
+
+    Returns:
+        The trailing name (``login``), or an empty string.
+    """
+    return str(endpoint or "").split(".")[-1]
+
+
 def _token_gate_exempt() -> bool:
     """Whether the current request bypasses the session-token gate.
 
@@ -2217,7 +2141,7 @@ def _token_gate_exempt() -> bool:
         prefixes.append(malleable)
     if any(path.startswith(prefix) for prefix in prefixes):
         return True
-    return request.endpoint in _TOKEN_EXEMPT_ENDPOINTS
+    return _short_endpoint(request.endpoint) in _TOKEN_EXEMPT_ENDPOINTS
 
 
 if _token_gate is not None:
@@ -2302,7 +2226,7 @@ def _enforce_password_rotation():
     rotation form until they set a strong password."""
     if not current_user.is_authenticated:
         return None
-    if request.endpoint in _PASSWORD_CHANGE_EXEMPT_ENDPOINTS:
+    if _short_endpoint(request.endpoint) in _PASSWORD_CHANGE_EXEMPT_ENDPOINTS:
         return None
     flagged = False
     if _RBAC_AVAILABLE:
@@ -2315,7 +2239,7 @@ def _enforce_password_rotation():
         )
         flagged = bool(user_data and user_data.get("must_change_password"))
     if flagged:
-        return redirect(url_for("change_password"))
+        return redirect(url_for("auth.change_password"))
     return None
 
 
@@ -2361,7 +2285,7 @@ def _enforce_mfa_verified():
         return None
     if _mfa_challenge_pending():
         session["mfa_pending_route"] = request.path
-        return redirect(url_for("mfa_verify"))
+        return redirect(url_for("auth.mfa_verify"))
     return None
 
 
@@ -2615,7 +2539,7 @@ listener_manager = ListenerManager(
 )
 app.config["listener_manager"] = listener_manager
 login_manager = LoginManager(app)
-login_manager.login_view = "login"
+login_manager.login_view = "auth.login"
 USER_DATA_PATH = "users.json"
 ENV = _env_tag()
 
@@ -3005,17 +2929,6 @@ if _RUN_MAIN:
         sys.exit(1)
 
 
-class User(UserMixin):
-    def __init__(self, user_data):
-        self.id = user_data["id"]
-        self.username = user_data["username"]
-        self.password_hash = user_data["password_hash"]
-        self.elo = user_data.get("elo", 0)
-        self.role = user_data.get("role", ROLE_DEFAULT if _RBAC_AVAILABLE else "operator")
-        self.mfa_enabled = user_data.get("mfa_enabled", False)
-        self.mfa_secret = user_data.get("mfa_secret", "")
-        self.recovery_codes = user_data.get("recovery_codes", [])
-        self.tenant_id = user_data.get("tenant_id", "default")
 
 
 def _get_rbac_user_obj(flask_user):
@@ -3100,7 +3013,7 @@ def index():
         else:
             if config.enable_c2_debug:
                 logger.info("Unautenticated.")
-            return redirect(url_for("login"))
+            return redirect(url_for("auth.login"))
     path = os.getcwd()
     user_agent = request.headers.get("User-Agent")
     host = request.headers.get("Host")
@@ -3157,6 +3070,7 @@ def index():
     if isinstance(session_data, list):
         session_data = session_data[0] if session_data else {}
 
+    _normalize_credential_keys(session_data)
     session_data["params"] = make_serializable(session_data.get("params", {}))
     session_data["params"]["api_key"] = "Hidden conntent"
     connected_clients_list = list(connected_clients)
@@ -4245,6 +4159,7 @@ def _api_data_inner():
     if isinstance(session_data, list):
         session_data = session_data[0] if session_data else {}
 
+    _normalize_credential_keys(session_data)
     session_data["params"] = make_serializable(session_data.get("params", {}))
     session_data["params"]["api_key"] = "Hidden conntent"
     connected_clients_list = list(connected_clients)
@@ -5469,7 +5384,7 @@ def get_events():
     else:
         if config.enable_c2_debug:
             logger.info("Unautenticated.")
-        return redirect(url_for("login"))
+        return redirect(url_for("auth.login"))
     global events
     event_config = load_event_config()
     response = {"events": events}
@@ -5642,497 +5557,34 @@ def delete_tool(toolname):
     return redirect(url_for("list_tools"))
 
 
-@app.route("/register", methods=["GET", "POST"])
-@limiter.limit(getattr(config, "c2_register_limit", "5 per minute"))
-def register():
-    response = decoy()
-    if response:
-        return response
-    if not bool(getattr(config, "c2_open_registration", False)):
-        flash("Registration is disabled on this server.", "error")
-        return redirect(url_for("login"))
-    if request.method == "POST":
-        username = request.form.get("username", "").strip()
-        password = request.form.get("password", "").strip()
-
-        if not username or not password:
-            flash("Username and password are mandatory.", "error")
-            return redirect(url_for("register"))
-
-        if len(password) < 12:
-            flash("Password must be at least 12 chars.", "error")
-            return redirect(url_for("register"))
-
-        if _RBAC_AVAILABLE:
-            store = get_rbac_store()
-            if store.find_by_username(username):
-                flash("Username already exists.", "error")
-                return redirect(url_for("register"))
-            role = ROLE_DEFAULT
-            store.create_user(
-                username=username,
-                password_hash=generate_password_hash(password),
-                role=role,
-            )
-            flash("Registration successful. Please login.", "success")
-            return redirect(url_for("login"))
-
-        users = load_users()
-        if any(user["username"] == username for user in users):
-            flash("Username already exists.", "error")
-            return redirect(url_for("register"))
-
-        new_user = {
-            "id": len(users) + 1,
-            "username": username,
-            "password_hash": generate_password_hash(password),
-            "elo": 0,
-            "role": ROLE_DEFAULT,
-            "mfa_enabled": False,
-            "mfa_secret": "",
-            "recovery_codes": [],
-            "tenant_id": "default",
-        }
-        users.append(new_user)
-        save_users(users)
-        flash("Registration successful. Please login.", "success")
-        return redirect(url_for("login"))
-
-    return render_template("register.html")
-
-
-@app.route("/login", methods=["GET", "POST"])
-@limiter.limit(getattr(config, "c2_login_limit", "10 per minute") or "10 per minute", methods=["POST"])
-def login():
-    response = decoy()
-    if response:
-        return response
-    if request.method == "POST":
-        username = request.form.get("username", "").strip()
-        password = request.form.get("password", "").strip()
-
-        if _RBAC_AVAILABLE:
-            store = get_rbac_store()
-            rbac_user = store.find_by_username(username)
-            if rbac_user and check_password_hash(rbac_user.password_hash, password):
-                user = User(rbac_user.to_dict())
-                if rbac_user.mfa_enabled:
-                    logout_user()
-                    session.clear()
-                    session["mfa_pending_user_id"] = user.id
-                    session["mfa_user_id"] = user.id
-                    session["mfa_verified"] = False
-                    return redirect(url_for("mfa_verify"))
-                login_user(user)
-                session.pop("mfa_pending_user_id", None)
-                session.pop("mfa_user_id", None)
-                session["mfa_verified"] = True
-                if rbac_user.must_change_password:
-                    flash("You must change your one-time password before continuing.", "warning")
-                    return redirect(url_for("change_password"))
-                flash("Welcome to LazyOwn.", "success")
-                return _set_session_token_cookie(redirect(url_for("profile")))
-            else:
-                flash("Invalid login credentials.", "error")
-                return render_template("login.html")
-
-        users = load_users()
-        user_data = next((user for user in users if user["username"] == username), None)
-
-        if user_data and check_password_hash(user_data["password_hash"], password):
-            user = User(user_data)
-            login_user(user)
-            if user_data.get("must_change_password"):
-                flash("You must change your one-time password before continuing.", "warning")
-                return redirect(url_for("change_password"))
-            flash("Welcome to LazyOwn.", "success")
-            return _set_session_token_cookie(redirect(url_for("profile")))
-        else:
-            flash("Invalid login credentials.", "error")
-
-    return render_template("login.html")
-
-
-@app.route("/mfa/setup", methods=["GET", "POST"])
-@login_required
-def mfa_setup():
-    if not _RBAC_AVAILABLE:
-        flash("RBAC module not available.", "error")
-        return redirect(url_for("profile"))
-    response = decoy()
-    if response:
-        return response
-    store = get_rbac_store()
-    rbac_user = _get_rbac_user_obj(current_user)
-    if not rbac_user:
-        flash("User not found.", "error")
-        return redirect(url_for("login"))
-
-    if request.method == "POST":
-        action = request.form.get("action", "")
-        if action == "enable":
-            updated = store.enable_mfa(rbac_user.id)
-            if updated:
-                session["mfa_setup_secret"] = updated.mfa_secret
-                session["mfa_setup_username"] = updated.username
-                flash("MFA enabled. Scan the QR code with your authenticator app.", "success")
-                return redirect(url_for("mfa_setup"))
-            flash("Failed to enable MFA.", "error")
-        elif action == "disable":
-            token = request.form.get("mfa_code", "").strip()
-            if rbac_user and rbac_user.verify_totp(token):
-                store.disable_mfa(rbac_user.id)
-                session.pop("mfa_setup_secret", None)
-                flash("MFA disabled.", "success")
-                return redirect(url_for("profile"))
-            else:
-                flash("Invalid TOTP code. MFA not disabled.", "error")
-        elif action == "disable_recovery":
-            code = request.form.get("mfa_code", "").strip()
-            if rbac_user and rbac_user.verify_recovery_code(code):
-                store.consume_recovery_code(rbac_user.id, code)
-                store.disable_mfa(rbac_user.id)
-                session.pop("mfa_setup_secret", None)
-                flash("MFA disabled via recovery code. That recovery code has been consumed.", "success")
-                return redirect(url_for("profile"))
-            else:
-                flash("Invalid recovery code.", "error")
-        elif action == "verify_setup":
-            token = request.form.get("mfa_code", "").strip()
-            secret = session.get("mfa_setup_secret", "")
-            if secret and pyotp.TOTP(secret).verify(token, valid_window=1):
-                session.pop("mfa_setup_secret", None)
-                flash("MFA setup verified successfully!", "success")
-                return redirect(url_for("profile"))
-            else:
-                flash("Invalid TOTP code. Please try again.", "error")
-
-    secret = session.get("mfa_setup_secret", "") or rbac_user.mfa_secret
-    recovery_codes = rbac_user.recovery_codes if rbac_user.recovery_codes else []
-
-    qr_url = ""
-    if secret:
-        try:
-            qr_url = generate_mfa_qr_url(secret, rbac_user.username)
-        except Exception:
-            pass
-
-    return render_template(
-        "mfa_setup.html",
-        user=current_user,
-        mfa_enabled=rbac_user.mfa_enabled,
-        mfa_secret=secret,
-        qr_url=qr_url,
-        recovery_codes=recovery_codes,
-    )
-
-
-@app.route("/mfa/qr/<username>")
-@login_required
-def mfa_qr(username):
-    """Serve a locally-generated QR code SVG for MFA setup.
-
-    Zero external API calls. The QR code is generated server-side using
-    pure Python (no external dependencies beyond pyotp). Works offline.
-    """
-    try:
-        from modules.lazy_rbac import RBACStore, generate_qr_svg
-
-        store = get_rbac_store() if _RBAC_AVAILABLE else RBACStore(USER_DATA_PATH)
-        user = store.find_by_username(username)
-        if not user or not user.mfa_secret:
-            return Response("User or MFA secret not found", status=404)
-        uri = pyotp.totp.TOTP(user.mfa_secret).provisioning_uri(name=user.username, issuer_name=MFA_ISSUER)
-        svg = generate_qr_svg(uri)
-        return Response(svg, mimetype="image/svg+xml")
-    except Exception as e:
-        logger.error("QR generation failed: %s", e)
-        return Response("QR generation failed", status=500)
-
-
-@app.route("/mfa/verify", methods=["GET", "POST"])
-def mfa_verify():
-    if not _RBAC_AVAILABLE:
-        return redirect(url_for("login"))
-    response = decoy()
-    if response:
-        return response
-
-    user_id = session.get("mfa_pending_user_id", session.get("mfa_user_id"))
-    if not user_id:
-        return redirect(url_for("login"))
-
-    store = get_rbac_store()
-    rbac_user = store.find_by_id(int(user_id))
-    if not rbac_user:
-        session.pop("mfa_pending_user_id", None)
-        session.pop("mfa_user_id", None)
-        flash("Session expired. Please login again.", "error")
-        return redirect(url_for("login"))
-
-    def _complete_mfa_login():
-        logout_user()
-        login_user(User(rbac_user.to_dict()))
-        session["mfa_verified"] = True
-        session.pop("mfa_pending_user_id", None)
-        session.pop("mfa_user_id", None)
-        return _set_session_token_cookie(make_response(session.pop("mfa_pending_route", url_for("profile"))))
-
-    if request.method == "POST":
-        code = request.form.get("mfa_code", "").strip()
-        use_recovery = request.form.get("use_recovery") == "1"
-
-        if use_recovery:
-            if rbac_user.verify_recovery_code(code):
-                store.consume_recovery_code(rbac_user.id, code)
-                pending = _complete_mfa_login()
-                flash("Authenticated via recovery code. Generate new codes in MFA settings.", "success")
-                return redirect(pending)
-            else:
-                flash("Invalid recovery code.", "error")
-        else:
-            if rbac_user.verify_totp(code):
-                pending = _complete_mfa_login()
-                flash("MFA verified successfully.", "success")
-                return redirect(pending)
-            else:
-                flash("Invalid TOTP code.", "error")
-
-    return render_template("mfa_verify.html", has_recovery=bool(rbac_user.recovery_codes))
-
-
-@app.route("/admin/users", methods=["GET"])
-@login_required
-@require_role(Role.ADMIN.value)
-def admin_users():
-    if not _RBAC_AVAILABLE:
-        flash("RBAC module not available.", "error")
-        return redirect(url_for("profile"))
-    response = decoy()
-    if response:
-        return response
-    store = get_rbac_store()
-    users_list = store.load_all()
-    return render_template("admin_users.html", users=users_list, roles=Role, current_user=current_user)
-
-
-@app.route("/admin/users/<int:user_id>/role", methods=["POST"])
-@login_required
-@require_role(Role.ADMIN.value)
-def admin_set_role(user_id):
-    if not _RBAC_AVAILABLE:
-        return jsonify({"error": "RBAC not available"}), 500
-    new_role = request.form.get("role", "").strip()
-    if new_role not in Role.valid_roles():
-        flash("Invalid role.", "error")
-        return redirect(url_for("admin_users"))
-
-    store = get_rbac_store()
-    admin_user = _get_rbac_user_obj(current_user)
-    if not admin_user or not admin_user.can_manage_role(new_role):
-        flash("You cannot assign this role.", "error")
-        return redirect(url_for("admin_users"))
-
-    store.update_role(user_id, new_role)
-    flash(f"User role updated to {new_role}.", "success")
-    return redirect(url_for("admin_users"))
-
-
-@app.route("/admin/users/<int:user_id>/mfa/reset", methods=["POST"])
-@login_required
-@require_role(Role.ADMIN.value)
-def admin_reset_mfa(user_id):
-    if not _RBAC_AVAILABLE:
-        return jsonify({"error": "RBAC not available"}), 500
-    store = get_rbac_store()
-    store.disable_mfa(user_id)
-    flash("MFA reset for user.", "success")
-    return redirect(url_for("admin_users"))
-
-
-@app.route("/admin/users/<int:user_id>/delete", methods=["POST"])
-@login_required
-@require_role(Role.ADMIN.value)
-def admin_delete_user(user_id):
-    if not _RBAC_AVAILABLE:
-        return jsonify({"error": "RBAC not available"}), 500
-
-    admin_user = _get_rbac_user_obj(current_user)
-    if admin_user and admin_user.id == user_id:
-        flash("Cannot delete your own account.", "error")
-        return redirect(url_for("admin_users"))
-
-    store = get_rbac_store()
-    store.delete_user(user_id)
-    flash("User deleted.", "success")
-    return redirect(url_for("admin_users"))
-
-
-@app.route("/admin/tenants", methods=["GET"])
-@login_required
-@require_role(Role.ADMIN.value)
-def admin_tenants():
-    if not _RBAC_AVAILABLE:
-        flash("RBAC module not available.", "error")
-        return redirect(url_for("profile"))
-    response = decoy()
-    if response:
-        return response
-    tm = get_tenant_manager()
-    tenants = tm.list_tenants()
-    active = tm.get_active()
-    return render_template(
-        "admin_tenants.html",
-        tenants=tenants,
-        active=active,
-        current_user=current_user,
-    )
-
-
-@app.route("/admin/tenants/create", methods=["POST"])
-@login_required
-@require_role(Role.ADMIN.value)
-def admin_create_tenant():
-    if not _RBAC_AVAILABLE:
-        return jsonify({"error": "RBAC not available"}), 500
-    name = request.form.get("name", "").strip()
-    if not name:
-        flash("Tenant name is required.", "error")
-        return redirect(url_for("admin_tenants"))
-    tm = get_tenant_manager()
-    try:
-        tc = tm.create_tenant(name)
-        flash(f'Tenant "{tc.name}" created.', "success")
-    except ValueError as e:
-        logger.warning("tenant create failed: %s", type(e).__name__)
-        flash("Tenant operation failed.", "error")
-    return redirect(url_for("admin_tenants"))
-
-
-@app.route("/admin/tenants/<tenant_id>/switch", methods=["POST"])
-@login_required
-@require_role(Role.ADMIN.value)
-def admin_switch_tenant(tenant_id):
-    if not _RBAC_AVAILABLE:
-        return jsonify({"error": "RBAC not available"}), 500
-    tm = get_tenant_manager()
-    try:
-        tc = tm.switch_tenant(tenant_id)
-        flash(f'Switched to tenant "{tc.name}". Sessions: {tc.sessions_dir}', "success")
-    except ValueError as e:
-        logger.warning("tenant switch failed: %s", type(e).__name__)
-        flash("Tenant operation failed.", "error")
-    return redirect(url_for("admin_tenants"))
-
-
-@app.route("/profile")
-@login_required
-def profile():
-    response = decoy()
-    if response:
-        return response
-    karma_name = get_karma_name(current_user.elo)
-    user_role = getattr(current_user, "role", ROLE_DEFAULT)
-    mfa_enabled = getattr(current_user, "mfa_enabled", False)
-
-    rbac_user = _get_rbac_user_obj(current_user) if _RBAC_AVAILABLE else None
-    if rbac_user:
-        user_role = rbac_user.role
-        mfa_enabled = rbac_user.mfa_enabled
-
-    return render_template(
-        "profile.html",
-        user=current_user,
-        karma_name=karma_name,
-        user_role=user_role,
-        mfa_enabled=mfa_enabled,
-    )
-
-
-@app.route("/logout")
-@login_required
-def logout():
-    response = decoy()
-    if response:
-        return response
-    _csrf_key = session.get(_CSRF_SESSION_KEY)
-    if _csrf_key:
-        _csrf_policy.forget(_csrf_key)
-    session.pop(_CSRF_SESSION_KEY, None)
-    session.pop("mfa_verified", None)
-    session.pop("mfa_pending_user_id", None)
-    session.pop("mfa_user_id", None)
-    session.pop("mfa_setup_secret", None)
-    session.pop("mfa_pending_route", None)
-    logout_user()
-    flash("Successfully logged out.", "success")
-    return redirect(url_for("index"))
-
-
-@app.route("/profile/change_password", methods=["GET", "POST"])
-@login_required
-def change_password():
-    """Force rotation of the initial one-time admin password.
-
-    Both the RBAC store and the legacy JSON store are updated. The
-    ``must_change_password`` flag is cleared once a strong password
-    is set.
-    """
-    response = decoy()
-    if response:
-        return response
-    if request.method == "POST":
-        current_password = request.form.get("current_password", "")
-        new_password = request.form.get("new_password", "")
-        confirm_password = request.form.get("confirm_password", "")
-
-        if not current_password or not new_password:
-            flash("All fields are mandatory.", "error")
-            return redirect(url_for("change_password"))
-
-        if new_password != confirm_password:
-            flash("New passwords do not match.", "error")
-            return redirect(url_for("change_password"))
-
-        if len(new_password) < 12:
-            flash("Password must be at least 12 chars.", "error")
-            return redirect(url_for("change_password"))
-
-        username = current_user.username
-        if is_insecure_credential(username, new_password):
-            flash("Password is too weak or matches a default.", "error")
-            return redirect(url_for("change_password"))
-
-        if _RBAC_AVAILABLE:
-            store = get_rbac_store()
-            rbac_user = store.find_by_id(int(current_user.id))
-            if not rbac_user:
-                flash("User not found.", "error")
-                return redirect(url_for("login"))
-            if not check_password_hash(rbac_user.password_hash, current_password):
-                flash("Current password is incorrect.", "error")
-                return redirect(url_for("change_password"))
-            rbac_user.password_hash = generate_password_hash(new_password)
-            rbac_user.must_change_password = False
-            store.save(rbac_user)
-            flash("Password updated successfully.", "success")
-            return redirect(url_for("profile"))
-
-        users = load_users()
-        user_data = next((u for u in users if u["username"] == username), None)
-        if not user_data:
-            flash("User not found.", "error")
-            return redirect(url_for("login"))
-        if not check_password_hash(user_data["password_hash"], current_password):
-            flash("Current password is incorrect.", "error")
-            return redirect(url_for("change_password"))
-        user_data["password_hash"] = generate_password_hash(new_password)
-        user_data["must_change_password"] = False
-        save_users(users)
-        flash("Password updated successfully.", "success")
-        return redirect(url_for("profile"))
-
-    return render_template("change_password.html")
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 @app.route("/aumentar_elo/<int:user_id>", methods=["POST"])
@@ -6665,6 +6117,7 @@ def _render_legacy_report():
         session_data = session_data[0] if session_data else {}
 
     if isinstance(session_data, dict):
+        _normalize_credential_keys(session_data)
         session_data["params"] = make_serializable(session_data.get("params", {}))
         session_data["params"]["api_key"] = "Hidden content"
     else:
@@ -7756,7 +7209,15 @@ try:
             return requires_auth(csrf_protect(view))
         return requires_auth(view)
 
-    register_blueprints(app, limiter=limiter, loops_guard=_loops_guard)
+    register_blueprints(
+        app,
+        limiter=limiter,
+        loops_guard=_loops_guard,
+        auth_limits={
+            "login": str(getattr(config, "c2_login_limit", "10 per minute") or "10 per minute"),
+            "register": str(getattr(config, "c2_register_limit", "5 per minute") or "5 per minute"),
+        },
+    )
 except Exception as _obp_err:
     print(f"[c2] Blueprint not loaded: {_obp_err}")
 

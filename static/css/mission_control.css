@@ -1,0 +1,711 @@
+/* LazyOwn Mission Control theme.
+ *
+ * The design language of the 3D world-model console applied to every C2
+ * page: deep navy canvas, monospace type, hairline borders, cyan/pink
+ * accents used sparingly, and Bootstrap components re-skinned through
+ * variables and low-specificity overrides.
+ *
+ * Principles: restrained color, one elevation scale, one radius scale,
+ * visible focus states, and no competing neon effects.
+ */
+
+:root {
+    --canvas: #020617;
+    --stage: #030a1c;
+    --mask: #0b1224;
+    --mask2: #111c33;
+    --ink: #e8eef7;
+    --muted: #94a3b8;
+    --faint: #475569;
+    --border: #1b2940;
+    --border-strong: #263957;
+    --accent: #22d3ee;
+    --accent2: #f472b6;
+    --warn: #fb7185;
+    --ok: #34d399;
+    --caution: #fbbf24;
+    --glow: rgba(34, 211, 238, 0.16);
+    --focus-ring: 0 0 0 3px rgba(34, 211, 238, 0.22);
+    --radius: 12px;
+    --radius-sm: 8px;
+    --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
+    --shadow-2: 0 10px 30px rgba(0, 0, 0, 0.35);
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+}
+
+html {
+    height: 100%;
+}
+
+body {
+    min-height: 100%;
+    margin: 0;
+    background:
+        radial-gradient(1100px 560px at 18% -5%, var(--glow), transparent 65%),
+        linear-gradient(180deg, #04091a 0%, var(--canvas) 38%) !important;
+    background-attachment: fixed !important;
+    color: var(--ink) !important;
+    font-family: var(--font-mono);
+    font-size: 13.5px;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    font-feature-settings: "liga" 0, "calt" 0;
+}
+
+body.bg-dark {
+    color: var(--ink) !important;
+}
+
+#particles-js {
+    opacity: 0.22;
+    pointer-events: none;
+}
+
+/* Typographic hierarchy ---------------------------------------------------- */
+
+h1, h2, h3, h4, h5, h6,
+.h1, .h2, .h3, .h4, .h5, .h6 {
+    color: var(--ink);
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    text-shadow: none;
+}
+
+h1, .h1 {
+    font-size: 1.5rem;
+}
+
+h2, .h2 {
+    font-size: 1.2rem;
+}
+
+main h2 {
+    padding-bottom: 0.45rem;
+    margin: 1.4rem 0 0.9rem;
+    border-bottom: 1px solid var(--border);
+}
+
+h3, .h3 {
+    font-size: 1.02rem;
+}
+
+h4, h5, h6 {
+    font-size: 0.95rem;
+    letter-spacing: 0.01em;
+}
+
+.text-success {
+    color: var(--ink) !important;
+}
+
+.text-secondary {
+    color: var(--muted) !important;
+}
+
+small, .small, .text-muted, .form-text {
+    color: var(--muted) !important;
+}
+
+a {
+    color: var(--accent);
+    text-decoration: none;
+    transition: color 0.12s ease;
+}
+
+a:hover,
+a:focus {
+    color: #7ce7f4;
+    text-decoration: none;
+}
+
+hr {
+    border: 0;
+    border-top: 1px solid var(--border);
+    opacity: 1;
+    margin: 1.25rem 0;
+}
+
+/* Legacy neon classes: keep the identity, drop the flicker and the glow. */
+
+.neon-text,
+.neon-text-calaca {
+    color: var(--accent) !important;
+    text-shadow: none !important;
+    animation: none !important;
+    font-family: var(--font-mono) !important;
+}
+
+.neon-text-calaca {
+    color: var(--muted) !important;
+}
+
+/* Navbar ------------------------------------------------------------------- */
+
+.navbar {
+    background: rgba(5, 12, 28, 0.85) !important;
+    border-bottom: 1px solid var(--border);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    padding: 0.45rem 1rem;
+}
+
+.navbar .navbar-brand {
+    color: var(--ink) !important;
+    font-weight: 700;
+    font-size: 0.95rem;
+    letter-spacing: 0.02em;
+    line-height: 1.15;
+}
+
+.navbar .navbar-brand::before {
+    content: "";
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    margin-right: 8px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 10px var(--accent);
+    vertical-align: middle;
+}
+
+.navbar .nav-link {
+    color: var(--muted) !important;
+    font-size: 11.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    padding: 0.5rem 0.75rem !important;
+    transition: color 0.12s ease;
+}
+
+.navbar .nav-link:hover,
+.navbar .nav-link:focus,
+.navbar .nav-item.active .nav-link,
+.navbar .nav-item.show .nav-link {
+    color: var(--ink) !important;
+}
+
+.navbar-toggler {
+    border: 1px solid var(--border);
+}
+
+.dropdown-menu {
+    background: var(--mask) !important;
+    border: 1px solid var(--border) !important;
+    border-radius: var(--radius-sm) !important;
+    box-shadow: var(--shadow-2);
+    padding: 0.35rem;
+    min-width: 220px;
+}
+
+.dropdown-item {
+    color: var(--muted) !important;
+    font-size: 12.5px;
+    border-radius: 6px;
+    padding: 0.4rem 0.6rem;
+}
+
+.dropdown-item:hover,
+.dropdown-item:focus {
+    background: var(--mask2) !important;
+    color: var(--ink) !important;
+}
+
+.dropdown-divider {
+    border-color: var(--border) !important;
+}
+
+/* Surfaces ----------------------------------------------------------------- */
+
+.card,
+.modal-content,
+.accordion-item,
+.jumbotron,
+.well,
+.panel {
+    background: linear-gradient(180deg, rgba(17, 28, 51, 0.55) 0%, var(--mask) 100%) !important;
+    border: 1px solid var(--border) !important;
+    border-radius: var(--radius) !important;
+    color: var(--ink) !important;
+    box-shadow: var(--shadow-1);
+}
+
+.card {
+    transition: border-color 0.15s ease;
+}
+
+.card:hover {
+    border-color: var(--border-strong) !important;
+}
+
+.card-header,
+.card-footer,
+.modal-header,
+.modal-footer {
+    background: transparent !important;
+    border-color: var(--border) !important;
+    color: var(--ink) !important;
+}
+
+.card-header {
+    font-size: 11px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--muted) !important;
+}
+
+.card-body {
+    padding: 1rem 1.1rem;
+}
+
+.list-group-item {
+    background: transparent !important;
+    border-color: var(--border) !important;
+    color: var(--ink) !important;
+    font-size: 12.5px;
+    padding: 0.55rem 0.8rem;
+}
+
+.list-group-item:hover {
+    background: var(--mask2) !important;
+}
+
+.modal-content {
+    box-shadow: var(--shadow-2);
+}
+
+.modal-backdrop,
+.modal-backdrop.show {
+    background: #01040c;
+    opacity: 0.78 !important;
+}
+
+/* Tables ------------------------------------------------------------------- */
+
+.table {
+    color: var(--ink) !important;
+    border-color: var(--border) !important;
+    margin-bottom: 0.5rem;
+    --bs-table-bg: transparent;
+    --bs-table-color: var(--ink);
+    --bs-table-border-color: var(--border);
+    --bs-table-striped-color: var(--ink);
+    --bs-table-striped-bg: rgba(17, 28, 51, 0.5);
+    --bs-table-hover-color: var(--ink);
+    --bs-table-hover-bg: rgba(17, 28, 51, 0.85);
+}
+
+.table-responsive {
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+}
+
+.table > :not(caption) > * > * {
+    border-color: var(--border) !important;
+    padding: 0.5rem 0.7rem;
+    vertical-align: middle;
+}
+
+.table thead th,
+.table-dark th {
+    background: var(--mask2) !important;
+    color: var(--muted) !important;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    border-top: 0 !important;
+    border-bottom: 1px solid var(--border) !important;
+    white-space: nowrap;
+}
+
+.table tbody tr:last-child > * {
+    border-bottom: 0 !important;
+}
+
+.table-striped tbody tr:nth-of-type(odd) > * {
+    background: rgba(17, 28, 51, 0.4) !important;
+    color: var(--ink);
+}
+
+.table-hover tbody tr:hover > * {
+    background: rgba(17, 28, 51, 0.85) !important;
+}
+
+.table-bordered > :not(caption) > * {
+    border-width: 1px;
+}
+
+.table-success, .table-danger, .table-warning, .table-info, .table-primary {
+    --bs-table-bg: transparent !important;
+}
+
+/* Buttons ------------------------------------------------------------------ */
+
+.btn {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 0.02em;
+    padding: 0.36rem 0.75rem;
+    border-radius: var(--radius-sm);
+    box-shadow: none !important;
+    transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.btn:focus,
+.btn:focus-visible {
+    box-shadow: var(--focus-ring) !important;
+}
+
+.btn-sm {
+    font-size: 11px;
+    padding: 0.24rem 0.55rem;
+}
+
+.btn-primary {
+    background: rgba(34, 211, 238, 0.14) !important;
+    border: 1px solid rgba(34, 211, 238, 0.7) !important;
+    color: var(--accent) !important;
+}
+
+.btn-primary:hover,
+.btn-primary:focus {
+    background: rgba(34, 211, 238, 0.22) !important;
+    color: #a5f3fc !important;
+}
+
+.btn-secondary,
+.btn-dark,
+.btn-light {
+    background: var(--mask) !important;
+    border: 1px solid var(--border) !important;
+    color: var(--ink) !important;
+}
+
+.btn-secondary:hover,
+.btn-dark:hover,
+.btn-light:hover {
+    background: var(--mask2) !important;
+    border-color: var(--border-strong) !important;
+}
+
+.btn-success {
+    background: rgba(52, 211, 153, 0.12) !important;
+    border: 1px solid rgba(52, 211, 153, 0.65) !important;
+    color: var(--ok) !important;
+}
+
+.btn-success:hover {
+    background: rgba(52, 211, 153, 0.2) !important;
+}
+
+.btn-danger {
+    background: rgba(251, 113, 133, 0.12) !important;
+    border: 1px solid rgba(251, 113, 133, 0.65) !important;
+    color: var(--warn) !important;
+}
+
+.btn-danger:hover {
+    background: rgba(251, 113, 133, 0.2) !important;
+}
+
+.btn-warning {
+    background: rgba(251, 191, 36, 0.12) !important;
+    border: 1px solid rgba(251, 191, 36, 0.65) !important;
+    color: var(--caution) !important;
+}
+
+.btn-info {
+    background: rgba(244, 114, 182, 0.12) !important;
+    border: 1px solid rgba(244, 114, 182, 0.65) !important;
+    color: var(--accent2) !important;
+}
+
+.btn-outline-light,
+.btn-outline-secondary,
+.btn-outline-success,
+.btn-outline-danger,
+.btn-outline-info,
+.btn-outline-warning {
+    background: transparent !important;
+    border: 1px solid var(--border) !important;
+    color: var(--muted) !important;
+}
+
+.btn-outline-light:hover,
+.btn-outline-secondary:hover,
+.btn-outline-success:hover,
+.btn-outline-danger:hover,
+.btn-outline-info:hover,
+.btn-outline-warning:hover {
+    background: var(--mask2) !important;
+    border-color: var(--border-strong) !important;
+    color: var(--ink) !important;
+}
+
+.btn-link {
+    color: var(--accent) !important;
+    text-decoration: none;
+}
+
+/* Forms -------------------------------------------------------------------- */
+
+.form-control,
+.form-select,
+.custom-select,
+.input-group-text,
+select,
+input[type="text"],
+input[type="url"],
+input[type="email"],
+input[type="password"],
+input[type="number"],
+input[type="search"],
+input[type="file"],
+textarea {
+    background: rgba(2, 6, 23, 0.75) !important;
+    border: 1px solid var(--border) !important;
+    border-radius: var(--radius-sm) !important;
+    color: var(--ink) !important;
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    min-height: 36px;
+    transition: border-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.form-control:focus,
+.form-select:focus,
+.custom-select:focus,
+select:focus,
+textarea:focus {
+    border-color: rgba(34, 211, 238, 0.65) !important;
+    box-shadow: var(--focus-ring) !important;
+    background: rgba(2, 6, 23, 0.95) !important;
+}
+
+.form-control::placeholder {
+    color: var(--faint) !important;
+}
+
+.form-control:disabled,
+.form-control[readonly] {
+    background: var(--mask) !important;
+    color: var(--muted) !important;
+}
+
+label,
+.form-label {
+    color: var(--muted);
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    margin-bottom: 0.3rem;
+}
+
+.form-check-input {
+    background-color: rgba(2, 6, 23, 0.75);
+    border: 1px solid var(--border);
+}
+
+.form-check-input:checked {
+    background-color: var(--accent);
+    border-color: var(--accent);
+}
+
+.input-group-text {
+    background: var(--mask2) !important;
+    color: var(--muted) !important;
+    min-height: 36px;
+}
+
+/* Badges ------------------------------------------------------------------- */
+
+.badge {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    padding: 0.28em 0.62em;
+    vertical-align: middle;
+}
+
+.badge.bg-success { background: rgba(52, 211, 153, 0.14) !important; color: var(--ok) !important; border-color: rgba(52, 211, 153, 0.55); }
+.badge.bg-danger { background: rgba(251, 113, 133, 0.14) !important; color: var(--warn) !important; border-color: rgba(251, 113, 133, 0.55); }
+.badge.bg-warning { background: rgba(251, 191, 36, 0.14) !important; color: var(--caution) !important; border-color: rgba(251, 191, 36, 0.55); }
+.badge.bg-info { background: rgba(34, 211, 238, 0.12) !important; color: var(--accent) !important; border-color: rgba(34, 211, 238, 0.5); }
+.badge.bg-primary { background: rgba(244, 114, 182, 0.12) !important; color: var(--accent2) !important; border-color: rgba(244, 114, 182, 0.5); }
+.badge.bg-secondary { background: var(--mask2) !important; color: var(--muted) !important; }
+.badge.bg-dark { background: var(--mask2) !important; color: var(--ink) !important; }
+
+/* Alerts ------------------------------------------------------------------- */
+
+.alert {
+    background: var(--mask) !important;
+    border: 1px solid var(--border) !important;
+    border-left: 3px solid var(--accent) !important;
+    color: var(--ink) !important;
+    border-radius: var(--radius-sm) !important;
+    font-size: 12.5px;
+    padding: 0.7rem 0.9rem;
+}
+
+.alert-success { border-left-color: var(--ok) !important; }
+.alert-danger { border-left-color: var(--warn) !important; }
+.alert-warning { border-left-color: var(--caution) !important; }
+.alert-info { border-left-color: var(--accent) !important; }
+.alert-secondary { border-left-color: var(--muted) !important; }
+
+/* Tabs --------------------------------------------------------------------- */
+
+.nav-tabs {
+    border-bottom: 1px solid var(--border);
+    gap: 2px;
+}
+
+.nav-tabs .nav-link {
+    color: var(--muted);
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+    font-size: 12px;
+    padding: 0.45rem 0.8rem;
+}
+
+.nav-tabs .nav-link:hover {
+    color: var(--ink);
+    border-color: transparent;
+}
+
+.nav-tabs .nav-link.active {
+    background: var(--mask) !important;
+    border-color: var(--border) var(--border) var(--mask) !important;
+    color: var(--ink);
+}
+
+/* Modals ------------------------------------------------------------------- */
+
+.modal-header,
+.modal-footer {
+    border-color: var(--border);
+    padding: 0.7rem 1rem;
+}
+
+.modal-title {
+    font-size: 0.95rem;
+}
+
+.close {
+    color: var(--muted);
+    text-shadow: none;
+    opacity: 0.9;
+}
+
+.btn-close {
+    filter: invert(1) grayscale(1);
+}
+
+/* Code and terminals ------------------------------------------------------- */
+
+code, kbd, samp {
+    font-family: var(--font-mono);
+    color: var(--accent);
+    font-size: 0.92em;
+}
+
+kbd {
+    background: var(--mask2);
+    border: 1px solid var(--border);
+    border-bottom-width: 2px;
+    border-radius: 5px;
+    padding: 0 5px;
+    color: var(--muted);
+}
+
+pre {
+    background: var(--stage) !important;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 0.8rem 0.95rem;
+    color: var(--ink);
+    font-size: 12px;
+    overflow: auto;
+}
+
+/* Lists, pagination, misc -------------------------------------------------- */
+
+.pagination .page-link {
+    background: var(--mask);
+    border-color: var(--border);
+    color: var(--muted);
+}
+
+.pagination .page-item.active .page-link {
+    background: var(--mask2);
+    border-color: var(--accent);
+    color: var(--ink);
+}
+
+.progress {
+    background: var(--mask2);
+    border-radius: 999px;
+    height: 6px;
+}
+
+.progress-bar {
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+}
+
+/* Focus visibility --------------------------------------------------------- */
+
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[tabindex]:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+/* Scrollbars --------------------------------------------------------------- */
+
+::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+}
+
+::-webkit-scrollbar-track {
+    background: var(--canvas);
+}
+
+::-webkit-scrollbar-thumb {
+    background: var(--mask2);
+    border-radius: 999px;
+    border: 2px solid var(--canvas);
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: var(--border-strong);
+}
+
+::selection {
+    background: rgba(34, 211, 238, 0.3);
+    color: var(--ink);
+}
+
+/* Motion ------------------------------------------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.001ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.001ms !important;
+    }
+}

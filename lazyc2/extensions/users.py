@@ -78,3 +78,49 @@ def save_users(users: list[dict]) -> None:
     os.chmod(USER_DATA_PATH, 0o600)
     if os.geteuid() == 0 and previous_owner is not None:
         os.chown(USER_DATA_PATH, previous_owner, -1)
+
+
+def get_karma_name(elo: int) -> str:
+    """Return the karma tier name for one ELO score.
+
+    Args:
+        elo: Operator ELO.
+
+    Returns:
+        Tier label from Noob to Godlike.
+    """
+    if elo < 1000:
+        return "Noob"
+    elif elo < 2000:
+        return "Rookie"
+    elif elo < 3000:
+        return "Skidy"
+    elif elo < 4000:
+        return "Hacker"
+    elif elo < 5000:
+        return "Pro"
+    elif elo < 6000:
+        return "Elite"
+    else:
+        return "Godlike"
+
+
+def is_insecure_credential(user: str, pwd: str) -> bool:
+    """Check for weak or default credentials.
+
+    Args:
+        user: Username.
+        pwd: Password.
+
+    Returns:
+        True when the pair is a well-known default or the password is
+        shorter than 12 characters.
+    """
+    weak_users = {"LazyOwn", "admin", "root", "user", ""}
+    weak_passes = {"LazyOwn", "password", "123456", "admin", ""}
+
+    if user in weak_users or pwd in weak_passes:
+        return True
+    if len(pwd) < 12:
+        return True
+    return False

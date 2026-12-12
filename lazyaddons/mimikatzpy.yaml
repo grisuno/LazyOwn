@@ -1,0 +1,21 @@
+name: mimikatzpy
+description: |
+  Credential extraction helper: runs the mimikatz Python wrapper.
+
+  Operator flow: run `mimikatzpy`. It is equivalent to
+  `python3 modules/mimikatz.py` and takes no arguments.
+
+  Requirements: python3 and modules/mimikatz.py (the wrapper must exist in
+  the deployment).
+author: LazyOwn RedTeam
+version: '1.0'
+enabled: true
+update: false
+os: any
+trigger: []
+params: []
+tool:
+  name: mimikatz
+  execute_command: python3 modules/mimikatz.py
+category: 04. Post-Exploitation
+module_type: exploit

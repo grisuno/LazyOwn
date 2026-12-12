@@ -78,15 +78,15 @@ def init_campaigns_bp(
 
 
 def _load_yaml(file_path):
-    """Delegate to the monolith YAML loader (validated, path-confined)."""
-    from lazyc2 import load_yaml_safely
+    """Load a YAML campaign document (validated, path-confined)."""
+    from lazyc2.extensions.yaml_loader import load_yaml_safely
 
     return load_yaml_safely(file_path)
 
 
 def _clean_json(text):
-    """Delegate to the monolith JSON cleaner."""
-    from lazyc2 import clean_json
+    """Extract the fenced JSON body from model text."""
+    from lazyc2.extensions.text_utils import clean_json
 
     return clean_json(text)
 

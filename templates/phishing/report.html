@@ -1,20 +1,20 @@
 {% extends "base.html" %}
 {% block content %}
 <div class="container mt-5">
-    <h2>Reporte de Campaña: {{ campaign.name }}</h2>
+    <h2>Campaign Report: {{ campaign.name }}</h2>
     <div class="row">
         <div class="col-md-6">
-            <h4>Estadísticas</h4>
+            <h4>Statistics</h4>
             <ul class="list-group">
-                <li class="list-group-item">Enviados: {{ stats.sent | default(0) }}</li>
-                <li class="list-group-item">Abiertos: {{ stats.opened | default(0) }}</li>
-                <li class="list-group-item">Interacciones: {{ stats.interactions | default(0) }}</li>
-                <li class="list-group-item">Descargados: {{ stats.downloaded | default(0) }}</li>
-                <li class="list-group-item">Ejecutados: {{ stats.executed | default(0) }}</li>
+                <li class="list-group-item">Sent: {{ stats.sent | default(0) }}</li>
+                <li class="list-group-item">Opened: {{ stats.opened | default(0) }}</li>
+                <li class="list-group-item">Interactions: {{ stats.interactions | default(0) }}</li>
+                <li class="list-group-item">Downloaded: {{ stats.downloaded | default(0) }}</li>
+                <li class="list-group-item">Executed: {{ stats.executed | default(0) }}</li>
             </ul>
         </div>
         <div class="col-md-6">
-            <h4>Información de la Campaña</h4>
+            <h4>Campaign Information</h4>
             <ul class="list-group">
                 <li class="list-group-item">Beacon URL: {{ campaign.beacon_url | default('N/A') }}</li>
                 {% if download_events %}
@@ -23,12 +23,12 @@
             </ul>
         </div>
     </div>
-    <h4 class="mt-4">Eventos de Seguimiento</h4>
+    <h4 class="mt-4">Tracking Events</h4>
     <table class="table table-striped">
         <thead>
             <tr>
                 <th>Email</th>
-                <th>Evento</th>
+                <th>Event</th>
                 <th>IP</th>
                 <th>Timestamp</th>
             </tr>
@@ -44,12 +44,12 @@
             {% endfor %}
         </tbody>
     </table>
-    <h4 class="mt-4">Eventos de Interacción</h4>
+    <h4 class="mt-4">Interaction Events</h4>
     <table class="table table-striped">
         <thead>
             <tr>
                 <th>Email</th>
-                <th>Evento</th>
+                <th>Event</th>
                 <th>IP</th>
                 <th>User Agent</th>
                 <th>Behavior Data</th>
@@ -71,7 +71,7 @@
             {% endfor %}
         </tbody>
     </table>
-    <h4 class="mt-4">Eventos de Descarga (Beacon URL)</h4>
+    <h4 class="mt-4">Download Events (Beacon URL)</h4>
     <table class="table table-striped">
         <thead>
             <tr>
@@ -94,7 +94,7 @@
             {% endfor %}
         </tbody>
     </table>
-    <h4 class="mt-4">Eventos de Ejecución (Implante)</h4>
+    <h4 class="mt-4">Execution Events (Implant)</h4>
     <table class="table table-striped">
         <thead>
             <tr>
@@ -148,7 +148,7 @@
     </table>
     <h4 class="mt-4">Attack Timeline</h4>
     <canvas id="timelineChart"></canvas>
-    <h4 class="mt-4">Análisis de Riesgo</h4>
+    <h4 class="mt-4">Risk Analysis</h4>
     <canvas id="riskChart"></canvas>
     <script>
     document.addEventListener('DOMContentLoaded', () => {
@@ -193,6 +193,6 @@
 
 
     </script>
-    <a href="{{ url_for('phishing.list_campaigns') }}" class="btn btn-secondary">Volver</a>
+    <a href="{{ url_for('phishing.list_campaigns') }}" class="btn btn-secondary">Back</a>
 </div>
 {% endblock %}

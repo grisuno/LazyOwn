@@ -125,7 +125,7 @@ GOLDEN_CASES: list[GoldenCase] = [
         },
         cli_args={},
         expected=(
-            "python3 modules/lazysqli.py --url http://target/page.php?id=1 "
+            "python3 modules/lazysqli.py --url 'http://target/page.php?id=1' "
             "--db dbname --table users --col username,password"
         ),
     ),
@@ -143,7 +143,12 @@ def _render(case: GoldenCase) -> str:
     """Render the addon ``execute_command`` the way the loader would."""
     addon = _load_addon(case.addon)
     template = addon["tool"]["execute_command"]
-    rendered = render_command(template, case.params, case.cli_args).strip()
+    rendered = render_command(
+        template,
+        case.params,
+        case.cli_args,
+        quote_classic=bool(addon.get("quote_classic", False)),
+    ).strip()
     if case.free_args:
         rendered = f"{rendered} {' '.join(case.free_args)}"
     return rendered

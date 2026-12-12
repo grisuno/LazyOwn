@@ -20,13 +20,18 @@ puertos
 *.macho
 *.elf
 *.db
-chisel*
+/chisel
+/chisel_*
+chisel_linux*
+chisel_windows*
+chisel_darwin*
 env/
 lib*
 pwntools/
 __pycache__/
 build/
 .git/
+*.swp
 .claude/
 modules/env
 include/
@@ -67,6 +72,10 @@ graphify-out/.graphify_*
 skills/claude_md_orchestrator/runs/
 graphify-out/
 .secrets.baseline
+.mypy_cache/
+.pytest_cache/
+.readmenator_cache/
+.venv/
 
 # kernel build artifacts
 *.o

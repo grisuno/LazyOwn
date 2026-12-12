@@ -13,6 +13,7 @@ import logging
 from flask import (
     Blueprint,
     Response,
+    abort,
     current_app,
     flash,
     jsonify,
@@ -389,6 +390,8 @@ def mfa_setup():
 def mfa_qr(username):
     import pyotp
 
+    if username != current_user.username and getattr(current_user, "role", "") != "admin":
+        abort(403)
     try:
         from modules.lazy_rbac import generate_qr_svg
 

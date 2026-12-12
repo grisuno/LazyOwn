@@ -17,6 +17,7 @@ version: '1.0'
 enabled: true
 update: false
 os: any
+quote_classic: true
 trigger: []
 params:
 - name: rhost

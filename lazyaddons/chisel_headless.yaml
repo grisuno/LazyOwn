@@ -1,0 +1,30 @@
+name: chisel_headless
+description: |
+  Headless chisel server, the non-interactive server surface of the
+  `chisel` command. Starts a SOCKS5 chisel server without prompting.
+
+  Operator flow:
+    assign lport 1080
+    chisel_headless
+
+  Pair it with `chisel_client` on the pivot host.
+
+  Requirements: chisel in PATH.
+author: LazyOwn RedTeam
+version: '1.0'
+enabled: true
+update: false
+os: any
+quote_classic: true
+trigger: []
+params:
+- name: lport
+  type: string
+  required: false
+  default: '1080'
+  description: Listen port for the chisel server.
+tool:
+  name: chisel
+  execute_command: chisel server -p {lport} --socks5
+category: 05. Lateral Movement
+module_type: auxiliary

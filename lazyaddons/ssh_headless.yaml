@@ -13,11 +13,17 @@ description: |
     ssh_headless --user root --port 22
 
   Requirements: ssh in PATH.
+
+  Host-key policy: StrictHostKeyChecking=no + UserKnownHostsFile=/dev/null
+  is deliberate for lab/engagement lateral movement (throwaway hosts, no
+  known_hosts noise). Do not use this addon against production hosts where
+  host-key verification matters.
 author: LazyOwn RedTeam
 version: '1.0'
 enabled: true
 update: false
 os: any
+quote_classic: true
 trigger:
 - ssh
 params:

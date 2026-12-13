@@ -373,3 +373,36 @@ updates an existing account or creates the boot user as admin). An
 unreadable users store is left untouched (`skipped_unreadable`), so
 corrupted operator state is never overwritten. Pinned by
 `tests/test_c2_credential_bootstrap.py` (unit + static boot assertions).
+
+## Contract 12: CodeQL batch — path containment, KDF, ReDoS, binds, HTML
+
+Test suites: `tests/test_security_codeql_batch.py`,
+`tests/test_codeql_alert_fixes.py`, `tests/test_session_index.py`,
+`tests/test_c2_keyring_kdf.py`, `tests/test_lab_artifacts.py`,
+`tests/test_evidence_bindings.py`, `tests/test_port_reclaim.py`,
+`tests/test_c2_tools_registry.py`.
+
+| CodeQL | File | Fix |
+|--------|------|-----|
+| #1185 path injection | `lazyc2/blueprints/promptpacks.py` | `_allowed_target` never resolves request input: the raw value is only compared as a normalized string and the returned path is always the operator-configured allowlist entry |
+| #1183, #1184 path injection | `modules/operation.py` (`OperationManager.get`) | the operation id must be one safe path segment and the joined path goes through `core.paths.safe_path_join` before any filesystem access |
+| #1178 path injection | `modules/loop/task_records.py` (`TaskArchive.restore`) | the archive path is realpath-confined to the loop store and must name an `archive_*.json` snapshot |
+| #1168 path injection | `lazyc2/blueprints/loop_console.py` (`_archive_path`) | containment delegated to `core.paths.realpath_contained` |
+| #1159-1162 path injection | `modules/evidence_store.py` | task ids are sanitized to one safe segment and digest paths are resolved through `core.paths.realpath_within_base` |
+| #1117-1153 path injection | `modules/lab_artifacts.py` | `_resolve_dest` and `_safe_member_path` delegate to `core.paths.realpath_within_base`, so downloads and archive extraction write only inside the resolved root |
+| #1145 weak hash | `core/c2_keyring.py` | the unsalted SHA-256 legacy vault key is removed: only the salted scrypt key (or the random file secret) is accepted and legacy-sealed rows fail closed |
+| #1082 regex injection | `modules/session_index.py` (`search`) | operator patterns run on the `regex` engine with a per-match timeout (`SEARCH_REGEX_TIMEOUT_SEC`), on top of the length/charset/ReDoS validator; a timeout truncates the result instead of stalling the C2 |
+| #1155 bind-all | `modules/port_reclaim.py` | the bindability probe uses loopback only; a wildcard listener already makes the loopback bind fail, so no probe binds all interfaces |
+| #1177 exception as HTML | `templates/phishing/create_multivector_campaign.html` | server and exception text render through `textContent`/`replaceChildren`, never `innerHTML` |
+
+**Invariants:**
+
+1. Every path derived from request, task or archive input is confined by a
+   `core.paths` guard (`realpath` + containment) before filesystem access;
+   allowlisted configuration values are the only returned paths.
+2. Password-derived keys are never produced by a fast hash; the keyring
+   accepts scrypt only and fails closed on retired derivations.
+3. Operator-supplied regular expressions run with a hard per-match time
+   budget.
+4. Sockets are never bound to wildcard addresses for probing.
+5. Untrusted or exception text reaches the DOM as text, never as HTML.

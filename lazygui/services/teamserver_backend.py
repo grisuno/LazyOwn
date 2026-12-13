@@ -904,7 +904,11 @@ class TeamserverBackend(Backend):
                         }
                     }
                 else:
-                    verify = False
+                    self._emit_event(
+                        EventLevel.WARNING,
+                        "No local C2 certificate to pin; keeping TLS verification on "
+                        "(set socketio_ssl_verify: false to trust the network explicitly).",
+                    )
             else:
                 verify = False
             namespaces = [

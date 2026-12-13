@@ -41,6 +41,9 @@ class ToolValidationError(ToolRegistryError):
 def render_command(command: str, config: dict[str, Any]) -> str:
     """Substitute ``{key}`` placeholders with the active payload values.
 
+    Delegates to :func:`core.addon_args.render_command`, the single
+    rendering contract shared by every command template consumer.
+
     Args:
         command: Raw command template from the operator form.
         config: The payload configuration mapping placeholder names.
@@ -48,9 +51,9 @@ def render_command(command: str, config: dict[str, Any]) -> str:
     Returns:
         The command with every known placeholder replaced.
     """
-    for key, value in config.items():
-        command = command.replace(f"{{{str(key)}}}", str(value))
-    return command
+    from core.addon_args import render_command as _render
+
+    return _render(command, config or {})
 
 
 class ToolRegistry:

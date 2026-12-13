@@ -50,7 +50,6 @@ import time
 import urllib.parse
 import urllib.request
 import uuid  # noqa: F401
-import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor  # noqa: F401
 from datetime import date, datetime, timedelta, timezone  # noqa: F401
 from html.parser import HTMLParser  # noqa: F401
@@ -64,6 +63,7 @@ from urllib.parse import quote, unquote, urljoin, urlparse  # noqa: F401
 
 import requests
 from bs4 import BeautifulSoup  # noqa: F401
+from defusedxml import ElementTree as ET
 from requests.exceptions import ConnectionError, RequestException  # noqa: F401
 from rich.console import Console  # noqa: F401
 from rich.panel import Panel  # noqa: F401

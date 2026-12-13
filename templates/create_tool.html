@@ -24,6 +24,7 @@
         {% endwith %}
         <h1>Create Tool</h1>
         <form id="createToolForm" action="{{ url_for('tools.create_tool') }}" method="post" onsubmit="return submitForm(event);">
+            <input type="hidden" name="xsrf_token" value="{{ csrf_token }}">
             
             <div class="form-group">
                 <label for="toolname">Tool Name</label>

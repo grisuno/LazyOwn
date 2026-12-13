@@ -12,6 +12,7 @@ from flask import Blueprint, abort, current_app, redirect, render_template, requ
 
 from lazyc2.extensions.decoy import decoy_response
 from lazyc2.security.auth import requires_auth_or_session
+from lazyc2.security.csrf_flow import csrf_guard
 from lazyc2.tools_registry import ToolNotFound, ToolRegistry, ToolValidationError, render_command
 
 tools_bp = Blueprint("tools", __name__)
@@ -40,6 +41,7 @@ def list_tools():
 
 @tools_bp.route("/tools/create", methods=["GET", "POST"])
 @requires_auth_or_session
+@csrf_guard
 def create_tool():
     """Render the create form, or store one submitted tool."""
     response = decoy_response()
@@ -76,6 +78,7 @@ def view_tool(toolname):
 
 @tools_bp.route("/tools/<toolname>/update", methods=["GET", "POST"])
 @requires_auth_or_session
+@csrf_guard
 def update_tool(toolname):
     """Render the edit form, or replace one submitted tool."""
     response = decoy_response()
@@ -98,6 +101,7 @@ def update_tool(toolname):
 
 @tools_bp.route("/tools/<toolname>/delete", methods=["POST"])
 @requires_auth_or_session
+@csrf_guard
 def delete_tool(toolname):
     """Delete one stored tool and return to the list."""
     response = decoy_response()

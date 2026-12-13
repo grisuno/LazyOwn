@@ -19,6 +19,7 @@ import cmd2
 import utils as _lazy_utils
 from cli.commands._base import LazyOwnCommandSet
 from core.defaults import rockyou_wordlist
+from core.paths import sanitize_filename
 from modules.categories import credential_access_category
 from utils import (
     CYAN,
@@ -1312,13 +1313,13 @@ class CredMigratedCommandSet(LazyOwnCommandSet):
         if not os.path.exists(dump_file):
             print_error(f"{dump_file} was not created (nano saved nothing).")
             return
-        usernames_file = f"{sessions}/usernames_{self.params['domain']}.txt"
+        usernames_file = f"{sessions}/usernames_{sanitize_filename(str(self.params.get('domain', '') or 'local'))}.txt"
         with open(dump_file) as dump, open(usernames_file, "w") as users:
             for line in dump:
                 try:
                     username, _, lm_hash, nt_hash, *_ = line.strip().split(":")
                     users.write(f"{username}\n")
-                    with open(f"{sessions}/hash_{username}.txt", "w") as hash_file:
+                    with open(f"{sessions}/hash_{sanitize_filename(username)}.txt", "w") as hash_file:
                         hash_file.write(f"{lm_hash}:{nt_hash}")
                 except ValueError:
                     continue

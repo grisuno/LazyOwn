@@ -21,7 +21,7 @@
                     <a href="{{ url_for('tools.view_tool', toolname=tool.replace('.tool', '')) }}">{{ tool.replace('.tool', '') }}</a>
                     <a href="{{ url_for('tools.update_tool', toolname=tool.replace('.tool', '')) }}" class="btn btn-primary">Edit</a>
                     <form action="{{ url_for('tools.delete_tool', toolname=tool.replace('.tool', '')) }}" method="post" style="display:inline;">
-                        
+                        <input type="hidden" name="xsrf_token" value="{{ csrf_token }}">
                         <button type="submit" class="btn btn-danger btn-sm">Delete</button>
                     </form>
                 </li>

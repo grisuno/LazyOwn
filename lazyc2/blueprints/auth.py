@@ -134,19 +134,19 @@ def init_auth_bp(app, limiter=None, login_limit: str = "10 per minute", register
         ("login", login_limit, ["POST"]),
         ("register", register_limit, None),
     )
+    applied = app.extensions.setdefault("lazyown_limited_endpoints", set())
     for name, limit_string, methods in limits:
         endpoint = f"auth.{name}"
-        if not limit_string:
+        if not limit_string or endpoint in applied:
             continue
         view = app.view_functions.get(endpoint)
-        if view is None or getattr(view, "_lazyown_limited", False):
+        if view is None:
             continue
         if methods:
-            limited = limiter.limit(limit_string, methods=methods)(view)
+            app.view_functions[endpoint] = limiter.limit(limit_string, methods=methods)(view)
         else:
-            limited = limiter.limit(limit_string)(view)
-        limited._lazyown_limited = True
-        app.view_functions[endpoint] = limited
+            app.view_functions[endpoint] = limiter.limit(limit_string)(view)
+        applied.add(endpoint)
 
 logger = logging.getLogger("lazyc2.blueprints.auth")
 

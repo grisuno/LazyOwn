@@ -23,7 +23,7 @@
                     <td>{{ user.id }}</td>
                     <td>{{ user.username }}</td>
                     <td>
-                        <form method="POST" action="{{ url_for('admin_set_role', user_id=user.id) }}" class="d-flex">
+                        <form method="POST" action="{{ url_for('auth.admin_set_role', user_id=user.id) }}" class="d-flex">
                             <select name="role" class="form-select form-select-sm me-2">
                                 {% for role in roles %}
                                 <option value="{{ role.value }}" {% if user.role == role.value %}selected{% endif %}>
@@ -45,12 +45,12 @@
                     <td>{{ user.tenant_id }}</td>
                     <td>
                         {% if user.id != current_user.id %}
-                        <form method="POST" action="{{ url_for('admin_reset_mfa', user_id=user.id) }}" class="d-inline">
+                        <form method="POST" action="{{ url_for('auth.admin_reset_mfa', user_id=user.id) }}" class="d-inline">
                             <button type="submit" class="btn btn-sm btn-warning" title="Reset MFA">MFA</button>
                         </form>
                         {% endif %}
                         {% if user.id != current_user.id and user.role != 'admin' %}
-                        <form method="POST" action="{{ url_for('admin_delete_user', user_id=user.id) }}" class="d-inline"
+                        <form method="POST" action="{{ url_for('auth.admin_delete_user', user_id=user.id) }}" class="d-inline"
                               onsubmit="return confirm('Delete user {{ user.username }}?')">
                             <button type="submit" class="btn btn-sm btn-danger">X</button>
                         </form>

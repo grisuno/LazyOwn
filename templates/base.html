@@ -32,8 +32,8 @@
                                 <li><a class="dropdown-item" href="{{ url_for('loop_console.loop_console_page') }}">Loop Console</a></li>
                                 <li><a class="dropdown-item" href="{{ url_for('lazybox.lazybox_page') }}">LazyBox</a></li>
                                 <li><a class="dropdown-item" href="{{ url_for('phishing.list_campaigns') }}">Phishing</a></li>
-                                <li><a class="dropdown-item" href="{{ url_for('tasks') }}">Tasks</a></li>
-                                <li><a class="dropdown-item" href="{{ url_for('list_tools') }}">Tools</a></li>
+                                <li><a class="dropdown-item" href="{{ url_for('operations.tasks') }}">Tasks</a></li>
+                                <li><a class="dropdown-item" href="{{ url_for('tools.list_tools') }}">Tools</a></li>
                                 <li><a class="dropdown-item" href="{{ url_for('addons.list_addons') }}">Addons</a></li>
                                 <li><a class="dropdown-item" href="{{ url_for('connect') }}">Reverse Shell</a></li>
                             </ul>
@@ -56,10 +56,10 @@
                         <li class="nav-item dropdown">
                             <a class="nav-link dropdown-toggle" href="#" id="dataDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false" style="cursor:pointer;">Data</a>
                             <ul class="dropdown-menu dropdown-menu-dark" aria-labelledby="dataDropdown" style="z-index:99999;position:absolute;">
-                                <li><a class="dropdown-item" href="{{ url_for('edit_notes') }}">Notes</a></li>
-                                <li><a class="dropdown-item" href="{{ url_for('cves') }}">CVEs</a></li>
+                                <li><a class="dropdown-item" href="{{ url_for('operations.edit_notes') }}">Notes</a></li>
+                                <li><a class="dropdown-item" href="{{ url_for('operations.cves') }}">CVEs</a></li>
                                 <li><a class="dropdown-item" href="{{ url_for('report') }}">Report</a></li>
-                                <li><a class="dropdown-item" href="{{ url_for('get_event_config_view') }}">Events</a></li>
+                                <li><a class="dropdown-item" href="{{ url_for('operations.event_config_view') }}">Events</a></li>
                             </ul>
                         </li>
                         <li class="nav-item">

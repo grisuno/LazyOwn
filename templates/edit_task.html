@@ -45,7 +45,7 @@
                 </select>
             </div>
             <button type="submit" class="btn btn-primary">Save Changes</button>
-            <a class="btn btn-secondary" href="{{ url_for('task', task_id=task.id) }}">Cancel</a>
+            <a class="btn btn-secondary" href="{{ url_for('operations.task_detail', task_id=task.id) }}">Cancel</a>
         </form>
     </div>
 </div>

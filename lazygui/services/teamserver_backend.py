@@ -15,7 +15,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from PySide6.QtCore import QObject, QTimer
+from PySide6.QtCore import QObject
 
 from lazygui.config.constants import AppConstants
 from lazygui.services.backend import Backend, BackendDescriptor, BackendStatus
@@ -28,8 +28,11 @@ from lazygui.services.models import (
     GraphEdge,
     GraphNode,
     Listener,
+    LoopOverview,
+    LoopTask,
     Operator,
     Session,
+    TimelineEvent,
     Topology,
 )
 
@@ -39,6 +42,8 @@ _FAILURE_SIGNATURES_POLL: str = "poll"
 _FAILURE_SIGNATURES_KILLCHAIN: str = "killchain"
 _FAILURE_SIGNATURES_SOCKETIO: str = "socketio"
 _FAILURE_SIGNATURES_LOGIN: str = "login"
+_REAUTH_COOLDOWN_SECONDS: float = 5.0
+_SIO_MAX_BACKOFF_SECONDS: float = 30.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -72,44 +77,50 @@ class TeamserverBackend(Backend):
         self._http = self._build_http_session()
         self._sio_client: Any = None
         self._sio_thread: threading.Thread | None = None
-        self._poll_timer: QTimer | None = None
-        self._graph_timer: QTimer | None = None
-        self._results_timer: QTimer | None = None
+        self._api_token: str = ""
+        self._poll_thread: threading.Thread | None = None
+        self._poll_stop: threading.Event | None = None
+        self._poll_interval_s: float = constants.timing.teamserver_poll_interval_ms / 1000.0
         self._last_results_state: dict[str, Any] = {}
         self._sessions: tuple[Session, ...] = ()
         self._listeners: tuple[Listener, ...] = ()
         self._topology: Topology = Topology.empty()
         self._campaigns: tuple[CampaignSummary, ...] = ()
+        self._campaign_overview: dict[str, Any] = {}
+        self._loop_tasks: tuple[LoopTask, ...] = ()
+        self._loop_overview: LoopOverview = LoopOverview()
+        self._timeline: tuple[TimelineEvent, ...] = ()
         self._last_payload: dict[str, Any] = {}
         self._busy_lock = threading.Lock()
         self._consecutive_failures: int = 0
         self._failure_log_state: dict[str, float] = {}
+        self._reauth_lock = threading.Lock()
+        self._last_reauth: float = 0.0
+        self._sio_stop = threading.Event()
 
     def start(self) -> None:
-        """Begin polling and establish Socket.IO connection.
+        """Begin background polling and establish the Socket.IO connection.
 
-        First authenticates via the C2 login form to obtain a Flask session
-        cookie. Then starts HTTP polling and Socket.IO after authentication
-        completes, so the WebSocket upgrade carries the session cookie.
+        Every HTTP call runs on the poller thread, never on the Qt main
+        thread: a slow or unreachable C2 must not freeze the operator UI.
+        The poller authenticates first (Flask session + optional token),
+        then keeps the shared state fresh and emits the usual Qt signals.
         """
-        if self._poll_timer is not None:
+        if self._poll_thread is not None:
             return
         self._set_status(BackendStatus.CONNECTING)
-        self._establish_flask_session()
-        self._install_http_polling()
+        self._poll_stop = threading.Event()
+        self._poll_thread = threading.Thread(target=self._poll_loop, daemon=True, name="teamserver-poll")
+        self._poll_thread.start()
         self._start_socketio()
-        self.refresh()
-        self._refresh_topology()
-        self._refresh_dashboard()
 
     def stop(self) -> None:
-        """Tear down all timers and Socket.IO connection."""
-        for attr in ("_poll_timer", "_graph_timer", "_results_timer"):
-            timer: QTimer | None = getattr(self, attr, None)
-            if timer is not None:
-                timer.stop()
-                timer.deleteLater()
-                setattr(self, attr, None)
+        """Tear down the poller and the Socket.IO connection."""
+        if self._poll_stop is not None:
+            self._poll_stop.set()
+        if self._poll_thread is not None:
+            self._poll_thread.join(timeout=1.0)
+            self._poll_thread = None
         self._stop_socketio()
         self._sessions = ()
         self._listeners = ()
@@ -190,25 +201,17 @@ class TeamserverBackend(Backend):
         self._emit_event(EventLevel.WARNING, message)
 
     def _apply_poll_backoff(self) -> None:
-        """Double poll intervals for every consecutive failure, capped."""
+        """Double the poll cadence for every consecutive failure, capped."""
         if self._consecutive_failures <= 0:
             return
-        interval = min(
-            self._constants.timing.teamserver_poll_interval_ms * (2**self._consecutive_failures),
-            self._constants.timing.poll_backoff_max_ms,
+        base_ms = self._constants.timing.teamserver_poll_interval_ms
+        self._poll_interval_s = (
+            min(base_ms * (2**self._consecutive_failures), self._constants.timing.poll_backoff_max_ms) / 1000.0
         )
-        self._set_poll_interval(interval)
 
     def _restore_poll_interval(self) -> None:
         """Restore the configured base polling interval."""
-        self._set_poll_interval(self._constants.timing.teamserver_poll_interval_ms)
-
-    def _set_poll_interval(self, interval_ms: int) -> None:
-        """Update both polling timers to ``interval_ms`` if present."""
-        for attr in ("_poll_timer", "_graph_timer"):
-            timer: QTimer | None = getattr(self, attr, None)
-            if timer is not None:
-                timer.setInterval(interval_ms)
+        self._poll_interval_s = self._constants.timing.teamserver_poll_interval_ms / 1000.0
 
     def resize_terminal(self, columns: int, rows: int) -> None:
         """Forward resize to Socket.IO PTY namespace when connected."""
@@ -360,31 +363,79 @@ class TeamserverBackend(Backend):
     # --- HTTP plumbing -----------------------------------------------------
 
     def _establish_flask_session(self) -> None:
-        """Authenticate with the C2 via the login form to obtain a session cookie.
+        """Authenticate with the C2 and keep the session cookie for Socket.IO.
 
         Flask-Login requires a session cookie for Socket.IO namespace access.
         A form POST to ``/login`` authenticates the operator and sets the
         session cookie on the ``requests.Session``, which is then forwarded
-        to the Socket.IO upgrade request.
+        to the Socket.IO handshake. The optional C2 session token (token-gate
+        deploys) is exchanged right after so every ``/api/*`` call carries it.
         """
         try:
             self._http_post_form(
                 "/login",
                 {"username": self._credentials.username, "password": self._credentials.password},
             )
-            self._emit_event(EventLevel.DEBUG, "Flask session established via /login")
         except Exception as exc:
             self._log_throttled(
                 _FAILURE_SIGNATURES_LOGIN,
                 f"Flask session login failed: {exc}; Socket.IO may not connect",
             )
+            return
+        if self._http.cookies.get("session"):
+            self._emit_event(EventLevel.DEBUG, "Flask session established via /login")
+        else:
+            self._log_throttled(
+                _FAILURE_SIGNATURES_LOGIN,
+                "Flask session login rejected (no session cookie); Socket.IO may not connect",
+            )
+        self._exchange_session_token()
+
+    def _exchange_session_token(self) -> None:
+        """Fetch the C2 session token when the token gate is enabled.
+
+        ``POST /api/auth/token`` accepts the Basic credentials already on the
+        HTTP session and answers 404 when the gate is off. The token is kept
+        in the ``X-LazyOwn-Token`` header (the gate also accepts the cookie
+        the endpoint sets), so gated ``/api/*`` calls keep working.
+        """
+        path = self._constants.network.api_auth_token_path
+        try:
+            response = self._http.post(
+                self._build_url(path),
+                timeout=(
+                    self._constants.network.http_poll_connect_timeout_seconds,
+                    self._constants.network.http_read_timeout_seconds,
+                ),
+            )
+        except Exception as exc:
+            self._emit_event(EventLevel.DEBUG, f"Token exchange failed: {exc}")
+            return
+        if response.status_code == 404:
+            return
+        if not response.ok:
+            self._emit_event(EventLevel.DEBUG, f"Token exchange rejected: HTTP {response.status_code}")
+            return
+        try:
+            token = str((response.json() or {}).get("token", ""))
+        except ValueError:
+            token = ""
+        if token:
+            self._api_token = token
+            self._http.headers[self._constants.network.token_header] = token
+            self._emit_event(EventLevel.DEBUG, "C2 session token acquired")
 
     def _build_http_session(self) -> Any:
+        """Build the requests session shared by HTTP polling and Socket.IO.
+
+        The auth pair is stored as a tuple (not ``HTTPBasicAuth``) because
+        python-engineio only forwards tuple credentials to the WebSocket
+        handshake.
+        """
         import requests
-        from requests.auth import HTTPBasicAuth
 
         http = requests.Session()
-        http.auth = HTTPBasicAuth(self._credentials.username, self._credentials.password)
+        http.auth = (self._credentials.username, self._credentials.password)
         http.headers.update({"User-Agent": self._constants.network.http_user_agent})
         http.verify = self._credentials.verify_tls
         return http
@@ -403,11 +454,41 @@ class TeamserverBackend(Backend):
                 self._constants.network.http_read_timeout_seconds,
             ),
         )
+        if response.status_code == 401 and self._handle_unauthorized():
+            response = self._http.get(
+                self._build_url(path),
+                timeout=(
+                    self._constants.network.http_poll_connect_timeout_seconds,
+                    self._constants.network.http_read_timeout_seconds,
+                ),
+            )
         if not response.ok:
             body = response.text[:500] if response.text else ""
             _logger.debug("HTTP %s %s response body: %s", response.status_code, path, body)
         response.raise_for_status()
         return response.json()
+
+    def _http_post_json(self, path: str, payload: Mapping[str, Any]) -> Any:
+        """POST a JSON body, retrying once after a 401 re-authentication.
+
+        Args:
+            path: Teamserver-relative path.
+            payload: JSON-serialisable body.
+
+        Returns:
+            Parsed JSON response, or an empty dict for non-JSON replies.
+        """
+        timeout = (
+            self._constants.network.http_connect_timeout_seconds,
+            self._constants.network.http_read_timeout_seconds,
+        )
+        response = self._http.post(self._build_url(path), json=dict(payload), timeout=timeout)
+        if response.status_code == 401 and self._handle_unauthorized():
+            response = self._http.post(self._build_url(path), json=dict(payload), timeout=timeout)
+        response.raise_for_status()
+        if response.headers.get("content-type", "").startswith("application/json"):
+            return response.json()
+        return {}
 
     def _http_post_form(self, path: str, payload: Mapping[str, Any]) -> Any:
         headers = {}
@@ -424,10 +505,78 @@ class TeamserverBackend(Backend):
                 self._constants.network.http_read_timeout_seconds,
             ),
         )
+        if response.status_code == 401 and self._handle_unauthorized():
+            response = self._http.post(
+                self._build_url(path),
+                data=payload,
+                headers=headers,
+                timeout=(
+                    self._constants.network.http_connect_timeout_seconds,
+                    self._constants.network.http_read_timeout_seconds,
+                ),
+            )
         response.raise_for_status()
         if response.headers.get("content-type", "").startswith("application/json"):
             return response.json()
         return {}
+
+    def _handle_unauthorized(self) -> bool:
+        """Refresh credentials and the C2 session after an HTTP 401.
+
+        The C2 rewrites ``.c2_credentials.txt`` on every boot (rotating when
+        configured), so a console that started earlier holds a stale pair.
+        Re-reading the live file and re-running login + token exchange is
+        rate limited to avoid loops against a C2 that keeps rejecting.
+
+        Returns:
+            True when the caller should retry its request once.
+        """
+        with self._reauth_lock:
+            now = time.monotonic()
+            if now - self._last_reauth < _REAUTH_COOLDOWN_SECONDS:
+                return False
+            self._last_reauth = now
+
+        from dataclasses import replace
+
+        from lazygui.config.c2_endpoint import resolve_credentials
+
+        current = self._http.auth if isinstance(self._http.auth, tuple) else ("", "")
+        username, password, source = resolve_credentials(
+            self._project_root(),
+            str(current[0]),
+            str(current[1]),
+        )
+        if not username or not password:
+            return False
+        if (username, password) != tuple(current):
+            self._http.auth = (username, password)
+            self._credentials = replace(self._credentials, username=username, password=password)
+            self._emit_event(EventLevel.INFO, f"C2 credentials refreshed from {source}")
+        self._renew_session()
+        return True
+
+    def _renew_session(self) -> None:
+        """Re-run the Flask login and token exchange without recursion."""
+        try:
+            self._http.post(
+                self._build_url("/login"),
+                data={"username": self._credentials.username, "password": self._credentials.password},
+                timeout=(
+                    self._constants.network.http_connect_timeout_seconds,
+                    self._constants.network.http_read_timeout_seconds,
+                ),
+            )
+        except Exception as exc:
+            self._emit_event(EventLevel.DEBUG, f"Session renewal failed: {exc}")
+            return
+        self._exchange_session_token()
+
+    def _project_root(self) -> Any:
+        """Return the LazyOwn repository root (three levels above this file)."""
+        from pathlib import Path
+
+        return Path(__file__).resolve().parents[2]
 
     def _post_session_command(self, command: str, client_id: str) -> None:
         try:
@@ -444,10 +593,11 @@ class TeamserverBackend(Backend):
         """Send a command through the Socket.IO ``/pty`` namespace.
 
         Bypasses CSRF entirely because Socket.IO authentication is handled
-        at connection time. Falls back to emitting the command attempt as an
-        event when the Socket.IO client is not connected.
+        at connection time. Falls back to ``POST /api/run`` (the C2 shell
+        endpoint) when the Socket.IO client is not connected, so the
+        console stays usable without a live WebSocket.
         """
-        if self._sio_client is not None:
+        if self._sio_client is not None and bool(getattr(self._sio_client, "connected", False)):
             try:
                 self._sio_client.emit(
                     self._constants.network.socketio_event_pty_input,
@@ -459,10 +609,35 @@ class TeamserverBackend(Backend):
             except Exception as exc:
                 self._emit_event(EventLevel.ERROR, f"PTY command failed: {exc}")
                 return
-        self._log_throttled(
-            _FAILURE_SIGNATURES_SOCKETIO,
-            f"Socket.IO not connected; cannot run: {command}",
-        )
+        self._run_command_via_http(command)
+
+    def _run_command_via_http(self, command: str) -> None:
+        """Execute ``command`` through ``POST /api/run`` off the UI thread.
+
+        Args:
+            command: Shell command to run in the C2 shell.
+        """
+        threading.Thread(
+            target=self._run_command_via_http_now,
+            args=(command,),
+            daemon=True,
+            name="teamserver-cmd",
+        ).start()
+
+    def _run_command_via_http_now(self, command: str) -> None:
+        """Blocking body of :meth:`_run_command_via_http` (worker thread)."""
+        try:
+            result = self._http_post_json(self._constants.network.api_run_path, {"command": command})
+        except Exception as exc:
+            self._log_throttled(
+                _FAILURE_SIGNATURES_SOCKETIO,
+                f"Command failed (Socket.IO down, HTTP fallback unreachable): {exc}",
+            )
+            return
+        output = str(result.get("result", "")) if isinstance(result, Mapping) else ""
+        self._emit_event(EventLevel.INFO, f"$ {command}")
+        if output:
+            self.terminal_output.emit(output)
 
     def _dispatch_terminal_lines(self, data: str) -> None:
         if "\n" not in data:
@@ -508,59 +683,167 @@ class TeamserverBackend(Backend):
         )
         self.dashboard_updated.emit(dashboard)
 
+    # --- Loop board and campaign timeline -----------------------------------
+
+    def _poll_loops(self) -> None:
+        """Refresh the loop task board and its aggregate counters."""
+        self.request_loop_tasks()
+        self.request_loop_overview()
+
+    def request_campaigns(self) -> None:
+        """Fetch the campaign explorer snapshot and emit it when it changed."""
+        try:
+            payload = self._http_get_json("/api/campaign/overview")
+        except Exception:
+            return
+        if not isinstance(payload, Mapping):
+            return
+        snapshot = dict(payload)
+        if snapshot != self._campaign_overview:
+            self._campaign_overview = snapshot
+            self.campaign_overview_changed.emit(snapshot)
+
+    def request_loop_tasks(self) -> None:
+        """Fetch the loop task board and emit it when it changed."""
+        try:
+            payload = self._http_get_json("/api/loop/tasks")
+        except Exception:
+            return
+        raw = payload.get("tasks", []) if isinstance(payload, Mapping) else []
+        tasks = tuple(
+            LoopTask(
+                task_id=str(row.get("task_id", "")),
+                goal=str(row.get("goal", "")),
+                status=str(row.get("status", "")),
+                findings=int(row.get("findings", 0) or 0),
+                intents_pending=int(row.get("intents_pending", 0) or 0),
+                facts=int(row.get("facts", 0) or 0),
+                updated=float(row.get("updated", 0.0) or 0.0),
+            )
+            for row in raw
+            if isinstance(row, Mapping)
+        )
+        if tasks != self._loop_tasks:
+            self._loop_tasks = tasks
+            self.loop_tasks_changed.emit(list(tasks))
+
+    def request_loop_overview(self) -> None:
+        """Fetch aggregate loop counters and emit them when they changed."""
+        try:
+            payload = self._http_get_json("/api/loop/console/overview")
+        except Exception:
+            return
+        if not isinstance(payload, Mapping):
+            return
+        overview = LoopOverview(
+            tasks=int(payload.get("tasks", 0) or 0),
+            running=int(payload.get("running", 0) or 0),
+            paused=int(payload.get("paused", 0) or 0),
+            findings=int(payload.get("findings", 0) or 0),
+            pending_approvals=int(payload.get("pending_approvals", 0) or 0),
+        )
+        if overview != self._loop_overview:
+            self._loop_overview = overview
+            self.loop_overview_changed.emit(overview)
+
+    def control_loop_task(self, task_id: str, action: str) -> None:
+        """Pause, resume or stop one loop task, then refresh the board.
+
+        Args:
+            task_id: Loop task identifier.
+            action: ``pause``, ``resume`` or ``stop``.
+        """
+        try:
+            result = self._http_post_json(f"/api/loop/tasks/{task_id}/control", {"action": action})
+        except Exception as exc:
+            self._emit_event(EventLevel.ERROR, f"Loop control failed: {exc}")
+            return
+        ok = bool(result.get("ok")) if isinstance(result, Mapping) else False
+        if ok:
+            self._emit_event(EventLevel.INFO, f"Loop task {task_id}: {action}")
+            self._poll_loops()
+        else:
+            self._emit_event(EventLevel.WARNING, f"Loop task {task_id}: {action} rejected")
+
+    def request_timeline(self, limit: int = 100) -> None:
+        """Fetch recent campaign events and emit them when they changed.
+
+        Args:
+            limit: Maximum number of events to request.
+        """
+        try:
+            payload = self._http_get_json(f"/api/campaign/events?limit={int(limit)}&tail=1")
+        except Exception:
+            return
+        raw = payload.get("events", []) if isinstance(payload, Mapping) else []
+        events = tuple(
+            TimelineEvent(
+                timestamp=float(row.get("ts", 0) or 0),
+                kind=str(row.get("kind", "")),
+                host=str(row.get("host", "")),
+                title=str(row.get("title", "") or row.get("text", "")),
+                source=str(row.get("source", "")),
+                severity=str(row.get("severity", "")),
+            )
+            for row in raw
+            if isinstance(row, Mapping)
+        )
+        if events != self._timeline:
+            self._timeline = events
+            self.timeline_changed.emit(list(events))
+
+    def web_base_url(self) -> str:
+        """Return the teamserver base URL for opening web consoles."""
+        return self._credentials.base_url.rstrip("/")
+
     # --- Polling timers setup ------------------------------------------------
 
-    def _install_http_polling(self) -> None:
-        interval = self._constants.timing.teamserver_poll_interval_ms
-        self._poll_timer = QTimer(self)
-        self._poll_timer.setInterval(interval)
-        self._poll_timer.timeout.connect(self.refresh)
-        self._poll_timer.start()
-        self._graph_timer = QTimer(self)
-        self._graph_timer.setInterval(interval)
-        self._graph_timer.timeout.connect(self._refresh_topology)
-        self._graph_timer.start()
-        results_interval = self._constants.timing.beacon_results_poll_interval_ms
-        self._results_timer = QTimer(self)
-        self._results_timer.setInterval(results_interval)
-        self._results_timer.timeout.connect(self._poll_beacon_results)
-        self._results_timer.start()
-        self._last_results_state: dict[str, Any] = {}
+    def _poll_loop(self) -> None:
+        """Keep HTTP state fresh on a background thread.
+
+        One daemon thread drives every periodic fetch with its own cadence;
+        Qt signals carry the results back to the UI thread. The first pass
+        authenticates (Flask session + optional session token) and loads the
+        initial state, so ``start()`` never blocks the event loop.
+        """
+        panel_s = self._constants.timing.panel_refresh_interval_ms / 1000.0
+        results_s = self._constants.timing.beacon_results_poll_interval_ms / 1000.0
+        self._last_results_state = {}
+        self._establish_flask_session()
+        schedule = (
+            ("refresh", self.refresh, 0.0),
+            ("results", self._poll_beacon_results, results_s),
+            ("loops", self._poll_loops, panel_s),
+            ("campaigns", self.request_campaigns, panel_s),
+            ("dashboard", self._refresh_dashboard, panel_s),
+            ("timeline", self.request_timeline, panel_s * 3),
+        )
+        next_run = {name: 0.0 for name, _fn, _period in schedule}
+        while self._poll_stop is not None and not self._poll_stop.wait(0.2):
+            now = time.monotonic()
+            for name, fn, period in schedule:
+                if now < next_run[name]:
+                    continue
+                effective = self._poll_interval_s if name == "refresh" else period
+                next_run[name] = now + effective
+                try:
+                    fn()
+                except Exception:
+                    _logger.debug("poll task %s failed", name, exc_info=True)
 
     # --- Socket.IO client ----------------------------------------------------
 
     def _start_socketio(self) -> None:
-        def _connect_sio() -> None:
-            import ssl as _ssl
-            from pathlib import Path as _Path
+        """Connect the Socket.IO client, retrying until the C2 answers.
 
-            import socketio
+        The console may start before ``lazyc2.py`` (or before it rotates its
+        credentials), so a single failed handshake must not kill the
+        WebSocket for the whole session: the thread retries with backoff and
+        each attempt re-reads the shared HTTP session (fresh auth/cookies).
+        """
+        self._sio_stop.clear()
 
-            verify = bool(getattr(self._constants.network, "socketio_ssl_verify", True))
-            ssl_context: dict = {}
-            pin = bool(getattr(self._constants.network, "ssl_pin_local_cert", True))
-            if verify and pin:
-                cert = _Path.cwd() / "cert.pem"
-                if cert.is_file():
-                    # The lab C2 serves a self-signed cert: pin the local
-                    # certificate file instead of disabling verification,
-                    # so a MITM without the private key still fails.
-                    context = _ssl.create_default_context()
-                    context.load_verify_locations(cafile=str(cert))
-                    context.check_hostname = False
-                    ssl_context = {"ssl_context": context}
-                else:
-                    verify = False
-            client = socketio.Client(
-                reconnection=True,
-                reconnection_attempts=self._constants.network.socketio_reconnect_max_attempts,
-                reconnection_delay=self._constants.timing.websocket_reconnect_delay_ms / 1000.0,
-                reconnection_delay_max=30.0,
-                ssl_verify=verify,
-                **ssl_context,
-                logger=False,
-                engineio_logger=False,
-            )
+        def _register_handlers(client: Any) -> None:
             ns_pty = self._constants.network.socketio_namespace_pty
             ns_terminal = self._constants.network.socketio_namespace_terminal
             ns_default = self._constants.network.socketio_namespace_default
@@ -599,33 +882,97 @@ class TeamserverBackend(Backend):
             def _on_disconnect() -> None:
                 self._emit_event(EventLevel.DEBUG, "Socket.IO disconnected")
 
-            try:
-                import base64
+        def _connect_sio() -> None:
+            import socketio
 
-                auth_b64 = base64.b64encode(
-                    f"{self._credentials.username}:{self._credentials.password}".encode()
-                ).decode()
-                auth_header = f"Basic {auth_b64}"
-                cookie_header = "; ".join(f"{key}={value}" for key, value in self._http.cookies.get_dict().items())
-                connect_headers = {"Authorization": auth_header}
-                if cookie_header:
-                    connect_headers["Cookie"] = cookie_header
-                client.connect(
-                    self._build_url("/"),
-                    transports=["websocket"],
-                    namespaces=[ns_pty, ns_terminal, ns_default],
-                    headers=connect_headers,
-                    wait_timeout=10.0,
+            verify = bool(getattr(self._constants.network, "socketio_ssl_verify", True))
+            pin = bool(getattr(self._constants.network, "ssl_pin_local_cert", True))
+            extra_options: dict = {}
+            if verify and pin:
+                cert = self._local_cert_path()
+                if cert is not None:
+                    # Pin the lab self-signed cert as the CA bundle. Hostname
+                    # checking stays off because the C2 is reached by IP and
+                    # the certificate SANs change with the network.
+                    import ssl as _ssl
+
+                    extra_options = {
+                        "sslopt": {
+                            "ca_certs": str(cert),
+                            "cert_reqs": _ssl.CERT_REQUIRED,
+                            "check_hostname": False,
+                        }
+                    }
+                else:
+                    verify = False
+            else:
+                verify = False
+            namespaces = [
+                self._constants.network.socketio_namespace_pty,
+                self._constants.network.socketio_namespace_terminal,
+                self._constants.network.socketio_namespace_default,
+            ]
+            delay = self._constants.timing.websocket_reconnect_delay_ms / 1000.0
+            max_attempts = self._constants.network.socketio_reconnect_max_attempts
+            attempt = 0
+            while not self._sio_stop.is_set() and attempt < max_attempts:
+                attempt += 1
+                client = socketio.Client(
+                    reconnection=True,
+                    reconnection_attempts=max_attempts,
+                    reconnection_delay=delay,
+                    reconnection_delay_max=_SIO_MAX_BACKOFF_SECONDS,
+                    ssl_verify=verify,
+                    http_session=self._http,
+                    websocket_extra_options=extra_options,
+                    logger=False,
+                    engineio_logger=False,
                 )
+                _register_handlers(client)
+                try:
+                    client.connect(
+                        self._build_url("/"),
+                        transports=["websocket"],
+                        namespaces=namespaces,
+                        wait_timeout=10.0,
+                    )
+                except Exception as exc:
+                    if attempt == 1 or attempt % 10 == 0:
+                        self._emit_event(
+                            EventLevel.WARNING,
+                            f"Socket.IO connection failed ({attempt}/{max_attempts}): {exc}",
+                        )
+                    self._sio_stop.wait(min(delay * attempt, _SIO_MAX_BACKOFF_SECONDS))
+                    continue
                 self._sio_client = client
                 self._emit_event(EventLevel.INFO, "Socket.IO connected successfully")
-            except Exception as exc:
-                self._emit_event(EventLevel.WARNING, f"Socket.IO connection failed: {exc} (HTTP polling still active)")
+                return
+            if not self._sio_stop.is_set():
+                self._emit_event(EventLevel.WARNING, "Socket.IO unavailable; HTTP polling still active")
 
         self._sio_thread = threading.Thread(target=_connect_sio, daemon=True, name="sio-client")
         self._sio_thread.start()
 
+    def _local_cert_path(self) -> Any:
+        """Return the local ``cert.pem`` used to pin the C2 TLS certificate.
+
+        Returns:
+            A :class:`pathlib.Path` when the certificate exists in the
+            working directory or the repository root, else ``None``.
+        """
+        from pathlib import Path
+
+        candidates = (
+            Path.cwd() / "cert.pem",
+            Path(__file__).resolve().parents[2] / "cert.pem",
+        )
+        for candidate in candidates:
+            if candidate.is_file():
+                return candidate
+        return None
+
     def _stop_socketio(self) -> None:
+        self._sio_stop.set()
         if self._sio_client is not None:
             try:
                 self._sio_client.disconnect()

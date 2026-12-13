@@ -6,6 +6,8 @@ Registered under no prefix in :func:`lazyc2.app_factory.create_app`.
 
 from __future__ import annotations
 
+import logging
+
 import markdown
 from flask import Blueprint, flash, jsonify, redirect, render_template, request, url_for
 
@@ -17,9 +19,11 @@ from lazyc2.extensions.storage import (
     load_note,
     load_tasks,
     save_cves,
+    save_event_config,
     save_note,
     save_tasks,
 )
+from modules.c2_surfaces import group_tasks_for_display
 
 operations_bp = Blueprint("operations", __name__)
 
@@ -59,7 +63,9 @@ def tasks():
     decoy = decoy_response()
     if decoy:
         return decoy
-    return render_template("tasks.html", tasks=load_tasks())
+    tasks = load_tasks()
+    groups, noise = group_tasks_for_display(tasks)
+    return render_template("tasks.html", tasks=tasks, task_groups=groups, noise_count=noise)
 
 
 @operations_bp.route("/task/<int:task_id>/edit", methods=["GET", "POST"])
@@ -108,7 +114,7 @@ def cves():
         }
         cve_list.append(new_cve)
         save_cves(cve_list)
-        flash("Task created successfully!", "success")
+        flash("CVE created successfully!", "success")
         return redirect(url_for("index"))
     return render_template("cves.html", cves=cve_list)
 
@@ -137,7 +143,7 @@ def edit_cve(cve_id: int):
     cve_list = load_cves()
     cve = next((t for t in cve_list if t["id"] == cve_id), None)
     if not cve:
-        flash("Task not found!", "danger")
+        flash("CVE not found!", "danger")
         return redirect(url_for("index"))
     if request.method == "POST":
         status = request.form.get("status", "")
@@ -148,7 +154,7 @@ def edit_cve(cve_id: int):
         cve["operator"] = request.form.get("operator", "")
         cve["status"] = status
         save_cves(cve_list)
-        flash("Task updated successfully!", "success")
+        flash("CVE updated successfully!", "success")
         return redirect(url_for("operations.cve_detail", cve_id=cve_id))
     desc = markdown.markdown(cve["description"])
     return render_template("edit_cve.html", cve=cve, cve_description=desc)
@@ -163,6 +169,12 @@ def edit_notes():
     if request.method == "POST":
         content = str(request.form.get("content", ""))
         save_note(content)
+        try:
+            from modules.session_state import refresh as _refresh_session_state
+
+            _refresh_session_state()
+        except Exception:
+            logging.getLogger(__name__).warning("session state refresh failed", exc_info=True)
         flash("Notes updated successfully!", "success")
         return redirect(url_for("operations.view_note"))
     notes = load_note()
@@ -184,8 +196,7 @@ def view_note():
     decoy = decoy_response()
     if decoy:
         return decoy
-    content = load_note()
-    return render_template("view_note.html", content=content)
+    return render_template("view_note.html", note=load_note())
 
 
 @operations_bp.route("/event_config")
@@ -200,18 +211,24 @@ def event_config_view():
     decoy = decoy_response()
     if decoy:
         return decoy
-    config = load_event_config()
+    event_config = load_event_config()
     if request.method == "POST":
-        event_name = request.form.get("event_name", "")
-        description = request.form.get("description", "")
-        config.setdefault("events", []).append({"name": event_name, "description": description})
-        import json as _json
-
-        with open("event_config.json", "w") as f:
-            _json.dump(config, f, indent=4)
+        event = {
+            "name": request.form.get("title"),
+            "src_path": request.form.get("src_path"),
+            "size": int(request.form.get("size", 0) or 0),
+            "description": request.form.get("description"),
+            "outputtype": request.form.get("outputtype"),
+            "outputtodelete": request.form.get("outputtodelete"),
+            "prompt": request.form["prompt"],
+            "operator": request.form.get("operator"),
+            "status": request.form.get("status"),
+        }
+        event_config.setdefault("events", []).append(event)
+        save_event_config(event_config)
         flash("Event added successfully!", "success")
         return redirect(url_for("operations.event_config_view"))
-    return render_template("event_config.html", config=config)
+    return render_template("event_config_view.html", event_config=event_config)
 
 
 @operations_bp.route("/events")

@@ -8,6 +8,7 @@ an arbitrary path, even with a valid operator session.
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 
 from flask import Blueprint, jsonify, request
@@ -17,6 +18,8 @@ from lazyc2.extensions.decoy import decoy_response
 from lazyc2.security.csrf_flow import csrf_guard
 
 promptpacks_bp = Blueprint("promptpacks", __name__)
+
+logger = logging.getLogger(__name__)
 
 require_operator_session(promptpacks_bp)
 
@@ -73,8 +76,9 @@ def promptpacks_apply():
         return jsonify({"error": "name and content are required"}), 400
     try:
         return jsonify(_manager().apply(target, name, content))
-    except ValueError as exc:
-        return jsonify({"error": str(exc)[:300]}), 400
+    except ValueError:
+        logger.exception("prompt pack apply failed for %s/%s", target, name)
+        return jsonify({"error": "pack apply failed"}), 400
 
 
 @promptpacks_bp.route("/api/promptpacks/remove", methods=["POST"])

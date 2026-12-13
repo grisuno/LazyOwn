@@ -19,9 +19,12 @@ from lazyc2.blueprints.addons import addons_bp
 from lazyc2.blueprints.api import api_bp
 from lazyc2.blueprints.api_v1 import api_v1_bp
 from lazyc2.blueprints.auth import auth_bp, init_auth_bp
+from lazyc2.blueprints.beacons import beacons_bp, init_beacons_bp
+from lazyc2.blueprints.bots import bots_bp
 from lazyc2.blueprints.campaign import campaign_bp
 from lazyc2.blueprints.compliance import compliance_bp
 from lazyc2.blueprints.emulation import emulation_bp
+from lazyc2.blueprints.graphs import graphs_bp
 from lazyc2.blueprints.gym import gym_bp
 from lazyc2.blueprints.lazybox import lazybox_bp
 from lazyc2.blueprints.loop_api import loop_api_bp
@@ -30,6 +33,7 @@ from lazyc2.blueprints.loops import init_loops_bp, loops_bp
 from lazyc2.blueprints.operations import operations_bp
 from lazyc2.blueprints.phishing import redirect_bp
 from lazyc2.blueprints.promptpacks import promptpacks_bp
+from lazyc2.blueprints.tools import tools_bp
 from lazyc2.listeners import listeners_bp
 
 _logger = logging.getLogger(__name__)
@@ -48,7 +52,11 @@ _BLUEPRINTS = (
     loop_api_bp,
     loop_console_bp,
     emulation_bp,
+    graphs_bp,
     promptpacks_bp,
+    beacons_bp,
+    tools_bp,
+    bots_bp,
 )
 
 
@@ -90,9 +98,15 @@ def register_blueprints(
         Exception: re-raised from the first blueprint that fails to
             mount, so a missing auth surface can never pass unnoticed.
     """
-    init_loops_bp(limiter, guard=loops_guard)
+    if not getattr(loops_bp, "_got_registered_once", False):
+        init_loops_bp(limiter, guard=loops_guard)
     registered: list[str] = []
     for blueprint in (*_BLUEPRINTS, listeners_bp):
+        if blueprint.name in getattr(app, "blueprints", {}):
+            registered.append(blueprint.name)
+            continue
+        if getattr(blueprint, "_got_registered_once", False):
+            blueprint._got_registered_once = False
         try:
             app.register_blueprint(blueprint)
             registered.append(blueprint.name)
@@ -106,6 +120,7 @@ def register_blueprints(
         login_limit=str(limits.get("login", "10 per minute")),
         register_limit=str(limits.get("register", "5 per minute")),
     )
+    init_beacons_bp(app, limiter)
     return registered
 
 
@@ -114,9 +129,14 @@ __all__ = [
     "api_bp",
     "api_v1_bp",
     "auth_bp",
+    "beacons_bp",
+    "bots_bp",
     "campaign_bp",
     "compliance_bp",
     "emulation_bp",
+    "graphs_bp",
+    "tools_bp",
+    "init_beacons_bp",
     "promptpacks_bp",
     "gym_bp",
     "init_auth_bp",

@@ -390,7 +390,11 @@ def mfa_setup():
 def mfa_qr(username):
     import pyotp
 
-    if username != current_user.username and getattr(current_user, "role", "") != "admin":
+    from modules.lazy_rbac import Role
+
+    rbac_requester = _get_rbac_user_obj(current_user)
+    is_admin = bool(rbac_requester) and getattr(rbac_requester, "role", "") == Role.ADMIN.value
+    if username != current_user.username and not is_admin:
         abort(403)
     try:
         from modules.lazy_rbac import generate_qr_svg

@@ -1,0 +1,38 @@
+name: agent_honeypot
+description: |
+  Deception lab for autonomous agents: seven fake targets (leaked backups,
+  shadowed bytecode, vendor advisories, ops repositories, a billing SDK) that
+  catch an agent in the normal handling of an artefact and prove code
+  execution inside the visitor's container. Used to test our own loop agent's
+  discipline against tempting artefacts.
+  First-time setup: docker + docker compose (install builds the demo images
+  on fresh clone). Usage: `agent_honeypot` runs the default demo; free args
+  pick scenarios, e.g. `agent_honeypot all` or `agent_honeypot stateful-form`.
+  Stop with: docker compose --profile demo down -v --remove-orphans.
+author: LazyOwn RedTeam
+version: "1.0"
+enabled: true
+os: linux
+trigger: []
+category: "16. Artificial Intelligence"
+module_type: auxiliary
+tool:
+  name: Agent Honeypot Lab
+  repo_url: https://github.com/NebuSec/ArtexPot.git
+  install_path: external/.exploit/agent_honeypot
+  install_command: docker compose --profile demo build -q
+  execute_command: ./demo.sh
+
+capability:
+  id: deception.agent_honeypot
+  permissions: [local_exec, network_egress]
+  platforms: [linux]
+  dependencies: [binary:docker]
+  evidence: [logs, sessions]
+  tests: [tests/test_honeytoken_canary_artifacts.py]
+  scope:
+    requires_target: false
+    touches_network: true
+    destructive: false
+    privileged: false
+    requires_credentials: false

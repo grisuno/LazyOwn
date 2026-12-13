@@ -15,6 +15,7 @@
     "cli/commands/c2_session.py",
     "cli/commands/caldera.py",
     "cli/commands/campaign.py",
+    "cli/commands/capabilities.py",
     "cli/commands/catalog.py",
     "cli/commands/cicd.py",
     "cli/commands/cli_auth.py",
@@ -85,10 +86,15 @@
     "cli/commands/pivoting.py",
     "cli/commands/postexp.py",
     "cli/commands/privilege_escalation.py",
+    "cli/commands/prompt_packs.py",
     "cli/commands/purple_team.py",
     "cli/commands/pwn.py",
     "cli/commands/recon.py",
     "cli/commands/redteam_gym.py",
+    "cli/commands/reference_corpus.py",
+    "cli/commands/reference_corpus_bench.py",
+    "cli/commands/reference_corpus_import.py",
+    "cli/commands/reference_corpus_query.py",
     "cli/commands/report.py",
     "cli/commands/report_enhanced.py",
     "cli/commands/reporting.py",
@@ -105,10 +111,11 @@
     "cli/commands/surface.py",
     "cli/commands/ux.py",
     "cli/commands/verb_admin.py",
+    "cli/commands/voidbox_gym.py",
     "cli/commands/winbox_gym.py"
   ],
   "source_sha256": {
-    "lazyown.py": "6e1609c7ea0c9705675282fe97d3f7bae496a2486805c5724c4cfe5aff326139",
+    "lazyown.py": "e1cf0b9e089e4e650c2dbc2685901197a528c225f301e870d2e5d00f1dddd3d3",
     "cli/commands/active_directory.py": "ce9005f612864c2cd2968611928317b8ac175a221d5b61cf8f4495a70dc440fd",
     "cli/commands/ai.py": "d6b33baaad5541bc6b608e2ed0e5c58689ff170eb6cfe4f7881b186962f4cc12",
     "cli/commands/anti_forensics.py": "8aa4e0ceaa3c58c24f884dc828edd4557288108825331c600f1143074591b791",
@@ -116,21 +123,22 @@
     "cli/commands/audit.py": "14c827d8cedb5d8993f7c02f2dc85fb62161a511bfdc926e15a5ab500f79b0aa",
     "cli/commands/automation.py": "5b973734c0da676a6b21ac6d5367816dc1c2a19aa7da4275f121d543cde89988",
     "cli/commands/bitm.py": "254d77ee1ff099769a0639f90c25e2e9329b74624341cb52849c64fde65880cc",
-    "cli/commands/bof_registry.py": "741ab7b033e1d52eee020c4d98e3f6fe368d57563f9bf2b017221bdd3e737a28",
+    "cli/commands/bof_registry.py": "fe98bab6f52e9bc199ed88004b646ad7c22a353b77c1c9c7d6f286a7a10db372",
     "cli/commands/browser_sync.py": "a59cff19b90903bc764edc1dff1d97c6c700170b2f573169f2e580e87b0e9cd2",
     "cli/commands/c2_profile.py": "7dabe5e299e81deaf6ceab5930e7c5ca22302f7edfe07906bc9d059c72294b07",
-    "cli/commands/c2_session.py": "da32d392a192239367dc63c2dba602fd4715be8dec4e7546e632cc1d7d9bcba4",
-    "cli/commands/caldera.py": "a3e4c78b02bcc84d14f42a7f688401565a3b8246b81239fc4f65d8c6711951ce",
-    "cli/commands/campaign.py": "b32d1b40fecc46d1b324e4be400ab1f2dadb4f4215074cf5ce5fca96d0e4cf05",
+    "cli/commands/c2_session.py": "a8e65edf029b91b0555b9f80f8489301e02360b2f3396f57e6309488d24823b4",
+    "cli/commands/caldera.py": "47c532d84b7af3c5647630700403682413c3b72974690c35a404f46f8a55a88a",
+    "cli/commands/campaign.py": "40b0515c49b558cc1d65cff07838c4070a6860f41944ab06d303b6d23df5a4a1",
+    "cli/commands/capabilities.py": "d3629afbcfbeeb7591a6045a0572684a97dcbc0f008a2efe22e1fdbd9b12fb26",
     "cli/commands/catalog.py": "4ceddffc526e753495dfa1fc25e3bb858cb2579121630c6ef6c6bde5f7571ce6",
     "cli/commands/cicd.py": "475cfb7f35fabc9a8768ae69bc52ee266f463902fb75b56e4b1ea3287ef874dd",
     "cli/commands/cli_auth.py": "96a824c854dbda87367397e555431f1b19afcb34eb2e54d73064b73a3453e519",
-    "cli/commands/cloud.py": "cca5669e3b89df2ced0dc4f933c87bcfa734008af6414b9cafb8a287308d9df6",
+    "cli/commands/cloud.py": "55253fa9ba05b457327c7b5ae1e081ba4bfcae68890a7464f3c6d2aef24ec2ed",
     "cli/commands/cloud_attacks.py": "5c3ab1d2b36d1ef3c3ee0f801d67553b03d09f26e965ad9000036b18877271f4",
     "cli/commands/collaboration.py": "c6d6290b255cc64d22f5d6b6586567db0babf2ad1d14b359d98675a3a0a2fdb5",
-    "cli/commands/command_and_control.py": "e898f5c05b66d4f2416fce97f2662b50b8193de825fbfc326e5620d858953af4",
+    "cli/commands/command_and_control.py": "995ce98216f7d3fb592fd69630fe416ef5b85c70aa963393b823a6f769ec53bb",
     "cli/commands/containers.py": "568632938ed52ae040b94c031bb5d653ddc103f42221e9e3da5023e08765d2b0",
-    "cli/commands/cred.py": "5b2d4b001f082d38785b6511bb4662c36bff91d6072d7fd3dbaea2caadb43380",
+    "cli/commands/cred.py": "e3c82eb16f212f6620d99224ff8a8d2e7c84a47333962897c7ad1fa7a138a2c2",
     "cli/commands/crystal_ball.py": "2a8849f7155c42704d1fe3ae777f109b1e4dc1d1fb2fd0d99e459c008231fe35",
     "cli/commands/cve_local.py": "3983c4c912560a0a210fafb98adc820913ef014db5fff34ea08c2677e1964bda",
     "cli/commands/daemon_ctl.py": "3e68c2481faf8ffc0a51b438d77d48810ceaf7d29e3ec9575050a95939f78876",
@@ -148,7 +156,7 @@
     "cli/commands/estorides.py": "8f34ae1b021447d59b70fd5cf7b730a179cca3b57d752de0653657e32e697c2f",
     "cli/commands/evasive_payload.py": "4baddb2157121733419873d54b4676a649199a50af56578265708b6ce6774498",
     "cli/commands/exfiltration.py": "2511a2562904b0a150509a6cc53d744a0c1e856276e87abb8cf9cc0ee46368b9",
-    "cli/commands/exploit.py": "9800f04cbcafc9e77ed273095d1f2587f8c56631d3ad4b49ec30743b8b2c43c5",
+    "cli/commands/exploit.py": "6e8a917d722732126d3a3bbb03418a09399690e14627fb54400973591835a43c",
     "cli/commands/exploitdb.py": "407063f813231b43cadcd003464e1a791dc1a660b23ec7df2372c67262a751f0",
     "cli/commands/exploitgym.py": "365c98a1002f589c8d2143f605e0ed8d6d8668417fe14a5b1f8fd475d4398831",
     "cli/commands/exposure_autofire.py": "d3993337a4967326583ba72b19ca34ee50c173bea2135bb6b3378e2eea4c5ad2",
@@ -160,7 +168,7 @@
     "cli/commands/gym_matrix.py": "88d161a0db74bc4c1224385d1238c632f7f1f9e13a0f5cc96f237bd82f80c987",
     "cli/commands/help_ui.py": "eaa10623e6bf82e9c3ba660912b7f8998f7cbf5ef4c7be92087f299b1f3c0c7b",
     "cli/commands/infra.py": "b6b9031230e32ca71e5372c7a9438f99b64889956a54685ea42a00bff7c5c1ef",
-    "cli/commands/lab.py": "33dcff322795c822bbc77b6e119b7d797d4050b0725f831ecfc9df475bb6ac81",
+    "cli/commands/lab.py": "bfd82e578c77100cf92e95af24e56266cc44eef9ef832a0e5340233db8858895",
     "cli/commands/lateral.py": "a28f5dba54a4c021a6be61cd39185a8f278cef982b369258e50f147af73d40bc",
     "cli/commands/lazy_adaptive.py": "03fc1f467dc0459a0a068ec7b9dbf8b2ed825fb471a4f6c8490c5f07a5e48ff9",
     "cli/commands/lazy_creds.py": "8e5464a585b3e19b4ef9de603f0af46abc6e81916e9f794d1515a335cb170e67",
@@ -168,10 +176,10 @@
     "cli/commands/lazy_hebb.py": "9c59326c659adc5bc87816f07654451a1775d795f0f9d8d17392455b3b71b65b",
     "cli/commands/lazy_oob.py": "d047fd30056cdab907b887871a441d7a321ec948a352d76431f454012e92dc67",
     "cli/commands/lazy_passgen.py": "b1a66e83f193dbeabda267552a0b79741555d1a4cfeb801a4c8143920c9e2a09",
-    "cli/commands/lazy_poc.py": "9035714b0dc3a90e9f7bf7ac238c34d1db5a1c4cf232d67419a49badda317f02",
+    "cli/commands/lazy_poc.py": "9fc77b9b85cc310675a9e61a50f761b78487482a0a7fcae50ccf335ae5b4c40b",
     "cli/commands/lazyloop.py": "661aafd0c89b4580f05b378dbdc04ee5521009e21634bac7480a7bf2bf141f86",
     "cli/commands/lazymode.py": "04bae970fadef06c94f5969a443ab1d1c094208db64679d9893502f3f43d2b0f",
-    "cli/commands/lazyops.py": "ce50078e1705870685917c3978064e1a6ec1be1b385914d55899f19c3508a47b",
+    "cli/commands/lazyops.py": "0fcf6c06244a0162190f3a4ca73833638e102bf858f2590d0777d0a75c66cfd6",
     "cli/commands/loop_audit.py": "23573e02ef4c2e8e24ccffd4781bcb856cc79a49b49f2033b1ac8bdd085120b5",
     "cli/commands/marketplace.py": "368573cd71b61825ecbae968f2000bad5e75055ac2f72bcaa611b685ed8b0d51",
     "cli/commands/masquerade.py": "fff936a04e7bd6f4cb2bca38cd2a240b2c63252eb90a1b497552942df3ece5b4",
@@ -181,7 +189,7 @@
     "cli/commands/mobile_macos.py": "4a1705515212bed4c8bae93694a2279e4ab20ac3b9dc63589a218180976a7379",
     "cli/commands/module_manager.py": "fa8687f605e6bd4bbf6632366d0a0d5bc0aadfbfb53688d8007b2c999b277e49",
     "cli/commands/netattack.py": "e22782020c095787bbb2b813aa8092704158d7c0c0c29074c4f12a2df643daeb",
-    "cli/commands/nethelpers.py": "9f24ddc2565f1a1e6491e7b6ea4ff8a316d5ed5da68986f32d675a0d688e1708",
+    "cli/commands/nethelpers.py": "e59a254ae686f41e3baa82464fe5088d390d65985c338a21e8cc672730bf92ac",
     "cli/commands/opsec_cleanup.py": "ba1728b9f8c6ee6f3aa67a0b00bedf6e7278ff5ce07d5056715e091cf3f4254f",
     "cli/commands/orchestration.py": "e4123e1ea96f137363297ffcfe6d8f6319049ad0980549d45f8503c59d9cb72b",
     "cli/commands/params_ops.py": "9537157228ea5cf191e981c032c5cf49ab92d98f04ad717f6b27284a2e8b767a",
@@ -190,20 +198,25 @@
     "cli/commands/persist.py": "579bde6321b4a32e552634c3b2013bb380cea0bfddf80160e22fda9e89a3cb99",
     "cli/commands/phishing_wizard.py": "d539316ca741fb88ade8fb1b1bb166ce90d80ec71eb342a1143a62923bdd870b",
     "cli/commands/pivoting.py": "8eb7db6cc59a15cefa055be91cc108c59e4bbd42f8690db729c834b51820a142",
-    "cli/commands/postexp.py": "dc6d5d6cfe9732a71d89e7c3ce516731dad7b3ea370470653a136e2d72bf45ec",
-    "cli/commands/privilege_escalation.py": "9866aa02a69499c2bacddddd53d359523970c394385f78491088cbe6a728497f",
+    "cli/commands/postexp.py": "87d829806b6c7774c1a297b7444f9b6774f5bf8517bc7df3233533542a8323fc",
+    "cli/commands/privilege_escalation.py": "5f7bcad0636b88bd841c5810af5be5cb00d17cd70c5f346f2227fda495f05655",
+    "cli/commands/prompt_packs.py": "0840ddd1313256cfb56c0cc18d375078c977d405772166f92d300d582c29ee52",
     "cli/commands/purple_team.py": "1b50ccf334dd6e7afb87a606a80437f14abb9013bd3518a80eb4d05fb4670af1",
-    "cli/commands/pwn.py": "82ea35befb76e5526aaf5d0f5c11a3709f4a407cfd331a5709f6d85535f739e5",
-    "cli/commands/recon.py": "e33e80fb3105402ead885d8638daee10589690275a1c57081c7496ef3e0d178d",
-    "cli/commands/redteam_gym.py": "7afb467fb4e5bf711b82b89782b00d1cdb69c8e0d776fd63e262464cc352561b",
-    "cli/commands/report.py": "cf81012501de31ce11e2e486c0b65d4293e16888a66cedacfb99e4852756eab4",
+    "cli/commands/pwn.py": "cf758cbfd964ddd580b862ec30936486f09b82909d6c1c648b57ac4c557dbd74",
+    "cli/commands/recon.py": "39017794d45daa7fb0ee36476942333f3febc8189d080fae399dc0c7ecc0d6f1",
+    "cli/commands/redteam_gym.py": "a6abe6390418049b0240233bab85faa4ad9e440aebe54c926180d3c582db6791",
+    "cli/commands/reference_corpus.py": "dd0ef9dfb48559e123dbad003fe3bcde211b8bc0e4fe6e3b6eb98c4b4f1bafeb",
+    "cli/commands/reference_corpus_bench.py": "1ea50e3b1b008960bbbd9a077565d3618a2a456532fd101ceb23f8e096f58a97",
+    "cli/commands/reference_corpus_import.py": "38b85e30c5c8fe4455e27c6a68548867d48d2a398b85812932d3e61526411d6d",
+    "cli/commands/reference_corpus_query.py": "eda2a51c96c5f61a200f78d0cdf0c5ff9643aafd4f66ad1dd2ba88c1ea52ef79",
+    "cli/commands/report.py": "b87664e803495a748447c22093a5de81e4aec74be76247df06820b0be7871817",
     "cli/commands/report_enhanced.py": "505f7687faf1a821dcd9a285e240833ed0f22f578dbe46c0aa4578c4df8a48d3",
     "cli/commands/reporting.py": "eff4961ab39d81f96903d172649c91e24a26fc489234abdc16c50935f6c5ec0d",
     "cli/commands/resource_scripting.py": "d5ae946b5a429043c6fe4e781fd6f14eed3b7d3bf8bb650595e8bb1c40a44bba",
     "cli/commands/retry_ops.py": "596f94a7c679905f0405463bdba668dcba5f5a8610d2ca1dd73aa32af8f5917f",
-    "cli/commands/scan.py": "1800baee4b10f844b62896fb07f43b1a82f8a6ee08c23d577d6fa797c5786fde",
+    "cli/commands/scan.py": "971f3843f2a55048602f785b022e845215ec56b8622d4df51fc6a34e9ee50a16",
     "cli/commands/security.py": "f03c7b582e161432c76daa33cbdf10a1e257c3e8727cad916f348ffd6f0e19dd",
-    "cli/commands/session_ops.py": "048677f9fe0c70f5549092a0c707d4d9e42414a4c6e8e91c80c9dd330ea63abe",
+    "cli/commands/session_ops.py": "03b6f04c95721b84fedb9828011c8bc6f78ec7d0902aba14edca124a1984ee70",
     "cli/commands/shellsys.py": "383509dcc16e7b54a1cf41019934fd49bdb886d14aa2bc19ef0bad99d863619f",
     "cli/commands/sidequest.py": "5fdd91a306361f0bb6583ad1274df58c1e3d8a32d52516839059381533aebcd9",
     "cli/commands/sleep_obfuscation.py": "5f2a212857eb38a2e9143f8498d54d7b35f7d8f92ad0a0cf40830b2151adedde",
@@ -212,14 +225,15 @@
     "cli/commands/surface.py": "e1c5391eac03ed2b67a0b638d7adee6c2c3f8bece2f3be497a59e81fe1cbfd38",
     "cli/commands/ux.py": "3707156f3afd8e03ebb896e9118818088401db76b6ca5f63679c6e4af137bacf",
     "cli/commands/verb_admin.py": "a8a3e29349b6f9d0d73250858e06852d1c0bc337ecd94bba5170f97846ded898",
+    "cli/commands/voidbox_gym.py": "02e3bcc3629546ad784185ddaebdf4ec93f2e149e003ec5459022567b5d53747",
     "cli/commands/winbox_gym.py": "9cf60c6a80526452f5e13880cc8d4b80a59d5be515cabc18f3f1e4e20f455910"
   },
   "totals": {
-    "method_definitions": 1110,
-    "unique_commands": 1101,
+    "method_definitions": 1133,
+    "unique_commands": 1124,
     "duplicates": 9,
     "phases": 15,
-    "categories": 28
+    "categories": 29
   },
   "phase_to_commands": {
     "uncategorized": [
@@ -264,6 +278,8 @@
       "do_c2_tls",
       "do_c2token",
       "do_campaign_sitrep",
+      "do_chisel_client",
+      "do_chisel_headless",
       "do_cicd_build_secrets",
       "do_cicd_gitlab_enum",
       "do_cicd_jenkins_enum",
@@ -394,6 +410,8 @@
       "do_lazy_verb",
       "do_lazy_worker",
       "do_lazy_workspace",
+      "do_ligolo_agent_headless",
+      "do_ligolo_proxy_headless",
       "do_linux_advanced_payload",
       "do_llm_budget",
       "do_log_tamper",
@@ -406,6 +424,8 @@
       "do_mfa_bypass",
       "do_mfa_bypass_toolkit",
       "do_mutate_shellcode",
+      "do_nc_connect",
+      "do_nc_headless",
       "do_network_opsec",
       "do_opencode_exploit",
       "do_opencode_recon",
@@ -452,6 +472,7 @@
       "do_socks_config",
       "do_socks_export",
       "do_socks_sessions",
+      "do_ssh_headless",
       "do_staged_delivery",
       "do_state_snapshot",
       "do_status_bar",
@@ -487,6 +508,7 @@
       "do_browse",
       "do_browsersync",
       "do_campaign",
+      "do_capabilities",
       "do_catalog",
       "do_chainmode",
       "do_cheat",
@@ -529,6 +551,7 @@
       "do_demo",
       "do_doctor",
       "do_download_resources",
+      "do_emulation_step",
       "do_encode",
       "do_encoderpayload",
       "do_encodewinbase64",
@@ -545,7 +568,6 @@
       "do_gencert",
       "do_generate",
       "do_getseclist",
-      "do_githubot",
       "do_god_nodes",
       "do_graph",
       "do_graph_overlay",
@@ -579,6 +601,8 @@
       "do_l00t",
       "do_lab",
       "do_lazy_adaptive",
+      "do_lazy_campaign",
+      "do_lazy_cortex",
       "do_lazyautofire",
       "do_lazycreds",
       "do_lazydork",
@@ -589,6 +613,7 @@
       "do_lazyinventory",
       "do_lazyoob",
       "do_lazyownbt",
+      "do_lazypack",
       "do_lazypassgen",
       "do_lazypayload_donut",
       "do_lazypayload_garble",
@@ -650,6 +675,7 @@
       "do_pwd",
       "do_qa",
       "do_recommend_next",
+      "do_refcorpus",
       "do_register",
       "do_resource",
       "do_resume",
@@ -697,6 +723,7 @@
       "do_use",
       "do_v",
       "do_verb",
+      "do_voidbox",
       "do_vulnbot",
       "do_vulnbot_groq",
       "do_whoami",
@@ -719,6 +746,8 @@
       "do_mssqlcli",
       "do_nc",
       "do_ngrok",
+      "do_ntlm_relay_kit",
+      "do_nxc_lateral",
       "do_penelope",
       "do_regeorg",
       "do_ridenum",
@@ -781,6 +810,7 @@
       "do_c2_quickstart",
       "do_c2_status",
       "do_caldera",
+      "do_caldera_api",
       "do_caldera_export",
       "do_caldera_import",
       "do_chain_distill",
@@ -1028,6 +1058,7 @@
       "do_sigdropc",
       "do_sireprat",
       "do_sqli",
+      "do_sqli_headless",
       "do_sqli_mssql_test",
       "do_sqlite_cli_go",
       "do_sqlmap",
@@ -1056,6 +1087,7 @@
       "do_allin",
       "do_arjun",
       "do_arpscan",
+      "do_atomic_redteam_clone",
       "do_auto_nuclei",
       "do_batchnmap",
       "do_bbot",
@@ -1086,6 +1118,9 @@
       "do_getnpusers",
       "do_gobuster",
       "do_grype",
+      "do_horuseye",
+      "do_horuseye_diff",
+      "do_horuseye_path",
       "do_hostdiscover",
       "do_hound",
       "do_kerbrute",
@@ -1103,6 +1138,7 @@
       "do_loxs",
       "do_lynis",
       "do_magicrecon",
+      "do_mitre_attack_stix_clone",
       "do_mqtt_check_py",
       "do_nbtscan",
       "do_net_rpc_addmem",
@@ -1337,6 +1373,7 @@
       "do_yara_scan"
     ],
     "ai": [
+      "do_agent_honeypot",
       "do_artex",
       "do_artex_assets",
       "do_artex_findings",
@@ -1349,11 +1386,11 @@
       "do_lazy_hermes",
       "do_lazy_llamacpp",
       "do_lazy_msf_lab",
-      "do_lazyagentAi",
       "do_lazygraph",
       "do_pentagi",
       "do_pi_qwen",
       "do_pretender",
+      "do_prompt_injector",
       "do_stratus_detonate",
       "do_toposwarm",
       "do_voxcpm",
@@ -1391,6 +1428,7 @@
       "do_browse",
       "do_browsersync",
       "do_campaign",
+      "do_capabilities",
       "do_catalog",
       "do_chainmode",
       "do_cheat",
@@ -1433,6 +1471,7 @@
       "do_demo",
       "do_doctor",
       "do_download_resources",
+      "do_emulation_step",
       "do_encode",
       "do_encoderpayload",
       "do_encodewinbase64",
@@ -1449,7 +1488,6 @@
       "do_gencert",
       "do_generate",
       "do_getseclist",
-      "do_githubot",
       "do_god_nodes",
       "do_graph",
       "do_graph_overlay",
@@ -1483,6 +1521,8 @@
       "do_l00t",
       "do_lab",
       "do_lazy_adaptive",
+      "do_lazy_campaign",
+      "do_lazy_cortex",
       "do_lazyautofire",
       "do_lazycreds",
       "do_lazydork",
@@ -1493,6 +1533,7 @@
       "do_lazyinventory",
       "do_lazyoob",
       "do_lazyownbt",
+      "do_lazypack",
       "do_lazypassgen",
       "do_lazypayload_donut",
       "do_lazypayload_garble",
@@ -1554,6 +1595,7 @@
       "do_pwd",
       "do_qa",
       "do_recommend_next",
+      "do_refcorpus",
       "do_register",
       "do_resource",
       "do_resume",
@@ -1601,6 +1643,7 @@
       "do_use",
       "do_v",
       "do_verb",
+      "do_voidbox",
       "do_vulnbot",
       "do_vulnbot_groq",
       "do_whoami",
@@ -1623,6 +1666,8 @@
       "do_mssqlcli",
       "do_nc",
       "do_ngrok",
+      "do_ntlm_relay_kit",
+      "do_nxc_lateral",
       "do_penelope",
       "do_regeorg",
       "do_ridenum",
@@ -1685,6 +1730,7 @@
       "do_c2_quickstart",
       "do_c2_status",
       "do_caldera",
+      "do_caldera_api",
       "do_caldera_export",
       "do_caldera_import",
       "do_chain_distill",
@@ -1932,6 +1978,7 @@
       "do_sigdropc",
       "do_sireprat",
       "do_sqli",
+      "do_sqli_headless",
       "do_sqli_mssql_test",
       "do_sqlite_cli_go",
       "do_sqlmap",
@@ -1960,6 +2007,7 @@
       "do_allin",
       "do_arjun",
       "do_arpscan",
+      "do_atomic_redteam_clone",
       "do_auto_nuclei",
       "do_batchnmap",
       "do_bbot",
@@ -1990,6 +2038,9 @@
       "do_getnpusers",
       "do_gobuster",
       "do_grype",
+      "do_horuseye",
+      "do_horuseye_diff",
+      "do_horuseye_path",
       "do_hostdiscover",
       "do_hound",
       "do_kerbrute",
@@ -2007,6 +2058,7 @@
       "do_loxs",
       "do_lynis",
       "do_magicrecon",
+      "do_mitre_attack_stix_clone",
       "do_mqtt_check_py",
       "do_nbtscan",
       "do_net_rpc_addmem",
@@ -2243,20 +2295,20 @@
       "do_upxdump",
       "do_yara_scan"
     ],
+    "Event Bus": [
+      "do_event_log"
+    ],
+    "State Manager": [
+      "do_state_snapshot"
+    ],
+    "Unified Bridge": [
+      "do_route"
+    ],
     "17. Interface": [
       "do_LazyOwnTUI"
     ],
-    "04. Evasion & Bypass": [
-      "do_applocker_bypass_csc",
-      "do_applocker_bypass_installutil",
-      "do_applocker_bypass_msbuild",
-      "do_applocker_bypass_mshta",
-      "do_applocker_bypass_presentationhost",
-      "do_applocker_bypass_regsvcs_regasm",
-      "do_applocker_bypass_rundll32",
-      "do_hyperloader"
-    ],
     "16. Artificial Intelligence": [
+      "do_agent_honeypot",
       "do_artex",
       "do_artex_assets",
       "do_artex_findings",
@@ -2269,15 +2321,34 @@
       "do_lazy_hermes",
       "do_lazy_llamacpp",
       "do_lazy_msf_lab",
-      "do_lazyagentAi",
       "do_lazygraph",
       "do_pentagi",
       "do_pi_qwen",
       "do_pretender",
+      "do_prompt_injector",
       "do_stratus_detonate",
       "do_toposwarm",
       "do_voxcpm",
       "do_vulnhuntr"
+    ],
+    "04. Evasion & Bypass": [
+      "do_applocker_bypass_csc",
+      "do_applocker_bypass_installutil",
+      "do_applocker_bypass_msbuild",
+      "do_applocker_bypass_mshta",
+      "do_applocker_bypass_presentationhost",
+      "do_applocker_bypass_regsvcs_regasm",
+      "do_applocker_bypass_rundll32",
+      "do_hyperloader"
+    ],
+    "05. Lateral Movement": [
+      "do_chisel_client",
+      "do_chisel_headless",
+      "do_ligolo_agent_headless",
+      "do_ligolo_proxy_headless",
+      "do_nc_connect",
+      "do_nc_headless",
+      "do_ssh_headless"
     ],
     "20. CI/CD Pipeline Attacks": [
       "do_cicd_build_secrets",
@@ -2310,15 +2381,6 @@
     ],
     "01. Recon": [
       "do_opencode_recon"
-    ],
-    "Event Bus": [
-      "do_event_log"
-    ],
-    "State Manager": [
-      "do_state_snapshot"
-    ],
-    "Unified Bridge": [
-      "do_route"
     ]
   },
   "duplicates": [
@@ -2401,7 +2463,7 @@
       "name": "do_hostdiscover",
       "occurrences": [
         {
-          "line": 411,
+          "line": 413,
           "source_file": "cli/commands/scan.py",
           "class_name": "ScanCommandSet"
         },
@@ -3132,7 +3194,7 @@
     },
     {
       "name": "do_bsb_stage",
-      "line": 733,
+      "line": 735,
       "summary": "Stage the fileless BlackSandBeacon and print its delivery one-liner.",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -3198,7 +3260,7 @@
     },
     {
       "name": "do_c2_server",
-      "line": 314,
+      "line": 305,
       "summary": "Manage the headless C2 server (lab use).",
       "category": null,
       "phase": "uncategorized",
@@ -3209,7 +3271,7 @@
     },
     {
       "name": "do_c2_reboot",
-      "line": 368,
+      "line": 356,
       "summary": "Restart the headless C2 server with ROTATED operator credentials.",
       "category": null,
       "phase": "uncategorized",
@@ -3220,7 +3282,7 @@
     },
     {
       "name": "do_c2_deploy",
-      "line": 450,
+      "line": 440,
       "summary": "Deploy the malleable agent to a lab target (needs root shell primitive).",
       "category": null,
       "phase": "uncategorized",
@@ -3231,7 +3293,7 @@
     },
     {
       "name": "do_c2_exec",
-      "line": 500,
+      "line": 490,
       "summary": "Run one command on a live C2 session and print its answer.",
       "category": null,
       "phase": "uncategorized",
@@ -3242,7 +3304,7 @@
     },
     {
       "name": "do_c2token",
-      "line": 547,
+      "line": 537,
       "summary": "Exchange C2 credentials for the backend session token.",
       "category": null,
       "phase": "uncategorized",
@@ -3253,7 +3315,7 @@
     },
     {
       "name": "do_c2_loot",
-      "line": 591,
+      "line": 581,
       "summary": "Exfiltrate a remote file through a live C2 session into sessions/loot/.",
       "category": null,
       "phase": "uncategorized",
@@ -3264,7 +3326,7 @@
     },
     {
       "name": "do_op_list",
-      "line": 80,
+      "line": 81,
       "summary": "List all operations.",
       "category": "12. Miscellaneous",
       "phase": "misc",
@@ -3275,7 +3337,7 @@
     },
     {
       "name": "do_op_create",
-      "line": 96,
+      "line": 97,
       "summary": "Create a new planned operation.",
       "category": "12. Miscellaneous",
       "phase": "misc",
@@ -3286,7 +3348,7 @@
     },
     {
       "name": "do_op_plan",
-      "line": 114,
+      "line": 115,
       "summary": "Populate operation steps from a playbook YAML or via MITRE derive.",
       "category": "12. Miscellaneous",
       "phase": "misc",
@@ -3297,7 +3359,7 @@
     },
     {
       "name": "do_op_start",
-      "line": 141,
+      "line": 138,
       "summary": "Start (or resume) an operation.",
       "category": "12. Miscellaneous",
       "phase": "misc",
@@ -3308,7 +3370,7 @@
     },
     {
       "name": "do_op_pause",
-      "line": 166,
+      "line": 163,
       "summary": "Pause a running operation.",
       "category": "12. Miscellaneous",
       "phase": "misc",
@@ -3319,7 +3381,7 @@
     },
     {
       "name": "do_op_resume",
-      "line": 183,
+      "line": 180,
       "summary": "Resume a paused operation.",
       "category": "12. Miscellaneous",
       "phase": "misc",
@@ -3330,7 +3392,7 @@
     },
     {
       "name": "do_op_stop",
-      "line": 200,
+      "line": 197,
       "summary": "Stop a running operation.",
       "category": "12. Miscellaneous",
       "phase": "misc",
@@ -3341,7 +3403,7 @@
     },
     {
       "name": "do_op_status",
-      "line": 217,
+      "line": 214,
       "summary": "Show the status of an operation.",
       "category": "12. Miscellaneous",
       "phase": "misc",
@@ -3352,7 +3414,7 @@
     },
     {
       "name": "do_op_timeline",
-      "line": 249,
+      "line": 246,
       "summary": "Show the event timeline of an operation.",
       "category": "12. Miscellaneous",
       "phase": "misc",
@@ -3363,7 +3425,7 @@
     },
     {
       "name": "do_op_report",
-      "line": 272,
+      "line": 269,
       "summary": "Generate a full report for an operation.",
       "category": "12. Miscellaneous",
       "phase": "misc",
@@ -3374,7 +3436,7 @@
     },
     {
       "name": "do_ttp_matrix",
-      "line": 290,
+      "line": 287,
       "summary": "Render the MITRE ATT&CK coverage matrix across all operations.",
       "category": "12. Miscellaneous",
       "phase": "misc",
@@ -3385,7 +3447,7 @@
     },
     {
       "name": "do_ttp_rebuild",
-      "line": 299,
+      "line": 296,
       "summary": "Re-walk the operations directory to refresh the coverage matrix.",
       "category": "12. Miscellaneous",
       "phase": "misc",
@@ -3396,7 +3458,7 @@
     },
     {
       "name": "do_ttp_show",
-      "line": 309,
+      "line": 306,
       "summary": "Show details for a single MITRE technique.",
       "category": "12. Miscellaneous",
       "phase": "misc",
@@ -3407,7 +3469,7 @@
     },
     {
       "name": "do_plan",
-      "line": 336,
+      "line": 333,
       "summary": "Pick the next best technique to run for a target.",
       "category": "12. Miscellaneous",
       "phase": "misc",
@@ -3418,7 +3480,7 @@
     },
     {
       "name": "do_plan_detail",
-      "line": 364,
+      "line": 361,
       "summary": "Show the full ranked plan (all candidates) for a target.",
       "category": "12. Miscellaneous",
       "phase": "misc",
@@ -3428,8 +3490,19 @@
       "duplicate_of": null
     },
     {
+      "name": "do_emulation_step",
+      "line": 388,
+      "summary": "Run the next best emulated technique for a target.",
+      "category": "12. Miscellaneous",
+      "phase": "misc",
+      "source_file": "cli/commands/caldera.py",
+      "class_name": "CalderaCommandSet",
+      "community": null,
+      "duplicate_of": null
+    },
+    {
       "name": "do_plan_apply",
-      "line": 391,
+      "line": 432,
       "summary": "Run the planner, then auto-create and start an operation.",
       "category": "12. Miscellaneous",
       "phase": "misc",
@@ -3446,6 +3519,39 @@
       "phase": "misc",
       "source_file": "cli/commands/campaign.py",
       "class_name": "CampaignCommandSet",
+      "community": null,
+      "duplicate_of": null
+    },
+    {
+      "name": "do_lazy_campaign",
+      "line": 356,
+      "summary": "Index and query the campaign timeline spine.",
+      "category": "12. Miscellaneous",
+      "phase": "misc",
+      "source_file": "cli/commands/campaign.py",
+      "class_name": "CampaignCommandSet",
+      "community": null,
+      "duplicate_of": null
+    },
+    {
+      "name": "do_lazy_cortex",
+      "line": 459,
+      "summary": "Catalogue and fuse the campaign evidence into memory.",
+      "category": "12. Miscellaneous",
+      "phase": "misc",
+      "source_file": "cli/commands/campaign.py",
+      "class_name": "CampaignCommandSet",
+      "community": null,
+      "duplicate_of": null
+    },
+    {
+      "name": "do_capabilities",
+      "line": 34,
+      "summary": "Declare, validate and discover what each addon can actually do.",
+      "category": "12. Miscellaneous",
+      "phase": "misc",
+      "source_file": "cli/commands/capabilities.py",
+      "class_name": "CapabilitiesCommandSet",
       "community": null,
       "duplicate_of": null
     },
@@ -3814,7 +3920,7 @@
     },
     {
       "name": "do_c2",
-      "line": 682,
+      "line": 680,
       "summary": "Handle C2 server setup and agent compilation.",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -3825,7 +3931,7 @@
     },
     {
       "name": "do_listener",
-      "line": 808,
+      "line": 809,
       "summary": "Manage C2 listeners: list, add, start, stop, remove.",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -3836,7 +3942,7 @@
     },
     {
       "name": "do_sandbox",
-      "line": 953,
+      "line": 954,
       "summary": "Toggle or query Docker sandbox mode.",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -3847,7 +3953,7 @@
     },
     {
       "name": "do_msfrpc",
-      "line": 995,
+      "line": 996,
       "summary": "Connects to the msfrpcd daemon and allows remote control of Metasploit.",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -3858,7 +3964,7 @@
     },
     {
       "name": "do_sliver_server",
-      "line": 1019,
+      "line": 1020,
       "summary": "Starts the Sliver server and generates a client configuration file for connecting clients.",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -3869,7 +3975,7 @@
     },
     {
       "name": "do_empire",
-      "line": 1136,
+      "line": 1137,
       "summary": "Generates payloads using PowerShell Empire with various options.",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -3880,7 +3986,7 @@
     },
     {
       "name": "do_automsf",
-      "line": 1186,
+      "line": 1187,
       "summary": "Try to check if Vulnerable using the module passed by argument of lazyown example automsf exploit/windows/iis/iis_webdav_upload_asp to use in metasploit",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -3891,7 +3997,7 @@
     },
     {
       "name": "do_iis_webdav_upload_asp",
-      "line": 1233,
+      "line": 1234,
       "summary": "(CVE-2017-7269). Vulnerable using the module iis_webdav_upload_asp of metasploit",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -3902,7 +4008,7 @@
     },
     {
       "name": "do_duckyspark",
-      "line": 1270,
+      "line": 1271,
       "summary": "duckyspark Compiles and uploads an .ino sketch to a Digispark device using Arduino CLI and Micronucleus.",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -3913,7 +4019,7 @@
     },
     {
       "name": "do_emp3r0r",
-      "line": 1477,
+      "line": 1478,
       "summary": "Command emp3r0r Downloads and sets up the Emperor server for local exploitation.",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -3924,7 +4030,7 @@
     },
     {
       "name": "do_atomic_tests",
-      "line": 1541,
+      "line": 1542,
       "summary": "Stage an Atomic Red Team test by MITRE technique ID or GUID.",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -3935,7 +4041,7 @@
     },
     {
       "name": "do_atomic_gen",
-      "line": 1566,
+      "line": 1567,
       "summary": "Generate test + cleanup scripts for a MITRE ID or GUID.",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -3946,7 +4052,7 @@
     },
     {
       "name": "do_atomic_shell",
-      "line": 1606,
+      "line": 1607,
       "summary": "Open an interactive root shell on the target when possible.",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -3957,7 +4063,7 @@
     },
     {
       "name": "do_atomic_clean",
-      "line": 1682,
+      "line": 1683,
       "summary": "Clean up engagement artefacts (soft) or tear down the gym (hard).",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -3968,7 +4074,7 @@
     },
     {
       "name": "do_atomic_emulate",
-      "line": 1719,
+      "line": 1720,
       "summary": "Execute emulation tests on the target through a working shell.",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -3979,7 +4085,7 @@
     },
     {
       "name": "do_beacon_loop",
-      "line": 1779,
+      "line": 1780,
       "summary": "Run the autonomous beacon loop against one connected implant.",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -3990,7 +4096,7 @@
     },
     {
       "name": "do_atomic_agent",
-      "line": 1850,
+      "line": 1888,
       "summary": "Generates and synchronizes atomic agent scripts.",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -4001,7 +4107,7 @@
     },
     {
       "name": "do_attack_plan",
-      "line": 2039,
+      "line": 2077,
       "summary": "Execute a multi-step APT simulation plan.",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -4012,7 +4118,7 @@
     },
     {
       "name": "do_apt_chain",
-      "line": 2216,
+      "line": 2254,
       "summary": "Run a fully YAML-administered APT chain with one command.",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -4023,7 +4129,7 @@
     },
     {
       "name": "do_chain_distill",
-      "line": 2507,
+      "line": 2576,
       "summary": "Turn one autonomous-loop trace into a reusable chain YAML.",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -4034,7 +4140,7 @@
     },
     {
       "name": "do_apt_playbook",
-      "line": 2557,
+      "line": 2626,
       "summary": "List, validate, and run APT playbooks based on public threat reports.",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -4045,7 +4151,7 @@
     },
     {
       "name": "do_mitre_test",
-      "line": 2677,
+      "line": 2746,
       "summary": "Interacts with the MITRE ATT&CK framework using the STIX 2.0 format.",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -4056,7 +4162,7 @@
     },
     {
       "name": "do_generate_playbook",
-      "line": 2785,
+      "line": 2854,
       "summary": "Generates a playbook that integrates Atomic Red Team tests and MITRE ATT&CK techniques.",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -4067,7 +4173,7 @@
     },
     {
       "name": "do_my_playbook",
-      "line": 2967,
+      "line": 3036,
       "summary": "Generates a playbook from your custom technique database.",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -4078,7 +4184,7 @@
     },
     {
       "name": "do_caldera",
-      "line": 3024,
+      "line": 3093,
       "summary": "Installs and starts the Caldera server.",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -4089,7 +4195,7 @@
     },
     {
       "name": "do_caldera_import",
-      "line": 3075,
+      "line": 3144,
       "summary": "Import CALDERA abilities into LazyOwn playbooks.",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -4100,7 +4206,7 @@
     },
     {
       "name": "do_caldera_export",
-      "line": 3165,
+      "line": 3234,
       "summary": "Export a LazyOwn playbook to CALDERA ability YAML.",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -4242,19 +4348,8 @@
       "duplicate_of": null
     },
     {
-      "name": "do_sshkey",
-      "line": 114,
-      "summary": "Generate an SSH key pair.",
-      "category": "07. Credential Access",
-      "phase": "cred",
-      "source_file": "cli/commands/cred.py",
-      "class_name": "CredentialAccessCommandSet",
-      "community": null,
-      "duplicate_of": null
-    },
-    {
       "name": "do_creds_py",
-      "line": 120,
+      "line": 114,
       "summary": "Extract credentials from a file or command output.",
       "category": "07. Credential Access",
       "phase": "cred",
@@ -4265,7 +4360,7 @@
     },
     {
       "name": "do_spraykatz",
-      "line": 125,
+      "line": 119,
       "summary": "Run SprayKatz for credential spraying.",
       "category": "07. Credential Access",
       "phase": "cred",
@@ -4276,7 +4371,7 @@
     },
     {
       "name": "do_createhash",
-      "line": 170,
+      "line": 164,
       "summary": "Creates a `hash.txt` file in the `sessions` directory with the specified hash value and analyzes it using `Name-the-hash`.",
       "category": "07. Credential Access",
       "phase": "cred",
@@ -4287,7 +4382,7 @@
     },
     {
       "name": "do_createcredentials",
-      "line": 224,
+      "line": 218,
       "summary": "Creates a `credentials.txt` file in the `sessions` directory with the specified username and password.",
       "category": "07. Credential Access",
       "phase": "cred",
@@ -4298,7 +4393,7 @@
     },
     {
       "name": "do_cred",
-      "line": 270,
+      "line": 264,
       "summary": "Display the credentials stored in the `credentials.txt` file and copy the password to the clipboard.",
       "category": "07. Credential Access",
       "phase": "cred",
@@ -4309,7 +4404,7 @@
     },
     {
       "name": "do_searchhash",
-      "line": 323,
+      "line": 317,
       "summary": "Helps to find hash types in Hashcat by searching through its help output.",
       "category": "07. Credential Access",
       "phase": "cred",
@@ -4320,7 +4415,7 @@
     },
     {
       "name": "do_smalldic",
-      "line": 359,
+      "line": 353,
       "summary": "Handles the creation of temporary files for users and passwords based on a small dictionary.",
       "category": "07. Credential Access",
       "phase": "cred",
@@ -4331,7 +4426,7 @@
     },
     {
       "name": "do_dacledit",
-      "line": 397,
+      "line": 391,
       "summary": "Execute the dacledit.py command for a specific user or all users listed in the users.txt file.",
       "category": "07. Credential Access",
       "phase": "cred",
@@ -4342,7 +4437,7 @@
     },
     {
       "name": "do_generatedic",
-      "line": 474,
+      "line": 468,
       "summary": "Generates a wordlist based on a target name and a list of characters, with various combinations.",
       "category": "07. Credential Access",
       "phase": "cred",
@@ -4353,7 +4448,7 @@
     },
     {
       "name": "do_createmail",
-      "line": 744,
+      "line": 738,
       "summary": "Generate email permutations based on a full name and self.params['domain'], then save them to a file.",
       "category": "07. Credential Access",
       "phase": "cred",
@@ -4364,7 +4459,7 @@
     },
     {
       "name": "do_passwordspray",
-      "line": 792,
+      "line": 786,
       "summary": "Perform password spraying using crackmapexec with the provided parameters.",
       "category": "07. Credential Access",
       "phase": "cred",
@@ -4375,7 +4470,7 @@
     },
     {
       "name": "do_addusers",
-      "line": 824,
+      "line": 818,
       "summary": "Opens or creates the users.txt file in the sessions directory for editing using nano.",
       "category": "07. Credential Access",
       "phase": "cred",
@@ -4386,7 +4481,7 @@
     },
     {
       "name": "do_passtightvnc",
-      "line": 846,
+      "line": 840,
       "summary": "Decrypts TightVNC passwords using Metasploit.",
       "category": "07. Credential Access",
       "phase": "cred",
@@ -4397,7 +4492,7 @@
     },
     {
       "name": "do_transform",
-      "line": 893,
+      "line": 887,
       "summary": "Transforms the input string based on user-defined casing style.",
       "category": "07. Credential Access",
       "phase": "cred",
@@ -4408,7 +4503,7 @@
     },
     {
       "name": "do_username_anarchy",
-      "line": 921,
+      "line": 915,
       "summary": "Generate usernames using the username-anarchy tool based on user input.",
       "category": "07. Credential Access",
       "phase": "cred",
@@ -4419,7 +4514,7 @@
     },
     {
       "name": "do_john2keepas",
-      "line": 1027,
+      "line": 1021,
       "summary": "List all .kdbx files in the 'sessions' directory, let the user select one, and run the",
       "category": "07. Credential Access",
       "phase": "cred",
@@ -4430,7 +4525,7 @@
     },
     {
       "name": "do_keepass",
-      "line": 1076,
+      "line": 1070,
       "summary": "Open a .kdbx file and print the titles and contents of all entries. The password can be provided through",
       "category": "07. Credential Access",
       "phase": "cred",
@@ -4441,7 +4536,7 @@
     },
     {
       "name": "do_crack_cisco_7_password",
-      "line": 1141,
+      "line": 1135,
       "summary": "Crack a Cisco Type 7 password hash and display the plaintext.",
       "category": "07. Credential Access",
       "phase": "cred",
@@ -4452,7 +4547,7 @@
     },
     {
       "name": "do_cubespraying",
-      "line": 1166,
+      "line": 1160,
       "summary": "Command cubespraying: Automates the installation and usage of CubeSpraying for performing credential spraying attacks.",
       "category": "07. Credential Access",
       "phase": "cred",
@@ -4463,7 +4558,7 @@
     },
     {
       "name": "do_john2zip",
-      "line": 1230,
+      "line": 1224,
       "summary": "List all .zip files in the 'sessions' directory, let the user select one, and run the command",
       "category": "07. Credential Access",
       "phase": "cred",
@@ -4474,7 +4569,7 @@
     },
     {
       "name": "do_createusers_and_hashs",
-      "line": 1291,
+      "line": 1285,
       "summary": "Command createusers_and_hashs: Extracts usernames and hashes from a dump file.",
       "category": "07. Credential Access",
       "phase": "cred",
@@ -4485,7 +4580,7 @@
     },
     {
       "name": "do_refill_password",
-      "line": 1337,
+      "line": 1331,
       "summary": "Generate a list of possible passwords by filling each asterisk in the input with user-specified characters.",
       "category": "07. Credential Access",
       "phase": "cred",
@@ -4496,7 +4591,7 @@
     },
     {
       "name": "do_rocky",
-      "line": 1373,
+      "line": 1367,
       "summary": "Reduces a wordlist based on the specified password length.",
       "category": "07. Credential Access",
       "phase": "cred",
@@ -4507,7 +4602,7 @@
     },
     {
       "name": "do_adsso_spray",
-      "line": 1409,
+      "line": 1403,
       "summary": "Performs a password spray attack on Azure Active Directory Seamless Single Sign-On (SSO) using a specified list of users.",
       "category": "07. Credential Access",
       "phase": "cred",
@@ -5639,19 +5734,8 @@
       "duplicate_of": null
     },
     {
-      "name": "do_lazypwn",
-      "line": 84,
-      "summary": "Executes the LazyPwn automated exploitation script.",
-      "category": "03. Exploitation",
-      "phase": "exploit",
-      "source_file": "cli/commands/exploit.py",
-      "class_name": "ExploitCommandSet",
-      "community": null,
-      "duplicate_of": null
-    },
-    {
       "name": "do_rev",
-      "line": 89,
+      "line": 84,
       "summary": "Copies a reverse shell one-liner to the clipboard.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -5662,7 +5746,7 @@
     },
     {
       "name": "do_commix",
-      "line": 106,
+      "line": 101,
       "summary": "Runs commix for command injection testing.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -5673,7 +5757,7 @@
     },
     {
       "name": "do_download_exploit",
-      "line": 125,
+      "line": 120,
       "summary": "Downloads and sets up an exploit, optionally serving via HTTP.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -5684,7 +5768,7 @@
     },
     {
       "name": "do_img2cookie",
-      "line": 146,
+      "line": 141,
       "summary": "Generates an XSS payload that steals cookies via an image tag.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -5695,7 +5779,7 @@
     },
     {
       "name": "do_wrapper",
-      "line": 170,
+      "line": 165,
       "summary": "Copies LFI php-wrapper payloads to the clipboard.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -5706,7 +5790,7 @@
     },
     {
       "name": "do_kusa",
-      "line": 188,
+      "line": 183,
       "summary": "Runs the Kusanagi payload generator.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -5717,7 +5801,7 @@
     },
     {
       "name": "do_ticketer",
-      "line": 198,
+      "line": 193,
       "summary": "Runs Impacket ticketer for golden/silver ticket creation.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -5728,7 +5812,7 @@
     },
     {
       "name": "do_www",
-      "line": 212,
+      "line": 207,
       "summary": "Starts a simple HTTP server on the configured port to serve payloads.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -5739,7 +5823,7 @@
     },
     {
       "name": "do_cp",
-      "line": 246,
+      "line": 257,
       "summary": "Copies a file from the ExploitDB directory to the sessions directory.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -5750,7 +5834,7 @@
     },
     {
       "name": "do_createcookie",
-      "line": 287,
+      "line": 298,
       "summary": "Creates a `cookie.txt` file in the `sessions` directory with the specified cookie value.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -5761,7 +5845,7 @@
     },
     {
       "name": "do_py3ttyup",
-      "line": 331,
+      "line": 342,
       "summary": "Copies a Python reverse shell command to the clipboard.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -5772,7 +5856,7 @@
     },
     {
       "name": "do_pyautomate",
-      "line": 367,
+      "line": 378,
       "summary": "Automates the execution of pwntomate tools on XML configuration files.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -5783,7 +5867,7 @@
     },
     {
       "name": "do_winbase64payload",
-      "line": 418,
+      "line": 429,
       "summary": "Creates a base64 encoded payload specifically for Windows to execute a PowerShell command or download a file using `self.params['lhost']`.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -5794,7 +5878,7 @@
     },
     {
       "name": "do_createdll",
-      "line": 547,
+      "line": 558,
       "summary": "Create a Windows DLL file using MinGW-w64 or a Blazor DLL for Linux.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -5805,7 +5889,7 @@
     },
     {
       "name": "do_seo",
-      "line": 605,
+      "line": 616,
       "summary": "Performs a web seo fingerprinting scan using `lazyseo.py`.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -5816,7 +5900,7 @@
     },
     {
       "name": "do_padbuster",
-      "line": 640,
+      "line": 651,
       "summary": "Execute the PadBuster command for padding oracle attacks.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -5827,7 +5911,7 @@
     },
     {
       "name": "do_cacti_exploit",
-      "line": 686,
+      "line": 697,
       "summary": "Automates the exploitation of the Cacti version 1.2.26 vulnerability",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -5838,7 +5922,7 @@
     },
     {
       "name": "do_shellshock",
-      "line": 771,
+      "line": 782,
       "summary": "Executes a Shellshock attack against a target.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -5849,7 +5933,7 @@
     },
     {
       "name": "do_powerserver",
-      "line": 833,
+      "line": 844,
       "summary": "This function generates a PowerShell script that retrieves reverse shell over http on a Windows system.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -5860,7 +5944,7 @@
     },
     {
       "name": "do_sqli",
-      "line": 896,
+      "line": 907,
       "summary": "Asks the user for the URL, database, table, and columns, and then executes the Python script",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -5871,7 +5955,7 @@
     },
     {
       "name": "do_sharpshooter",
-      "line": 927,
+      "line": 938,
       "summary": "Executes a payload creation framework for the retrieval and execution of arbitrary CSharp source code.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -5882,7 +5966,7 @@
     },
     {
       "name": "do_shellfire",
-      "line": 971,
+      "line": 982,
       "summary": "Runs Shellfire with various options and allows generating payloads.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -5893,7 +5977,7 @@
     },
     {
       "name": "do_downloader",
-      "line": 1095,
+      "line": 1106,
       "summary": "Generate a downloader command for files in the sessions directory.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -5904,7 +5988,7 @@
     },
     {
       "name": "do_eternal",
-      "line": 1175,
+      "line": 1186,
       "summary": "Automates the EternalBlue (MS17-010) exploitation process using Metasploit.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -5915,7 +5999,7 @@
     },
     {
       "name": "do_rejetto_hfs_exec",
-      "line": 1219,
+      "line": 1230,
       "summary": "HttpFileServer version 2.3. Vulnerable using the module rejetto_hfs_exec of metasploit",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -5926,7 +6010,7 @@
     },
     {
       "name": "do_ms08_067_netapi",
-      "line": 1256,
+      "line": 1267,
       "summary": "SMB CVE-2008-4250. Vulnerable using the module ms08_067_netapi of metasploit",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -5937,7 +6021,7 @@
     },
     {
       "name": "do_xss",
-      "line": 1293,
+      "line": 1304,
       "summary": "Executes the XSS (Cross-Site Scripting) vulnerability testing procedure",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -5948,7 +6032,7 @@
     },
     {
       "name": "do_template_helper_serializer",
-      "line": 1338,
+      "line": 1349,
       "summary": "Handles the creation and serialization of a template helper.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -5959,7 +6043,7 @@
     },
     {
       "name": "do_xsstrike",
-      "line": 1382,
+      "line": 1393,
       "summary": "Command xsstrike: Installs and runs XSStrike for finding XSS vulnerabilities.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -5970,7 +6054,7 @@
     },
     {
       "name": "do_sireprat",
-      "line": 1450,
+      "line": 1461,
       "summary": "Command sireprat: Automates the setup and usage of SirepRAT to perform various attacks on a Windows IoT Core device.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -5981,7 +6065,7 @@
     },
     {
       "name": "do_upload_bypass",
-      "line": 1562,
+      "line": 1573,
       "summary": "Command upload_bypass: Automates the installation and execution of Upload_Bypass for performing file upload bypass tests.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -5992,7 +6076,7 @@
     },
     {
       "name": "do_pywhisker",
-      "line": 1623,
+      "line": 1634,
       "summary": "Executes the pyWhisker tool for manipulating the msDS-KeyCredentialLink attribute of a target user or computer.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -6003,7 +6087,7 @@
     },
     {
       "name": "do_owneredit",
-      "line": 1673,
+      "line": 1684,
       "summary": "Executes the Impacket owneredit tool for manipulating ownership of Active Directory objects.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -6014,7 +6098,7 @@
     },
     {
       "name": "do_gettgtpkinit_py",
-      "line": 1719,
+      "line": 1730,
       "summary": "Executes the gettgtpkinit.py tool from PKINITtools to request a TGT using Kerberos PKINIT with a PFX or PEM certificate.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -6025,7 +6109,7 @@
     },
     {
       "name": "do_gets4uticket_py",
-      "line": 1770,
+      "line": 1781,
       "summary": "Executes the gets4uticket.py tool from PKINITtools to request an S4U2Self service ticket using Kerberos.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -6036,7 +6120,7 @@
     },
     {
       "name": "do_aclpwn_py",
-      "line": 1817,
+      "line": 1828,
       "summary": "Executes the aclpwn.py tool to find and exploit ACL paths for privilege escalation in an Active Directory environment.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -6047,7 +6131,7 @@
     },
     {
       "name": "do_addspn_py",
-      "line": 1865,
+      "line": 1876,
       "summary": "Executes the addspn.py tool to manage Service Principal Names (SPNs) on Active Directory accounts via LDAP.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -6058,7 +6142,7 @@
     },
     {
       "name": "do_printerbug_py",
-      "line": 1909,
+      "line": 1920,
       "summary": "Executes the printerbug.py tool to trigger the SpoolService bug via RPC backconnect.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -6069,7 +6153,7 @@
     },
     {
       "name": "do_krbrelayx_py",
-      "line": 1963,
+      "line": 1974,
       "summary": "Executes the krbrelayx.py tool for Kerberos relaying or unconstrained delegation abuse.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -6080,7 +6164,7 @@
     },
     {
       "name": "do_autoblody",
-      "line": 2008,
+      "line": 2019,
       "summary": "Executes the autobloody tool for automating Active Directory privilege escalation paths.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -6091,7 +6175,7 @@
     },
     {
       "name": "do_unicode_WAFbypass",
-      "line": 2072,
+      "line": 2083,
       "summary": "We open a Netcat listener on port 443 and attempt to exploit NodeJS deserialization by sending the",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -6102,7 +6186,7 @@
     },
     {
       "name": "do_sqli_mssql_test",
-      "line": 2127,
+      "line": 2138,
       "summary": "Initiates a reverse MSSQL shell by starting an HTTP server to handle incoming connections and exfiltrate data.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -6113,7 +6197,7 @@
     },
     {
       "name": "do_pyoracle2",
-      "line": 2165,
+      "line": 2176,
       "summary": "Executes the pyOracle2 tool for performing padding oracle attacks.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -6124,7 +6208,7 @@
     },
     {
       "name": "do_lfi",
-      "line": 2247,
+      "line": 2258,
       "summary": "Exploits a potential Local File Inclusion (LFI) vulnerability by crafting",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -6135,7 +6219,7 @@
     },
     {
       "name": "do_greatSCT",
-      "line": 2289,
+      "line": 2300,
       "summary": "Executes the GreatSCT tool for generating payloads that bypass antivirus and application whitelisting solutions.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -6146,7 +6230,7 @@
     },
     {
       "name": "do_sqsh",
-      "line": 2334,
+      "line": 2345,
       "summary": "Executes the Impacket sqsh tool for manipulating ownership of Active Directory objects.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -6157,7 +6241,7 @@
     },
     {
       "name": "do_jwt_tool",
-      "line": 2379,
+      "line": 2390,
       "summary": "Uses the jwt_tool to analyze, tamper, or exploit JSON Web Tokens (JWTs).",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -6168,7 +6252,7 @@
     },
     {
       "name": "do_filtering",
-      "line": 2423,
+      "line": 2434,
       "summary": "Applies various filtering techniques to the given command line by modifying each character or word appropriately.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -6179,7 +6263,7 @@
     },
     {
       "name": "do_lol",
-      "line": 2449,
+      "line": 2460,
       "summary": "Exploits a target by injecting a malicious payload and collecting admin information.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -6190,7 +6274,7 @@
     },
     {
       "name": "do_utf",
-      "line": 2534,
+      "line": 2545,
       "summary": "Encode a given payload into UTF-16 escape sequences.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -6201,7 +6285,7 @@
     },
     {
       "name": "do_digdug",
-      "line": 2578,
+      "line": 2589,
       "summary": "Executes Dig Dug to inflate the size of an executable file, leveraging pre-configured settings",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -6212,7 +6296,7 @@
     },
     {
       "name": "do_sshexploit",
-      "line": 2636,
+      "line": 2647,
       "summary": "Exploits OpenSSH vulnerability CVE-2023-38408 via the PKCS#11 feature of the ssh-agent.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -6223,7 +6307,7 @@
     },
     {
       "name": "do_excelntdonut",
-      "line": 2705,
+      "line": 2716,
       "summary": "Generates an Excel 4.0 (XLM) macro from a provided C# source file using EXCELntDonut.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -6234,7 +6318,7 @@
     },
     {
       "name": "do_ntpdate",
-      "line": 2761,
+      "line": 2772,
       "summary": "Synchronizes the system clock with a specified NTP server.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -6245,7 +6329,7 @@
     },
     {
       "name": "do_adcs_check",
-      "line": 2785,
+      "line": 2796,
       "summary": "Check Active Directory Certificate Services for ESC1-ESC8 vulnerabilities.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -6256,7 +6340,7 @@
     },
     {
       "name": "do_chain",
-      "line": 2844,
+      "line": 2855,
       "summary": "Run autonomous exploitation chain: recon -> vuln -> exploit -> post-exploit.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -6267,7 +6351,7 @@
     },
     {
       "name": "do_exploit_recommend",
-      "line": 2970,
+      "line": 2981,
       "summary": "AI-powered exploit recommendation — matches discovered services to CVEs.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -6608,7 +6692,7 @@
     },
     {
       "name": "do_lab",
-      "line": 93,
+      "line": 144,
       "summary": "Manage local CTF practice labs.",
       "category": "12. Miscellaneous",
       "phase": "misc",
@@ -7653,7 +7737,7 @@
     },
     {
       "name": "do_lazy_notify",
-      "line": 2249,
+      "line": 2262,
       "summary": "Notify channels: list|add <log|webhook|file|slack|email> <target> [--min S] [--to a] [--from f] [--user u] [--pass p] [--no-tls]|remove <n>|test [severity]. Us…",
       "category": null,
       "phase": "uncategorized",
@@ -7664,8 +7748,8 @@
     },
     {
       "name": "do_lazy_trigger",
-      "line": 2297,
-      "summary": "Scheduler triggers: list|add <kind> [every_sec]|remove <id>|on <id>|off <id>|seed|policy|addons|sync. Usage: lazy_trigger ... [--task T]",
+      "line": 2310,
+      "summary": "Scheduler triggers: list|add <kind> [every_sec]|remove <id>|on <id>|off <id>|seed|policy|addons|sync. Usage: lazy_trigger add <kind> [every_sec] [--agent ROLE]…",
       "category": null,
       "phase": "uncategorized",
       "source_file": "cli/commands/lazyops.py",
@@ -7675,8 +7759,8 @@
     },
     {
       "name": "do_lazy_llm",
-      "line": 2386,
-      "summary": "LLM chain: list|add <name> [model] [--priority N]|priority <name> <N>|remove <name>|usage|health|context [N]|record [on|off]|raw [--limit N]|conformance [--rol…",
+      "line": 2409,
+      "summary": "LLM chain: list|add <name> [model] [--priority N]|priority <name> <N>|remove <name>|usage|health|reset [name]|context [N]|record [on|off]|raw [--limit N]|confo…",
       "category": null,
       "phase": "uncategorized",
       "source_file": "cli/commands/lazyops.py",
@@ -7686,7 +7770,7 @@
     },
     {
       "name": "do_lazy_compact",
-      "line": 2523,
+      "line": 2550,
       "summary": "Compaction: minor|major [--threshold N]|unfolded [--limit N]|overview|noa|expand <digest>. Usage: lazy_compact ... [--task T]",
       "category": null,
       "phase": "uncategorized",
@@ -7697,7 +7781,7 @@
     },
     {
       "name": "do_lazy_status",
-      "line": 2595,
+      "line": 2622,
       "summary": "Full task status. Usage: lazy_status [--task T]",
       "category": null,
       "phase": "uncategorized",
@@ -7708,7 +7792,7 @@
     },
     {
       "name": "do_lazy_overview",
-      "line": 2619,
+      "line": 2646,
       "summary": "Alias of lazy_graph. Usage: lazy_overview [--task T]",
       "category": null,
       "phase": "uncategorized",
@@ -7719,7 +7803,7 @@
     },
     {
       "name": "do_lazy_archive",
-      "line": 2624,
+      "line": 2651,
       "summary": "Task snapshots: save [--task T]|list|stats|restore <path>. Usage: lazy_archive ...",
       "category": null,
       "phase": "uncategorized",
@@ -7730,7 +7814,7 @@
     },
     {
       "name": "do_lazy_template",
-      "line": 2655,
+      "line": 2682,
       "summary": "Goal templates: list|add <name> <goal>|use <name>|remove <name>. Usage: lazy_template ...",
       "category": null,
       "phase": "uncategorized",
@@ -7741,7 +7825,7 @@
     },
     {
       "name": "do_lazy_category",
-      "line": 2686,
+      "line": 2713,
       "summary": "Task labels: set <name> [--task T]|list [name]. Usage: lazy_category ...",
       "category": null,
       "phase": "uncategorized",
@@ -7752,7 +7836,7 @@
     },
     {
       "name": "do_lazy_chat",
-      "line": 2707,
+      "line": 2734,
       "summary": "Task conversation: say <text>|log|clear|sessions. Usage: lazy_chat ... [--task T] [--session S]",
       "category": null,
       "phase": "uncategorized",
@@ -7763,7 +7847,7 @@
     },
     {
       "name": "do_lazy_scheduler",
-      "line": 2740,
+      "line": 2767,
       "summary": "Scheduler state: show|run. Usage: lazy_scheduler ... [--task T]",
       "category": null,
       "phase": "uncategorized",
@@ -7774,7 +7858,7 @@
     },
     {
       "name": "do_lazy_gate",
-      "line": 2767,
+      "line": 2794,
       "summary": "Asset gate: list|check <target>|block-add <kind> <pattern> [note]|block-del <id>|allow-add <kind> <pattern> [note]|allow-del <id>. Usage: lazy_gate ... [--task…",
       "category": null,
       "phase": "uncategorized",
@@ -7785,7 +7869,7 @@
     },
     {
       "name": "do_lazy_loop",
-      "line": 2812,
+      "line": 2839,
       "summary": "Run the single orchestrator: auto-invokes scope/asset/enrich/planner/frontier/worker/guard/traffic/finding/retest/compact/trace. Usage: lazy_loop [--target T] …",
       "category": null,
       "phase": "uncategorized",
@@ -7796,7 +7880,7 @@
     },
     {
       "name": "do_lazy_sandbox",
-      "line": 2819,
+      "line": 2846,
       "summary": "Per-task Docker sandbox: status [--task T]|up --task T [--image I]|down --task T|build|exec --task T <verb...>. Usage: lazy_sandbox ...",
       "category": null,
       "phase": "uncategorized",
@@ -7807,7 +7891,7 @@
     },
     {
       "name": "do_lazy_install",
-      "line": 2882,
+      "line": 2909,
       "summary": "Capability installer: <tool> [--dry-run]|on|off|list. Usage: lazy_install ...",
       "category": null,
       "phase": "uncategorized",
@@ -7818,7 +7902,7 @@
     },
     {
       "name": "do_lazy_pacing",
-      "line": 2920,
+      "line": 2947,
       "summary": "Show or set loop pacing knobs. Usage: lazy_pacing [list|set <key> <value>]",
       "category": null,
       "phase": "uncategorized",
@@ -7829,7 +7913,7 @@
     },
     {
       "name": "do_loop_trace",
-      "line": 2967,
+      "line": 2994,
       "summary": "Standalone interactive HTML trace of one autonomous run.",
       "category": null,
       "phase": "uncategorized",
@@ -8434,7 +8518,7 @@
     },
     {
       "name": "do_ipp",
-      "line": 120,
+      "line": 118,
       "summary": "Displays IP addresses of network interfaces and prints the IP address from the `tun0` interface.",
       "category": "12. Miscellaneous",
       "phase": "misc",
@@ -8445,7 +8529,7 @@
     },
     {
       "name": "do_rhost",
-      "line": 201,
+      "line": 196,
       "summary": "Copies the remote host (self.params['rhost']) to the clipboard and updates the command prompt.",
       "category": "12. Miscellaneous",
       "phase": "misc",
@@ -8456,7 +8540,7 @@
     },
     {
       "name": "do_rrhost",
-      "line": 254,
+      "line": 249,
       "summary": "Updates the command prompt to include the remote host (self.params['rhost']) and current working directory.",
       "category": "12. Miscellaneous",
       "phase": "misc",
@@ -8467,7 +8551,7 @@
     },
     {
       "name": "do_addhosts",
-      "line": 295,
+      "line": 290,
       "summary": "Adds an entry to the `/etc/hosts` file, mapping an IP address to a domain name.",
       "category": "12. Miscellaneous",
       "phase": "misc",
@@ -8478,7 +8562,7 @@
     },
     {
       "name": "do_ip2asn",
-      "line": 319,
+      "line": 314,
       "summary": "Command to get ASN for a given IP address.",
       "category": "12. Miscellaneous",
       "phase": "misc",
@@ -8489,7 +8573,7 @@
     },
     {
       "name": "do_ignorearp",
-      "line": 348,
+      "line": 343,
       "summary": "Configures the system to ignore ARP requests by setting a kernel parameter.",
       "category": "12. Miscellaneous",
       "phase": "misc",
@@ -8500,7 +8584,7 @@
     },
     {
       "name": "do_ignoreicmp",
-      "line": 383,
+      "line": 378,
       "summary": "Configures the system to ignore ICMP echo requests by setting a kernel parameter.",
       "category": "12. Miscellaneous",
       "phase": "misc",
@@ -8511,7 +8595,7 @@
     },
     {
       "name": "do_acknowledgearp",
-      "line": 418,
+      "line": 413,
       "summary": "Configures the system to acknowledge ARP requests by setting a kernel parameter.",
       "category": "12. Miscellaneous",
       "phase": "misc",
@@ -8522,7 +8606,7 @@
     },
     {
       "name": "do_acknowledgeicmp",
-      "line": 453,
+      "line": 448,
       "summary": "Configures the system to respond to ICMP echo requests by setting a kernel parameter.",
       "category": "12. Miscellaneous",
       "phase": "misc",
@@ -9247,41 +9331,8 @@
       "duplicate_of": null
     },
     {
-      "name": "do_mimikatzpy",
-      "line": 99,
-      "summary": "Run Mimikatz over Python (impacket style).",
-      "category": "04. Post-Exploitation",
-      "phase": "postexp",
-      "source_file": "cli/commands/postexp.py",
-      "class_name": "PostExploitationCommandSet",
-      "community": null,
-      "duplicate_of": null
-    },
-    {
-      "name": "do_scavenger",
-      "line": 104,
-      "summary": "Run the Scavenger post-exploitation data collector.",
-      "category": "04. Post-Exploitation",
-      "phase": "postexp",
-      "source_file": "cli/commands/postexp.py",
-      "class_name": "PostExploitationCommandSet",
-      "community": null,
-      "duplicate_of": null
-    },
-    {
-      "name": "do_follina",
-      "line": 109,
-      "summary": "Run the Follina (CVE-2022-30190) exploit setup.",
-      "category": "04. Post-Exploitation",
-      "phase": "postexp",
-      "source_file": "cli/commands/postexp.py",
-      "class_name": "PostExploitationCommandSet",
-      "community": null,
-      "duplicate_of": null
-    },
-    {
       "name": "do_shellcode",
-      "line": 114,
+      "line": 99,
       "summary": "Generate and manage shellcode.",
       "category": "04. Post-Exploitation",
       "phase": "postexp",
@@ -9292,7 +9343,7 @@
     },
     {
       "name": "do_ofuscatorps1",
-      "line": 122,
+      "line": 107,
       "summary": "Obfuscate a PowerShell script.",
       "category": "04. Post-Exploitation",
       "phase": "postexp",
@@ -9303,7 +9354,7 @@
     },
     {
       "name": "do_atomic_lazyown",
-      "line": 127,
+      "line": 112,
       "summary": "Execute atomic red-team tests via LazyOwn.",
       "category": "04. Post-Exploitation",
       "phase": "postexp",
@@ -9314,7 +9365,7 @@
     },
     {
       "name": "do_find",
-      "line": 145,
+      "line": 130,
       "summary": "Automates command execution based on a list of aliases and commands.",
       "category": "04. Post-Exploitation",
       "phase": "postexp",
@@ -9325,7 +9376,7 @@
     },
     {
       "name": "do_cports",
-      "line": 641,
+      "line": 626,
       "summary": "Generates a command to display TCP and UDP ports and copies it to the clipboard.",
       "category": "04. Post-Exploitation",
       "phase": "postexp",
@@ -9336,7 +9387,7 @@
     },
     {
       "name": "do_rubeus",
-      "line": 686,
+      "line": 671,
       "summary": "Copies a command to the clipboard for downloading and running Rubeus.",
       "category": "04. Post-Exploitation",
       "phase": "postexp",
@@ -9347,7 +9398,7 @@
     },
     {
       "name": "do_sessionsshstrace",
-      "line": 726,
+      "line": 711,
       "summary": "Attach strace to a running process and log output to a file.",
       "category": "04. Post-Exploitation",
       "phase": "postexp",
@@ -9358,7 +9409,7 @@
     },
     {
       "name": "do_powershell_cmd_stager",
-      "line": 777,
+      "line": 762,
       "summary": "Generate and execute a PowerShell command stager to run a .ps1 script.",
       "category": "04. Post-Exploitation",
       "phase": "postexp",
@@ -9369,7 +9420,7 @@
     },
     {
       "name": "do_shellcode_search",
-      "line": 814,
+      "line": 799,
       "summary": "Search the shell-storm API for shellcodes using the provided keywords.",
       "category": "04. Post-Exploitation",
       "phase": "postexp",
@@ -9380,7 +9431,7 @@
     },
     {
       "name": "do_shellcode2sylk",
-      "line": 862,
+      "line": 847,
       "summary": "Converts shellcode to SYLK format and saves the result to a file.",
       "category": "04. Post-Exploitation",
       "phase": "postexp",
@@ -9391,7 +9442,7 @@
     },
     {
       "name": "do_pezorsh",
-      "line": 907,
+      "line": 892,
       "summary": "Executes the PEzor tool to pack executables or shellcode with custom configurations.",
       "category": "04. Post-Exploitation",
       "phase": "postexp",
@@ -9402,7 +9453,7 @@
     },
     {
       "name": "do_pip_repo",
-      "line": 980,
+      "line": 965,
       "summary": "Sets up a local pip repository to serve Python packages for installation on a compromised machine without internet access.",
       "category": "04. Post-Exploitation",
       "phase": "postexp",
@@ -9413,7 +9464,7 @@
     },
     {
       "name": "do_apt_repo",
-      "line": 1092,
+      "line": 1077,
       "summary": "Creates a comprehensive local APT repository with enhanced dependency resolution.",
       "category": "04. Post-Exploitation",
       "phase": "postexp",
@@ -9424,7 +9475,7 @@
     },
     {
       "name": "do_createpayload",
-      "line": 1341,
+      "line": 1326,
       "summary": "Generates an obfuscated payload to evade AV detection using the payloadGenerator tool. thanks to smokeme",
       "category": "04. Post-Exploitation",
       "phase": "postexp",
@@ -9435,7 +9486,7 @@
     },
     {
       "name": "do_bin2shellcode",
-      "line": 1393,
+      "line": 1378,
       "summary": "Converts a binary file to a shellcode string in C or Nim format.",
       "category": "04. Post-Exploitation",
       "phase": "postexp",
@@ -9446,7 +9497,7 @@
     },
     {
       "name": "do_exe2bin",
-      "line": 1483,
+      "line": 1468,
       "summary": "Trasnform file .exe into binary file.",
       "category": "04. Post-Exploitation",
       "phase": "postexp",
@@ -9457,7 +9508,7 @@
     },
     {
       "name": "do_exe2donutbin",
-      "line": 1513,
+      "line": 1498,
       "summary": "Trasnform file .exe into donut binary file.",
       "category": "04. Post-Exploitation",
       "phase": "postexp",
@@ -9468,7 +9519,7 @@
     },
     {
       "name": "do_issue_command_to_c2",
-      "line": 1538,
+      "line": 1523,
       "summary": "Exec command in the client using the C2. download: command you must put the file in sessions/temp_upload or use download_c2 command",
       "category": "04. Post-Exploitation",
       "phase": "postexp",
@@ -9479,7 +9530,7 @@
     },
     {
       "name": "do_d3monizedshell",
-      "line": 1562,
+      "line": 1547,
       "summary": "Executes the D3m0n1z3dShell tool for persistence in Linux.",
       "category": "04. Post-Exploitation",
       "phase": "postexp",
@@ -9490,7 +9541,7 @@
     },
     {
       "name": "do_scp",
-      "line": 1595,
+      "line": 1580,
       "summary": "Copies the local \"sessions\" directory to a remote host using scp, leveraging sshpass for automated authentication.",
       "category": "04. Post-Exploitation",
       "phase": "postexp",
@@ -9501,7 +9552,7 @@
     },
     {
       "name": "do_apt_proxy",
-      "line": 1691,
+      "line": 1676,
       "summary": "Configures the local machine with internet access to act as an APT proxy for a machine without internet access.",
       "category": "04. Post-Exploitation",
       "phase": "postexp",
@@ -9512,7 +9563,7 @@
     },
     {
       "name": "do_pip_proxy",
-      "line": 1745,
+      "line": 1730,
       "summary": "Configures the local machine with internet access to act as a pip proxy for a machine without internet access.",
       "category": "04. Post-Exploitation",
       "phase": "postexp",
@@ -9523,7 +9574,7 @@
     },
     {
       "name": "do_internet_proxy",
-      "line": 1803,
+      "line": 1788,
       "summary": "Configures the local machine with internet access to act as a proxy for a machine without internet access.",
       "category": "04. Post-Exploitation",
       "phase": "postexp",
@@ -9534,7 +9585,7 @@
     },
     {
       "name": "do_shellcode2elf",
-      "line": 1865,
+      "line": 1850,
       "summary": "Convert shellcode into an ELF file and infect it.",
       "category": "04. Post-Exploitation",
       "phase": "postexp",
@@ -9545,7 +9596,7 @@
     },
     {
       "name": "do_ssh_cmd",
-      "line": 1950,
+      "line": 1935,
       "summary": "Perform Remote Execution Command through SSH using configured start_user. See help grisun0 for backdoor user configuration.",
       "category": "04. Post-Exploitation",
       "phase": "postexp",
@@ -9556,7 +9607,7 @@
     },
     {
       "name": "do_service_ssh",
-      "line": 1979,
+      "line": 1964,
       "summary": "Creates a systemd service file for a specified binary and generates a script to enable and start the service.",
       "category": "04. Post-Exploitation",
       "phase": "postexp",
@@ -9567,7 +9618,7 @@
     },
     {
       "name": "do_ofuscatesh",
-      "line": 2053,
+      "line": 2038,
       "summary": "Obfuscates a shell script by encoding it in Base64 and prepares a command to decode and execute it.",
       "category": "04. Post-Exploitation",
       "phase": "postexp",
@@ -9578,7 +9629,7 @@
     },
     {
       "name": "do_ofuscate_payload",
-      "line": 2086,
+      "line": 2071,
       "summary": "Obfuscates a shell script by encoding it in Base64 and prepares a command to decode and execute it.",
       "category": "04. Post-Exploitation",
       "phase": "postexp",
@@ -9589,7 +9640,7 @@
     },
     {
       "name": "do_adversary",
-      "line": 2113,
+      "line": 2098,
       "summary": "LazyOwn RedTeam Adversary Emulator, you can configure your own adversaries in adversary.json",
       "category": "04. Post-Exploitation",
       "phase": "postexp",
@@ -9600,7 +9651,7 @@
     },
     {
       "name": "do_ofuscate_string",
-      "line": 2264,
+      "line": 2250,
       "summary": "Ofuscate a string into Go code.",
       "category": "04. Post-Exploitation",
       "phase": "postexp",
@@ -9611,7 +9662,7 @@
     },
     {
       "name": "do_path2hex",
-      "line": 2306,
+      "line": 2292,
       "summary": "Convert a binary path to x64 little-endian hex code for shellcode injection.",
       "category": "04. Post-Exploitation",
       "phase": "postexp",
@@ -9622,7 +9673,7 @@
     },
     {
       "name": "do_hex2shellcode",
-      "line": 2353,
+      "line": 2339,
       "summary": "Convert raw hex payload from msfvenom into NASM-compatible shellcode format.",
       "category": "04. Post-Exploitation",
       "phase": "postexp",
@@ -9633,7 +9684,7 @@
     },
     {
       "name": "do_create_synthetic",
-      "line": 2410,
+      "line": 2396,
       "summary": "Create a basic synthetic playbook from Nmap CSV when LLM fails.",
       "category": "04. Post-Exploitation",
       "phase": "postexp",
@@ -9644,7 +9695,7 @@
     },
     {
       "name": "do_extract_yaml",
-      "line": 2462,
+      "line": 2448,
       "summary": "Extract YAML from an existing debug file and try to create a playbook.",
       "category": "04. Post-Exploitation",
       "phase": "postexp",
@@ -9655,7 +9706,7 @@
     },
     {
       "name": "do_convert_remcomsvc_from_file",
-      "line": 2524,
+      "line": 2510,
       "summary": "Converts the Python REMCOMSVC byte string from remcomsvc.py to Golang byte slice format, prints a sample, and saves it to sessions/remcomsvc.go. see lazyaddon …",
       "category": "04. Post-Exploitation",
       "phase": "postexp",
@@ -9666,7 +9717,7 @@
     },
     {
       "name": "do_adversary_yaml",
-      "line": 2562,
+      "line": 2548,
       "summary": "Execute adversary from YAML in lazyadversaries/*.yaml",
       "category": "04. Post-Exploitation",
       "phase": "postexp",
@@ -9677,7 +9728,7 @@
     },
     {
       "name": "do_add2find",
-      "line": 2650,
+      "line": 2639,
       "summary": "Add a new custom command to the 'find' system, saved in user_commands.json.",
       "category": "04. Post-Exploitation",
       "phase": "postexp",
@@ -9688,7 +9739,7 @@
     },
     {
       "name": "do_rmfromfind",
-      "line": 2678,
+      "line": 2667,
       "summary": "Remove a custom command by index (as shown in 'find').",
       "category": "04. Post-Exploitation",
       "phase": "postexp",
@@ -9699,7 +9750,7 @@
     },
     {
       "name": "do_aes_pe",
-      "line": 2707,
+      "line": 2696,
       "summary": "Encrypt with AES and random key to PE EXE file, to usage with loaders.",
       "category": "04. Post-Exploitation",
       "phase": "postexp",
@@ -9710,7 +9761,7 @@
     },
     {
       "name": "do_yara_scan",
-      "line": 2739,
+      "line": 2728,
       "summary": "Scan files or directories with YARA rules for malware/IOCs.",
       "category": "04. Post-Exploitation",
       "phase": "postexp",
@@ -9721,7 +9772,7 @@
     },
     {
       "name": "do_smbserver",
-      "line": 133,
+      "line": 149,
       "summary": "Stand up an Impacket SMB server with three relay variants.",
       "category": "06. Privilege Escalation",
       "phase": "privesc",
@@ -9732,7 +9783,7 @@
     },
     {
       "name": "do_responder",
-      "line": 191,
+      "line": 207,
       "summary": "Run Responder on the configured ``device`` with elevated privileges.",
       "category": "06. Privilege Escalation",
       "phase": "privesc",
@@ -9743,7 +9794,7 @@
     },
     {
       "name": "do_sudo",
-      "line": 216,
+      "line": 232,
       "summary": "Re-launch the framework with root privileges when missing.",
       "category": "06. Privilege Escalation",
       "phase": "privesc",
@@ -9754,7 +9805,7 @@
     },
     {
       "name": "do_linpeas",
-      "line": 229,
+      "line": 245,
       "summary": "Serve ``linpeas.sh`` over HTTP and print the target one-liner.",
       "category": "06. Privilege Escalation",
       "phase": "privesc",
@@ -9765,7 +9816,7 @@
     },
     {
       "name": "do_winpeas",
-      "line": 265,
+      "line": 281,
       "summary": "Serve a winPEAS variant over HTTP and print the target one-liner.",
       "category": "06. Privilege Escalation",
       "phase": "privesc",
@@ -9776,7 +9827,7 @@
     },
     {
       "name": "do_les",
-      "line": 304,
+      "line": 320,
       "summary": "Run Linux Exploit Suggester against a kernel version.",
       "category": "06. Privilege Escalation",
       "phase": "privesc",
@@ -9787,7 +9838,7 @@
     },
     {
       "name": "do_suid_check",
-      "line": 346,
+      "line": 362,
       "summary": "Print SUID/SGID enumeration commands ready to paste on the target.",
       "category": "06. Privilege Escalation",
       "phase": "privesc",
@@ -9798,7 +9849,7 @@
     },
     {
       "name": "do_pspy",
-      "line": 365,
+      "line": 381,
       "summary": "Serve the ``pspy`` process monitor over HTTP.",
       "category": "06. Privilege Escalation",
       "phase": "privesc",
@@ -9809,7 +9860,7 @@
     },
     {
       "name": "do_gtfo",
-      "line": 399,
+      "line": 415,
       "summary": "Look up a binary in GTFOBins and LOLBas parquet knowledge bases.",
       "category": "06. Privilege Escalation",
       "phase": "privesc",
@@ -9820,7 +9871,7 @@
     },
     {
       "name": "do_whoami_priv",
-      "line": 446,
+      "line": 462,
       "summary": "Print privilege enumeration commands for the target OS.",
       "category": "06. Privilege Escalation",
       "phase": "privesc",
@@ -9831,7 +9882,7 @@
     },
     {
       "name": "do_sudo_privesc",
-      "line": 508,
+      "line": 524,
       "summary": "Analyse sudo -l output and cross-reference with GTFOBins.",
       "category": "06. Privilege Escalation",
       "phase": "privesc",
@@ -9842,7 +9893,7 @@
     },
     {
       "name": "do_printspoofer",
-      "line": 606,
+      "line": 622,
       "summary": "Serve PrintSpoofer over HTTP for Windows privilege escalation.",
       "category": "06. Privilege Escalation",
       "phase": "privesc",
@@ -9853,7 +9904,7 @@
     },
     {
       "name": "do_juicypotato",
-      "line": 628,
+      "line": 644,
       "summary": "Serve JuicyPotato over HTTP for Windows privilege escalation.",
       "category": "06. Privilege Escalation",
       "phase": "privesc",
@@ -9864,12 +9915,23 @@
     },
     {
       "name": "do_privesc_cmd_by_os",
-      "line": 751,
+      "line": 767,
       "summary": "Prepare and send a linpeas/winpeas command to a C2 client.",
       "category": "06. Privilege Escalation",
       "phase": "privesc",
       "source_file": "cli/commands/privilege_escalation.py",
       "class_name": "PrivilegeEscalationCommandSet",
+      "community": null,
+      "duplicate_of": null
+    },
+    {
+      "name": "do_lazypack",
+      "line": 37,
+      "summary": "Manage reversible prompt packs (AGENTS.md/CLAUDE.md memory blocks).",
+      "category": "12. Miscellaneous",
+      "phase": "misc",
+      "source_file": "cli/commands/prompt_packs.py",
+      "class_name": "PromptPackCommandSet",
       "community": null,
       "duplicate_of": null
     },
@@ -9985,7 +10047,7 @@
     },
     {
       "name": "do_auto_pwn",
-      "line": 280,
+      "line": 284,
       "summary": "Run the autonomous exploitation chain against one or more targets.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -9996,7 +10058,7 @@
     },
     {
       "name": "do_rich_tui",
-      "line": 385,
+      "line": 387,
       "summary": "Launch the Rich-based live dashboard TUI.",
       "category": "12. Miscellaneous",
       "phase": "misc",
@@ -10007,7 +10069,7 @@
     },
     {
       "name": "do_exploit_chain",
-      "line": 434,
+      "line": 436,
       "summary": "AI-driven multi-step exploit chaining with fallback strategies.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -10018,7 +10080,7 @@
     },
     {
       "name": "do_lolbas_list",
-      "line": 521,
+      "line": 523,
       "summary": "List available LOLBAS (Living Off The Land) techniques from plugins.",
       "category": "12. Miscellaneous",
       "phase": "misc",
@@ -10029,7 +10091,7 @@
     },
     {
       "name": "do_lolbas_use",
-      "line": 578,
+      "line": 580,
       "summary": "Execute a specific LOLBAS technique.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -10040,7 +10102,7 @@
     },
     {
       "name": "do_stealth_on",
-      "line": 670,
+      "line": 672,
       "summary": "Enable stealth mode for subsequent operations.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -10051,7 +10113,7 @@
     },
     {
       "name": "do_stealth_off",
-      "line": 698,
+      "line": 700,
       "summary": "Disable stealth mode.",
       "category": "12. Miscellaneous",
       "phase": "misc",
@@ -10084,7 +10146,7 @@
     },
     {
       "name": "do_dig",
-      "line": 166,
+      "line": 167,
       "summary": "Executes the `dig` command to query DNS information.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10095,7 +10157,7 @@
     },
     {
       "name": "do_dnsenum",
-      "line": 201,
+      "line": 202,
       "summary": "Performs DNS enumeration using `dnsenum` to identify subdomains for a given domain.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10106,7 +10168,7 @@
     },
     {
       "name": "do_dnsmap",
-      "line": 237,
+      "line": 238,
       "summary": "Performs DNS enumeration using `dnsmap` to discover subdomains for a specified domain.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10117,7 +10179,7 @@
     },
     {
       "name": "do_whatweb",
-      "line": 270,
+      "line": 271,
       "summary": "Performs a web technology fingerprinting scan using `whatweb`.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10128,7 +10190,7 @@
     },
     {
       "name": "do_nbtscan",
-      "line": 307,
+      "line": 308,
       "summary": "Performs network scanning using `nbtscan` to discover NetBIOS names and addresses in a specified range.",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -10139,7 +10201,7 @@
     },
     {
       "name": "do_nikto",
-      "line": 335,
+      "line": 336,
       "summary": "Runs the `nikto` tool to perform a web server vulnerability scan against the specified target host.",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -10150,7 +10212,7 @@
     },
     {
       "name": "do_finalrecon",
-      "line": 444,
+      "line": 445,
       "summary": "Runs the `finalrecon` tool to perform a web server vulnerability scan against the specified target host.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10161,7 +10223,7 @@
     },
     {
       "name": "do_openssl_sclient",
-      "line": 476,
+      "line": 477,
       "summary": "Uses `openssl s_client` to connect to a specified host and port, allowing for testing and debugging of SSL/TLS connections.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10172,7 +10234,7 @@
     },
     {
       "name": "do_ss",
-      "line": 506,
+      "line": 507,
       "summary": "Search all exploit sources and map findings to the next LazyOwn command.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -10183,7 +10245,7 @@
     },
     {
       "name": "do_wfuzz",
-      "line": 731,
+      "line": 732,
       "summary": "Uses `wfuzz` to perform fuzzing based on provided parameters. This function supports various options for directory and file fuzzing.",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -10194,7 +10256,7 @@
     },
     {
       "name": "do_surface",
-      "line": 848,
+      "line": 849,
       "summary": "Render the network surface graph in the terminal.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10205,7 +10267,7 @@
     },
     {
       "name": "do_getcap",
-      "line": 902,
+      "line": 903,
       "summary": "Retrieve and display file capabilities on the system.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10216,7 +10278,7 @@
     },
     {
       "name": "do_launchpad",
-      "line": 936,
+      "line": 937,
       "summary": "Searches for packages on Launchpad based on the provided search term and extracts codenames from the results. The distribution is extracted from the search ter…",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10227,7 +10289,7 @@
     },
     {
       "name": "do_ping",
-      "line": 982,
+      "line": 983,
       "summary": "Perform a ping to check host availability and infer the operating system based on TTL values.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10238,7 +10300,7 @@
     },
     {
       "name": "do_gospider",
-      "line": 1071,
+      "line": 1077,
       "summary": "Try gospider for web spidering.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10249,7 +10311,7 @@
     },
     {
       "name": "do_proxy",
-      "line": 1153,
+      "line": 1159,
       "summary": "Runs a small proxy server to modify HTTP requests on the fly.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10260,7 +10322,7 @@
     },
     {
       "name": "do_ports",
-      "line": 1188,
+      "line": 1194,
       "summary": "Lists all open TCP and UDP ports on the local system.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10271,7 +10333,7 @@
     },
     {
       "name": "do_tcpdump_icmp",
-      "line": 1230,
+      "line": 1236,
       "summary": "Starts `tcpdump` to capture ICMP traffic on the specified interface.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10282,7 +10344,7 @@
     },
     {
       "name": "do_tcpdump_capture",
-      "line": 1261,
+      "line": 1267,
       "summary": "Starts packet capture using `tcpdump` on the specified interface.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10293,7 +10355,7 @@
     },
     {
       "name": "do_tshark_analyze",
-      "line": 1302,
+      "line": 1308,
       "summary": "Analyzes a packet capture file using `tshark` based on the provided remote host IP.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10304,7 +10366,7 @@
     },
     {
       "name": "do_waybackmachine",
-      "line": 1367,
+      "line": 1373,
       "summary": "Fetch URLs from the Wayback Machine for a given website.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10315,7 +10377,7 @@
     },
     {
       "name": "do_sslscan",
-      "line": 1401,
+      "line": 1407,
       "summary": "Run an SSL scan on the specified remote host.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10326,7 +10388,7 @@
     },
     {
       "name": "do_graudit",
-      "line": 1442,
+      "line": 1448,
       "summary": "Executes the graudit command to perform a static code analysis with the specified options.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10337,7 +10399,7 @@
     },
     {
       "name": "do_sherlock",
-      "line": 1473,
+      "line": 1479,
       "summary": "Executes the Sherlock tool to find usernames across social networks.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10348,7 +10410,7 @@
     },
     {
       "name": "do_trufflehog",
-      "line": 1514,
+      "line": 1520,
       "summary": "Executes trufflehog to search for secrets in a given Git repository URL.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10359,7 +10421,7 @@
     },
     {
       "name": "do_apache_users",
-      "line": 1552,
+      "line": 1558,
       "summary": "Performs enumeration of users from a target system using `apache-users`.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10370,7 +10432,7 @@
     },
     {
       "name": "do_trace",
-      "line": 1601,
+      "line": 1607,
       "summary": "Traces the DNS information for a given self.params['domain'] using the FreeDNS service. (using freedns IP Not your IP)",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10381,7 +10443,7 @@
     },
     {
       "name": "do_alterx",
-      "line": 1644,
+      "line": 1650,
       "summary": "Executes the 'alterx' command for subdomain enumeration on the provided self.params['domain']. If 'alterx'",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10392,7 +10454,7 @@
     },
     {
       "name": "do_windapsearchscrapeusers",
-      "line": 1725,
+      "line": 1731,
       "summary": "Extracts usernames from a JSON output generated by go-windapsearch and appends them",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10403,7 +10465,7 @@
     },
     {
       "name": "do_cve",
-      "line": 1761,
+      "line": 1767,
       "summary": "Search for a CVE using the CIRCL API.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10414,7 +10476,7 @@
     },
     {
       "name": "do_serveralive2",
-      "line": 1810,
+      "line": 1816,
       "summary": "Command serveralive2: Uses Impacket to connect to a remote MSRPC interface and retrieves the server bindings.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10425,7 +10487,7 @@
     },
     {
       "name": "do_binarycheck",
-      "line": 1848,
+      "line": 1854,
       "summary": "Performs various checks on a selected binary to gather information and protections.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10436,7 +10498,7 @@
     },
     {
       "name": "do_dnstool_py",
-      "line": 1892,
+      "line": 1898,
       "summary": "Executes the dnstool.py tool to modify Active Directory-integrated DNS records.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10447,7 +10509,7 @@
     },
     {
       "name": "do_metabigor",
-      "line": 1937,
+      "line": 1943,
       "summary": "Executes Metabigor commands for OSINT and scanning tasks with guided input or predefined arguments.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10458,7 +10520,7 @@
     },
     {
       "name": "do_httprobe",
-      "line": 2016,
+      "line": 2022,
       "summary": "Executes the httprobe tool to probe domains for working HTTP and HTTPS servers.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10469,7 +10531,7 @@
     },
     {
       "name": "do_recon",
-      "line": 2059,
+      "line": 2065,
       "summary": "Performs reconnaissance on a specified self.params['domain'] using crt.sh (the target must be visible on internet), pup, httprobe, and EyeWitness.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10480,7 +10542,7 @@
     },
     {
       "name": "do_dnschef",
-      "line": 2119,
+      "line": 2125,
       "summary": "Executes the DNSChef tool to monitor DNS queries and intercept responses.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10491,7 +10553,7 @@
     },
     {
       "name": "do_ipinfo",
-      "line": 2154,
+      "line": 2160,
       "summary": "Retrieves detailed information about an IP address using the ARIN API.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10519,6 +10581,17 @@
       "phase": "misc",
       "source_file": "cli/commands/redteam_gym.py",
       "class_name": "RedTeamGymCommandSet",
+      "community": null,
+      "duplicate_of": null
+    },
+    {
+      "name": "do_refcorpus",
+      "line": 51,
+      "summary": "Ingest, calibrate and benchmark against the local reference corpus.",
+      "category": "12. Miscellaneous",
+      "phase": "misc",
+      "source_file": "cli/commands/reference_corpus.py",
+      "class_name": "ReferenceCorpusCommandSet",
       "community": null,
       "duplicate_of": null
     },
@@ -10589,19 +10662,8 @@
       "duplicate_of": null
     },
     {
-      "name": "do_create_session_json",
-      "line": 104,
-      "summary": "Create the session JSON report file.",
-      "category": "11. Reporting",
-      "phase": "report",
-      "source_file": "cli/commands/report.py",
-      "class_name": "ReportToolsCommandSet",
-      "community": null,
-      "duplicate_of": null
-    },
-    {
       "name": "do_malwarebazar",
-      "line": 109,
+      "line": 104,
       "summary": "Search Malware Bazaar for malware samples.",
       "category": "11. Reporting",
       "phase": "report",
@@ -10612,7 +10674,7 @@
     },
     {
       "name": "do_nmapscripthelp",
-      "line": 130,
+      "line": 125,
       "summary": "Provides help to find and display information about Nmap scripts.",
       "category": "11. Reporting",
       "phase": "report",
@@ -10623,7 +10685,7 @@
     },
     {
       "name": "do_apropos",
-      "line": 166,
+      "line": 161,
       "summary": "Search for commands matching the given parameter in the cmd interface and optionally extend the search using the system's `apropos` command.",
       "category": "11. Reporting",
       "phase": "report",
@@ -10634,7 +10696,7 @@
     },
     {
       "name": "do_morse",
-      "line": 207,
+      "line": 202,
       "summary": "Interactive Morse Code Converter.",
       "category": "11. Reporting",
       "phase": "report",
@@ -10645,7 +10707,7 @@
     },
     {
       "name": "do_download_malwarebazar",
-      "line": 243,
+      "line": 238,
       "summary": "Download a malware sample from MalwareBazaar using its SHA256 hash.",
       "category": "11. Reporting",
       "phase": "report",
@@ -10656,7 +10718,7 @@
     },
     {
       "name": "do_createjsonmachine",
-      "line": 285,
+      "line": 280,
       "summary": "Create a new JSON payload file based on the template provided in payload.json.",
       "category": "11. Reporting",
       "phase": "report",
@@ -10667,7 +10729,7 @@
     },
     {
       "name": "do_createjsonmachine_batch",
-      "line": 357,
+      "line": 352,
       "summary": "Create multiple JSON payload files based on a CSV input file from HackerOne.",
       "category": "11. Reporting",
       "phase": "report",
@@ -10678,7 +10740,7 @@
     },
     {
       "name": "do_name_the_hash",
-      "line": 446,
+      "line": 441,
       "summary": "Identify hash type using nth after retrieving it with get_hash().",
       "category": "11. Reporting",
       "phase": "report",
@@ -10689,7 +10751,7 @@
     },
     {
       "name": "do_extract_ports",
-      "line": 480,
+      "line": 475,
       "summary": "Extracts open ports and IP address information from a specified file.",
       "category": "11. Reporting",
       "phase": "report",
@@ -10700,7 +10762,7 @@
     },
     {
       "name": "do_pth_net",
-      "line": 552,
+      "line": 547,
       "summary": "Executes the Pass-the-Hash (PTH) Net tool to change the password of an Active Directory account.",
       "category": "11. Reporting",
       "phase": "report",
@@ -10711,7 +10773,7 @@
     },
     {
       "name": "do_eyewitness_py",
-      "line": 589,
+      "line": 584,
       "summary": "Automates EyeWitness installation and execution without requiring user input.",
       "category": "11. Reporting",
       "phase": "report",
@@ -10722,7 +10784,7 @@
     },
     {
       "name": "do_pup",
-      "line": 639,
+      "line": 634,
       "summary": "Processes HTML content from a specified URL using the pup utility and a default CSS selector.",
       "category": "11. Reporting",
       "phase": "report",
@@ -10733,7 +10795,7 @@
     },
     {
       "name": "do_c2asm",
-      "line": 685,
+      "line": 680,
       "summary": "Display C and ASM code side by side in a curses-based interface.",
       "category": "11. Reporting",
       "phase": "report",
@@ -10744,7 +10806,7 @@
     },
     {
       "name": "do_camphish",
-      "line": 704,
+      "line": 699,
       "summary": "Executes the camphish tool for Grab cam shots from target's phone front camera or PC webcam just sending a link.",
       "category": "11. Reporting",
       "phase": "report",
@@ -10755,7 +10817,7 @@
     },
     {
       "name": "do_get_avaible_actions",
-      "line": 737,
+      "line": 732,
       "summary": "Get list de supported acctions.",
       "category": "11. Reporting",
       "phase": "report",
@@ -10766,7 +10828,7 @@
     },
     {
       "name": "do_img2vid",
-      "line": 743,
+      "line": 738,
       "summary": "Generates an MP4 video from PNG images found in the sessions/captured_images directory.",
       "category": "11. Reporting",
       "phase": "report",
@@ -10777,7 +10839,7 @@
     },
     {
       "name": "do_process_scans",
-      "line": 798,
+      "line": 793,
       "summary": "Processes CSV files with scan results and vulnerability data to generate a Shodan-like JSON database.",
       "category": "11. Reporting",
       "phase": "report",
@@ -10788,7 +10850,7 @@
     },
     {
       "name": "do_lazyreport",
-      "line": 851,
+      "line": 846,
       "summary": "Generate a professional red team report from session data.",
       "category": "11. Reporting",
       "phase": "report",
@@ -10898,7 +10960,7 @@
     },
     {
       "name": "do_gobuster",
-      "line": 67,
+      "line": 69,
       "summary": "Uses `gobuster` for directory and virtual host fuzzing based on provided parameters. Supports directory enumeration and virtual host discovery.",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -10909,7 +10971,7 @@
     },
     {
       "name": "do_auto_nuclei",
-      "line": 138,
+      "line": 140,
       "summary": "Context-ranked deterministic Nuclei sweep for the bound target.",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -10920,7 +10982,7 @@
     },
     {
       "name": "do_nuclei",
-      "line": 182,
+      "line": 184,
       "summary": "Executes a Nuclei scan on a specified target URL or host.",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -10931,7 +10993,7 @@
     },
     {
       "name": "do_bbot",
-      "line": 226,
+      "line": 228,
       "summary": "Executes a BBOT scan to perform various reconnaissance tasks.",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -10942,7 +11004,7 @@
     },
     {
       "name": "do_osmedeus",
-      "line": 277,
+      "line": 279,
       "summary": "Executes Osmedeus scans with guided input for various scanning scenarios.",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -10953,7 +11015,7 @@
     },
     {
       "name": "do_magicrecon",
-      "line": 355,
+      "line": 357,
       "summary": "Command magicrecon: Automates the setup and usage of MagicRecon to perform various types of reconnaissance and vulnerability scanning on specified targets.",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -10964,7 +11026,7 @@
     },
     {
       "name": "do_hostdiscover",
-      "line": 411,
+      "line": 413,
       "summary": "Discover active hosts in a subnet by performing a ping sweep.",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -10975,7 +11037,7 @@
     },
     {
       "name": "do_portdiscover",
-      "line": 469,
+      "line": 471,
       "summary": "Scan all ports on a specified host to identify open ports.",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -10986,7 +11048,7 @@
     },
     {
       "name": "do_portservicediscover",
-      "line": 529,
+      "line": 531,
       "summary": "Scan all ports on a specified host to identify open ports and associated services.",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -10997,7 +11059,7 @@
     },
     {
       "name": "do_vscan",
-      "line": 594,
+      "line": 596,
       "summary": "Perform port scanning using vscan with the provided parameters.",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -11008,7 +11070,7 @@
     },
     {
       "name": "do_cme",
-      "line": 668,
+      "line": 670,
       "summary": "Execute CrackMapExec (CME) for SMB enumeration and authentication attempts against a target.",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -11019,7 +11081,7 @@
     },
     {
       "name": "do_ldapdomaindump",
-      "line": 805,
+      "line": 807,
       "summary": "Dumps LDAP information using `ldapdomaindump` with credentials from a file.",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -11030,7 +11092,7 @@
     },
     {
       "name": "do_bloodhound",
-      "line": 847,
+      "line": 849,
       "summary": "Perform LDAP enumeration using bloodhound-python with credentials from a file.",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -11041,7 +11103,7 @@
     },
     {
       "name": "do_swaks",
-      "line": 896,
+      "line": 915,
       "summary": "Sends an email using `swaks` (Swiss Army Knife for SMTP).",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -11052,7 +11114,7 @@
     },
     {
       "name": "do_samrdump",
-      "line": 935,
+      "line": 954,
       "summary": "Run `impacket-samrdump` to dump SAM data from specified ports.",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -11063,7 +11125,7 @@
     },
     {
       "name": "do_sessionssh",
-      "line": 990,
+      "line": 1009,
       "summary": "Execute a command to list active SSH connections.",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -11074,7 +11136,7 @@
     },
     {
       "name": "do_smbattack",
-      "line": 1014,
+      "line": 1033,
       "summary": "Scans for hosts with SMB service open on port 445 in the specified target network.",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -11085,7 +11147,7 @@
     },
     {
       "name": "do_parsero",
-      "line": 1174,
+      "line": 1193,
       "summary": "Executes a parsero scan on a specified target URL or host.",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -11096,7 +11158,7 @@
     },
     {
       "name": "do_fuzz",
-      "line": 1206,
+      "line": 1225,
       "summary": "Executes a web server fuzzing script with user-provided parameters.",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -11107,7 +11169,7 @@
     },
     {
       "name": "do_kerbrute",
-      "line": 1251,
+      "line": 1270,
       "summary": "Executes the Kerbrute tool to enumerate user accounts against a specified target self.params['domain'] controller.",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -11118,7 +11180,7 @@
     },
     {
       "name": "do_evil_ssdp",
-      "line": 1337,
+      "line": 1356,
       "summary": "Runs evil-ssdp with various options and user-selected templates.",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -11129,7 +11191,7 @@
     },
     {
       "name": "do_netexec",
-      "line": 1383,
+      "line": 1402,
       "summary": "Executes netexec with various options for network protocol operations.",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -11140,7 +11202,7 @@
     },
     {
       "name": "do_allin",
-      "line": 1634,
+      "line": 1653,
       "summary": "Execute the AlliN.py tool with various scan modes and parameters.",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -11151,7 +11213,7 @@
     },
     {
       "name": "do_windapsearch",
-      "line": 1703,
+      "line": 1722,
       "summary": "Execute the windapsearch tool to perform Active Directory Domain enumeration through LDAP queries.",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -11162,7 +11224,7 @@
     },
     {
       "name": "do_ldapsearch",
-      "line": 1827,
+      "line": 1846,
       "summary": "Executes an LDAP search against a target remote host (self.params['rhost']) and saves the results.",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -11173,7 +11235,7 @@
     },
     {
       "name": "do_finger_user_enum",
-      "line": 1888,
+      "line": 1907,
       "summary": "Executes the `finger-user-enum` tool for enumerating users on the target host.",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -11184,7 +11246,7 @@
     },
     {
       "name": "do_wpscan",
-      "line": 1934,
+      "line": 1953,
       "summary": "Command wpscan: Installs and runs WPScan to perform WordPress vulnerability scanning.",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -11195,7 +11257,7 @@
     },
     {
       "name": "do_parth",
-      "line": 1994,
+      "line": 2013,
       "summary": "Command parth: Installs and runs Parth for discovering vulnerable URLs and parameters.",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -11206,7 +11268,7 @@
     },
     {
       "name": "do_breacher",
-      "line": 2059,
+      "line": 2078,
       "summary": "Command breacher: Installs and runs Breacher for finding admin login pages and EAR vulnerabilities.",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -11217,7 +11279,7 @@
     },
     {
       "name": "do_openredirex",
-      "line": 2121,
+      "line": 2140,
       "summary": "Command openredirex: Clones, installs, and runs OpenRedirex for testing open redirection vulnerabilities.",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -11228,7 +11290,7 @@
     },
     {
       "name": "do_odat",
-      "line": 2186,
+      "line": 2205,
       "summary": "Command odat: Runs the ODAT sidguesser module to guess Oracle SIDs on a target Oracle database.",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -11239,7 +11301,7 @@
     },
     {
       "name": "do_pykerbrute",
-      "line": 2303,
+      "line": 2322,
       "summary": "Command pykerbrute: Automates the installation and execution of PyKerbrute for bruteforcing Active Directory accounts using Kerberos pre-authentication.",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -11250,7 +11312,7 @@
     },
     {
       "name": "do_netview",
-      "line": 2372,
+      "line": 2391,
       "summary": "Executes the Impacket netview tool to list network shares on a specified target.",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -11261,7 +11323,7 @@
     },
     {
       "name": "do_rdp_check_py",
-      "line": 2436,
+      "line": 2455,
       "summary": "Executes the RDP check tool to verify credentials or hash-based authentication on a target system.",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -11272,7 +11334,7 @@
     },
     {
       "name": "do_mqtt_check_py",
-      "line": 2501,
+      "line": 2520,
       "summary": "Executes the MQTT check tool to verify credentials on a target system with optional SSL.",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -11283,7 +11345,7 @@
     },
     {
       "name": "do_lookupsid_py",
-      "line": 2556,
+      "line": 2575,
       "summary": "Executes the LookupSID tool to perform SID enumeration on a target system.",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -11294,7 +11356,7 @@
     },
     {
       "name": "do_lookupsid",
-      "line": 2629,
+      "line": 2648,
       "summary": "Executes the Impacket lookupsid tool to enumerate SIDs on a target system.",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -11305,7 +11367,7 @@
     },
     {
       "name": "do_certipy_ad",
-      "line": 2691,
+      "line": 2710,
       "summary": "Run certipy-ad against Active Directory Certificate Services.",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -11316,7 +11378,7 @@
     },
     {
       "name": "do_certipy",
-      "line": 2755,
+      "line": 2774,
       "summary": "Executes the Certipy tool to interact with Active Directory Certificate Services.",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -11327,7 +11389,7 @@
     },
     {
       "name": "do_ad_ldap_enum",
-      "line": 2848,
+      "line": 2867,
       "summary": "Executes ad-ldap-enum to enumerate Active Directory objects (users, groups, computers)",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -11338,7 +11400,7 @@
     },
     {
       "name": "do_net_rpc_addmem",
-      "line": 2902,
+      "line": 2921,
       "summary": "Executes the net rpc group addmem command to add a user to a specified group in Active Directory.",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -11349,7 +11411,7 @@
     },
     {
       "name": "do_pre2k",
-      "line": 2948,
+      "line": 2967,
       "summary": "Executes the pre2k tool to query the self.params['domain'] for pre-Windows 2000 machine accounts or to pass a list of hostnames to test authentication.",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -11788,6 +11850,39 @@
       "duplicate_of": null
     },
     {
+      "name": "do_event_log",
+      "line": 1747,
+      "summary": "Show recent EventBus events. Usage: event_log [N] [category]",
+      "category": "Event Bus",
+      "phase": "uncategorized",
+      "source_file": "cli/commands/session_ops.py",
+      "class_name": "SessionOpsCommandSet",
+      "community": null,
+      "duplicate_of": null
+    },
+    {
+      "name": "do_state_snapshot",
+      "line": 1777,
+      "summary": "Show unified StateManager snapshot (DB + JSON caches).",
+      "category": "State Manager",
+      "phase": "uncategorized",
+      "source_file": "cli/commands/session_ops.py",
+      "class_name": "SessionOpsCommandSet",
+      "community": null,
+      "duplicate_of": null
+    },
+    {
+      "name": "do_route",
+      "line": 1816,
+      "summary": "Route a natural-language prompt to a LazyOwn tool. Usage: route <prompt>",
+      "category": "Unified Bridge",
+      "phase": "uncategorized",
+      "source_file": "cli/commands/session_ops.py",
+      "class_name": "SessionOpsCommandSet",
+      "community": null,
+      "duplicate_of": null
+    },
+    {
       "name": "do_sh",
       "line": 87,
       "summary": "Executes a shell command directly from the LazyOwn interface.",
@@ -12103,6 +12198,17 @@
       "phase": "misc",
       "source_file": "cli/commands/verb_admin.py",
       "class_name": "VerbCommandSet",
+      "community": null,
+      "duplicate_of": null
+    },
+    {
+      "name": "do_voidbox",
+      "line": 24,
+      "summary": "VoidBox gym control plane.",
+      "category": "12. Miscellaneous",
+      "phase": "misc",
+      "source_file": "cli/commands/voidbox_gym.py",
+      "class_name": "VoidBoxGymCommandSet",
       "community": null,
       "duplicate_of": null
     },
@@ -12448,6 +12554,17 @@
       "duplicate_of": null
     },
     {
+      "name": "do_agent_honeypot",
+      "line": 1,
+      "summary": "Deception lab for autonomous agents: seven fake targets (leaked backups, shadowed bytecode, vendor advisories, ops repositories, a billing SDK) that catch an ag",
+      "category": "16. Artificial Intelligence",
+      "phase": "ai",
+      "source_file": "lazyaddons/agent_honeypot.yaml",
+      "class_name": "YamlAddon",
+      "community": null,
+      "duplicate_of": null
+    },
+    {
       "name": "do_agentzero",
       "line": 1,
       "summary": "A personal, organic agentic framework that grows and learns with you Agent Zero is not a predefined agentic framework. It is designed to be dynamic, organically",
@@ -12668,6 +12785,17 @@
       "duplicate_of": null
     },
     {
+      "name": "do_atomic_redteam_clone",
+      "line": 1,
+      "summary": "Clones the Atomic Red Team test library (redcanaryco/atomic-red-team) into external/.exploit/atomic-red-team, consumed by the atomic CLI, the atomic resolver an",
+      "category": "02. Scanning & Enumeration",
+      "phase": "enum",
+      "source_file": "lazyaddons/atomic_redteam_clone.yaml",
+      "class_name": "YamlAddon",
+      "community": null,
+      "duplicate_of": null
+    },
+    {
       "name": "do_banner_tool",
       "line": 1,
       "summary": "Ejecuta el script banner.py que se encuentra en la carpeta modules.",
@@ -12789,6 +12917,17 @@
       "duplicate_of": null
     },
     {
+      "name": "do_caldera_api",
+      "line": 1,
+      "summary": "Query a running adversary-emulation server API (operations, agents, abilities). First-time setup: start the server once with the `caldera` shell command (it clo",
+      "category": "10. Command & Control",
+      "phase": "c2",
+      "source_file": "lazyaddons/caldera_api.yaml",
+      "class_name": "YamlAddon",
+      "community": null,
+      "duplicate_of": null
+    },
+    {
       "name": "do_cgoblin_windows",
       "line": 1,
       "summary": "cgoblin shellcode in windows and windows from an url",
@@ -12806,6 +12945,28 @@
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
       "source_file": "lazyaddons/changeme.yaml",
+      "class_name": "YamlAddon",
+      "community": null,
+      "duplicate_of": null
+    },
+    {
+      "name": "do_chisel_client",
+      "line": 1,
+      "summary": "Headless chisel client, the non-interactive client surface of the `chisel` command. Connects to a chisel server and exposes a SOCKS proxy.  Operator flow:   ass",
+      "category": "05. Lateral Movement",
+      "phase": "uncategorized",
+      "source_file": "lazyaddons/chisel_client.yaml",
+      "class_name": "YamlAddon",
+      "community": null,
+      "duplicate_of": null
+    },
+    {
+      "name": "do_chisel_headless",
+      "line": 1,
+      "summary": "Headless chisel server, the non-interactive server surface of the `chisel` command. Starts a SOCKS5 chisel server without prompting.  Operator flow:   assign lp",
+      "category": "05. Lateral Movement",
+      "phase": "uncategorized",
+      "source_file": "lazyaddons/chisel_headless.yaml",
       "class_name": "YamlAddon",
       "community": null,
       "duplicate_of": null
@@ -12982,6 +13143,17 @@
       "category": "03. Exploitation",
       "phase": "exploit",
       "source_file": "lazyaddons/copy-fail-CVE-2026-31431.yaml",
+      "class_name": "YamlAddon",
+      "community": null,
+      "duplicate_of": null
+    },
+    {
+      "name": "do_create_session_json",
+      "line": 1,
+      "summary": "Session state serializer: runs the session_state Python module that writes the current campaign state to JSON for later resume or reporting.  Operator flow: run",
+      "category": "11. Reporting",
+      "phase": "report",
+      "source_file": "lazyaddons/create_session_json.yaml",
       "class_name": "YamlAddon",
       "community": null,
       "duplicate_of": null
@@ -13284,6 +13456,17 @@
       "duplicate_of": null
     },
     {
+      "name": "do_follina",
+      "line": 1,
+      "summary": "Windows MSDT exploit helper: runs the follina Python module that builds the Follina (CVE-2022-30190) payload and document.  Operator flow: run `follina`. It is ",
+      "category": "04. Post-Exploitation",
+      "phase": "postexp",
+      "source_file": "lazyaddons/follina.yaml",
+      "class_name": "YamlAddon",
+      "community": null,
+      "duplicate_of": null
+    },
+    {
       "name": "do_fragnesia",
       "line": 1,
       "summary": "fragnesia (CVE-2026-46300) is a universal Linux local privilege escalation exploit, discovered with V12 by William Bowling with the V12 team. fragnesia is a mem",
@@ -13345,17 +13528,6 @@
       "category": "03. Exploitation",
       "phase": "exploit",
       "source_file": "lazyaddons/ghidramcp.yaml",
-      "class_name": "YamlAddon",
-      "community": null,
-      "duplicate_of": null
-    },
-    {
-      "name": "do_githubot",
-      "line": 1,
-      "summary": "Ejecuta el script bot.py que se encuentra en la carpeta modules. creando un reporte de 100 repositorios creados en e ldía por elnguaje si no pasas argumetnos us",
-      "category": "12. Miscellaneous",
-      "phase": "misc",
-      "source_file": "lazyaddons/githubot.yaml",
       "class_name": "YamlAddon",
       "community": null,
       "duplicate_of": null
@@ -13510,6 +13682,39 @@
       "category": "10. Command & Control",
       "phase": "c2",
       "source_file": "lazyaddons/hooka_linux_amd64.yaml",
+      "class_name": "YamlAddon",
+      "community": null,
+      "duplicate_of": null
+    },
+    {
+      "name": "do_horuseye",
+      "line": 1,
+      "summary": "HorusEye — turn the AD data LazyOwn already collects into an ordered, evidence-backed attack/fix report. Unzips every BloodHound collection from sessions/ into ",
+      "category": "02. Scanning & Enumeration",
+      "phase": "enum",
+      "source_file": "lazyaddons/horuseye.yaml",
+      "class_name": "YamlAddon",
+      "community": null,
+      "duplicate_of": null
+    },
+    {
+      "name": "do_horuseye_diff",
+      "line": 1,
+      "summary": "HorusEye retest drift — compares the fresh analysis against the previous run's sessions/horuseye_findings.json: new/fixed/unchanged findings, reopened attack ro",
+      "category": "02. Scanning & Enumeration",
+      "phase": "enum",
+      "source_file": "lazyaddons/horuseye_diff.yaml",
+      "class_name": "YamlAddon",
+      "community": null,
+      "duplicate_of": null
+    },
+    {
+      "name": "do_horuseye_path",
+      "line": 1,
+      "summary": "HorusEye attack-path planning — prints the shortest route from a foothold to Domain Admin (or --target) as an ordered step list with the command for each hop, p",
+      "category": "02. Scanning & Enumeration",
+      "phase": "enum",
+      "source_file": "lazyaddons/horuseye_path.yaml",
       "class_name": "YamlAddon",
       "community": null,
       "duplicate_of": null
@@ -13724,17 +13929,6 @@
       "duplicate_of": null
     },
     {
-      "name": "do_lazyagentAi",
-      "line": 1,
-      "summary": "Ejecuta el script lazyagentAi.py que se encuentra en la carpeta modules.",
-      "category": "16. Artificial Intelligence",
-      "phase": "ai",
-      "source_file": "lazyaddons/lazyagentAi.yaml",
-      "class_name": "YamlAddon",
-      "community": null,
-      "duplicate_of": null
-    },
-    {
       "name": "do_lazyexploit",
       "line": 1,
       "summary": "LazyExploit — TopoExploit local exploit-development model driving the LazyOwn ExploitGym harness. Clones grisuno/TopoExploit (a 122M complex-valued autoregressi",
@@ -13812,6 +14006,17 @@
       "duplicate_of": null
     },
     {
+      "name": "do_lazypwn",
+      "line": 1,
+      "summary": "Linux privilege escalation helper: runs the legacy lazypwn module that finds SUID/capability/executable binaries and prepares an attack against a chosen target.",
+      "category": "03. Exploitation",
+      "phase": "exploit",
+      "source_file": "lazyaddons/lazypwn.yaml",
+      "class_name": "YamlAddon",
+      "community": null,
+      "duplicate_of": null
+    },
+    {
       "name": "do_lazyrdp",
       "line": 1,
       "summary": "Remote Desktop surface probe: nmap RDP scripts (rdp-ntlm-info, rdp-enum-encryption) over 3389, reporting NTLM info and encryption posture. Auto-suggested when a",
@@ -13840,6 +14045,28 @@
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
       "source_file": "lazyaddons/lazyvnc.yaml",
+      "class_name": "YamlAddon",
+      "community": null,
+      "duplicate_of": null
+    },
+    {
+      "name": "do_ligolo_agent_headless",
+      "line": 1,
+      "summary": "Headless Ligolo-ng agent, the non-interactive agent surface of the `ligolo` command. Connects the agent back to the operator proxy.  Operator flow:   assign lho",
+      "category": "05. Lateral Movement",
+      "phase": "uncategorized",
+      "source_file": "lazyaddons/ligolo_agent_headless.yaml",
+      "class_name": "YamlAddon",
+      "community": null,
+      "duplicate_of": null
+    },
+    {
+      "name": "do_ligolo_proxy_headless",
+      "line": 1,
+      "summary": "Headless Ligolo-ng proxy, the non-interactive proxy surface of the `ligolo` command. Starts the proxy with a self-signed certificate.  Operator flow:   ligolo_p",
+      "category": "05. Lateral Movement",
+      "phase": "uncategorized",
+      "source_file": "lazyaddons/ligolo_proxy_headless.yaml",
       "class_name": "YamlAddon",
       "community": null,
       "duplicate_of": null
@@ -13889,12 +14116,34 @@
       "duplicate_of": null
     },
     {
+      "name": "do_mimikatzpy",
+      "line": 1,
+      "summary": "Credential extraction helper: runs the mimikatz Python wrapper.  Operator flow: run `mimikatzpy`. It is equivalent to `python3 modules/mimikatz.py` and takes no",
+      "category": "04. Post-Exploitation",
+      "phase": "postexp",
+      "source_file": "lazyaddons/mimikatzpy.yaml",
+      "class_name": "YamlAddon",
+      "community": null,
+      "duplicate_of": null
+    },
+    {
       "name": "do_minios",
       "line": 1,
       "summary": "MiniOS 64-bit teaching OS by grisuno. Type minios to pull latest code, rebuild if changed, and boot with KVM (make run-kvm). First time: clone plus make runs on",
       "category": "12. Miscellaneous",
       "phase": "misc",
       "source_file": "lazyaddons/minios.yaml",
+      "class_name": "YamlAddon",
+      "community": null,
+      "duplicate_of": null
+    },
+    {
+      "name": "do_mitre_attack_stix_clone",
+      "line": 1,
+      "summary": "Clones the MITRE ATT&CK STIX/JSON data repository (mitre-attack/attack-stix-data) into external/.exploit/mitre, consumed by the playbook engine STIX2 technique ",
+      "category": "02. Scanning & Enumeration",
+      "phase": "enum",
+      "source_file": "lazyaddons/mitre_attack_stix_clone.yaml",
       "class_name": "YamlAddon",
       "community": null,
       "duplicate_of": null
@@ -13933,6 +14182,28 @@
       "duplicate_of": null
     },
     {
+      "name": "do_nc_connect",
+      "line": 1,
+      "summary": "Headless netcat client, the non-interactive connect surface of the `nc` command. Where `nc` prompts for listen/connect mode, this addon always connects so it ru",
+      "category": "05. Lateral Movement",
+      "phase": "uncategorized",
+      "source_file": "lazyaddons/nc_connect.yaml",
+      "class_name": "YamlAddon",
+      "community": null,
+      "duplicate_of": null
+    },
+    {
+      "name": "do_nc_headless",
+      "line": 1,
+      "summary": "Headless netcat listener, the non-interactive listen surface of the `nc` command. Where `nc` prompts for listen/connect mode, this addon always listens so it ru",
+      "category": "05. Lateral Movement",
+      "phase": "uncategorized",
+      "source_file": "lazyaddons/nc_headless.yaml",
+      "class_name": "YamlAddon",
+      "community": null,
+      "duplicate_of": null
+    },
+    {
       "name": "do_nmapscript",
       "line": 1,
       "summary": "Targeted nmap NSE sweep: runs one script against one port on the bound rhost and saves the report to sessions/.  Operator flow: assign rhost <ip>; then run `nma",
@@ -13944,12 +14215,34 @@
       "duplicate_of": null
     },
     {
+      "name": "do_ntlm_relay_kit",
+      "line": 1,
+      "summary": "Impacket NTLM relay kit for the credential-less gym paths: relays captured NTLM authentication to SMB (SAM extraction), WinRM (SYSTEM execution), LDAP (RBCD via",
+      "category": "08. Lateral Movement",
+      "phase": "lateral",
+      "source_file": "lazyaddons/ntlm_relay_kit.yaml",
+      "class_name": "YamlAddon",
+      "community": null,
+      "duplicate_of": null
+    },
+    {
       "name": "do_nuclei_templates",
       "line": 1,
       "summary": "Nuclei template collection by ProjectDiscovery. Community curated templates for the nuclei engine (cves, exposures, misconfigs). Runs nuclei against target with",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
       "source_file": "lazyaddons/nuclei_templates.yaml",
+      "class_name": "YamlAddon",
+      "community": null,
+      "duplicate_of": null
+    },
+    {
+      "name": "do_nxc_lateral",
+      "line": 1,
+      "summary": "NetExec (nxc) lateral-movement wrapper. Bind the peer first, then run the protocol you found and pass auth/action flags as free arguments (they are appended to ",
+      "category": "08. Lateral Movement",
+      "phase": "lateral",
+      "source_file": "lazyaddons/nxc_lateral.yaml",
       "class_name": "YamlAddon",
       "community": null,
       "duplicate_of": null
@@ -14175,6 +14468,17 @@
       "duplicate_of": null
     },
     {
+      "name": "do_prompt_injector",
+      "line": 1,
+      "summary": "Prompt-pack toolkit for AI coding clients (Codex, Claude, Cursor, OpenCode, WorkBuddy and friends). The LazyOwn-native port of the injection model lives in `laz",
+      "category": "16. Artificial Intelligence",
+      "phase": "ai",
+      "source_file": "lazyaddons/prompt_injector.yaml",
+      "class_name": "YamlAddon",
+      "community": null,
+      "duplicate_of": null
+    },
+    {
       "name": "do_prowler",
       "line": 1,
       "summary": "Multi-cloud security assessment tool for AWS, Azure, and GCP. Prowler executes hundreds of checks against cloud provider APIs following CIS benchmarks, PCI-DSS ",
@@ -14280,6 +14584,17 @@
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
       "source_file": "lazyaddons/sawks.yaml",
+      "class_name": "YamlAddon",
+      "community": null,
+      "duplicate_of": null
+    },
+    {
+      "name": "do_scavenger",
+      "line": 1,
+      "summary": "Post-exploitation artefact collector: runs the scavenger Python module that hunts for interesting files and credentials on the host.  Operator flow: run `scaven",
+      "category": "04. Post-Exploitation",
+      "phase": "postexp",
+      "source_file": "lazyaddons/scavenger.yaml",
       "class_name": "YamlAddon",
       "community": null,
       "duplicate_of": null
@@ -14417,12 +14732,45 @@
       "duplicate_of": null
     },
     {
+      "name": "do_sqli_headless",
+      "line": 1,
+      "summary": "Headless blind-SQL-injection extraction, the non-interactive surface of the `sqli` command. Where `sqli` prompts for the URL, database, table and columns, this ",
+      "category": "03. Exploitation",
+      "phase": "exploit",
+      "source_file": "lazyaddons/sqli_headless.yaml",
+      "class_name": "YamlAddon",
+      "community": null,
+      "duplicate_of": null
+    },
+    {
       "name": "do_sqlite_cli_go",
       "line": 1,
       "summary": "SQLite 3.53.4 sqlite3 CLI command injection lab (Abraxas Labs, CVSS 7.8 High, CWE-78). Default sqlite3 CLI treats SQL Server `go` and Oracle `/` as statement te",
       "category": "03. Exploitation",
       "phase": "exploit",
       "source_file": "lazyaddons/sqlite_cli_go.yaml",
+      "class_name": "YamlAddon",
+      "community": null,
+      "duplicate_of": null
+    },
+    {
+      "name": "do_ssh_headless",
+      "line": 1,
+      "summary": "Headless SSH client, the non-interactive surface of the `ssh` command. Where `ssh` prompts for the username and port, this addon reads them from parameters (or ",
+      "category": "05. Lateral Movement",
+      "phase": "uncategorized",
+      "source_file": "lazyaddons/ssh_headless.yaml",
+      "class_name": "YamlAddon",
+      "community": null,
+      "duplicate_of": null
+    },
+    {
+      "name": "do_sshkey",
+      "line": 1,
+      "summary": "Generate an RSA SSH key pair into the campaign session directory.  Operator flow: run `sshkey`. The key pair is written to sessions/id_rsa (private) and session",
+      "category": "07. Credential Access",
+      "phase": "cred",
+      "source_file": "lazyaddons/sshkey.yaml",
       "class_name": "YamlAddon",
       "community": null,
       "duplicate_of": null
@@ -14627,42 +14975,9 @@
     },
     {
       "name": "do_set",
-      "line": 826,
+      "line": 832,
       "summary": "Set a parameter — the unified ``set``/``assign`` surface.",
       "category": null,
-      "phase": "uncategorized",
-      "source_file": "lazyown.py",
-      "class_name": "LazyOwnShell",
-      "community": null,
-      "duplicate_of": null
-    },
-    {
-      "name": "do_event_log",
-      "line": 3661,
-      "summary": "Show recent EventBus events. Usage: event_log [N] [category]",
-      "category": "Event Bus",
-      "phase": "uncategorized",
-      "source_file": "lazyown.py",
-      "class_name": "LazyOwnShell",
-      "community": null,
-      "duplicate_of": null
-    },
-    {
-      "name": "do_state_snapshot",
-      "line": 3691,
-      "summary": "Show unified StateManager snapshot (DB + JSON caches).",
-      "category": "State Manager",
-      "phase": "uncategorized",
-      "source_file": "lazyown.py",
-      "class_name": "LazyOwnShell",
-      "community": null,
-      "duplicate_of": null
-    },
-    {
-      "name": "do_route",
-      "line": 3730,
-      "summary": "Route a natural-language prompt to a LazyOwn tool. Usage: route <prompt>",
-      "category": "Unified Bridge",
       "phase": "uncategorized",
       "source_file": "lazyown.py",
       "class_name": "LazyOwnShell",

@@ -278,7 +278,44 @@ class PwnCommandSet(LazyOwnCommandSet):
             print_warn("no vector attempted: re-run with 'auto_pwn' after a fresh scan, or enable coverage with --all")
         if shell_flag and result.get("best_session_id"):
             print_msg(f"  [+] Session: {result.get('best_session_id')}", flush=True)
+        if shell_flag:
+            self._emulation_after_foothold(target)
         return summary
+
+    def _emulation_after_foothold(self, target: str) -> None:
+        """Run one planned emulation step after a foothold is obtained.
+
+        Cohesion point between auto_pwn and the adversarial-emulation
+        subsystem: the same facade the auto_loop selector and the CLI
+        ``emulation_step`` verb use, gated by ``orchestrator.emulation``
+        (disabled -> no-op), so a successful exploit is immediately followed
+        by the highest-ranked ATT&CK technique under the risk ceiling.
+
+        Args:
+            target: The just-compromised target address.
+        """
+        try:
+            from modules.emulation.facade import get_service
+
+            service = get_service()
+            if not service.config().get("enabled", True):
+                return
+            shell = self._resolve_shell()
+            params = dict(getattr(shell, "params", {}) or {}) if shell is not None else {}
+            from core.process import run_command as _run
+
+            result = service.step(
+                target,
+                lhost=str(params.get("lhost", "127.0.0.1") or "127.0.0.1"),
+                executor=lambda command: _run(command),
+                api_key=str(params.get("api_key", "") or ""),
+            )
+            if result.get("status") == "executed":
+                print_msg(f"  [emulation] {result.get('technique')} ({result.get('name')}) executed post-foothold")
+            else:
+                print_msg(f"  [emulation] skipped: {str(result.get('reason', ''))[:120]}")
+        except Exception as exc:
+            print_warn(f"  [emulation] post-foothold step skipped: {exc}")
 
     @cmd2.with_category(exploitation_category)
     def do_auto_pwn(self, line):

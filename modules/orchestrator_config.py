@@ -266,6 +266,7 @@ FALLBACK_HONEYTOKENS: dict[str, Any] = {
     "kinds": ["aws_key", "kubeconfig", "ssh_key", "credentials_file", "api_env"],
     "root": "",
     "watch": True,
+    "canary_url": "",
 }
 
 FALLBACK_MRHYDE: dict[str, Any] = {
@@ -289,6 +290,23 @@ FALLBACK_EVIDENCE: dict[str, Any] = {
 
 FALLBACK_PLANNER: dict[str, Any] = {
     "bridge_enabled": True,
+}
+
+FALLBACK_PROMPT_PACKS: dict[str, Any] = {
+    "enabled": False,
+    "targets": [],
+    "backup_suffix": ".lazyown.bak",
+    "legacy_signatures": [],
+}
+
+FALLBACK_EMULATION: dict[str, Any] = {
+    "enabled": True,
+    "auto_queue": True,
+    "risk_ceiling": "medium",
+    "planner_llm_tiebreak": False,
+    "operation_dir": "",
+    "ttp_state_path": "",
+    "technique_requirements": {},
 }
 
 FALLBACK_ENVIRONMENT: dict[str, str] = {
@@ -977,6 +995,62 @@ def hebb_config() -> dict[str, Any]:
     return merged
 
 
+def emulation_config() -> dict[str, Any]:
+    """Return resolved adversarial-emulation settings.
+
+    Precedence: module fallback < YAML profile ``emulation`` < payload
+    ``orchestrator.emulation``. One accessor feeds the CLI command set,
+    the C2 blueprint and the auto_loop selector, so every surface reads
+    the same knobs.
+
+    Returns:
+        Mapping with ``enabled``, ``auto_queue``, ``risk_ceiling``
+        (``low|medium|high``), ``planner_llm_tiebreak``, ``operation_dir``,
+        ``ttp_state_path`` and ``technique_requirements``.
+    """
+    merged = dict(FALLBACK_EMULATION)
+    merged.update(profile_config().get("emulation") or {})
+    merged.update(_section().get("emulation") or {})
+    merged["enabled"] = bool(merged.get("enabled", True))
+    merged["auto_queue"] = bool(merged.get("auto_queue", True))
+    ceiling = str(merged.get("risk_ceiling", "medium") or "medium").strip().lower()
+    merged["risk_ceiling"] = ceiling if ceiling in ("low", "medium", "high") else "medium"
+    merged["planner_llm_tiebreak"] = bool(merged.get("planner_llm_tiebreak", False))
+    merged["operation_dir"] = str(merged.get("operation_dir", "") or "")
+    merged["ttp_state_path"] = str(merged.get("ttp_state_path", "") or "")
+    requirements = merged.get("technique_requirements")
+    merged["technique_requirements"] = dict(requirements) if isinstance(requirements, dict) else {}
+    return merged
+
+
+def prompt_packs_config() -> dict[str, Any]:
+    """Return resolved prompt-pack settings.
+
+    Precedence: module fallback < YAML profile ``prompt_packs`` < payload
+    ``orchestrator.prompt_packs``. Targets are absolute-ish paths (as
+    given) that the C2 surface is allowed to manage; ``enabled`` gates
+    the CLI/C2 surfaces, never the library itself.
+
+    Returns:
+        Mapping with ``enabled``, ``targets`` (list of paths),
+        ``backup_suffix`` and ``legacy_signatures``.
+    """
+    merged = dict(FALLBACK_PROMPT_PACKS)
+    merged.update(profile_config().get("prompt_packs") or {})
+    merged.update(_section().get("prompt_packs") or {})
+    merged["enabled"] = bool(merged.get("enabled", False))
+    targets = merged.get("targets") or []
+    if isinstance(targets, str):
+        targets = targets.replace(",", "\n").splitlines()
+    merged["targets"] = [str(item).strip() for item in targets if str(item).strip()]
+    merged["backup_suffix"] = str(merged.get("backup_suffix", ".lazyown.bak") or ".lazyown.bak")
+    signatures = merged.get("legacy_signatures") or []
+    if isinstance(signatures, str):
+        signatures = signatures.replace(",", "\n").splitlines()
+    merged["legacy_signatures"] = [str(item) for item in signatures if str(item)]
+    return merged
+
+
 def campaign_config() -> dict[str, Any]:
     """Return resolved campaign timeline settings.
 
@@ -1423,6 +1497,7 @@ def honeytokens_config() -> dict[str, Any]:
     merged["enabled"] = bool(merged.get("enabled", False))
     merged["watch"] = bool(merged.get("watch", True))
     merged["root"] = str(merged.get("root", "") or "").strip()
+    merged["canary_url"] = str(merged.get("canary_url", "") or "").strip()
     kinds = merged.get("kinds") or []
     if isinstance(kinds, str):
         kinds = kinds.replace(",", " ").split()
@@ -2107,6 +2182,8 @@ __all__ = [
     "verb_enabled",
     "worker_comms_config",
     "decoy_config",
+    "emulation_config",
+    "prompt_packs_config",
     "masquerade_config",
     "behavior_check_config",
     "deception_config",
@@ -2115,4 +2192,6 @@ __all__ = [
     "FALLBACK_BEHAVIOR_CHECK",
     "FALLBACK_DECEPTION",
     "FALLBACK_HONEYTOKENS",
+    "FALLBACK_EMULATION",
+    "FALLBACK_PROMPT_PACKS",
 ]

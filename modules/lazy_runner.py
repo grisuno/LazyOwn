@@ -1833,6 +1833,34 @@ def run_loop(shell, params: dict, config: LoopRunConfig) -> dict:
         return _run_loop(shell, params, config)
 
 
+def _arm_honeytokens() -> list:
+    """Plant and watch honeytokens for the duration of a loop.
+
+    Honeytokens protect the operator host during an engagement: whenever
+    ``orchestrator.honeytokens.enabled`` is set, every loop entry point
+    (auto_loop, lazy_loop, MCP) plants the configured canary artefacts and
+    starts the shared watcher before any target work begins. Disabled by
+    default, so no test or engagement is affected unless it opts in.
+
+    Returns:
+        The planted token rows (empty when disabled or on any error).
+    """
+    try:
+        from modules.orchestrator_config import honeytokens_config
+
+        cfg = honeytokens_config()
+        if not cfg.get("enabled"):
+            return []
+        from modules import honeytokens
+
+        planted = honeytokens.plant(cfg)
+        if cfg.get("watch", True):
+            honeytokens.shared_watcher().start()
+        return planted
+    except Exception:
+        return []
+
+
 def _run_loop(shell, params: dict, config: LoopRunConfig) -> dict:
     """Execute one complete loop run and return its summary.
 
@@ -1846,6 +1874,7 @@ def _run_loop(shell, params: dict, config: LoopRunConfig) -> dict:
     """
     resolve_loop_defaults(config)
     config.clamped()
+    _arm_honeytokens()
     if config.replay:
         config.no_bootstrap = True
         config.no_preflight = True

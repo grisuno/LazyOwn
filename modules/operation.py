@@ -34,9 +34,18 @@ import yaml
 
 log = logging.getLogger("operation")
 
-_BASE_DIR = Path(__file__).parent.parent
-_OPS_DIR = _BASE_DIR / "sessions" / "operations"
-_OPS_DIR.mkdir(parents=True, exist_ok=True)
+
+def ops_dir() -> Path:
+    """Return the operations directory, creating it on first use.
+
+    Importing this module must not touch the filesystem; the directory is
+    created lazily by the first persistence call. The location resolves
+    through :mod:`modules.emulation.paths`, so the orchestrator
+    ``emulation.operation_dir`` knob relocates it.
+    """
+    from modules.emulation.paths import operations_dir
+
+    return operations_dir(create=True)
 
 
 class OperationStatus(StrEnum):
@@ -132,7 +141,7 @@ class Operation:
         return op
 
     def save(self) -> None:
-        path = _OPS_DIR / f"{self.id}.json"
+        path = ops_dir() / f"{self.id}.json"
         with open(path, "w") as f:
             json.dump(self.to_dict(), f, indent=2, default=str)
 
@@ -187,7 +196,7 @@ class OperationManager:
     def list(self) -> builtins.list[Operation]:
         """List all persisted operations."""
         ops: list[Operation] = []
-        for f in sorted(_OPS_DIR.glob("*.json")):
+        for f in sorted(ops_dir().glob("*.json")):
             try:
                 with open(f) as fh:
                     data = json.load(fh)
@@ -197,7 +206,7 @@ class OperationManager:
         return ops
 
     def get(self, op_id: str) -> Operation | None:
-        path = _OPS_DIR / f"{op_id}.json"
+        path = ops_dir() / f"{op_id}.json"
         if not path.exists():
             return None
         with open(path) as f:
@@ -475,6 +484,7 @@ def get_manager() -> OperationManager:
 
 __all__ = [
     "Operation",
+    "ops_dir",
     "OperationManager",
     "OperationStatus",
     "OpEvent",

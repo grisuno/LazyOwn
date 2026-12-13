@@ -24,8 +24,22 @@ from pathlib import Path
 log = logging.getLogger("ttp_coverage")
 
 _BASE_DIR = Path(__file__).parent.parent
-_OPS_DIR = _BASE_DIR / "sessions" / "operations"
-_TTP_PATH = _BASE_DIR / "sessions" / "ttp_coverage.json"
+
+
+def _ops_dir() -> Path:
+    """Return the operations directory the matrix aggregates from."""
+    from modules.emulation.paths import operations_dir
+
+    return operations_dir()
+
+
+def _ttp_path() -> Path:
+    """Return the persisted coverage matrix path."""
+    from modules.emulation.paths import ttp_state_path
+
+    return ttp_state_path()
+
+
 _APT_DIR = _BASE_DIR / "playbooks"
 
 
@@ -79,7 +93,7 @@ class TTPCoverage:
         Returns the number of techniques covered.
         """
         self.rows.clear()
-        ops_path = _OPS_DIR
+        ops_path = _ops_dir()
         if not ops_path.is_dir():
             return 0
         n = 0
@@ -240,16 +254,17 @@ class TTPCoverage:
 
     def _save_state(self) -> None:
         try:
-            with open(_TTP_PATH, "w") as f:
+            with open(_ttp_path(), "w") as f:
                 json.dump(self.to_dict(), f, indent=2, default=str)
         except Exception as exc:
             log.debug("ttp save failed: %s", exc)
 
     def _load_state(self) -> None:
-        if not _TTP_PATH.exists():
+        ttp_path = _ttp_path()
+        if not ttp_path.exists():
             return
         try:
-            with open(_TTP_PATH) as f:
+            with open(ttp_path) as f:
                 data = json.load(f)
             for tid, row in data.items():
                 self.rows[tid] = TTPRow(**row)

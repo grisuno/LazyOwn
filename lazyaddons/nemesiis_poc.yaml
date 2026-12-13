@@ -1,0 +1,42 @@
+name: nemesiis_poc
+description: |
+  Unauthenticated RCE check for NemesIIS (CVE-2026-142748) against IIS +
+  ASP.NET Framework: one GET request; a hit prints NEMESIIS-RCE:<hostname>
+  in the body or the X-NemesIIS header. Exit 1 = vulnerable, 0 = not
+  confirmed. Stdlib only, no install. First-time setup: assign rhost
+  (scanned as http://{rhost}). HTTPS or another port: append
+  `--target https://host:port --insecure` (last --target wins).
+  Authorized testing only. Pair with nemesiis_check for patch verdicts.
+author: LazyOwn RedTeam
+version: "1.0"
+enabled: true
+params:
+  - name: rhost
+    type: string
+    required: false
+    description: Victim IIS host; the PoC targets http://{rhost} by default.
+os: windows
+trigger:
+  - http
+  - https
+category: "03. Exploitation"
+module_type: exploit
+tool:
+  name: NemesIIS PoC
+  repo_url: https://github.com/dinosn/CVE-2026-142748.git
+  install_path: external/.exploit/nemesiis_poc
+  execute_command: python3 poc.py --target http://{rhost}
+
+capability:
+  id: exploit.iis_aspnet_rce
+  permissions: [http_client, network_egress]
+  platforms: [windows]
+  dependencies: [python:python3]
+  evidence: [findings, versions, hosts]
+  tests: [tests/test_placeholder_coverage.py]
+  scope:
+    requires_target: true
+    touches_network: true
+    destructive: false
+    privileged: false
+    requires_credentials: false

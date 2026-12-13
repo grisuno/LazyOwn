@@ -47,6 +47,8 @@ def _action_to_step(action: PlaybookAction, phase_name: str, index: int) -> Chai
         if not techniques:
             return None
         run = _ATOMIC_EMULATE_TEMPLATE.format(target="{target}", techniques=techniques)
+    elif kind == "emulation":
+        run = "emulation_step {target}"
     if not run:
         return None
     step_id = f"{slugify(phase_name) or 'phase'}_{index}_{kind}"

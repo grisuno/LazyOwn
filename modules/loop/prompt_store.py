@@ -65,12 +65,51 @@ def overrides() -> dict[str, str]:
     return {str(k): str(v) for k, v in _load().get("prompts", {}).items()}
 
 
+def _pack_body(agent: str) -> str:
+    """Return a prompt-pack body for one lane (empty when none configured).
+
+    Packs are the operator-authored markdown blocks managed by
+    ``lazypack``: a block named ``loop-<agent>`` (for example
+    ``loop-planner``) inside any configured target feeds the loop when no
+    explicit override is stored. This is the single bridge between prompt
+    packs and harness prompts; nothing else reads them.
+
+    Args:
+        agent: Canonical lane key.
+
+    Returns:
+        The first matching block body, or an empty string.
+    """
+    try:
+        from pathlib import Path
+
+        from modules.lazy_promptpacks import block_body
+        from modules.orchestrator_config import prompt_packs_config
+
+        name = f"loop-{agent}"
+        for raw in prompt_packs_config().get("targets") or []:
+            path = Path(str(raw)).expanduser()
+            if not path.is_file():
+                continue
+            body = block_body(path.read_text(encoding="utf-8", errors="replace"), name)
+            if body:
+                return body
+    except Exception:
+        return ""
+    return ""
+
+
 def override(agent: str) -> str:
-    """Return the stored body for one agent lane (empty when unset)."""
+    """Return the stored body for one agent lane.
+
+    Precedence: explicit stored override, then a ``loop-<agent>`` prompt
+    pack block from the configured targets, then empty (harness default).
+    """
     key = _key(agent)
     if key is None:
         return ""
-    return str(_load().get("prompts", {}).get(key, "") or "")
+    stored = str(_load().get("prompts", {}).get(key, "") or "")
+    return stored or _pack_body(key)
 
 
 def set_override(agent: str, text: str) -> dict:

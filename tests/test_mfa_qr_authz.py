@@ -22,8 +22,9 @@ class _User:
 
 
 class _RbacUser:
-    def __init__(self, username: str) -> None:
+    def __init__(self, username: str, role: str = "operator") -> None:
         self.username = username
+        self.role = role
         self.mfa_secret = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"
 
 
@@ -80,6 +81,6 @@ def test_other_users_qr_is_forbidden(make_client):
 
 
 def test_admin_may_read_any_qr(make_client):
-    store = _Store({"admin": _RbacUser("admin"), "operator": _RbacUser("operator")})
+    store = _Store({"admin": _RbacUser("admin", role="admin"), "operator": _RbacUser("operator")})
     client = make_client(_User("admin", role="admin"), store)
     assert client.get("/mfa/qr/operator").status_code == 200

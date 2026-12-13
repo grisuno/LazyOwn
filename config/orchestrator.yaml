@@ -281,6 +281,20 @@ profiles:
       enabled: false
       watch: true
       kinds: [aws_key, kubeconfig, ssh_key, credentials_file, api_env]
+      canary_url: ""
+    prompt_packs:
+      enabled: false
+      targets: []
+      backup_suffix: .lazyown.bak
+      legacy_signatures: []
+    emulation:
+      enabled: true
+      auto_queue: true
+      risk_ceiling: medium
+      planner_llm_tiebreak: false
+      operation_dir: ""
+      ttp_state_path: ""
+      technique_requirements: {}
     mrhyde:
       enabled: false
     sinks:

@@ -424,8 +424,8 @@
                             <p><strong>Trigger:</strong> <b>{{ tool.trigger|join(', ') }}</b></p>
                             <p><strong>Active:</strong> <b>{{ tool.active }}</b></p>
 
-                            <a href="{{ url_for('update_tool', toolname=tool.toolname) }}" class="btn btn-primary">Edit</a>
-                            <form action="{{ url_for('delete_tool', toolname=tool.toolname) }}" method="post" style="display:inline;">
+                            <a href="{{ url_for('tools.update_tool', toolname=tool.toolname) }}" class="btn btn-primary">Edit</a>
+                            <form action="{{ url_for('tools.delete_tool', toolname=tool.toolname) }}" method="post" style="display:inline;">
                                 <button type="submit" class="btn btn-danger">Delete</button>
                             </form>
                         </div>
@@ -599,9 +599,9 @@
         <ul class="list-group">
             {% for task in tasks %}
                 <li class="list-group-item d-flex justify-content-between align-items-center">
-                    <a href="{{ url_for('task', task_id=task.id) }}">{{ task.title }}</a>
-                    <a class="badge bg-secondary" href="{{ url_for('task', task_id=task.id) }}">View Task</a>
-                    <a class="badge bg-secondary" href="{{ url_for('edit_task', task_id=task.id) }}">Edit Task</a>
+                    <a href="{{ url_for('operations.task_detail', task_id=task.id) }}">{{ task.title }}</a>
+                    <a class="badge bg-secondary" href="{{ url_for('operations.task_detail', task_id=task.id) }}">View Task</a>
+                    <a class="badge bg-secondary" href="{{ url_for('operations.edit_task', task_id=task.id) }}">Edit Task</a>
                     <span class="badge bg-secondary">{{ task.operator }}</span>
                 </li>
             {% endfor %}

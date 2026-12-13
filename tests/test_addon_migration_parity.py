@@ -87,8 +87,8 @@ GOLDEN_CASES: list[GoldenCase] = [
     GoldenCase(addon="create_session_json", params={}, cli_args={}, expected="python3 modules/session_state.py"),
     GoldenCase(
         addon="ssh_headless",
-        params={"rhost": "10.0.0.5", "user": "root", "port": "22"},
-        cli_args={},
+        params={"rhost": "10.0.0.5"},
+        cli_args={"arg1": "root", "arg2": "22"},
         expected=(
             "ssh -o HostKeyAlgorithms=+ssh-rsa,ssh-dss -o PubkeyAcceptedAlgorithms=+ssh-rsa,ssh-dss "
             "-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null root@10.0.0.5 -p 22"
@@ -117,13 +117,8 @@ GOLDEN_CASES: list[GoldenCase] = [
     ),
     GoldenCase(
         addon="sqli_headless",
-        params={
-            "url": "http://target/page.php?id=1",
-            "db": "dbname",
-            "table": "users",
-            "col": "username,password",
-        },
-        cli_args={},
+        params={"url": "http://target/page.php?id=1"},
+        cli_args={"arg1": "dbname", "arg2": "users", "arg3": "username,password"},
         expected=(
             "python3 modules/lazysqli.py --url 'http://target/page.php?id=1' "
             "--db dbname --table users --col username,password"

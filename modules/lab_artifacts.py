@@ -39,6 +39,8 @@ try:
 except ImportError:  # pragma: no cover - PyYAML is a hard dependency
     yaml = None  # type: ignore
 
+from core.errors import SecurityViolation
+from core.paths import realpath_within_base
 from core.safe_exec import safe_git_clone, validate_url
 
 log = logging.getLogger("lab_artifacts")
@@ -266,11 +268,10 @@ def _resolve_dest(root: Path, dest: str) -> Path:
     clean = dest.strip().replace("\\", "/")
     if not clean or clean.startswith("/") or _DRIVE_RE.match(clean):
         raise ValueError(f"invalid artefact destination: {dest!r}")
-    base = Path(root).resolve()
-    target = (base / clean).resolve()
-    if target != base and base not in target.parents:
-        raise ValueError(f"artefact destination escapes {base}: {dest!r}")
-    return target
+    try:
+        return Path(realpath_within_base(str(root), clean))
+    except SecurityViolation as exc:
+        raise ValueError(f"artefact destination escapes {root}: {dest!r}") from exc
 
 
 def _archive_kind(item: Mapping[str, Any]) -> str:
@@ -303,11 +304,10 @@ def _safe_member_path(target_dir: Path, name: str) -> Path:
     clean = name.replace("\\", "/")
     if not clean or clean.startswith("/") or _DRIVE_RE.match(clean):
         raise ValueError(f"archive member escapes: {name!r}")
-    base = target_dir.resolve()
-    target = (base / clean).resolve()
-    if target != base and base not in target.parents:
-        raise ValueError(f"archive member escapes: {name!r}")
-    return target
+    try:
+        return Path(realpath_within_base(str(target_dir), clean))
+    except SecurityViolation as exc:
+        raise ValueError(f"archive member escapes: {name!r}") from exc
 
 
 def _extract_zip(archive: Path, target_dir: Path, notify: Notify | None = None, limit: int = 0) -> None:

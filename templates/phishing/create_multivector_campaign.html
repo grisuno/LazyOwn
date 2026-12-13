@@ -29,10 +29,17 @@ vectors:
 <link href="/static/css/bootstrap-5.3.3.min.css" rel="stylesheet">
 
 <script>
+    function showAlert(kind, text) {
+        const responseDiv = document.getElementById('response');
+        const alert = document.createElement('div');
+        alert.className = `alert alert-${kind}`;
+        alert.textContent = text;
+        responseDiv.replaceChildren(alert);
+    }
+
     document.getElementById('createCampaignForm').addEventListener('submit', async event => {
         event.preventDefault();
-        const responseDiv = document.getElementById('response');
-        responseDiv.innerHTML = '<div class="alert alert-info">Creating campaign...</div>';
+        showAlert('info', 'Creating campaign...');
 
         try {
             const formData = new FormData(document.getElementById('createCampaignForm'));
@@ -43,12 +50,12 @@ vectors:
             const data = await response.json();
             console.log(response);
             if (response.ok) {
-                responseDiv.innerHTML = `<div class="alert alert-success">Campaign created! ID: ${data.campaign_id}</div>`;
+                showAlert('success', `Campaign created! ID: ${data.campaign_id}`);
             } else {
-                responseDiv.innerHTML = `<div class="alert alert-danger">Error: ${data.error}</div>`;
+                showAlert('danger', `Error: ${data.error}`);
             }
         } catch (error) {
-            responseDiv.innerHTML = `<div class="alert alert-danger">Error: ${error.message}</div>`;
+            showAlert('danger', `Error: ${error.message}`);
         }
     });
 </script>

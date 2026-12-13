@@ -59,6 +59,11 @@ def _store_dir() -> Path:
 def _archive_path(raw: str) -> Path:
     """Resolve and validate an archive path inside the loop store.
 
+    The path is untrusted request input: it is canonicalised with
+    ``os.path.realpath`` and containment-checked against the loop store
+    through the shared :func:`core.paths.realpath_contained` guard before
+    any filesystem access.
+
     Args:
         raw: Operator-supplied archive path.
 
@@ -69,10 +74,16 @@ def _archive_path(raw: str) -> Path:
         ValueError: The path is missing, escapes the store, or is not an
             archive snapshot.
     """
-    candidate = Path(str(raw or "")).resolve()
-    base = _store_dir().resolve()
-    if not str(candidate).startswith(str(base) + "/"):
-        raise ValueError("archive path escapes the loop store")
+    from core.errors import SecurityViolation
+    from core.paths import realpath_contained
+
+    text = str(raw or "").strip()
+    if not text:
+        raise ValueError("archive path is required")
+    try:
+        candidate = Path(realpath_contained(text, str(_store_dir())))
+    except SecurityViolation as exc:
+        raise ValueError("archive path escapes the loop store") from exc
     if not candidate.name.startswith("archive_") or candidate.suffix != ".json":
         raise ValueError("not an archive snapshot")
     return candidate

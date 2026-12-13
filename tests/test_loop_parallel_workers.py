@@ -24,6 +24,7 @@ def _engine(tmp_path, monkeypatch):
     monkeypatch.setattr(loop_paths, "store_path", lambda name: tmp_path / name)
     monkeypatch.setattr(state_db, "default_db_path", lambda: tmp_path / "loop_state.db")
     monkeypatch.setattr(loop, "_LEASE_STORE", None)
+    monkeypatch.setattr(loop, "_LOOP_EXIT", threading.Event())
     from modules.lazy_engine import LazyEngine
 
     return loop, LazyEngine()

@@ -55,7 +55,7 @@
                     <ul class="list-group">
                         {% for task in tasks %}
                             <li class="list-group-item d-flex justify-content-between align-items-center">
-                                <a href="{{ url_for('task', task_id=task.id) }}">{{ task.title }}</a>
+                                <a href="{{ url_for('operations.task_detail', task_id=task.id) }}">{{ task.title }}</a>
                                 <span class="badge bg-secondary">{{ task.operator }}</span>
                             </li>
                         {% endfor %}
@@ -109,7 +109,7 @@
                     <div class="flex-container">
                         {% for cve in cves %}
                             <p class="d-flex justify-content-between align-items-center">
-                                <a href="{{ url_for('cve', cve_id=cve.id) }}"> {{ cve.title }} </a>
+                                <a href="{{ url_for('operations.cve_detail', cve_id=cve.id) }}"> {{ cve.title }} </a>
                                 <span class="badge bg-secondary"> {{ cve.risk }} </span>
                             </p>
                         {% endfor %}

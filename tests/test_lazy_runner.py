@@ -622,7 +622,7 @@ def test_broadcast_events_cursor_resume(store):
 
 
 def test_loop_broadcast_sse_route_declared():
-    source = Path("lazyc2.py").read_text(encoding="utf-8")
+    source = Path("lazyc2/blueprints/loop_api.py").read_text(encoding="utf-8")
     assert "/api/loop_broadcast/stream" in source
     assert "text/event-stream" in source
     template = Path("templates/broadcast.html").read_text(encoding="utf-8")
@@ -1450,6 +1450,7 @@ def test_shutdown_loop_runtime_cleans_everything(store, monkeypatch):
     assert worker._shell_session is None
     assert loop.TaskStore().get(task_id)["status"] == "paused"
     assert stopped["called"] is True
+    loop._LOOP_EXIT.clear()
 
 
 def test_do_qa_runs_shutdown_and_dedupes_killall(monkeypatch):

@@ -1,12 +1,15 @@
-"""Campaign management panel for the operator console.
+"""Campaign explorer panel for the operator console.
 
-Displays active campaigns, objectives and playbook execution status from
-the teamserver. Supports filtering and detail view.
+Displays the campaign snapshot served by ``/api/campaign/overview``:
+totals, the scoped frontier ranked by score, and the reasons behind each
+candidate. Every fetch runs on the backend poller, never on the UI
+thread, and the panel never sends shell commands on a timer.
 """
 
 from __future__ import annotations
 
-from PySide6.QtCore import QTimer
+from PySide6.QtCore import QUrl
+from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QHeaderView,
@@ -22,11 +25,10 @@ from PySide6.QtWidgets import (
 from lazygui.config.constants import AppConstants
 from lazygui.panels.base import PanelBase
 from lazygui.services.backend import Backend
-from lazygui.services.models import CampaignSummary
 
 
 class CampaignPanel(PanelBase):
-    """Dock panel displaying active campaign status."""
+    """Dock panel displaying the campaign frontier."""
 
     def __init__(
         self,
@@ -34,7 +36,7 @@ class CampaignPanel(PanelBase):
         backend: Backend,
         parent: QWidget | None = None,
     ) -> None:
-        """Build the campaign list UI."""
+        """Build the campaign frontier UI and subscribe to backend updates."""
         super().__init__(
             constants=constants,
             backend=backend,
@@ -42,33 +44,40 @@ class CampaignPanel(PanelBase):
             title="Campaigns",
             parent=parent,
         )
-        self._campaigns: tuple[CampaignSummary, ...] = ()
+        self._overview: dict = {}
+        self._build_ui()
+        backend.campaign_overview_changed.connect(self._on_overview)
+        backend.request_campaigns()
+
+    def _build_ui(self) -> None:
+        """Lay out the summary, filter, frontier tree and actions."""
         container = QWidget(self)
         layout = QVBoxLayout(container)
         layout.setContentsMargins(8, 8, 8, 8)
         layout.setSpacing(4)
 
         header = QHBoxLayout()
-        title_label = QLabel("Active Campaigns", container)
-        title_label.setObjectName("SubtitleLabel")
-        header.addWidget(title_label)
+        self._summary = QLabel("Hosts 0 | Artifacts 0 | Shells 0 | Beacons 0", container)
+        self._summary.setObjectName("SubtitleLabel")
+        header.addWidget(self._summary)
         header.addStretch()
-        new_btn = QPushButton("New", container)
-        new_btn.clicked.connect(self._request_new_campaign)
-        header.addWidget(new_btn)
         refresh_btn = QPushButton("Refresh", container)
-        refresh_btn.clicked.connect(self._refresh)
+        refresh_btn.clicked.connect(self._backend.request_campaigns)
         header.addWidget(refresh_btn)
+        explorer_btn = QPushButton("Explorer", container)
+        explorer_btn.setToolTip("Open the web Campaign Explorer")
+        explorer_btn.clicked.connect(self._open_explorer)
+        header.addWidget(explorer_btn)
         layout.addLayout(header)
 
         self._filter_input = QLineEdit(container)
-        self._filter_input.setPlaceholderText("Filter campaigns...")
-        self._filter_input.textChanged.connect(self._populate_tree)
+        self._filter_input.setPlaceholderText("Filter hosts, states or reasons...")
+        self._filter_input.textChanged.connect(self._apply_filter)
         layout.addWidget(self._filter_input)
 
         self._tree = QTreeWidget(container)
         self._tree.setColumnCount(5)
-        self._tree.setHeaderLabels(["Name", "Status", "Playbook", "Objectives", "Targets"])
+        self._tree.setHeaderLabels(["Host", "State", "Scope", "Score", "Reasons"])
         self._tree.setRootIsDecorated(False)
         self._tree.setAlternatingRowColors(True)
         self._tree.setUniformRowHeights(True)
@@ -77,59 +86,53 @@ class CampaignPanel(PanelBase):
         self._tree.header().setStretchLastSection(True)
         layout.addWidget(self._tree)
 
-        actions = QHBoxLayout()
-        view_btn = QPushButton("View", container)
-        view_btn.clicked.connect(self._request_view_campaign)
-        actions.addWidget(view_btn)
-        run_btn = QPushButton("Run Playbook", container)
-        run_btn.clicked.connect(self._request_run_playbook)
-        actions.addWidget(run_btn)
-        actions.addStretch()
-        layout.addLayout(actions)
-
         self.setWidget(container)
 
-        backend.campaign_changed.connect(self._on_campaigns_changed)
-        self._refresh_timer = QTimer(self)
-        self._refresh_timer.setInterval(constants.timing.panel_refresh_interval_ms)
-        self._refresh_timer.timeout.connect(self._refresh)
-        self._refresh_timer.start()
-        self._refresh()
-
-    def _refresh(self) -> None:
-        self._backend.send_command("campaign list", target_session=None)
-
-    def _on_campaigns_changed(self, campaigns: list) -> None:
-        self._campaigns = tuple(campaigns) if campaigns else ()
-        self._populate_tree()
-
-    def _populate_tree(self) -> None:
-        self._tree.clear()
-        filter_text = self._filter_input.text().lower().strip()
-        for campaign in self._campaigns:
-            if filter_text:
-                haystack = f"{campaign.name} {campaign.status} {campaign.playbook}".lower()
-                if filter_text not in haystack:
-                    continue
-            objectives = f"{campaign.objectives_completed}/{campaign.objectives_total}"
-            QTreeWidgetItem(
-                self._tree,
-                [campaign.name, campaign.status, campaign.playbook, objectives, str(campaign.target_count)],
+    def _on_overview(self, overview: object) -> None:
+        """Render a campaign snapshot."""
+        if not isinstance(overview, dict):
+            return
+        self._overview = overview
+        totals = overview.get("totals") or {}
+        if isinstance(totals, dict):
+            self._summary.setText(
+                f"Hosts {totals.get('hosts', 0)} | Artifacts {totals.get('artifacts', 0)} | "
+                f"Stale {totals.get('stale', 0)} | Shells {totals.get('shells', 0)} | "
+                f"Beacons {totals.get('beacons', 0)}"
             )
+        rows = overview.get("frontier") or overview.get("hosts") or []
+        self._tree.clear()
+        for row in rows if isinstance(rows, list) else []:
+            if not isinstance(row, dict):
+                continue
+            reasons = row.get("reasons") or []
+            if isinstance(reasons, list):
+                reason_text = ", ".join(str(reason) for reason in reasons[:4])
+            else:
+                reason_text = str(reasons)
+            self._tree.addTopLevelItem(
+                QTreeWidgetItem(
+                    [
+                        str(row.get("ip", "")),
+                        str(row.get("state", "")),
+                        "in" if row.get("in_scope") else "out",
+                        str(row.get("score", "")),
+                        reason_text,
+                    ]
+                )
+            )
+        self._apply_filter()
 
-    def _request_new_campaign(self) -> None:
-        self._backend.send_command("campaign new", target_session=None)
+    def _apply_filter(self) -> None:
+        """Hide rows that do not match the filter text."""
+        needle = self._filter_input.text().lower().strip()
+        for index in range(self._tree.topLevelItemCount()):
+            item = self._tree.topLevelItem(index)
+            haystack = " ".join(item.text(column) for column in range(self._tree.columnCount())).lower()
+            item.setHidden(bool(needle) and needle not in haystack)
 
-    def _request_view_campaign(self) -> None:
-        self._backend.send_command("campaign show", target_session=None)
-
-    def _request_run_playbook(self) -> None:
-        items = self._tree.selectedItems()
-        if items:
-            name = items[0].text(0)
-            self._backend.send_command(f"playbook run {name}", target_session=None)
-
-    @property
-    def campaign_count(self) -> int:
-        """Return the number of active campaigns."""
-        return len(self._campaigns)
+    def _open_explorer(self) -> None:
+        """Open the web Campaign Explorer for the connected teamserver."""
+        base = self._backend.web_base_url()
+        if base:
+            QDesktopServices.openUrl(QUrl(f"{base}/campaign"))

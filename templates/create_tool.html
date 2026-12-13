@@ -23,7 +23,7 @@
         {% endif %}
         {% endwith %}
         <h1>Create Tool</h1>
-        <form id="createToolForm" action="{{ url_for('create_tool') }}" method="post" onsubmit="return submitForm(event);">
+        <form id="createToolForm" action="{{ url_for('tools.create_tool') }}" method="post" onsubmit="return submitForm(event);">
             
             <div class="form-group">
                 <label for="toolname">Tool Name</label>

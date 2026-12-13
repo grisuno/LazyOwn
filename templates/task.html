@@ -21,7 +21,7 @@
             {{ task_description | markdown | safe }}
         </div>
         <a class="btn btn-primary" href="{{ url_for('index') }}">Back to Task List</a>
-        <a class="btn btn-secondary" href="{{ url_for('edit_task', task_id=task.id) }}">Edit Task</a>
+        <a class="btn btn-secondary" href="{{ url_for('operations.edit_task', task_id=task.id) }}">Edit Task</a>
     </div>
 </div>
 <script>

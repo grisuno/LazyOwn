@@ -11,6 +11,7 @@ Registered under no prefix by :func:`lazyc2.app_factory.create_app`.
 from __future__ import annotations
 
 import json
+import logging
 
 from flask import Blueprint, Response, jsonify
 
@@ -19,6 +20,8 @@ from lazyc2.extensions.decoy import decoy_response
 from lazyc2.security.csrf_flow import csrf_guard
 
 emulation_bp = Blueprint("emulation", __name__)
+
+logger = logging.getLogger(__name__)
 
 require_operator_session(emulation_bp)
 
@@ -82,8 +85,9 @@ def emulation_operation_action(op_id: str, action: str):
         return jsonify({"error": f"unknown action {action!r}", "actions": sorted(_ACTIONS)}), 400
     try:
         handler(_service(), op_id)
-    except Exception as exc:
-        return jsonify({"error": str(exc)[:300]}), 400
+    except Exception:
+        logger.exception("emulation action failed: %s on %s", action, op_id)
+        return jsonify({"error": "operation action failed"}), 400
     return jsonify({"ok": True, "id": op_id, "action": action})
 
 
@@ -105,8 +109,9 @@ def emulation_plan(target: str):
         return decoy
     try:
         result = _service().next_candidates(target, max_candidates=10)
-    except Exception as exc:
-        return jsonify({"error": str(exc)[:300]}), 400
+    except Exception:
+        logger.exception("emulation plan failed for %s", target)
+        return jsonify({"error": "plan failed"}), 400
     return Response(json.dumps(_service().planner().to_dict(result), indent=2), mimetype="application/json")
 
 

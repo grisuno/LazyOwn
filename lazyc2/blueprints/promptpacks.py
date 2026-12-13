@@ -8,6 +8,8 @@ an arbitrary path, even with a valid operator session.
 
 from __future__ import annotations
 
+import logging
+import os
 from pathlib import Path
 
 from flask import Blueprint, jsonify, request
@@ -17,6 +19,8 @@ from lazyc2.extensions.decoy import decoy_response
 from lazyc2.security.csrf_flow import csrf_guard
 
 promptpacks_bp = Blueprint("promptpacks", __name__)
+
+logger = logging.getLogger(__name__)
 
 require_operator_session(promptpacks_bp)
 
@@ -36,12 +40,20 @@ def _manager():
 
 
 def _allowed_target(raw: str) -> Path | None:
-    """Return the target path when it is in the configured allowlist."""
-    targets = [str(Path(t).expanduser().resolve()) for t in (_config().get("targets") or [])]
-    if not targets:
+    """Return the allowlisted target matching ``raw``.
+
+    The returned path is always the operator-configured allowlist entry,
+    never a path built from the request: user input is only compared as a
+    normalized string and never resolved against the filesystem.
+    """
+    if not raw or "\x00" in raw:
         return None
-    candidate = str(Path(raw or "").expanduser().resolve())
-    return Path(candidate) if candidate in targets else None
+    candidate = os.path.normcase(os.path.normpath(os.path.expanduser(raw)))
+    for configured in _config().get("targets") or []:
+        allowed = Path(str(configured)).expanduser().resolve()
+        if os.path.normcase(os.path.normpath(str(allowed))) == candidate:
+            return allowed
+    return None
 
 
 @promptpacks_bp.route("/api/promptpacks")
@@ -73,8 +85,9 @@ def promptpacks_apply():
         return jsonify({"error": "name and content are required"}), 400
     try:
         return jsonify(_manager().apply(target, name, content))
-    except ValueError as exc:
-        return jsonify({"error": str(exc)[:300]}), 400
+    except ValueError:
+        logger.exception("prompt pack apply failed for %s/%s", target, name)
+        return jsonify({"error": "pack apply failed"}), 400
 
 
 @promptpacks_bp.route("/api/promptpacks/remove", methods=["POST"])

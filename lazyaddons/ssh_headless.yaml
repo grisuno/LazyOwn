@@ -5,12 +5,11 @@ description: |
   parameters (or flags) so it runs unattended in automation and the
   autonomous loop.
 
-  Operator flow: assign the values
+  Operator flow: assign the target
     assign rhost 10.0.0.5
-    assign user root
-    assign port 22
-  then run `ssh_headless`; or pass them inline as flags:
-    ssh_headless --user root --port 22
+  then run `ssh_headless`; or pass the user and port inline as runtime
+  arguments (defaults: root / 22):
+    ssh_headless --arg1 root --arg2 22
 
   Requirements: ssh in PATH.
 
@@ -31,18 +30,11 @@ params:
   type: string
   required: true
   description: Target host.
-- name: user
-  type: string
-  required: false
-  default: root
-  description: Remote username.
-- name: port
-  type: string
-  required: false
-  default: '22'
-  description: Remote SSH port.
+args:
+  arg1: root
+  arg2: '22'
 tool:
   name: ssh
-  execute_command: ssh -o HostKeyAlgorithms=+ssh-rsa,ssh-dss -o PubkeyAcceptedAlgorithms=+ssh-rsa,ssh-dss -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null {user}@{rhost} -p {port}
+  execute_command: ssh -o HostKeyAlgorithms=+ssh-rsa,ssh-dss -o PubkeyAcceptedAlgorithms=+ssh-rsa,ssh-dss -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null {arg1}@{rhost} -p {arg2}
 category: 05. Lateral Movement
 module_type: auxiliary

@@ -20,7 +20,7 @@ import signal
 import socket
 import time
 
-BIND_HOSTS = ("127.0.0.1", "0.0.0.0")
+BIND_HOSTS = ("127.0.0.1",)
 FILE_SERVER_MARKER = "http.server"
 DIRECTORY_FLAG = "--directory"
 SESSIONS_MARKER = "sessions"
@@ -29,13 +29,17 @@ WAIT_INTERVAL_SEC = 0.1
 
 
 def port_is_bindable(port: int) -> bool:
-    """Return whether ``port`` can be bound on loopback and any interface.
+    """Return whether ``port`` can be bound on loopback.
+
+    A probe bound to ``127.0.0.1`` already fails when any listener owns
+    the port on a wildcard address, so the probe never binds to all
+    interfaces.
 
     Args:
         port: TCP port to test.
 
     Returns:
-        True when both bind probes succeed, False otherwise.
+        True when the bind probe succeeds, False otherwise.
     """
     for host in BIND_HOSTS:
         probe = socket.socket(socket.AF_INET, socket.SOCK_STREAM)

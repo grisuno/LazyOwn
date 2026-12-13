@@ -22,6 +22,7 @@ After registration, restart with `bash skills/mcp_restart.sh` whenever
 | `lazyown.md` | Claude Code skill / slash-command documentation |
 | `lazyown/` | Hermes Agent skill definition (SKILL.md with frontmatter) |
 | `lazyaddon-creator/` | Skill definition for one-shot `lazyaddons/*.yaml` authoring from a GitHub URL |
+| `bof-creator/` | Skill definition for one-shot BOF authoring from a GitHub URL or an idea (`/bof-creator`): CRT-less C for Windows COFF (mingw) and Linux ELF (gcc `-nostdlib`), loader contracts, compile/verify checks, `bofs/<name>.yaml` |
 | `apt-emulation/` | Skill definition for end-to-end APT emulation (`/apt-emulation`): research, resolve, plan, stage, emulate, shell, clean |
 | `atomic-exploit/` | Skill definition for YAML-administered exploits (`/atomic-exploit`): one file per exploit, no Python changes |
 | `c2-session/` | Skill definition for live malleable C2 sessions (`/c2-session`): server lifecycle, deploy, exec, loot, key discipline |

@@ -12,6 +12,7 @@ operator shell and the scope guard.
 from __future__ import annotations
 
 import json
+import logging
 import threading
 import time
 from pathlib import Path
@@ -21,6 +22,8 @@ from flask import Blueprint, Response, abort, current_app, jsonify, render_templ
 from lazyc2.blueprints.session_auth import require_operator_session
 
 campaign_bp = Blueprint("campaign", __name__)
+
+logger = logging.getLogger(__name__)
 
 require_operator_session(campaign_bp)
 
@@ -256,7 +259,8 @@ def api_events():
             newest_first=request.args.get("tail", "").strip().lower() in ("1", "true", "yes", "on"),
         )
     except ValueError as exc:
-        return jsonify({"error": str(exc)}), 400
+        logger.warning("campaign events query rejected: %s", exc)
+        return jsonify({"error": "invalid query parameter"}), 400
     finally:
         store.close()
     return jsonify({"events": rows, "next_seq": rows[-1]["seq"] if rows else _int_arg("after", 0)}), 200
@@ -284,7 +288,8 @@ def api_campaign_export():
             limit=EXPORT_MAX_EVENTS,
         )
     except ValueError as exc:
-        return jsonify({"error": str(exc)}), 400
+        logger.warning("campaign events query rejected: %s", exc)
+        return jsonify({"error": "invalid query parameter"}), 400
     finally:
         store.close()
     body = render(rows, fmt, filters=filters)

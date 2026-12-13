@@ -32,6 +32,9 @@ from typing import Any
 
 import yaml
 
+from core.errors import SecurityViolation
+from core.paths import is_safe_path_segment, safe_path_join
+
 log = logging.getLogger("operation")
 
 
@@ -206,8 +209,19 @@ class OperationManager:
         return ops
 
     def get(self, op_id: str) -> Operation | None:
-        path = ops_dir() / f"{op_id}.json"
-        if not path.exists():
+        """Return one operation by id, or ``None`` when it does not exist.
+
+        The id is untrusted input: it must be a safe single path segment
+        and the joined path is containment-checked under the operations
+        directory before any filesystem access.
+        """
+        if not is_safe_path_segment(str(op_id)):
+            return None
+        try:
+            path = Path(safe_path_join(str(ops_dir()), f"{op_id}.json"))
+        except (SecurityViolation, ValueError):
+            return None
+        if not path.is_file():
             return None
         with open(path) as f:
             return Operation.from_dict(json.load(f))

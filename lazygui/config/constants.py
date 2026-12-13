@@ -83,9 +83,11 @@ class NetworkConstants:
     api_dashboard_path: str = "/api/dashboard"
     api_killchain_path: str = "/api/killchain"
     api_beacon_results_path: str = "/api/beacon_results"
+    api_auth_token_path: str = "/api/auth/token"
     api_issue_command_path: str = "/issue_command"
     xsrf_token_cookie: str = "LAZY_CSRF_TOKEN"
     xsrf_token_header: str = "X-XSRF-TOKEN"
+    token_header: str = "X-LazyOwn-Token"
     api_run_path: str = "/api/run"
     api_output_path: str = "/api/output"
     api_listeners_path: str = "/api/listeners"
@@ -222,6 +224,8 @@ class PanelConstants:
     killchain_panel_id: str = "panel.killchain"
     credentials_panel_id: str = "panel.credentials"
     graph_panel_id: str = "panel.graph"
+    loops_panel_id: str = "panel.loops"
+    timeline_panel_id: str = "panel.timeline"
     sessions_label: str = "Sessions"
     listeners_label: str = "Listeners"
     event_log_label: str = "Event Log"
@@ -229,6 +233,8 @@ class PanelConstants:
     killchain_label: str = "Kill-Chain"
     credentials_label: str = "Credentials"
     graph_label: str = "Topology"
+    loops_label: str = "Loops"
+    timeline_label: str = "Timeline"
 
 
 @dataclass(frozen=True, slots=True)
@@ -277,4 +283,6 @@ class AppConstants:
             self.panel.killchain_panel_id: self.panel.killchain_label,
             self.panel.credentials_panel_id: self.panel.credentials_label,
             self.panel.graph_panel_id: self.panel.graph_label,
+            self.panel.loops_panel_id: self.panel.loops_label,
+            self.panel.timeline_panel_id: self.panel.timeline_label,
         }

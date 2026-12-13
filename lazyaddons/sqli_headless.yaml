@@ -7,11 +7,11 @@ description: |
 
   Operator flow: either assign the values
     assign url http://target/page.php?id=1
-    assign db   dbname
-    assign table users
-    assign col  username,password
+    assign arg1 dbname
+    assign arg2 users
+    assign arg3 username,password
   then run `sqli_headless`; or pass them inline as flags:
-    sqli_headless --url http://target/page.php?id=1 --db dbname --table users --col username,password
+    sqli_headless --url http://target/page.php?id=1 --arg1 dbname --arg2 users --arg3 username,password
 
   Requirements: python3 and modules/lazysqli.py (shipped with LazyOwn).
 author: LazyOwn RedTeam
@@ -26,20 +26,12 @@ params:
   type: string
   required: true
   description: Injectable target URL.
-- name: db
-  type: string
-  required: true
-  description: Name of the database to read from.
-- name: table
-  type: string
-  required: true
-  description: Name of the table to read from.
-- name: col
-  type: string
-  required: true
-  description: Comma-separated column names to extract.
+args:
+  arg1: ""
+  arg2: ""
+  arg3: ""
 tool:
   name: lazysqli
-  execute_command: python3 modules/lazysqli.py --url {url} --db {db} --table {table} --col {col}
+  execute_command: python3 modules/lazysqli.py --url {url} --db {arg1} --table {arg2} --col {arg3}
 category: 03. Exploitation
 module_type: exploit

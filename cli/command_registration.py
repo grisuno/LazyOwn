@@ -428,6 +428,12 @@ class CommandRegistrationMixin:
                 for param in params:
                     param_name = param["name"]
                     if param.get("required", False) and param_name not in self.params:
+                        if param_name in cli_args or "default" in param:
+                            if param_name in cli_args:
+                                param_values[param_name] = cli_args[param_name]
+                            else:
+                                param_values[param_name] = param["default"]
+                            continue
                         self.display_toastr(
                             f"Error: Parameter '{param_name}' is required but not found in self.params.", type="warning"
                         )

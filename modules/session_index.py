@@ -32,6 +32,8 @@ from datetime import datetime
 from pathlib import Path, PurePosixPath
 from typing import Any
 
+import regex as _regex
+
 from core.paths import realpath_contained, realpath_within_base
 from modules.world_model import read_state_dict
 from skills.lazyown_mcp_helpers import DEFAULT_FRESHNESS_THRESHOLD_SECONDS, is_likely_credential
@@ -42,6 +44,7 @@ SEARCH_MAX_LINE_CHARS = 240
 SEARCH_MAX_PATTERN_CHARS = 256
 MAX_REGEX_REPEAT_BOUND = 1000
 DEFAULT_MAX_MATCHES = 200
+SEARCH_REGEX_TIMEOUT_SEC = 0.25
 ARTIFACTS_CACHE_TTL_SECONDS = 2.0
 BEACON_ACTIVE_SECONDS = 600
 FRONTIER_UNWORKED_SERVICE_CAP = 3
@@ -452,11 +455,10 @@ class SessionIndex:
                 "scanned": 0,
                 "truncated": False,
             }
-        flags = re.IGNORECASE if case_insensitive else 0
+        flags = _regex.IGNORECASE if case_insensitive else 0
         try:
-            # codeql[py/regex-injection] the regex is the operator-facing query product; _validate_search_pattern above caps length, charset, repeats and nested unbounded quantifiers.
-            rx = re.compile(pattern, flags)
-        except re.error as exc:
+            rx = _regex.compile(pattern, flags)
+        except _regex.error as exc:
             return {
                 "pattern": pattern,
                 "error": f"invalid_regex: {exc}",
@@ -476,7 +478,12 @@ class SessionIndex:
             try:
                 with path.open("r", errors="replace") as fh:
                     for line_no, line in enumerate(fh, start=1):
-                        if rx.search(line):
+                        try:
+                            hit = rx.search(line, timeout=SEARCH_REGEX_TIMEOUT_SEC)
+                        except TimeoutError:
+                            truncated = True
+                            break
+                        if hit:
                             matches.append(
                                 {
                                     "path": artifact.rel,

@@ -86,7 +86,7 @@
                 <option value="true" {% if tool.active %}selected{% endif %}>True</option>
                 <option value="false" {% if not tool.active %}selected{% endif %}>False</option>
             </select>
-            <a href="{{ url_for('update_tool', toolname=tool.toolname) }}" class="btn btn-primary">Edit</a>
+            <a href="{{ url_for('tools.update_tool', toolname=tool.toolname) }}" class="btn btn-primary">Edit</a>
         </div>
         <div class="mt-4">
             <h2>Parameters</h2>

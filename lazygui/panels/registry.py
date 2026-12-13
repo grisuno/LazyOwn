@@ -23,9 +23,11 @@ from lazygui.panels.graph_panel import GraphPanel
 from lazygui.panels.history_panel import HistoryPanel
 from lazygui.panels.killchain_panel import KillChainPanel
 from lazygui.panels.listeners_panel import ListenersPanel
+from lazygui.panels.loops_panel import LoopsPanel
 from lazygui.panels.marketplace_panel import MarketplacePanel
 from lazygui.panels.sessions_panel import SessionsPanel
 from lazygui.panels.terminal_panel import TerminalPanel
+from lazygui.panels.timeline_panel import TimelinePanel
 from lazygui.services.backend import Backend
 from lazygui.services.event_log import EventLog
 
@@ -48,6 +50,8 @@ class PanelRegistry:
     cve: CVEPanel
     history: HistoryPanel
     graph: GraphPanel
+    loops: LoopsPanel
+    timeline: TimelinePanel
 
     @classmethod
     def build(
@@ -78,6 +82,8 @@ class PanelRegistry:
             cve=CVEPanel(constants=constants, backend=backend, parent=parent),
             history=HistoryPanel(constants=constants, backend=backend, parent=parent),
             graph=GraphPanel(constants=constants, backend=backend, parent=parent),
+            loops=LoopsPanel(constants=constants, backend=backend, parent=parent),
+            timeline=TimelinePanel(constants=constants, backend=backend, parent=parent),
         )
 
     def all_panels(self) -> tuple[PanelBase, ...]:
@@ -87,11 +93,13 @@ class PanelRegistry:
             self.sessions,
             self.listeners,
             self.killchain,
+            self.loops,
             self.credentials,
             self.marketplace,
             self.campaign,
             self.cve,
             self.history,
+            self.timeline,
             self.terminal,
             self.event_log_panel,
         )

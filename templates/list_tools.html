@@ -14,13 +14,13 @@
             {% endif %}
         {% endwith %}
         <h1>Tools</h1>
-        <a href="{{ url_for('create_tool') }}" class="btn btn-primary">Create Tool</a>
+        <a href="{{ url_for('tools.create_tool') }}" class="btn btn-primary">Create Tool</a>
         <ul class="list-group">
             {% for tool in tools %}
                 <li class="list-group-item">
-                    <a href="{{ url_for('view_tool', toolname=tool.replace('.tool', '')) }}">{{ tool.replace('.tool', '') }}</a>
-                    <a href="{{ url_for('update_tool', toolname=tool.replace('.tool', '')) }}" class="btn btn-primary">Edit</a>
-                    <form action="{{ url_for('delete_tool', toolname=tool.replace('.tool', '')) }}" method="post" style="display:inline;">
+                    <a href="{{ url_for('tools.view_tool', toolname=tool.replace('.tool', '')) }}">{{ tool.replace('.tool', '') }}</a>
+                    <a href="{{ url_for('tools.update_tool', toolname=tool.replace('.tool', '')) }}" class="btn btn-primary">Edit</a>
+                    <form action="{{ url_for('tools.delete_tool', toolname=tool.replace('.tool', '')) }}" method="post" style="display:inline;">
                         
                         <button type="submit" class="btn btn-danger btn-sm">Delete</button>
                     </form>

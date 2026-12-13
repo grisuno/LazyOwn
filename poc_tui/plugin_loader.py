@@ -37,7 +37,7 @@ class PluginSpec:
     enabled: bool = True
 
 
-def _replace_placeholders(command: str, params: dict[str, Any]) -> str:
+def _replace_placeholders(command: str, params: dict[str, Any], defaults: dict[str, str] | None = None) -> str:
     """Replace {key} tokens with shell-safe values from params.
 
     Delegates to :func:`core.addon_args.render_command` — the single
@@ -46,11 +46,19 @@ def _replace_placeholders(command: str, params: dict[str, Any]) -> str:
     executed with ``shell=True`` below, so classic substitutions are
     ``shlex.quote``-ed (``quote_classic=True``); unresolved classic
     placeholders stay verbatim.
+
+    Args:
+        command: Command template with ``{key}``/``{argN}`` placeholders.
+        params: Context mapping (operator config plus addon parameters).
+        defaults: Optional addon ``args`` defaults block for ``{argN}``.
+
+    Returns:
+        The rendered command line.
     """
 
     from core.addon_args import render_command
 
-    return render_command(command, params or {}, quote_classic=True)
+    return render_command(command, params or {}, defaults=defaults, quote_classic=True)
 
 
 def _validate_clone_url(url: str) -> str:
@@ -162,9 +170,15 @@ class PluginLoader:
         install_path = tool.get("install_path", "")
         repo_url = tool.get("repo_url", "")
         install_cmd = tool.get("install_command", "")
+        raw_args = data.get("args")
+        yaml_args = {str(key): str(value) for key, value in raw_args.items()} if isinstance(raw_args, dict) else {}
 
         def wrapper(arg: str = "") -> str | None:
             params = dict(self.config._data)
+            for param in params_def:
+                name = str(param.get("name", "") or "")
+                if name and name not in params and "default" in param:
+                    params[name] = param["default"]
 
             if install_path:
                 full_install = self.base_dir / install_path
@@ -178,7 +192,7 @@ class PluginLoader:
                         timeout=120,
                     )
                     if install_cmd:
-                        ic = _replace_placeholders(install_cmd, params)
+                        ic = _replace_placeholders(install_cmd, params, yaml_args)
                         subprocess.run(
                             ic,
                             shell=True,
@@ -189,7 +203,7 @@ class PluginLoader:
                         )
 
             if execute_cmd:
-                cmd = _replace_placeholders(execute_cmd, params)
+                cmd = _replace_placeholders(execute_cmd, params, yaml_args)
                 result = subprocess.run(
                     cmd,
                     shell=True,

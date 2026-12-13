@@ -35,6 +35,7 @@ from lazyc2.extensions.short_urls import (
     save_short_urls,
 )
 from lazyc2.phishing.paths import DB_PATH as _PHISHING_DB_PATH
+from lazyc2.phishing.stage_files import ALLOWED_EXTENSIONS, IMPLANT_STAGE_FILES
 from lazyc2.security.auth import requires_auth
 from lazyc2.security.validators import resolve_contained_file_path
 from modules.security_sanitizers import SessionPathResolver
@@ -194,6 +195,7 @@ def redirect_to_file(short_url):
 
 @redirect_bp.route("/webserver-report")
 @redirect_bp.route("/webserver-report/<path:filename>")
+@requires_auth
 def webserver_report(filename="index2.html"):
     """Serve nmap HTML report assets from the sessions directory.
 
@@ -213,16 +215,24 @@ def webserver_report(filename="index2.html"):
 
 @redirect_bp.route("/s/<filename>")
 def download_files(filename):
-    """Serve a session file by name with path-traversal protection.
+    """Serve implant stage files by name, enforcing strict containment.
 
-    Enforces strict basename containment, secure filename sanitisation,
-    realpath containment, and an extension allowlist.
+    Only files explicitly registered in the operator-controlled short URL
+    registry (implant delivery) or the fixed implant stage names are
+    served. Captured credentials, hashes, loot and other session files are
+    never exposed through this unauthenticated route.
+
+    Args:
+        filename: Single path component requested by the implant.
     """
     access_denied = "Access denied or invalid file"
-    if not filename or "/" in filename or "\\" in filename or "\x00" in filename:
+    if not filename or not isinstance(filename, str):
+        abort(403, description=access_denied)
+    if "/" in filename or "\\" in filename or "\x00" in filename:
         abort(403, description=access_denied)
     if filename in (".", ".."):
         abort(403, description=access_denied)
+
     sanitized = secure_filename(filename)
     if not sanitized or sanitized != filename:
         abort(403, description=access_denied)
@@ -230,7 +240,7 @@ def download_files(filename):
         abort(403, description=access_denied)
 
     sessions_dir = _get_config("SESSIONS_DIR", "sessions")
-    allowed_extensions = _get_config("ALLOWED_EXTENSIONS", {"txt", "enc", "exe"})
+    allowed_extensions = _get_config("ALLOWED_EXTENSIONS", ALLOWED_EXTENSIONS)
     sessions_real = os.path.realpath(sessions_dir)
     candidate_real = os.path.realpath(os.path.join(sessions_real, sanitized))
     try:
@@ -239,17 +249,20 @@ def download_files(filename):
     except ValueError:
         abort(403, description=access_denied)
 
-    ext = sanitized.rsplit(".", 1)[-1].lower() if "." in sanitized else ""
-    is_allowed = ext in allowed_extensions
     is_existing = os.path.isfile(candidate_real)
+    ext = sanitized.rsplit(".", 1)[-1].lower() if "." in sanitized else ""
     short_urls = load_short_urls()
     for data in short_urls.values():
         if not data.get("active", False):
             continue
         parsed = urlparse(data["original_url"])
         orig_name = os.path.basename(parsed.path)
-        if sanitized == orig_name and is_existing:
-            return send_from_directory(sessions_real, sanitized)
-    if is_existing and is_allowed:
+        if sanitized == orig_name:
+            if is_existing and ext in allowed_extensions:
+                return send_from_directory(sessions_real, sanitized)
+            abort(404, description="File not found")
+
+    if sanitized in IMPLANT_STAGE_FILES and is_existing:
         return send_from_directory(sessions_real, sanitized)
+
     abort(403, description=access_denied)

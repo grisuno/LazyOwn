@@ -175,3 +175,39 @@ class BeaconResult:
     discovered_ips: str = ""
     result_portscan: str = ""
     result_pwd: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class LoopTask:
+    """One autonomous loop task from the C2 loop board."""
+
+    task_id: str
+    goal: str
+    status: str
+    findings: int = 0
+    intents_pending: int = 0
+    facts: int = 0
+    updated: float = 0.0
+
+
+@dataclass(frozen=True, slots=True)
+class LoopOverview:
+    """Aggregate counters for the loop board."""
+
+    tasks: int = 0
+    running: int = 0
+    paused: int = 0
+    findings: int = 0
+    pending_approvals: int = 0
+
+
+@dataclass(frozen=True, slots=True)
+class TimelineEvent:
+    """One campaign-spine event rendered in the timeline panel."""
+
+    timestamp: float
+    kind: str
+    host: str
+    title: str
+    source: str = ""
+    severity: str = ""

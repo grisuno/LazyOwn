@@ -157,18 +157,6 @@ def _scrypt_key(password: str, salt: bytes) -> bytes:
     )
 
 
-def _legacy_key(password: str) -> bytes:
-    """Derive the legacy unsalted SHA-256 vault key for read compatibility.
-
-    Args:
-        password: Resolved master password.
-
-    Returns:
-        A 32-byte key-encryption key.
-    """
-    return hashlib.sha256(password.encode("utf-8")).digest()
-
-
 def _raw_vault_key(directory: Path) -> bytes:
     """Return the random file-based vault key used when no password exists.
 
@@ -203,9 +191,10 @@ def _vault_keys(
 ) -> list[tuple[str, bytes]]:
     """Return ordered vault-key candidates for archive reads and writes.
 
-    The scrypt-derived key comes first so new writes use it; the legacy
-    unsalted SHA-256 key follows so archives sealed by older releases stay
-    readable.
+    Only the salted scrypt key (or the random file secret when no master
+    password exists) is a candidate: unsalted fast-hash derivations are
+    never accepted, so a legacy archive sealed by an older release fails
+    closed instead of weakening the keyring.
 
     Args:
         sessions_dir: Optional explicit sessions directory.
@@ -220,17 +209,11 @@ def _vault_keys(
     password = resolve_master_password(directory, create=True)
     if not password:
         return [("secret", _raw_vault_key(directory))]
-    candidates: list[tuple[str, bytes]] = []
     try:
-        primary = _scrypt_key(password, _vault_salt(directory))
+        return [("scrypt", _scrypt_key(password, _vault_salt(directory)))]
     except (OSError, ValueError) as exc:
         _log.warning("c2 keyring scrypt salt unavailable: %s", exc)
-    else:
-        candidates.append(("scrypt", primary))
-    legacy = _legacy_key(password)
-    if not candidates or candidates[0][1] != legacy:
-        candidates.append(("legacy", legacy))
-    return candidates
+        return [("secret", _raw_vault_key(directory))]
 
 
 def _vault_key(sessions_dir: str | os.PathLike[str] | None) -> bytes:
@@ -310,36 +293,6 @@ def _open_key_with(
     return None, None
 
 
-def _reseal_rows(
-    rows: list[tuple[str, bytes]],
-    vault: bytes,
-    sessions_dir: str | os.PathLike[str] | None,
-) -> None:
-    """Re-encrypt archived keys with the primary vault key.
-
-    Args:
-        rows: ``(key_id, raw_key)`` pairs to migrate.
-        vault: Primary key-encryption key.
-        sessions_dir: Optional explicit sessions directory.
-    """
-    if not rows:
-        return
-    try:
-        with _lock:
-            connection = _connect(sessions_dir)
-            try:
-                for row_id, raw in rows:
-                    connection.execute(
-                        "UPDATE c2_keyring SET ciphertext = ? WHERE key_id = ?",
-                        (_seal_key(raw, vault), row_id),
-                    )
-                connection.commit()
-            finally:
-                connection.close()
-    except Exception as exc:
-        _log.warning("c2 keyring re-seal skipped: %s", exc)
-
-
 def remember_key(key: bytes, sessions_dir: str | os.PathLike[str] | None = None) -> None:
     """Archive one AES key in the encrypted SQLite keyring.
 
@@ -404,7 +357,6 @@ def candidate_keys(
             raw_keys.append(bytes(key))
     try:
         vaults = _vault_keys(sessions_dir)
-        primary_source, primary_vault = vaults[0]
         with _lock:
             connection = _connect(sessions_dir)
             try:
@@ -415,15 +367,11 @@ def candidate_keys(
                 ).fetchall()
             finally:
                 connection.close()
-        migrate: list[tuple[str, bytes]] = []
         for row in rows:
-            opened, source = _open_key_with(str(row["ciphertext"]), vaults)
+            opened, _source = _open_key_with(str(row["ciphertext"]), vaults)
             if opened is None:
                 continue
             raw_keys.append(opened)
-            if source == "legacy" and primary_source == "scrypt":
-                migrate.append((str(row["key_id"]), opened))
-        _reseal_rows(migrate, primary_vault, sessions_dir)
     except Exception as exc:
         _log.warning("c2 keyring read skipped: %s", exc)
     seen: set[bytes] = set()
@@ -491,7 +439,6 @@ def client_key(
         return None
     try:
         vaults = _vault_keys(sessions_dir)
-        primary_source, primary_vault = vaults[0]
         with _lock:
             connection = _connect(sessions_dir)
             try:
@@ -508,9 +455,7 @@ def client_key(
                 connection.close()
         if row is None:
             return None
-        opened, source = _open_key_with(str(row["ciphertext"]), vaults)
-        if opened is not None and source == "legacy" and primary_source == "scrypt":
-            _reseal_rows([(str(row["key_id"]), opened)], primary_vault, sessions_dir)
+        opened, _source = _open_key_with(str(row["ciphertext"]), vaults)
         return opened
     except Exception as exc:
         _log.warning("c2 client key read skipped: %s", exc)

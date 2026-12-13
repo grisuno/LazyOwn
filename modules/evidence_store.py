@@ -19,14 +19,35 @@ and testable in isolation.
 from __future__ import annotations
 
 import json
-import os
 import time
 from pathlib import Path
 from typing import Any
 
+from core.errors import SecurityViolation
+from core.paths import is_safe_path_segment, realpath_within_base, sanitize_filename
+
 _BASE_DIR = Path(__file__).resolve().parent.parent
 _DEFAULT_GRACE_SECONDS = 86400.0
 _SAFE_DIGEST = set("0123456789abcdefABCDEF")
+_SHARED_SEGMENT = "_shared"
+
+
+def _task_segment(task_id: str) -> str:
+    """Return a safe single path segment for a task id.
+
+    Args:
+        task_id: Campaign/task identifier (untrusted).
+
+    Returns:
+        The identifier when it is already a safe segment, a sanitized
+        form otherwise, and the shared-stream name when blank.
+    """
+    raw = str(task_id or "").strip()
+    if not raw:
+        return _SHARED_SEGMENT
+    if is_safe_path_segment(raw):
+        return raw
+    return sanitize_filename(raw)
 
 
 def _sanitize_digest(digest: str) -> str:
@@ -67,7 +88,7 @@ class EvidenceStore:
             base_dir: Optional root override for tests.
         """
         root = Path(base_dir) if base_dir is not None else _BASE_DIR / "sessions" / "evidence"
-        self._dir = root / (str(task_id) if task_id else "_shared")
+        self._dir = root / _task_segment(task_id)
 
     @property
     def directory(self) -> Path:
@@ -79,11 +100,10 @@ class EvidenceStore:
         safe = _sanitize_digest(digest)
         if not safe:
             return None
-        candidate = (self._dir / f"{safe}.json").resolve()
-        allowed = self._dir.resolve()
-        if not str(candidate).startswith(str(allowed) + os.sep):
+        try:
+            return Path(realpath_within_base(str(self._dir), f"{safe}.json"))
+        except SecurityViolation:
             return None
-        return candidate
 
     def has(self, digest: str) -> bool:
         """Return True when a snapshot for the digest already exists."""

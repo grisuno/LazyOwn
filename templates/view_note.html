@@ -11,7 +11,7 @@
             <label for="content" class="form-label">Content</label>
             <div id="viewer">{{ note.content | safe }}</div>
         </div>
-        <a class="btn btn-secondary" href="{{ url_for('edit_notes') }}">Edit Note</a>
+        <a class="btn btn-secondary" href="{{ url_for('operations.edit_notes') }}">Edit Note</a>
     </div>
 </div>
 <script src="/static/js/quill-2.0.3.js"></script>

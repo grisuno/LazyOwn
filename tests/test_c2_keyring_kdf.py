@@ -49,10 +49,11 @@ def test_key_archived_with_new_kdf_is_readable(tmp_path):
     assert source == "scrypt"
 
 
-def test_legacy_sha256_sealed_row_still_decrypts(tmp_path):
+def test_legacy_sha256_sealed_row_is_rejected(tmp_path):
+    """A row sealed with a retired fast-hash vault key fails closed."""
     raw = os.urandom(32)
-    legacy_vault = keyring._legacy_key("correct horse battery staple")
-    sealed = keyring._seal_key(raw, legacy_vault)
+    retired_vault = os.urandom(32)
+    sealed = keyring._seal_key(raw, retired_vault)
     with keyring._lock:
         connection = keyring._connect(str(tmp_path))
         try:
@@ -66,12 +67,13 @@ def test_legacy_sha256_sealed_row_still_decrypts(tmp_path):
 
     keys = keyring.candidate_keys(None, str(tmp_path))
 
-    assert raw in keys
+    assert raw not in keys
     rows = _archive_rows(tmp_path)
     vaults = keyring._vault_keys(str(tmp_path))
     opened, source = keyring._open_key_with(str(rows[0]["ciphertext"]), vaults)
-    assert opened == raw
-    assert source == "scrypt"
+    assert opened is None
+    assert source is None
+    assert [name for name, _key in vaults] == ["scrypt"]
 
 
 def test_client_pin_survives_reseal(tmp_path):

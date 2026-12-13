@@ -1,0 +1,38 @@
+name: whitewraith
+description: 'WhiteWraith: compile-on-victim differential detection harness. Runs C
+  tasking in memory through CVM interpreter, CVM JIT and native ELF profiles, records
+  a signed oracle manifest and validates the rule pack. Use for detection engineering
+  and ATT&CK coverage research in a lab.
+
+  '
+author: LazyOwn RedTeam
+version: '0.1.0'
+enabled: true
+update: true
+params:
+  - name: lazyc2_url
+    type: string
+    required: false
+    default: ''
+    description: Optional lazyc2.py base URL to report the oracle manifest
+args:
+  arg1: S01_compile_on_victim
+  arg2: A
+  arg3: reflect
+  arg4: lzss
+os: linux
+trigger: []
+tool:
+  name: whitewraith
+  repo_url: https://github.com/grisuno/whitewraith.git
+  install_path: external/.exploit/whitewraith
+  install_command: make tools ; make
+  execute_command: >-
+    python3 bin/ww run --scenario scenarios/{arg1} --profile {arg2}
+    --c-mode {arg3} --tasking-mode {arg4} --sign
+  lazycommand: ''
+category: 11. Reporting
+capability:
+  id: detection.research
+  permissions: [local_exec, file_write, network_egress]
+  platforms: [linux]

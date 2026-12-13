@@ -7,9 +7,9 @@
 
         <div class="d-flex justify-content-between mb-4">
             <div>
-                <a href="{{ url_for('compliance_report') }}" class="btn btn-success">Generate Compliance Report</a>
-                <a href="{{ url_for('compliance_export', format='elastic') }}" class="btn btn-info">Export NDJSON (Elastic)</a>
-                <a href="{{ url_for('compliance_export', format='cef') }}" class="btn btn-warning">Export CEF (SIEM)</a>
+                <a href="{{ url_for('compliance.compliance_report') }}" class="btn btn-success">Generate Compliance Report</a>
+                <a href="{{ url_for('compliance.compliance_export', format='elastic') }}" class="btn btn-info">Export NDJSON (Elastic)</a>
+                <a href="{{ url_for('compliance.compliance_export', format='cef') }}" class="btn btn-warning">Export CEF (SIEM)</a>
             </div>
         </div>
 

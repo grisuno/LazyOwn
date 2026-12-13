@@ -19,6 +19,7 @@ def _host():
     return lazy_loop
 
 import json
+import os
 import time
 from pathlib import Path
 
@@ -115,10 +116,24 @@ class TaskArchive:
         Nodes, edges, anchors, scope and constraints all come back, so a
         restored task keeps the exact exploration structure and
         authorization surface of the archived one (nothing is dropped).
+
+        The archive path is untrusted: it must resolve inside the loop
+        store directory and name an ``archive_*.json`` snapshot.
+
+        Raises:
+            ValueError: When the path escapes the store or is not an archive.
         """
         from modules.lazy_loop import TaskStore as _Store
 
-        payload = json.loads(Path(path).read_text())
+        try:
+            archive = Path(paths_leaf.STORE_DIR).resolve() / Path(path).name
+            archive = Path(os.path.realpath(archive))
+            store_root = Path(os.path.realpath(paths_leaf.STORE_DIR))
+        except (OSError, ValueError) as exc:
+            raise ValueError(f"invalid archive path: {path!r}") from exc
+        if archive.parent != store_root or not archive.name.startswith("archive_") or archive.suffix != ".json":
+            raise ValueError(f"not a task archive: {path!r}")
+        payload = json.loads(archive.read_text())
         archived = dict(payload.get("task") or {})
         store = _Store()
         task = store.create(

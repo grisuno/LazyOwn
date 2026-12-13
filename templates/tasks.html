@@ -52,12 +52,12 @@
             {% for group in task_groups %}
                 {% set task = group.task %}
                 <li class="list-group-item d-flex justify-content-between align-items-center">
-                    <a href="{{ url_for('task', task_id=task.id) }}">{{ task.title }}</a>
+                    <a href="{{ url_for('operations.task_detail', task_id=task.id) }}">{{ task.title }}</a>
                     {% if group.count > 1 %}
                     <span class="badge bg-warning text-dark" title="occurrences grouped">×{{ group.count }}</span>
                     {% endif %}
-                    <a class="badge bg-secondary" href="{{ url_for('task', task_id=task.id) }}">View Task</a>
-                    <a class="badge bg-secondary" href="{{ url_for('edit_task', task_id=task.id) }}">Edit Task</a>
+                    <a class="badge bg-secondary" href="{{ url_for('operations.task_detail', task_id=task.id) }}">View Task</a>
+                    <a class="badge bg-secondary" href="{{ url_for('operations.edit_task', task_id=task.id) }}">Edit Task</a>
                     <span class="badge bg-secondary">{{ task.operator }}</span>
                 </li>
             {% endfor %}

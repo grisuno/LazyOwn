@@ -78,6 +78,7 @@ dependencies = [
     "pdf2image",
     "python-magic",
     "packaging",
+    "regex>=2024.0.0",
     "mcp>=1.0.0"
 ]
 

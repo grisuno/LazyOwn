@@ -32,7 +32,7 @@
             <div class="row">
                 <div class="col-md-6">
                     <p>Scan this QR code with your authenticator app:</p>
-                    <img src="{{ url_for('mfa_qr', username=user.username) }}" alt="MFA QR Code"
+                    <img src="{{ url_for('auth.mfa_qr', username=user.username) }}" alt="MFA QR Code"
                          class="img-fluid mb-3" style="max-width: 250px; border-radius: 8px;">
                 </div>
                 <div class="col-md-6">

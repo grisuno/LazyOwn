@@ -28,22 +28,15 @@ try:
 except ImportError:  # pragma: no cover - PyYAML is a hard dependency
     yaml = None  # type: ignore
 
+from modules.apt_playbooks import ACTION_KINDS
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 PLAYBOOKS_DIR = BASE_DIR / "playbooks"
 MAX_PLAYBOOK_BYTES = 500_000
 _PREVIEW_LINES = 60
 _SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 _SUFFIXES = (".yaml", ".yml")
-PLAYBOOK_ACTION_KINDS: tuple[str, ...] = (
-    "atomic",
-    "command",
-    "lazyscript",
-    "lua",
-    "plugin",
-    "lazyaddon",
-    "chain",
-    "lazymode",
-)
+PLAYBOOK_ACTION_KINDS: tuple[str, ...] = (*ACTION_KINDS, "lazymode")
 
 
 @dataclass(frozen=True)

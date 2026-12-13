@@ -1,0 +1,40 @@
+name: caldera_api
+description: |
+  Query a running adversary-emulation server API (operations, agents, abilities).
+  First-time setup: start the server once with the `caldera` shell command (it
+  clones to external/.exploit/caldera and installs requirements), then
+  `assign url http://127.0.0.1:8888` so this addon talks to it. Runs
+  `curl -sSf {url}/api/v2/health` by default; free args reach the API, e.g.
+  `caldera_api /api/v2/agents` or `caldera_api /api/v2/operations`.
+author: LazyOwn RedTeam
+version: "1.0"
+enabled: true
+params:
+  - name: url
+    type: string
+    required: true
+    description: Emulation server base URL, e.g. http://127.0.0.1:8888. Set with assign url.
+os: any
+trigger: []
+category: "10. Command & Control"
+module_type: auxiliary
+tool:
+  name: Caldera API
+  repo_url: https://github.com/mitre/caldera.git
+  install_path: external/.exploit/caldera
+  install_command: python3 -m venv env && ./env/bin/pip install -r requirements.txt
+  execute_command: curl -sSf {url}/api/v2/health
+
+capability:
+  id: emulation.operation_api
+  permissions: [http_client, local_exec]
+  platforms: [linux]
+  dependencies: [service:http]
+  evidence: [logs, findings]
+  tests: [tests/test_emulation_facade.py]
+  scope:
+    requires_target: false
+    touches_network: true
+    destructive: false
+    privileged: false
+    requires_credentials: false

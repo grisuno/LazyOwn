@@ -45,8 +45,9 @@ increment_version() {
     echo "$major.$minor.$patch"
 }
 
-# Obtener la versión actual
-CURRENT_VERSION=$(git -C . describe --tags --abbrev=0 2>/dev/null || echo "release/0.2.0")
+# Obtener la versión actual (solo tags canónicos X.Y.Z; los linajes legacy
+# release/* y vvrelease/* quedan fuera para que el incremento no se rompa)
+CURRENT_VERSION=$(git -C . describe --tags --abbrev=0 --match '[0-9]*.[0-9]*.[0-9]*' 2>/dev/null || cat version.json 2>/dev/null | python3 -c "import json,sys; print(json.load(sys.stdin)['version'])" 2>/dev/null || echo "0.0.0")
 
 # Obtener commits de referencia ANTES de usarlos
 START_COMMIT=$(git -C . describe --tags --abbrev=0)

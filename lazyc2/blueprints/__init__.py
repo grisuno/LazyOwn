@@ -21,6 +21,7 @@ from lazyc2.blueprints.api_v1 import api_v1_bp
 from lazyc2.blueprints.auth import auth_bp, init_auth_bp
 from lazyc2.blueprints.campaign import campaign_bp
 from lazyc2.blueprints.compliance import compliance_bp
+from lazyc2.blueprints.emulation import emulation_bp
 from lazyc2.blueprints.gym import gym_bp
 from lazyc2.blueprints.lazybox import lazybox_bp
 from lazyc2.blueprints.loop_api import loop_api_bp
@@ -28,6 +29,7 @@ from lazyc2.blueprints.loop_console import loop_console_bp
 from lazyc2.blueprints.loops import init_loops_bp, loops_bp
 from lazyc2.blueprints.operations import operations_bp
 from lazyc2.blueprints.phishing import redirect_bp
+from lazyc2.blueprints.promptpacks import promptpacks_bp
 from lazyc2.listeners import listeners_bp
 
 _logger = logging.getLogger(__name__)
@@ -45,6 +47,8 @@ _BLUEPRINTS = (
     loops_bp,
     loop_api_bp,
     loop_console_bp,
+    emulation_bp,
+    promptpacks_bp,
 )
 
 
@@ -112,6 +116,8 @@ __all__ = [
     "auth_bp",
     "campaign_bp",
     "compliance_bp",
+    "emulation_bp",
+    "promptpacks_bp",
     "gym_bp",
     "init_auth_bp",
     "init_loops_bp",

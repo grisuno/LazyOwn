@@ -21,6 +21,9 @@ Commands:
 
     plan <target>            — pick the next best technique to run
     plan_detail <target>     — full ranked list with scores
+    plan_apply <target>      — plan, then create and start an operation
+
+    emulation_step [target]  — run the next best technique via the shared runner
 """
 
 from __future__ import annotations
@@ -31,13 +34,8 @@ import time
 import cmd2
 
 from cli.commands._base import LazyOwnCommandSet
-from modules.operation import (
-    OperationManager,
-    OperationStep,
-    get_manager,
-)
-from modules.planner import Planner, get_planner
-from modules.ttp_coverage import TTPCoverage, get_coverage
+from modules.emulation.facade import get_service
+from modules.operation import OperationStep
 from utils import (
     miscellaneous_category,
     print_error,
@@ -46,21 +44,24 @@ from utils import (
 )
 
 
-def _resolve_manager() -> OperationManager:
-    return get_manager()
+def _service():
+    """Return the shared emulation facade (single source of truth)."""
+    return get_service()
 
 
-def _resolve_coverage() -> TTPCoverage:
-    cov = get_coverage()
-    cov.rebuild_from_operations()
-    return cov
+def _resolve_manager():
+    return _service().operations()
 
 
-def _resolve_planner(shell) -> Planner:
+def _resolve_coverage():
+    return _service().coverage()
+
+
+def _resolve_planner(shell):
     api_key = ""
     if shell is not None:
         api_key = shell.params.get("api_key", "") or ""
-    return get_planner(api_key=api_key)
+    return _service().planner(api_key=api_key)
 
 
 class CalderaCommandSet(LazyOwnCommandSet):
@@ -122,13 +123,9 @@ class CalderaCommandSet(LazyOwnCommandSet):
             return
         op_id = args[0]
         pb_path = args[1] if len(args) > 1 else None
-        mgr = _resolve_manager()
-        op = mgr.get(op_id)
-        if op is None:
-            print_error(f"operation {op_id} not found")
-            return
+        service = _service()
         try:
-            op = mgr.plan_from_apt(op, playbook_yaml_path=pb_path)
+            op = service.plan_operation(op_id, playbook_yaml_path=pb_path)
             print_msg(f"Operation {op_id} planned with {len(op.steps)} steps.")
             for s in op.steps[:5]:
                 print_msg(f"  [{s.technique_id:<10}] {s.name}")
@@ -301,8 +298,8 @@ class CalderaCommandSet(LazyOwnCommandSet):
 
         Usage: ttp_rebuild
         """
-        cov = get_coverage()
-        n = cov.rebuild_from_operations()
+        cov = _resolve_coverage()
+        n = len(cov.rows)
         print_msg(f"TTP coverage rebuilt: {n} techniques indexed.")
 
     @cmd2.with_category(miscellaneous_category)
@@ -386,6 +383,52 @@ class CalderaCommandSet(LazyOwnCommandSet):
                 f"{c.risk:<7} {','.join(c.matched_facts)[:25]}"
             )
         print_msg(f"\nRationale: {result.rationale}")
+
+    @cmd2.with_category(miscellaneous_category)
+    def do_emulation_step(self, line):
+        """Run the next best emulated technique for a target.
+
+        Usage: emulation_step [target] [--dry-run] [--platform linux|windows]
+
+        The technique is chosen by the fact-based planner under the
+        orchestrator risk ceiling (``orchestrator.emulation``), then
+        executed through the shared Atomic runner. This is the verb the
+        auto_loop selector proposes, so CLI and loop share one code path.
+        """
+        from core.process import run_command as _run
+
+        args = shlex.split(line.strip())
+        dry_run = "--dry-run" in args
+        args = [a for a in args if a != "--dry-run"]
+        platform = "linux"
+        if "--platform" in args:
+            idx = args.index("--platform")
+            if idx + 1 < len(args):
+                platform = args[idx + 1]
+            del args[idx : idx + 2]
+        target = args[0] if args else str(self.params.get("rhost", "") or "")
+        if not target:
+            print_error("Usage: emulation_step [target] [--dry-run] [--platform linux|windows]")
+            return
+        service = _service()
+        executor = None if dry_run else (lambda command: _run(command))
+        result = service.step(
+            target,
+            platform=platform,
+            lhost=str(self.params.get("lhost", "127.0.0.1") or "127.0.0.1"),
+            executor=executor,
+            dry_run=dry_run,
+            api_key=str(self.params.get("api_key", "") or ""),
+        )
+        status = str(result.get("status", ""))
+        if status != "executed":
+            print_warn(f"emulation_step: nothing ran ({status}) — {result.get('reason', '')}")
+            return
+        print_msg(f"emulation_step: {result.get('technique')} ({result.get('name')}) risk={result.get('risk')}")
+        report = result.get("report") or {}
+        print_msg(
+            f"  executed={report.get('executed', 0)} shell={report.get('shell', False)} staged={report.get('staged', '')}"
+        )
 
     @cmd2.with_category(miscellaneous_category)
     def do_plan_apply(self, line):

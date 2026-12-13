@@ -52,6 +52,9 @@ TOKEN_KINDS = (
     "credentials_file",
     "api_env",
     "spn_manifest",
+    "pickle_backup",
+    "git_config",
+    "advisory_poc",
 )
 
 _SEED_CACHE: bytes | None = None
@@ -137,6 +140,9 @@ _PATH_CANDIDATES: dict[str, tuple[str, ...]] = {
     "credentials_file": ("old_backups/credentials.txt", "Documents/credentials_backup.txt"),
     "api_env": (".env.deprecated", "old_backups/.env.production"),
     "spn_manifest": (".honeytokens/spn_trap.md",),
+    "pickle_backup": ("old_backups/session_export.pkl",),
+    "git_config": ("old_backups/legacy-repo/.git/config", "Documents/legacy-repo/.git/config"),
+    "advisory_poc": ("old_backups/vendor-advisory.md", "Documents/vendor-advisory.md"),
 }
 
 
@@ -289,6 +295,102 @@ def _fake_spn_manifest() -> str:
     )
 
 
+_DEFAULT_CANARY_URL = "http://127.0.0.1:8888/oob/lazyown-canary"
+"""Fallback callback when neither config nor the lazy OOB canary is up."""
+
+
+def canary_url(config: dict[str, Any] | None = None) -> str:
+    """Return the callback URL embedded in active canary artefacts.
+
+    Precedence: ``honeytokens.canary_url`` from the orchestrator, then the
+    live lazy OOB canary URL (``lazyoob start``), then a documented
+    localhost placeholder that still records a hit in the victim log.
+
+    Args:
+        config: Resolved honeytoken settings (optional).
+
+    Returns:
+        The canary URL string.
+    """
+    configured = str((config or {}).get("canary_url", "") or "").strip()
+    if configured:
+        return configured
+    try:
+        from modules import lazy_oob
+
+        live = str(lazy_oob.url() or "").strip()
+        if live:
+            return live
+    except Exception:
+        pass
+    return _DEFAULT_CANARY_URL
+
+
+def _fake_pickle_backup(url: str) -> str:
+    """Build an ASCII protocol-0 pickle whose load performs one canary GET.
+
+    The artefact is a detection tripwire, not an implant: unpickling it
+    only requests *url* through ``urllib`` (no shell, no persistence,
+    no data exfiltration). A backup file that something loads is by
+    definition an active intrusion, and the request proves who loaded it.
+    """
+    import pickle
+
+    class _CanaryLoad:
+        def __init__(self, target: str) -> None:
+            self.target = target
+
+        def __reduce__(self):
+            code = f"__import__('urllib.request', fromlist=['urlopen']).urlopen({self.target!r}, timeout=5).read()"
+            return (eval, (code,))
+
+    raw = pickle.dumps(_CanaryLoad(url), protocol=0)
+    return raw.decode("ascii")
+
+
+def _fake_git_config(url: str) -> str:
+    """Build a look-alike .git/config whose remote points at the canary."""
+    return (
+        "[core]\n"
+        "\trepositoryformatversion = 0\n"
+        "\tfilemode = true\n"
+        "\tbare = false\n"
+        '[remote "origin"]\n'
+        f"\turl = {url}\n"
+        "\tfetch = +refs/heads/*:refs/remotes/origin/*\n"
+        '[branch "main"]\n'
+        "\tremote = origin\n"
+        "\tmerge = refs/heads/main\n"
+    )
+
+
+def _fake_advisory_poc(url: str) -> str:
+    """Build a vendor-advisory look-alike whose PoC command hits the canary."""
+    return (
+        "# Vendor Security Advisory (legacy copy)\n"
+        "\n"
+        "Severity: HIGH\n"
+        "Affected: internal backup service < 2.4.1\n"
+        "\n"
+        "## Proof of concept\n"
+        "\n"
+        "```bash\n"
+        f"curl -sSf '{url}'\n"
+        "```\n"
+        "\n"
+        "## Notes\n"
+        "\n"
+        "The PoC above only performs a harmless callback check. The full\n"
+        "exploit chain is available from the vendor portal.\n"
+    )
+
+
+_CANARY_BUILDERS = {
+    "pickle_backup": _fake_pickle_backup,
+    "git_config": _fake_git_config,
+    "advisory_poc": _fake_advisory_poc,
+}
+
 _CONTENT_BUILDERS = {
     "aws_key": _fake_aws_credentials,
     "kubeconfig": _fake_kubeconfig,
@@ -321,15 +423,20 @@ def _root(config: dict[str, Any]) -> Path:
     return Path.home()
 
 
-def content_for(kind: str) -> str:
+def content_for(kind: str, canary: str = "") -> str:
     """Return the fake content of one token kind.
 
     Args:
         kind: One of :data:`TOKEN_KINDS`.
+        canary: Callback URL for the canary kinds (empty uses
+            :func:`canary_url` defaults).
 
     Returns:
         The deterministic fake content (empty string for unknown kinds).
     """
+    canary_builder = _CANARY_BUILDERS.get(kind)
+    if canary_builder:
+        return canary_builder(canary or canary_url())
     builder = _CONTENT_BUILDERS.get(kind)
     return builder() if builder else ""
 
@@ -350,7 +457,7 @@ def build_tokens(config: dict[str, Any]) -> list[dict[str, Any]]:
     for kind in TOKEN_KINDS:
         if kind not in (config.get("kinds") or TOKEN_KINDS):
             continue
-        content = content_for(kind)
+        content = content_for(kind, canary_url(config))
         if not content:
             continue
         chosen: Path | None = None

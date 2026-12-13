@@ -26,7 +26,10 @@ chisel_linux*
 chisel_windows*
 chisel_darwin*
 env/
-lib*
+/lib/
+/lib*.so*
+/lib*.a
+/lazyown/lib/
 pwntools/
 __pycache__/
 build/

@@ -59,6 +59,7 @@ ACTION_KINDS: tuple[str, ...] = (
     "plugin",
     "lazyaddon",
     "chain",
+    "emulation",
 )
 
 
@@ -70,7 +71,9 @@ class PlaybookAction:
     phase technique through Atomic Red Team, ``command`` runs a shell
     line, ``lazyscript`` a ``lazyscripts/`` script, ``lua``/``plugin``
     a plugin-registered verb, ``lazyaddon`` a registered addon via
-    ``lazy_addon run`` and ``chain`` nests another ``apt_chain``.
+    ``lazy_addon run``, ``chain`` nests another ``apt_chain`` and
+    ``emulation`` runs the next planned technique through
+    ``emulation_step`` (the same facade the auto_loop uses).
     """
 
     kind: str = "command"

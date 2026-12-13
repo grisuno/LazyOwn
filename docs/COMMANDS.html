@@ -185,8 +185,8 @@ cli/command_index.json.</p>
 <li><a href="#01-reconnaissance">01. Reconnaissance</a> (48
 commands)</li>
 <li><a href="#02-scanning-&amp;-enumeration">02. Scanning &amp;
-Enumeration</a> (100 commands)</li>
-<li><a href="#03-exploitation">03. Exploitation</a> (128 commands)</li>
+Enumeration</a> (105 commands)</li>
+<li><a href="#03-exploitation">03. Exploitation</a> (129 commands)</li>
 <li><a href="#04-post-exploitation">04. Post-Exploitation</a> (65
 commands)</li>
 <li><a href="#05-persistence">05. Persistence</a> (33 commands)</li>
@@ -194,18 +194,18 @@ commands)</li>
 commands)</li>
 <li><a href="#07-credential-access">07. Credential Access</a> (33
 commands)</li>
-<li><a href="#08-lateral-movement">08. Lateral Movement</a> (34
+<li><a href="#08-lateral-movement">08. Lateral Movement</a> (36
 commands)</li>
 <li><a href="#09-data-exfiltration">09. Data Exfiltration</a> (37
 commands)</li>
 <li><a href="#10-command-&amp;-control">10. Command &amp; Control</a>
-(69 commands)</li>
+(72 commands)</li>
 <li><a href="#11-reporting">11. Reporting</a> (30 commands)</li>
-<li><a href="#12-miscellaneous">12. Miscellaneous</a> (233
+<li><a href="#12-miscellaneous">12. Miscellaneous</a> (239
 commands)</li>
 <li><a href="#13-diagnostics">13. Diagnostics</a> (3 commands)</li>
-<li><a href="#uncategorized">Uncategorized</a> (240 commands)</li>
-<li><a href="#ai">Ai</a> (21 commands)</li>
+<li><a href="#uncategorized">Uncategorized</a> (247 commands)</li>
+<li><a href="#ai">Ai</a> (22 commands)</li>
 </ul>
 <hr />
 <h2 id="reconnaissance">01. Reconnaissance</h2>
@@ -478,6 +478,12 @@ text report to sessions/. The canonical run is the headless fast mode
 <p>arp-scan of the local network segment through the assigned device.
 Operator flow: assign device <network_device>; then run
 <code>arpscan</code>. Examples: arpscan Req</p>
+<h3 id="atomic_redteam_clone"><code>atomic_redteam_clone</code></h3>
+<p><strong>Phase:</strong> enum | <strong>Source:</strong>
+<code>lazyaddons/atomic_redteam_clone.yaml</code></p>
+<p>Clones the Atomic Red Team test library (redcanaryco/atomic-red-team)
+into external/.exploit/atomic-red-team, consumed by the atomic CLI, the
+atomic resolver an</p>
 <h3 id="auto_nuclei"><code>auto_nuclei</code></h3>
 <p><strong>Phase:</strong> enum | <strong>Source:</strong>
 <code>cli/commands/scan.py</code></p>
@@ -640,6 +646,24 @@ host discovery.</p>
 <p>Grype by Anchore. Vulnerability scanner for container images,
 filesystems and SBOMs. Matches packages against the CVE DB with
 severity, fix versions and CVSS. U</p>
+<h3 id="horuseye"><code>horuseye</code></h3>
+<p><strong>Phase:</strong> enum | <strong>Source:</strong>
+<code>lazyaddons/horuseye.yaml</code></p>
+<p>HorusEye — turn the AD data LazyOwn already collects into an ordered,
+evidence-backed attack/fix report. Unzips every BloodHound collection
+from sessions/ into</p>
+<h3 id="horuseye_diff"><code>horuseye_diff</code></h3>
+<p><strong>Phase:</strong> enum | <strong>Source:</strong>
+<code>lazyaddons/horuseye_diff.yaml</code></p>
+<p>HorusEye retest drift — compares the fresh analysis against the
+previous run’s sessions/horuseye_findings.json: new/fixed/unchanged
+findings, reopened attack ro</p>
+<h3 id="horuseye_path"><code>horuseye_path</code></h3>
+<p><strong>Phase:</strong> enum | <strong>Source:</strong>
+<code>lazyaddons/horuseye_path.yaml</code></p>
+<p>HorusEye attack-path planning — prints the shortest route from a
+foothold to Domain Admin (or –target) as an ordered step list with the
+command for each hop, p</p>
 <h3 id="hound"><code>hound</code></h3>
 <p><strong>Phase:</strong> enum | <strong>Source:</strong>
 <code>lazyaddons/hound.yaml</code></p>
@@ -729,6 +753,13 @@ modules/lazylynis.sh wrapper. Operator flow: assign rhost <ip>; then run
 <p>Command magicrecon: Automates the setup and usage of MagicRecon to
 perform various types of reconnaissance and vulnerability scanning on
 specified targets.</p>
+<h3
+id="mitre_attack_stix_clone"><code>mitre_attack_stix_clone</code></h3>
+<p><strong>Phase:</strong> enum | <strong>Source:</strong>
+<code>lazyaddons/mitre_attack_stix_clone.yaml</code></p>
+<p>Clones the MITRE ATT&amp;CK STIX/JSON data repository
+(mitre-attack/attack-stix-data) into external/.exploit/mitre, consumed
+by the playbook engine STIX2 technique</p>
 <h3 id="mqtt_check_py"><code>mqtt_check_py</code></h3>
 <p><strong>Phase:</strong> enum | <strong>Source:</strong>
 <code>cli/commands/scan.py</code></p>
@@ -1057,7 +1088,8 @@ sessions/scan_{target}.nmap.xml (the lazynmap output</p>
 <h3 id="auto_pwn"><code>auto_pwn</code></h3>
 <p><strong>Phase:</strong> exploit | <strong>Source:</strong>
 <code>cli/commands/pwn.py</code></p>
-<p>Run the full autonomous exploitation chain against the target.</p>
+<p>Run the autonomous exploitation chain against one or more
+targets.</p>
 <h3 id="autoblody"><code>autoblody</code></h3>
 <p><strong>Phase:</strong> exploit | <strong>Source:</strong>
 <code>cli/commands/exploit.py</code></p>
@@ -1346,8 +1378,10 @@ for NtQuerySystem</p>
 <p>List or run lazymode exploit playbooks.</p>
 <h3 id="lazypwn"><code>lazypwn</code></h3>
 <p><strong>Phase:</strong> exploit | <strong>Source:</strong>
-<code>cli/commands/exploit.py</code></p>
-<p>Executes the LazyPwn automated exploitation script.</p>
+<code>lazyaddons/lazypwn.yaml</code></p>
+<p>Linux privilege escalation helper: runs the legacy lazypwn module
+that finds SUID/capability/executable binaries and prepares an attack
+against a chosen target.</p>
 <h3 id="lfi"><code>lfi</code></h3>
 <p><strong>Phase:</strong> exploit | <strong>Source:</strong>
 <code>cli/commands/exploit.py</code></p>
@@ -1521,6 +1555,12 @@ perform various attacks on a Windows IoT Core device.</p>
 <code>cli/commands/exploit.py</code></p>
 <p>Asks the user for the URL, database, table, and columns, and then
 executes the Python script</p>
+<h3 id="sqli_headless"><code>sqli_headless</code></h3>
+<p><strong>Phase:</strong> exploit | <strong>Source:</strong>
+<code>lazyaddons/sqli_headless.yaml</code></p>
+<p>Headless blind-SQL-injection extraction, the non-interactive surface
+of the <code>sqli</code> command. Where <code>sqli</code> prompts for
+the URL, database, table and columns, this</p>
 <h3 id="sqli_mssql_test"><code>sqli_mssql_test</code></h3>
 <p><strong>Phase:</strong> exploit | <strong>Source:</strong>
 <code>cli/commands/exploit.py</code></p>
@@ -1755,8 +1795,10 @@ playbook.</p>
 commands.</p>
 <h3 id="follina"><code>follina</code></h3>
 <p><strong>Phase:</strong> postexp | <strong>Source:</strong>
-<code>cli/commands/postexp.py</code></p>
-<p>Run the Follina (CVE-2022-30190) exploit setup.</p>
+<code>lazyaddons/follina.yaml</code></p>
+<p>Windows MSDT exploit helper: runs the follina Python module that
+builds the Follina (CVE-2022-30190) payload and document. Operator flow:
+run <code>follina</code>. It is</p>
 <h3 id="gcr"><code>gcr</code></h3>
 <p><strong>Phase:</strong> postexp | <strong>Source:</strong>
 <code>lazyaddons/gcr.yaml</code></p>
@@ -1808,8 +1850,10 @@ para Reverse shell con kivi</p>
 <p>Run LazyOwn webshell server on port 8888.</p>
 <h3 id="mimikatzpy"><code>mimikatzpy</code></h3>
 <p><strong>Phase:</strong> postexp | <strong>Source:</strong>
-<code>cli/commands/postexp.py</code></p>
-<p>Run Mimikatz over Python (impacket style).</p>
+<code>lazyaddons/mimikatzpy.yaml</code></p>
+<p>Credential extraction helper: runs the mimikatz Python wrapper.
+Operator flow: run <code>mimikatzpy</code>. It is equivalent to
+<code>python3 modules/mimikatz.py</code> and takes no</p>
 <h3 id="ofuscate_payload"><code>ofuscate_payload</code></h3>
 <p><strong>Phase:</strong> postexp | <strong>Source:</strong>
 <code>cli/commands/postexp.py</code></p>
@@ -1876,8 +1920,10 @@ for PowerShell.</p>
 Rubeus.</p>
 <h3 id="scavenger"><code>scavenger</code></h3>
 <p><strong>Phase:</strong> postexp | <strong>Source:</strong>
-<code>cli/commands/postexp.py</code></p>
-<p>Run the Scavenger post-exploitation data collector.</p>
+<code>lazyaddons/scavenger.yaml</code></p>
+<p>Post-exploitation artefact collector: runs the scavenger Python
+module that hunts for interesting files and credentials on the host.
+Operator flow: run `scaven</p>
 <h3 id="scp"><code>scp</code></h3>
 <p><strong>Phase:</strong> postexp | <strong>Source:</strong>
 <code>cli/commands/postexp.py</code></p>
@@ -2356,8 +2402,10 @@ on a small dictionary.</p>
 <p>Run SprayKatz for credential spraying.</p>
 <h3 id="sshkey"><code>sshkey</code></h3>
 <p><strong>Phase:</strong> cred | <strong>Source:</strong>
-<code>cli/commands/cred.py</code></p>
-<p>Generate an SSH key pair.</p>
+<code>lazyaddons/sshkey.yaml</code></p>
+<p>Generate an RSA SSH key pair into the campaign session directory.
+Operator flow: run <code>sshkey</code>. The key pair is written to
+sessions/id_rsa (private) and session</p>
 <h3 id="transform"><code>transform</code></h3>
 <p><strong>Phase:</strong> cred | <strong>Source:</strong>
 <code>cli/commands/cred.py</code></p>
@@ -2443,6 +2491,18 @@ with Windows authentication.</p>
 <p><strong>Phase:</strong> lateral | <strong>Source:</strong>
 <code>cli/commands/lateral.py</code></p>
 <p>Start ngrok tunnel.</p>
+<h3 id="ntlm_relay_kit"><code>ntlm_relay_kit</code></h3>
+<p><strong>Phase:</strong> lateral | <strong>Source:</strong>
+<code>lazyaddons/ntlm_relay_kit.yaml</code></p>
+<p>Impacket NTLM relay kit for the credential-less gym paths: relays
+captured NTLM authentication to SMB (SAM extraction), WinRM (SYSTEM
+execution), LDAP (RBCD via</p>
+<h3 id="nxc_lateral"><code>nxc_lateral</code></h3>
+<p><strong>Phase:</strong> lateral | <strong>Source:</strong>
+<code>lazyaddons/nxc_lateral.yaml</code></p>
+<p>NetExec (nxc) lateral-movement wrapper. Bind the peer first, then run
+the protocol you found and pass auth/action flags as free arguments
+(they are appended to</p>
 <h3 id="penelope"><code>penelope</code></h3>
 <p><strong>Phase:</strong> lateral | <strong>Source:</strong>
 <code>cli/commands/lateral.py</code></p>
@@ -2798,6 +2858,10 @@ them, so a live bea</p>
 <p><strong>Phase:</strong> c2 | <strong>Source:</strong>
 <code>cli/commands/bof_registry.py</code></p>
 <p>Deliver a staged beacon client onto a target and await check-in.</p>
+<h3 id="bof_desktop"><code>bof_desktop</code></h3>
+<p><strong>Phase:</strong> c2 | <strong>Source:</strong>
+<code>cli/commands/bof_registry.py</code></p>
+<p>Watch the desktop of a beacon host (MITRE T1113 / T1021.005).</p>
 <h3 id="bof_info"><code>bof_info</code></h3>
 <p><strong>Phase:</strong> c2 | <strong>Source:</strong>
 <code>cli/commands/bof_registry.py</code></p>
@@ -2873,6 +2937,12 @@ sessions.</p>
 <p><strong>Phase:</strong> c2 | <strong>Source:</strong>
 <code>cli/commands/command_and_control.py</code></p>
 <p>Installs and starts the Caldera server.</p>
+<h3 id="caldera_api"><code>caldera_api</code></h3>
+<p><strong>Phase:</strong> c2 | <strong>Source:</strong>
+<code>lazyaddons/caldera_api.yaml</code></p>
+<p>Query a running adversary-emulation server API (operations, agents,
+abilities). First-time setup: start the server once with the
+<code>caldera</code> shell command (it clo</p>
 <h3 id="caldera_export"><code>caldera_export</code></h3>
 <p><strong>Phase:</strong> c2 | <strong>Source:</strong>
 <code>cli/commands/command_and_control.py</code></p>
@@ -2978,6 +3048,12 @@ manage beacon lifecycle</p>
 <p>Phantom2 is a stealthy implant written in C that utilizes io_uring
 for asynchronous I/O, encrypted command and control (C2) communication,
 persistence mechanism</p>
+<h3 id="probofs"><code>probofs</code></h3>
+<p><strong>Phase:</strong> c2 | <strong>Source:</strong>
+<code>lazyaddons/probofs.yaml</code></p>
+<p>probofs - Black Basalt Beacon Object Files pro suite. Compiles and
+stages the probofs COFF BOFs (Windows beacon): probofs_getsystem (SYSTEM
+escalation via toke</p>
 <h3 id="pytbackdoorch"><code>pytbackdoorch</code></h3>
 <p><strong>Phase:</strong> c2 | <strong>Source:</strong>
 <code>lazyaddons/pytbackdoorch.yaml</code></p>
@@ -3030,8 +3106,10 @@ command.</p>
 front camera or PC webcam just sending a link.</p>
 <h3 id="create_session_json"><code>create_session_json</code></h3>
 <p><strong>Phase:</strong> report | <strong>Source:</strong>
-<code>cli/commands/report.py</code></p>
-<p>Create the session JSON report file.</p>
+<code>lazyaddons/create_session_json.yaml</code></p>
+<p>Session state serializer: runs the session_state Python module that
+writes the current campaign state to JSON for later resume or reporting.
+Operator flow: run</p>
 <h3 id="createjsonmachine"><code>createjsonmachine</code></h3>
 <p><strong>Phase:</strong> report | <strong>Source:</strong>
 <code>cli/commands/report.py</code></p>
@@ -3241,6 +3319,10 @@ modules.</p>
 <p><strong>Phase:</strong> misc | <strong>Source:</strong>
 <code>cli/commands/campaign.py</code></p>
 <p>Export or import an entire campaign as a portable package.</p>
+<h3 id="capabilities"><code>capabilities</code></h3>
+<p><strong>Phase:</strong> misc | <strong>Source:</strong>
+<code>cli/commands/capabilities.py</code></p>
+<p>Declare, validate and discover what each addon can actually do.</p>
 <h3 id="catalog"><code>catalog</code></h3>
 <p><strong>Phase:</strong> misc | <strong>Source:</strong>
 <code>cli/commands/catalog.py</code></p>
@@ -3420,6 +3502,10 @@ scan.</p>
 <p><strong>Phase:</strong> misc | <strong>Source:</strong>
 <code>cli/commands/session_ops.py</code></p>
 <p>Downloads resources into the <code>sessions</code> directory.</p>
+<h3 id="emulation_step"><code>emulation_step</code></h3>
+<p><strong>Phase:</strong> misc | <strong>Source:</strong>
+<code>cli/commands/caldera.py</code></p>
+<p>Run the next best emulated technique for a target.</p>
 <h3 id="encode"><code>encode</code></h3>
 <p><strong>Phase:</strong> misc | <strong>Source:</strong>
 <code>cli/commands/encoding.py</code></p>
@@ -3489,12 +3575,6 @@ client key.</p>
 <p><strong>Phase:</strong> misc | <strong>Source:</strong>
 <code>cli/commands/session_ops.py</code></p>
 <p>Get the SecLists wordlist from GitHub.</p>
-<h3 id="githubot"><code>githubot</code></h3>
-<p><strong>Phase:</strong> misc | <strong>Source:</strong>
-<code>lazyaddons/githubot.yaml</code></p>
-<p>Ejecuta el script bot.py que se encuentra en la carpeta modules.
-creando un reporte de 100 repositorios creados en e ldía por elnguaje si
-no pasas argumetnos us</p>
 <h3 id="god_nodes"><code>god_nodes</code></h3>
 <p><strong>Phase:</strong> misc | <strong>Source:</strong>
 <code>cli/commands/misc.py</code></p>
@@ -3642,6 +3722,14 @@ address with a given MAC address.</p>
 <p><strong>Phase:</strong> misc | <strong>Source:</strong>
 <code>lazyaddons/lazy_adaptive.yaml</code></p>
 <p>LazyAdaptive policy inspector.</p>
+<h3 id="lazy_campaign"><code>lazy_campaign</code></h3>
+<p><strong>Phase:</strong> misc | <strong>Source:</strong>
+<code>cli/commands/campaign.py</code></p>
+<p>Index and query the campaign timeline spine.</p>
+<h3 id="lazy_cortex"><code>lazy_cortex</code></h3>
+<p><strong>Phase:</strong> misc | <strong>Source:</strong>
+<code>cli/commands/campaign.py</code></p>
+<p>Catalogue and fuse the campaign evidence into memory.</p>
 <h3 id="lazyautofire"><code>lazyautofire</code></h3>
 <p><strong>Phase:</strong> misc | <strong>Source:</strong>
 <code>cli/commands/exposure_autofire.py</code></p>
@@ -3684,6 +3772,11 @@ modules.</p>
 <code>lazyaddons/lazyownbt.yaml</code></p>
 <p>LAzyOwn BlueTeam Framework, Detecta y reacciona a ataques,
 haredenización, integridad, etc.</p>
+<h3 id="lazypack"><code>lazypack</code></h3>
+<p><strong>Phase:</strong> misc | <strong>Source:</strong>
+<code>cli/commands/prompt_packs.py</code></p>
+<p>Manage reversible prompt packs (AGENTS.md/CLAUDE.md memory
+blocks).</p>
 <h3 id="lazypassgen"><code>lazypassgen</code></h3>
 <p><strong>Phase:</strong> misc | <strong>Source:</strong>
 <code>cli/commands/lazy_passgen.py</code></p>
@@ -3948,6 +4041,11 @@ the current directory path to the clipboard.</p>
 <p><strong>Phase:</strong> misc | <strong>Source:</strong>
 <code>cli/commands/misc.py</code></p>
 <p>Recommend the next action via the unified recommendation engine.</p>
+<h3 id="refcorpus"><code>refcorpus</code></h3>
+<p><strong>Phase:</strong> misc | <strong>Source:</strong>
+<code>cli/commands/reference_corpus.py</code></p>
+<p>Ingest, calibrate and benchmark against the local reference
+corpus.</p>
 <h3 id="register"><code>register</code></h3>
 <p><strong>Phase:</strong> misc | <strong>Source:</strong>
 <code>cli/commands/cli_auth.py</code></p>
@@ -4147,6 +4245,10 @@ Framework.</p>
 <p><strong>Phase:</strong> misc | <strong>Source:</strong>
 <code>cli/commands/verb_admin.py</code></p>
 <p>Manage the autonomous-loop verb catalog.</p>
+<h3 id="voidbox"><code>voidbox</code></h3>
+<p><strong>Phase:</strong> misc | <strong>Source:</strong>
+<code>cli/commands/voidbox_gym.py</code></p>
+<p>VoidBox gym control plane.</p>
 <h3 id="vulnbot"><code>vulnbot</code></h3>
 <p><strong>Phase:</strong> misc | <strong>Source:</strong>
 <code>lazyaddons/vulnbot.yaml</code></p>
@@ -4371,6 +4473,18 @@ sessions/loot/.</p>
 <code>cli/commands/mcp_bridge.py</code></p>
 <p>Alias of <code>sitrep</code> kept for MCP verb parity
 (lazyown_campaign_sitrep).</p>
+<h3 id="chisel_client"><code>chisel_client</code></h3>
+<p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
+<code>lazyaddons/chisel_client.yaml</code></p>
+<p>Headless chisel client, the non-interactive client surface of the
+<code>chisel</code> command. Connects to a chisel server and exposes a
+SOCKS proxy. Operator flow: ass</p>
+<h3 id="chisel_headless"><code>chisel_headless</code></h3>
+<p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
+<code>lazyaddons/chisel_headless.yaml</code></p>
+<p>Headless chisel server, the non-interactive server surface of the
+<code>chisel</code> command. Starts a SOCKS5 chisel server without
+prompting. Operator flow: assign lp</p>
 <h3 id="cicd_build_secrets"><code>cicd_build_secrets</code></h3>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
 <code>lazyaddons/cicd_build_secrets.yaml</code></p>
@@ -4567,7 +4681,7 @@ strategies.</p>
 <p>Generate an evasive payload with automatic AV/EDR bypass.</p>
 <h3 id="event_log"><code>event_log</code></h3>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
-<code>lazyown.py</code></p>
+<code>cli/commands/session_ops.py</code></p>
 <p>Show recent EventBus events. Usage: event_log [N] [category]</p>
 <h3 id="facts_show"><code>facts_show</code></h3>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
@@ -4820,9 +4934,9 @@ Inject high-priority intent. Usage: lazy_intent
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
 <code>cli/commands/lazyops.py</code></p>
 <p>LLM chain: list|add <name> [model] [–priority N]|priority <name>
-<N>|remove <name>|usage|health|context [N]|record [on|off]|raw [–limit
-N]|conformance [–role R]|bind &lt;member…&gt; –task T|chain –task
-T|failover –task T. Usage: lazy_llm …</p>
+<N>|remove <name>|usage|health|reset [name]|context [N]|record
+[on|off]|raw [–limit N]|conformance [–role R]|bind &lt;member…&gt; –task
+T|chain –task T|failover –task T. Usage: lazy_llm …</p>
 <h3 id="lazy_loop"><code>lazy_loop</code></h3>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
 <code>cli/commands/lazyops.py</code></p>
@@ -4984,8 +5098,10 @@ lazy_traffic … [–task T] [–limit N]</p>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
 <code>cli/commands/lazyops.py</code></p>
 <p>Scheduler triggers: list|add <kind> [every_sec]|remove <id>|on
-<id>|off <id>|seed|policy|addons|sync. Usage: lazy_trigger … [–task
-T]</p>
+<id>|off <id>|seed|policy|addons|sync. Usage: lazy_trigger add <kind>
+[every_sec] [–agent ROLE] [–message TEXT] [–tools a,b] [–action
+fact|hint|intent] [–task T]; list|remove|on|off|seed|policy|addons|sync
+[–task T]</p>
 <h3 id="lazy_verb"><code>lazy_verb</code></h3>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
 <code>cli/commands/lazyops.py</code></p>
@@ -5002,6 +5118,18 @@ T]</p>
 <code>cli/commands/lazyops.py</code></p>
 <p>Confined workspace files: list [path]|read <path>|write <path>
 <text>|mkdir <path>|rm <path>|path. Usage: lazy_workspace …</p>
+<h3 id="ligolo_agent_headless"><code>ligolo_agent_headless</code></h3>
+<p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
+<code>lazyaddons/ligolo_agent_headless.yaml</code></p>
+<p>Headless Ligolo-ng agent, the non-interactive agent surface of the
+<code>ligolo</code> command. Connects the agent back to the operator
+proxy. Operator flow: assign lho</p>
+<h3 id="ligolo_proxy_headless"><code>ligolo_proxy_headless</code></h3>
+<p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
+<code>lazyaddons/ligolo_proxy_headless.yaml</code></p>
+<p>Headless Ligolo-ng proxy, the non-interactive proxy surface of the
+<code>ligolo</code> command. Starts the proxy with a self-signed
+certificate. Operator flow: ligolo_p</p>
 <h3 id="linux_advanced_payload"><code>linux_advanced_payload</code></h3>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
 <code>cli/commands/payload_arsenal.py</code></p>
@@ -5055,6 +5183,18 @@ available protocols</p>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
 <code>cli/commands/evasive_payload.py</code></p>
 <p>Apply polymorphic mutation to shellcode for signature evasion.</p>
+<h3 id="nc_connect"><code>nc_connect</code></h3>
+<p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
+<code>lazyaddons/nc_connect.yaml</code></p>
+<p>Headless netcat client, the non-interactive connect surface of the
+<code>nc</code> command. Where <code>nc</code> prompts for
+listen/connect mode, this addon always connects so it ru</p>
+<h3 id="nc_headless"><code>nc_headless</code></h3>
+<p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
+<code>lazyaddons/nc_headless.yaml</code></p>
+<p>Headless netcat listener, the non-interactive listen surface of the
+<code>nc</code> command. Where <code>nc</code> prompts for
+listen/connect mode, this addon always listens so it ru</p>
 <h3 id="network_opsec"><code>network_opsec</code></h3>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
 <code>cli/commands/opsec_cleanup.py</code></p>
@@ -5202,7 +5342,7 @@ stubs.</p>
 <p>Generate a new AES key and re-encrypt all sealed credentials.</p>
 <h3 id="route"><code>route</code></h3>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
-<code>lazyown.py</code></p>
+<code>cli/commands/session_ops.py</code></p>
 <p>Route a natural-language prompt to a LazyOwn tool. Usage: route
 <prompt></p>
 <h3 id="saas_enum"><code>saas_enum</code></h3>
@@ -5252,13 +5392,19 @@ surface.</p>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
 <code>cli/commands/socks_proxy.py</code></p>
 <p>List active SOCKS proxy sessions.</p>
+<h3 id="ssh_headless"><code>ssh_headless</code></h3>
+<p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
+<code>lazyaddons/ssh_headless.yaml</code></p>
+<p>Headless SSH client, the non-interactive surface of the
+<code>ssh</code> command. Where <code>ssh</code> prompts for the
+username and port, this addon reads them from parameters (or</p>
 <h3 id="staged_delivery"><code>staged_delivery</code></h3>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
 <code>cli/commands/payload_arsenal.py</code></p>
 <p>Generate staged delivery artifacts (HTA, VBA, LNK, ISO, VHD).</p>
 <h3 id="state_snapshot"><code>state_snapshot</code></h3>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
-<code>lazyown.py</code></p>
+<code>cli/commands/session_ops.py</code></p>
 <p>Show unified StateManager snapshot (DB + JSON caches).</p>
 <h3 id="status_bar"><code>status_bar</code></h3>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
@@ -5307,6 +5453,12 @@ analysis.</p>
 <code>cli/commands/anti_forensics.py</code></p>
 <p>Scrub file timestamps and shell history on the target.</p>
 <h2 id="ai">Ai</h2>
+<h3 id="agent_honeypot"><code>agent_honeypot</code></h3>
+<p><strong>Phase:</strong> ai | <strong>Source:</strong>
+<code>lazyaddons/agent_honeypot.yaml</code></p>
+<p>Deception lab for autonomous agents: seven fake targets (leaked
+backups, shadowed bytecode, vendor advisories, ops repositories, a
+billing SDK) that catch an ag</p>
 <h3 id="artex"><code>artex</code></h3>
 <p><strong>Phase:</strong> ai | <strong>Source:</strong>
 <code>lazyaddons/artex.yaml</code></p>
@@ -5378,11 +5530,6 @@ lazy_llamacpp_setup (builds llam</p>
 <p>Metasploitable2 smoke lab for the Lazy autonomous loop. First time:
 lazy_msf_lab setup (unzips the operator-provided
 metasploitable-linux-2.0.0.zip into externa</p>
-<h3 id="lazyagentai"><code>lazyagentAi</code></h3>
-<p><strong>Phase:</strong> ai | <strong>Source:</strong>
-<code>lazyaddons/lazyagentAi.yaml</code></p>
-<p>Ejecuta el script lazyagentAi.py que se encuentra en la carpeta
-modules.</p>
 <h3 id="lazygraph"><code>lazygraph</code></h3>
 <p><strong>Phase:</strong> ai | <strong>Source:</strong>
 <code>lazyaddons/lazygraph.yaml</code></p>
@@ -5406,6 +5553,12 @@ copy .env.example t</p>
 <code>lazyaddons/pretender.yaml</code></p>
 <p>Your MitM sidekick for relaying attacks featuring DHCPv6 DNS takeover
 as well as mDNS, LLMNR and NetBIOS-NS spoofing.</p>
+<h3 id="prompt_injector"><code>prompt_injector</code></h3>
+<p><strong>Phase:</strong> ai | <strong>Source:</strong>
+<code>lazyaddons/prompt_injector.yaml</code></p>
+<p>Prompt-pack toolkit for AI coding clients (Codex, Claude, Cursor,
+OpenCode, WorkBuddy and friends). The LazyOwn-native port of the
+injection model lives in `laz</p>
 <h3 id="stratus_detonate"><code>stratus_detonate</code></h3>
 <p><strong>Phase:</strong> ai | <strong>Source:</strong>
 <code>lazyaddons/stratus_detonate.yaml</code></p>

@@ -27,7 +27,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from lazygui.config.c2_credentials import load_c2_credentials
+from lazygui.config.c2_endpoint import resolve_base_url, resolve_credentials
 from lazygui.config.constants import AppConstants
 from lazygui.config.paths import AppPaths
 from lazygui.config.settings import AppSettings
@@ -166,22 +166,20 @@ class ConnectDialog(QDialog):
     # --- Internals --------------------------------------------------------
 
     def _restore_last_choice(self) -> None:
-        """Pre-fill the form from persisted settings and auto-discovered credentials."""
+        """Pre-fill the form from persisted settings and the live C2 state."""
         last_id = self._settings.last_backend_id
         if last_id == self._constants.backend.teamserver_id:
             self._kind_combo.setCurrentIndex(_TEAMSERVER_PAGE_INDEX)
         else:
             self._kind_combo.setCurrentIndex(_LOCAL_PAGE_INDEX)
-        self._url_edit.setText(self._settings.last_teamserver_url)
-        self._username_edit.setText(self._settings.last_operator_name)
-        self._password_edit.setText(self._settings.last_teamserver_password)
-        if not self._settings.c2_credentials_loaded:
-            creds = load_c2_credentials(self._paths.project_root)
-            if creds.loaded:
-                self._username_edit.setText(creds.username)
-                self._password_edit.setText(creds.password)
-                self._kind_combo.setCurrentIndex(_TEAMSERVER_PAGE_INDEX)
-                self._url_edit.setText(self._settings.last_teamserver_url)
+        self._url_edit.setText(resolve_base_url(self._paths.project_root, self._settings.last_teamserver_url))
+        username, password, _source = resolve_credentials(
+            self._paths.project_root,
+            self._settings.last_operator_name,
+            self._settings.last_teamserver_password,
+        )
+        self._username_edit.setText(username)
+        self._password_edit.setText(password)
 
     def _on_kind_changed(self, index: int) -> None:
         """Switch the stacked widget to match the selected kind."""

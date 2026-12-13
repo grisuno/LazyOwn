@@ -78,6 +78,10 @@ class Backend(QObject):
     dashboard_updated = Signal(DashboardPayload)
     beacon_result = Signal(BeaconResult)
     campaign_changed = Signal(list)
+    campaign_overview_changed = Signal(object)
+    loop_tasks_changed = Signal(list)
+    loop_overview_changed = Signal(object)
+    timeline_changed = Signal(list)
 
     def __init__(self, descriptor: BackendDescriptor, parent: QObject | None = None) -> None:
         """Store the descriptor that uniquely identifies this backend."""
@@ -165,6 +169,39 @@ class Backend(QObject):
             An ordered list of record dicts (oldest first).
         """
         return []
+
+    def request_campaigns(self) -> None:
+        """Fetch the campaign explorer snapshot (optional, teamserver only)."""
+        return None
+
+    def request_loop_tasks(self) -> None:
+        """Fetch the autonomous loop task board (optional, teamserver only)."""
+        return None
+
+    def request_loop_overview(self) -> None:
+        """Fetch aggregate loop counters (optional, teamserver only)."""
+        return None
+
+    def control_loop_task(self, task_id: str, action: str) -> None:
+        """Pause, resume or stop one loop task (optional, teamserver only).
+
+        Args:
+            task_id: Loop task identifier.
+            action: ``pause``, ``resume`` or ``stop``.
+        """
+        return None
+
+    def request_timeline(self, limit: int = 100) -> None:
+        """Fetch recent campaign-spine events (optional, teamserver only).
+
+        Args:
+            limit: Maximum number of events to request.
+        """
+        return None
+
+    def web_base_url(self) -> str:
+        """Return the teamserver HTTP base URL, or an empty string when local."""
+        return ""
 
     def request_session_state(self) -> dict:
         """Request the current session state (creds, hashes, loot) as a dict."""

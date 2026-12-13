@@ -16,6 +16,7 @@ from PySide6.QtCore import QCoreApplication, Qt
 from PySide6.QtWidgets import QApplication, QDialog, QMessageBox
 
 from lazygui.config.c2_credentials import C2Credentials, load_c2_credentials
+from lazygui.config.c2_endpoint import resolve_base_url, resolve_credentials
 from lazygui.config.constants import AppConstants
 from lazygui.config.paths import AppPaths
 from lazygui.config.settings import AppSettings
@@ -71,17 +72,15 @@ class Application:
     # --- Credential discovery ---------------------------------------------
 
     def _discover_credentials(self) -> C2Credentials:
-        """Attempt to load auto-generated credentials from the project root.
+        """Load the live C2 credentials from the project root.
 
-        ``lazyc2.py`` writes ``.c2_credentials.txt`` at startup with strong
-        auto-generated credentials. When the file exists and the operator
-        has not already manually configured teamserver credentials, those
-        values are used for the initial connection.
+        ``lazyc2.py`` rewrites ``.c2_credentials.txt`` on every boot (and
+        rotates it when configured), so the file is always newer than any
+        persisted setting. It wins whenever it exists; settings are only a
+        fallback for a console started before the C2.
         """
         creds = load_c2_credentials(self._paths.project_root)
         if not creds.loaded:
-            return C2Credentials.empty()
-        if self._settings.c2_credentials_loaded:
             return C2Credentials.empty()
         _logger.info("Discovered C2 credentials for user %s", creds.username)
         return creds
@@ -137,7 +136,7 @@ class Application:
                 return self._backend_factory.create_local()
 
             credentials = TeamserverCredentials(
-                base_url=self._settings.last_teamserver_url,
+                base_url=self._resolve_teamserver_url(),
                 username=username,
                 password=password,
                 verify_tls=False,
@@ -147,22 +146,35 @@ class Application:
             _logger.warning("Falling back to local backend: %s", exc)
         return self._backend_factory.create_local()
 
+    def _resolve_teamserver_url(self) -> str:
+        """Return the saved C2 URL or the one ``payload.json`` configures.
+
+        A saved URL that no longer answers (stale host after a network
+        change) is replaced for this run by the address the local C2 binds.
+        """
+        saved = self._settings.last_teamserver_url
+        resolved = resolve_base_url(self._paths.project_root, saved)
+        if resolved != saved:
+            _logger.info("Saved C2 endpoint %s unreachable; using %s from payload.json", saved, resolved)
+        return resolved
+
     def _resolve_teamserver_credentials(self) -> tuple[str, str]:
         """Return ``(username, password)`` from the best available source.
 
         Priority:
-        1. Auto-discovered ``.c2_credentials.txt`` (fresh, not yet consumed)
+        1. Live ``.c2_credentials.txt`` (rotates with every C2 boot)
         2. Persisted settings (previously used credentials)
         3. Empty tuple (triggers local fallback)
         """
         if self._c2_credentials.loaded:
             self._sync_credentials_to_settings(self._c2_credentials)
             return (self._c2_credentials.username, self._c2_credentials.password)
-        stored_username = self._settings.last_operator_name
-        stored_password = self._settings.last_teamserver_password
-        if stored_username and stored_password:
-            return (stored_username, stored_password)
-        return ("", "")
+        username, password, _source = resolve_credentials(
+            self._paths.project_root,
+            self._settings.last_operator_name,
+            self._settings.last_teamserver_password,
+        )
+        return (username, password)
 
     def _build_backend_from_request(self, request: ConnectionRequest) -> Backend:
         """Instantiate a backend based on the dialog return value."""

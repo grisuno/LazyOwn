@@ -43,9 +43,9 @@
         <ul class="list-group">
             {% for cve in cves %}
                 <li class="list-group-item d-flex justify-content-between align-items-center">
-                    <a href="{{ url_for('cve', cve_id=cve.id) }}">{{ cve.title }}</a>
-                    <a class="badge bg-secondary" href="{{ url_for('cve', cve_id=cve.id) }}">View CVE</a>
-                    <a class="badge bg-secondary" href="{{ url_for('edit_cve', cve_id=cve.id) }}">Edit CVE</a>
+                    <a href="{{ url_for('operations.cve_detail', cve_id=cve.id) }}">{{ cve.title }}</a>
+                    <a class="badge bg-secondary" href="{{ url_for('operations.cve_detail', cve_id=cve.id) }}">View CVE</a>
+                    <a class="badge bg-secondary" href="{{ url_for('operations.edit_cve', cve_id=cve.id) }}">Edit CVE</a>
                     <span class="badge bg-secondary">{{ cve.operator }}</span>
                 </li>
             {% endfor %}

@@ -1,8 +1,9 @@
 """JSON-file storage helpers for the C2 web interface.
 
-Provides load/save helpers for tasks, CVEs, notes, events,
-notifications, banners, and dynamic routes. All files live under
-``sessions/`` and are managed with atomic write patterns.
+Single home for the session-file contract used by the monolith and the
+blueprints: tasks, CVEs, notes, events, notifications, banners and
+dynamic routes. Every write is atomic (temp file plus ``os.replace``)
+so a crashed request never leaves a half-written JSON document.
 """
 
 from __future__ import annotations
@@ -13,6 +14,7 @@ import os
 import stat
 
 SESSION_DIR = "sessions"
+EVENT_CONFIG_PATH = "event_config.json"
 
 
 def configure(sessions_dir: str = "sessions") -> None:
@@ -25,7 +27,67 @@ def configure(sessions_dir: str = "sessions") -> None:
     SESSION_DIR = sessions_dir
 
 
-# ── Tasks ──────────────────────────────────────────────────────────────────
+def _session_path(name: str) -> str:
+    """Return the absolute path of one session artefact.
+
+    Args:
+        name: Basename inside the session directory.
+
+    Returns:
+        Joined path.
+    """
+    return os.path.join(SESSION_DIR, name)
+
+
+def _atomic_write(path: str, text: str) -> None:
+    """Write ``text`` to ``path`` atomically.
+
+    Args:
+        path: Destination file.
+        text: Full document contents.
+
+    Raises:
+        OSError: When the directory or the file cannot be written.
+    """
+    directory = os.path.dirname(path)
+    if directory:
+        os.makedirs(directory, exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as handle:
+        handle.write(text)
+    os.replace(tmp, path)
+
+
+def _write_json(path: str, payload: object, mode: int | None = None) -> None:
+    """Serialize ``payload`` as indented JSON with an atomic write.
+
+    Args:
+        path: Destination file.
+        payload: JSON-serializable value.
+        mode: Optional permission bits applied after the write.
+    """
+    _atomic_write(path, json.dumps(payload, indent=4))
+    if mode is not None:
+        os.chmod(path, mode)
+
+
+def _read_json(path: str, default: object) -> object:
+    """Read one JSON document, creating it with ``default`` when missing.
+
+    Args:
+        path: Source file.
+        default: Value written when the file does not exist.
+
+    Returns:
+        The parsed document.
+
+    Raises:
+        json.JSONDecodeError: When the file exists but is not valid JSON.
+    """
+    if not os.path.exists(path):
+        _write_json(path, default)
+    with open(path, encoding="utf-8") as handle:
+        return json.load(handle)
 
 
 def load_tasks() -> list[dict]:
@@ -34,12 +96,7 @@ def load_tasks() -> list[dict]:
     Returns:
         A list of task dicts.
     """
-    path = os.path.join(SESSION_DIR, "tasks.json")
-    if not os.path.exists(path):
-        with open(path, "w") as f:
-            json.dump([], f)
-    with open(path) as f:
-        return json.load(f)
+    return _read_json(_session_path("tasks.json"), [])
 
 
 def save_tasks(tasks: list[dict]) -> None:
@@ -48,12 +105,7 @@ def save_tasks(tasks: list[dict]) -> None:
     Args:
         tasks: List of task dicts.
     """
-    path = os.path.join(SESSION_DIR, "tasks.json")
-    with open(path, "w") as f:
-        json.dump(tasks, f, indent=4)
-
-
-# ── CVEs ───────────────────────────────────────────────────────────────────
+    _write_json(_session_path("tasks.json"), tasks)
 
 
 def load_cves() -> list[dict]:
@@ -62,12 +114,7 @@ def load_cves() -> list[dict]:
     Returns:
         A list of CVE dicts.
     """
-    path = os.path.join(SESSION_DIR, "cves.json")
-    if not os.path.exists(path):
-        with open(path, "w") as f:
-            json.dump([], f)
-    with open(path) as f:
-        return json.load(f)
+    return _read_json(_session_path("cves.json"), [])
 
 
 def save_cves(cves: list[dict]) -> None:
@@ -76,12 +123,7 @@ def save_cves(cves: list[dict]) -> None:
     Args:
         cves: List of CVE dicts.
     """
-    path = os.path.join(SESSION_DIR, "cves.json")
-    with open(path, "w") as f:
-        json.dump(cves, f, indent=4)
-
-
-# ── Notes ──────────────────────────────────────────────────────────────────
+    _write_json(_session_path("cves.json"), cves)
 
 
 def load_note() -> dict:
@@ -90,12 +132,11 @@ def load_note() -> dict:
     Returns:
         A dict with a single ``content`` key.
     """
-    path = os.path.join(SESSION_DIR, "notes.txt")
+    path = _session_path("notes.txt")
     if not os.path.exists(path):
-        with open(path, "w") as f:
-            f.write(json.dumps({"content": ""}))
-    with open(path) as f:
-        raw = f.read().strip()
+        _atomic_write(path, json.dumps({"content": ""}))
+    with open(path, encoding="utf-8") as handle:
+        raw = handle.read().strip()
     if not raw:
         return {"content": ""}
     try:
@@ -110,12 +151,7 @@ def save_note(content: str) -> None:
     Args:
         content: Note body string.
     """
-    path = os.path.join(SESSION_DIR, "notes.txt")
-    with open(path, "w") as f:
-        f.write(json.dumps({"content": content}))
-
-
-# ── Events ─────────────────────────────────────────────────────────────────
+    _atomic_write(_session_path("notes.txt"), json.dumps({"content": content}))
 
 
 def load_event_config() -> dict:
@@ -125,30 +161,50 @@ def load_event_config() -> dict:
         A dict with an ``events`` list, or an empty config.
     """
     try:
-        with open("event_config.json") as f:
-            return json.load(f)
+        with open(EVENT_CONFIG_PATH, encoding="utf-8") as handle:
+            return json.load(handle)
     except FileNotFoundError:
         return {"events": []}
 
 
-# ── Notifications ──────────────────────────────────────────────────────────
+def save_event_config(config: dict) -> None:
+    """Persist event configuration to ``event_config.json``.
+
+    Args:
+        config: Event configuration dict, usually with an ``events`` list.
+    """
+    _write_json(EVENT_CONFIG_PATH, config)
 
 
 def load_notifications() -> list[dict]:
     """Load notifications from ``sessions/notifications.json``.
 
+    A corrupted store is reset to a single explanatory entry instead of
+    breaking every caller, matching the legacy monolith behaviour.
+
     Returns:
         A list of notification dicts.
     """
-    path = os.path.join(SESSION_DIR, "notifications.json")
+    path = _session_path("notifications.json")
     if not os.path.exists(path):
-        with open(path, "w") as f:
-            json.dump([], f)
-    with open(path) as f:
-        return json.load(f)
+        _write_json(path, [])
+    try:
+        with open(path, encoding="utf-8") as handle:
+            notifications = json.load(handle)
+    except (OSError, json.JSONDecodeError):
+        notifications = [{"html": "Notification store reset due to corruption"}]
+    if not isinstance(notifications, list):
+        notifications = [{"html": "Notification store reset - expected list"}]
+    return notifications
 
 
-# ── Banners ────────────────────────────────────────────────────────────────
+def save_notifications(notifications: list[dict]) -> None:
+    """Persist notifications to ``sessions/notifications.json``.
+
+    Args:
+        notifications: List of notification dicts.
+    """
+    _write_json(_session_path("notifications.json"), notifications)
 
 
 def load_banners() -> list | None:
@@ -157,10 +213,10 @@ def load_banners() -> list | None:
     Returns:
         A list of banner dicts, or ``None`` when the file is absent.
     """
-    path = os.path.join(SESSION_DIR, "banners.json")
+    path = _session_path("banners.json")
     try:
-        with open(path) as f:
-            config_banner = json.load(f)
+        with open(path, encoding="utf-8") as handle:
+            config_banner = json.load(handle)
     except FileNotFoundError:
         return None
     except json.JSONDecodeError:
@@ -173,37 +229,55 @@ def load_banners() -> list | None:
     return None
 
 
-# ── Routes (dynamic template routes) ───────────────────────────────────────
-
-
 def load_routes() -> dict:
     """Load dynamic routes from ``sessions/routes_to_templates.json``.
 
     Returns:
         A dict mapping route paths to template names.
     """
-    path = os.path.join(SESSION_DIR, "routes_to_templates.json")
+    path = _session_path("routes_to_templates.json")
     try:
-        with open(path) as f:
-            return json.load(f)
-    except (FileNotFoundError, json.JSONDecodeError) as e:
-        logging.error("Failed to load routes: %s", e)
+        with open(path, encoding="utf-8") as handle:
+            return json.load(handle)
+    except (FileNotFoundError, json.JSONDecodeError) as exc:
+        logging.error("Failed to load routes: %s", exc)
         return {}
 
 
 def save_routes(routes: dict) -> None:
-    """Persist dynamic routes with atomic write and safe permissions.
+    """Persist dynamic routes atomically with owner-only permissions.
 
     Args:
         routes: Dict mapping route paths to template names.
+
+    Raises:
+        OSError: When the routes file cannot be written, so callers never
+            report success for an unpersisted route.
     """
-    path = os.path.join(SESSION_DIR, "routes_to_templates.json")
-    tmp = path + ".tmp"
     try:
-        os.makedirs(SESSION_DIR, exist_ok=True)
-        with open(tmp, "w") as f:
-            json.dump(routes, f, indent=2)
-        os.rename(tmp, path)
-        os.chmod(path, stat.S_IRUSR | stat.S_IWUSR)
-    except Exception as e:
-        logging.error("Failed to save routes: %s", e)
+        _write_json(
+            _session_path("routes_to_templates.json"),
+            routes,
+            mode=stat.S_IRUSR | stat.S_IWUSR,
+        )
+    except OSError as exc:
+        logging.error("Failed to save routes: %s", exc)
+        raise
+
+
+__all__ = [
+    "configure",
+    "load_banners",
+    "load_cves",
+    "load_event_config",
+    "load_note",
+    "load_notifications",
+    "load_routes",
+    "load_tasks",
+    "save_cves",
+    "save_event_config",
+    "save_note",
+    "save_notifications",
+    "save_routes",
+    "save_tasks",
+]

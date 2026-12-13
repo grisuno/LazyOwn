@@ -172,6 +172,7 @@ class GraphNodeItem(QGraphicsEllipseItem):
         self.setAcceptHoverEvents(True)
         self.setCursor(Qt.CursorShape.OpenHandCursor)
         self._label_item: QGraphicsTextItem | None = None
+        self._edges: list[GraphEdgeItem] = []
         if label_visible:
             self._create_label()
 
@@ -259,6 +260,9 @@ class GraphNodeItem(QGraphicsEllipseItem):
             return
         if event.button() == Qt.MouseButton.LeftButton:
             self.setCursor(Qt.CursorShape.ClosedHandCursor)
+            pause = getattr(self.scene(), "pause_physics", None)
+            if pause is not None:
+                pause()
         super().mousePressEvent(event)
 
     def mouseReleaseEvent(self, event: Any) -> None:
@@ -282,9 +286,21 @@ class GraphNodeItem(QGraphicsEllipseItem):
         super().hoverLeaveEvent(event)
 
     def itemChange(self, change: Any, value: Any) -> Any:
+        if change == QGraphicsItem.GraphicsItemChange.ItemPositionHasChanged:
+            for edge in self._edges:
+                edge.update_position()
         if change == QGraphicsItem.GraphicsItemChange.ItemSelectedChange and self._label_item:
             self._label_item.setVisible(True)
         return super().itemChange(change, value)
+
+    def attach_edge(self, edge: GraphEdgeItem) -> None:
+        """Register ``edge`` so it follows this node when dragged.
+
+        Args:
+            edge: Edge item whose endpoint is this node.
+        """
+        if edge not in self._edges:
+            self._edges.append(edge)
 
 
 class GraphEdgeItem(QGraphicsLineItem):
@@ -352,7 +368,14 @@ class GraphScene(QGraphicsScene):
         self._iteration: int = 0
 
     def set_topology(self, topology: Topology) -> None:
-        """Replace the current graph with a new topology using force layout."""
+        """Merge a new topology, preserving the operator's node positions.
+
+        Existing nodes keep their current position (including manual drags);
+        only nodes that appear for the first time are laid out, next to a
+        neighbour when they have one. The force layout runs only on the
+        very first render.
+        """
+        previous_positions = {nid: item.pos() for nid, item in self._node_items.items()}
         self.clear()
         self._node_items.clear()
         self._edge_items.clear()
@@ -364,12 +387,48 @@ class GraphScene(QGraphicsScene):
         for node in topology.nodes:
             self._add_node(node)
 
+        for node_id, position in previous_positions.items():
+            item = self._node_items.get(node_id)
+            if item is not None:
+                item.setPos(position)
+
         for edge in topology.edges:
             self._add_edge(edge)
 
-        self._apply_force_layout()
-        self._physics_active = True
-        self._iteration = 0
+        if not previous_positions:
+            self._apply_force_layout()
+            self._physics_active = True
+            self._iteration = 0
+        else:
+            self._place_new_nodes(previous_positions)
+
+    def _place_new_nodes(self, previous_positions: dict[str, Any]) -> None:
+        """Place nodes that did not exist in the previous topology.
+
+        Args:
+            previous_positions: Map of node id to position before the rebuild.
+        """
+        fresh = [nid for nid in self._node_items if nid not in previous_positions]
+        if not fresh:
+            return
+        neighbour_of: dict[str, str] = {}
+        for edge_item in self._edge_items:
+            data = edge_item.edge_data
+            neighbour_of.setdefault(data.source_id, data.target_id)
+            neighbour_of.setdefault(data.target_id, data.source_id)
+        center_x = self.sceneRect().width() / 2 if self.sceneRect().width() > 0 else _LAYOUT_CENTER_X
+        center_y = self.sceneRect().height() / 2 if self.sceneRect().height() > 0 else _LAYOUT_CENTER_Y
+        offset = 0.0
+        for node_id in fresh:
+            anchor = self._node_items.get(neighbour_of.get(node_id, ""))
+            angle = offset
+            offset += math.pi / 4
+            dx = _LAYOUT_SPREAD * 0.4 * math.cos(angle)
+            dy = _LAYOUT_SPREAD * 0.4 * math.sin(angle)
+            if anchor is not None:
+                self._node_items[node_id].setPos(anchor.pos().x() + dx, anchor.pos().y() + dy)
+            else:
+                self._node_items[node_id].setPos(center_x + dx, center_y + dy)
 
     def _add_node(self, node: GraphNode) -> None:
         color = _resolve_node_color(node)
@@ -403,6 +462,12 @@ class GraphScene(QGraphicsScene):
         edge_item = GraphEdgeItem(edge, source, target)
         self.addItem(edge_item)
         self._edge_items.append(edge_item)
+        source.attach_edge(edge_item)
+        target.attach_edge(edge_item)
+
+    def pause_physics(self) -> None:
+        """Freeze the force layout so a manual drag is not fought or reset."""
+        self._physics_active = False
 
     def _apply_force_layout(self) -> None:
         ids = list(self._node_items.keys())
@@ -527,6 +592,7 @@ class GraphView(QGraphicsView):
         self.setBackgroundBrush(QBrush(self._bg_color))
         self.setMinimumSize(400, 300)
         self._physics_timer: Any = None
+        self._has_fitted: bool = False
         self._install_physics_timer()
         self._install_empty_state()
 
@@ -571,14 +637,18 @@ class GraphView(QGraphicsView):
     def set_topology(self, topology: Topology) -> None:
         """Render a new graph topology."""
         self._scene.set_topology(topology)
-        if topology.nodes or topology.edges:
+        has_content = bool(topology.nodes or topology.edges)
+        if has_content and not self._has_fitted:
             self.fitInView(
                 self._scene.sceneRect().adjusted(
                     -_EMPTY_FIT_MARGIN, -_EMPTY_FIT_MARGIN, _EMPTY_FIT_MARGIN, _EMPTY_FIT_MARGIN
                 ),
                 Qt.AspectRatioMode.KeepAspectRatio,
             )
-        self._empty_label.setVisible(not (topology.nodes or topology.edges))
+            self._has_fitted = True
+        if not has_content:
+            self._has_fitted = False
+        self._empty_label.setVisible(not has_content)
         self._center_empty_label()
 
     def _install_physics_timer(self) -> None:

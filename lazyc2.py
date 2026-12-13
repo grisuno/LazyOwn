@@ -29,17 +29,12 @@ from typing import Any
 from urllib.parse import urlparse
 
 import markdown
-import requests
-import validators
 import yaml
 from cryptography.hazmat.backends import default_backend
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
-from dnslib import CAA, CNAME, MX, NS, QTYPE, RR, SOA, SSHFP, TLSA, TXT, A
-from dnslib.server import BaseResolver, DNSServer
 from flask import (
     Flask,
     Response,
-    abort,
     flash,
     g,
     jsonify,
@@ -48,7 +43,6 @@ from flask import (
     render_template,
     render_template_string,
     request,
-    send_file,
     send_from_directory,
     session,
     url_for,
@@ -59,7 +53,6 @@ from flask_login import LoginManager, UserMixin, current_user, login_required, l
 from flask_socketio import SocketIO, disconnect, emit
 from watchdog.events import FileSystemEventHandler
 from watchdog.observers import Observer
-from werkzeug.exceptions import HTTPException
 from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.utils import secure_filename
 
@@ -83,13 +76,25 @@ from core.hardening import (
 from core.hardening import (
     store_secret_owner_only as _store_secret_owner_only,
 )
+from lazyc2.dns_server import (
+    DNS_COMMAND_ALLOWLIST as _DNS_COMMAND_ALLOWLIST,
+)
+from lazyc2.dns_server import (
+    DNS_PORT as _C2_DNS_PORT,
+)
+from lazyc2.dns_server import (
+    start_dns_server as _start_dns_server,
+)
+from lazyc2.dns_server import (
+    tcp_bridge as _tcp_bridge,
+)
 from lazyc2.phishing.campaigns import init_campaigns_bp, phishing_bp
 from lazyc2.phishing.paths import (
     DB_PATH,
     TEMPLATES_DIR,
     ensure_storage,
 )
-from lazyc2.phishing.short_urls_store import load_short_urls, save_short_urls
+from lazyc2.phishing.short_urls_store import load_short_urls
 from lazyc2.security.auth import (
     authenticate,
     check_auth,
@@ -124,13 +129,13 @@ from lazyc2.security.services import (
 )
 from lazyc2.security.trusted_proxy import TrustedProxyResolver
 from lazyc2.security.validators import (
-    resolve_contained_file_path as _resolve_contained_file_path,
-)
-from lazyc2.security.validators import (
     validate_file_path_within_base as _validate_file_path_within_base,
 )
 from lazyc2.security.validators import (
     validate_password_length as _validate_password_length,
+)
+from lazyc2.security.validators import (
+    validate_request_data as _validate_request_data,
 )
 from lazyc2.security.validators import (
     validate_route_path as _validate_route_path,
@@ -144,21 +149,7 @@ from modules.bloodhound_ingest import process_bloodhound_zip as _process_bloodho
 from modules.c2_credentials import scrub_lab_credentials as _scrub_lab_credentials
 from modules.colors import retModel
 from modules.listener_manager import ListenerManager
-from modules.live_surface import build_live_graph
-from modules.llm_adapter import (
-    process_prompt,
-    process_prompt_adversary,
-    process_prompt_general,
-    process_prompt_local,
-    process_prompt_local_yaml,
-    process_prompt_localreport,
-    process_prompt_redop,
-    process_prompt_script,
-    process_prompt_search,
-    process_prompt_task,
-    process_prompt_vuln,
-    safe_groq_client,
-)
+from modules.llm_adapter import safe_groq_client
 from modules.logging_config import configure as _configure_logging
 from modules.metrics import REGISTRY
 from modules.port_reclaim import port_is_bindable as _port_is_bindable
@@ -166,7 +157,6 @@ from modules.port_reclaim import reclaim_stale_file_server as _reclaim_stale_fil
 from modules.security_sanitizers import (
     BindAddressResolver,
     OutputSanitizer,
-    SessionPathResolver,
     build_default_config,
     sanitize_client_id,
 )
@@ -222,14 +212,16 @@ _security_config = build_default_config(_payload_snapshot)
 _output_sanitizer = OutputSanitizer(_security_config)
 
 
+from lazyc2.extensions import storage as _c2_storage  # noqa: E402
 from lazyc2.extensions.text_utils import clean_json  # noqa: E402,F401 (shared helper)
 from lazyc2.extensions.users import get_karma_name, is_insecure_credential  # noqa: E402,F401
-from lazyc2.models import User  # noqa: E402,F401 (shared model)
 from lazyc2.extensions.yaml_loader import (  # noqa: E402,F401 (shared helper)
     SAFE_YAML_NAME_RE as _SAFE_YAML_NAME_RE,
 )
 from lazyc2.extensions.yaml_loader import load_yaml_safely  # noqa: E402,F401
 from lazyc2.extensions.yaml_loader import resolve_within as _resolve_within  # noqa: E402,F401
+from lazyc2.models import User  # noqa: E402,F401 (shared model)
+
 
 def _env_tag() -> str:
     """Return the runtime environment tag from ``payload.json``.
@@ -241,8 +233,6 @@ def _env_tag() -> str:
     """
     raw = getattr(config, "env", "DEV")
     return str(raw or "DEV").upper()
-
-
 
 
 _cors_policy = CorsPolicy(
@@ -300,7 +290,6 @@ def _listen_address():
 
 
 _BIND_PROBE_TIMEOUT_SECONDS = 0.5
-_C2_DNS_PORT = 53
 _LOOPBACK_ADDRESS = "127.0.0.1"
 _UNSPECIFIED_ADDRESS = "0.0.0.0"
 
@@ -510,27 +499,13 @@ def ensure_sessions_dir():
 
 
 def load_routes():
-    """Load dynamic routes from JSON file."""
-    try:
-        with open("sessions/routes_to_templates.json", "r") as f:
-            return json.load(f)
-    except (FileNotFoundError, json.JSONDecodeError) as e:
-        logger.error(f"Failed to load routes: {e}")
-        return {}
+    """Load dynamic routes from the shared C2 storage contract."""
+    return _c2_storage.load_routes()
 
 
 def save_routes(routes):
-    """Save dynamic routes to JSON file with safe permissions."""
-    try:
-        ensure_sessions_dir()
-        temp_file = "sessions/routes_to_templates.json.tmp"
-        with open(temp_file, "w") as f:
-            json.dump(routes, f, indent=2)
-        os.rename(temp_file, "sessions/routes_to_templates.json")
-        os.chmod("sessions/routes_to_templates.json", stat.S_IRUSR | stat.S_IWUSR)  # 600: Owner read/write only
-    except Exception as e:
-        logger.error(f"Failed to save routes: {e}")
-        raise
+    """Persist dynamic routes through the shared C2 storage contract."""
+    return _c2_storage.save_routes(routes)
 
 
 def validate_route_path(route_path):
@@ -645,14 +620,6 @@ def clean_expired_tokens():
     conn.close()
 
 
-
-
-
-
-
-
-
-
 class Handler(FileSystemEventHandler):
     @staticmethod
     def on_any_event(event):
@@ -678,8 +645,6 @@ class Handler(FileSystemEventHandler):
         except Exception:
             if config.enable_c2_debug:
                 logger.info("Error watchdog")
-
-
 
 
 def fromjson(value):
@@ -726,23 +691,8 @@ def run_shell():
 
 
 def load_banners():
-    """Loads the banners from the JSON file."""
-    try:
-        with open("sessions/banners.json", "r") as file:
-            config_banner = json.load(file)
-    except FileNotFoundError:
-        if config.enable_c2_debug:
-            logger.info("Error: File banners.json not found")
-        return
-    except json.JSONDecodeError:
-        if config.enable_c2_debug:
-            logger.info("Error: Invalid JSON in banners.json")
-        return
-    if isinstance(config_banner, dict) and "banners" in config_banner:
-        return config_banner.get("banners", [])
-    if isinstance(config_banner, list):
-        return config_banner
-    return config_banner
+    """Load banners from the shared C2 storage contract."""
+    return _c2_storage.load_banners()
 
 
 def load_mitre_data():
@@ -752,29 +702,13 @@ def load_mitre_data():
 
 
 def load_event_config():
-    try:
-        with open("event_config.json", "r") as f:
-            return json.load(f)
-    except FileNotFoundError:
-        return {"events": []}
+    """Load the event configuration from the shared C2 storage contract."""
+    return _c2_storage.load_event_config()
 
 
 def load_notifications():
-    JSON_FILE_PATH = "sessions/notifications.json"
-    if not os.path.exists(JSON_FILE_PATH):
-        os.makedirs(os.path.dirname(JSON_FILE_PATH), exist_ok=True)
-        tmp = JSON_FILE_PATH + ".tmp"
-        with open(tmp, "w") as f:
-            json.dump([], f)
-        os.replace(tmp, JSON_FILE_PATH)
-    try:
-        with open(JSON_FILE_PATH, "r") as f:
-            notifications = json.load(f)
-    except (OSError, json.JSONDecodeError):
-        notifications = [{"html": "Notification store reset due to corruption"}]
-    if not isinstance(notifications, list):
-        notifications = [{"html": "Notification store reset — expected list"}]
-    return notifications
+    """Load notifications from the shared C2 storage contract."""
+    return _c2_storage.load_notifications()
 
 
 def implants_check():
@@ -820,30 +754,20 @@ def start_watching():
 
 
 def load_tasks():
-    if not os.path.exists("sessions/tasks.json"):
-        with open("sessions/tasks.json", "w") as file:
-            json.dump([], file)
-    with open("sessions/tasks.json", "r") as file:
-        return json.load(file)
+    """Load tasks from the shared C2 storage contract."""
+    return _c2_storage.load_tasks()
 
 
-def create_cves():
-    if not os.path.exists("sessions/cves.json"):
-        with open("sessions/cves.json", "w") as json_file:
-            return json.dump({}, json_file)
 
 
 def load_cves():
-    if not os.path.exists("sessions/cves.json"):
-        with open("sessions/cves.json", "w") as file:
-            json.dump([], file)
-    with open("sessions/cves.json", "r") as file:
-        return json.load(file)
+    """Load CVEs from the shared C2 storage contract."""
+    return _c2_storage.load_cves()
 
 
 def save_cves(cves):
-    with open("sessions/cves.json", "w") as file:
-        json.dump(cves, file, indent=4)
+    """Persist CVEs through the shared C2 storage contract."""
+    return _c2_storage.save_cves(cves)
 
 
 def create_report():
@@ -853,26 +777,13 @@ def create_report():
 
 
 def save_tasks(tasks):
-    with open("sessions/tasks.json", "w") as file:
-        json.dump(tasks, file, indent=4)
+    """Persist tasks through the shared C2 storage contract."""
+    return _c2_storage.save_tasks(tasks)
 
 
 def load_note():
-    file_path = "sessions/notes.txt"
-    if not os.path.exists(file_path):
-        with open(file_path, "w") as file:
-            file.write(json.dumps({"content": ""}))
-
-    with open(file_path, "r") as file:
-        notes = file.read().strip()
-
-    if not notes:
-        return {"content": ""}
-
-    try:
-        return json.loads(notes)
-    except json.JSONDecodeError:
-        return {"content": ""}
+    """Load the operator note from the shared C2 storage contract."""
+    return _c2_storage.load_note()
 
 
 def aumentar_elo(user_id, cantidad):
@@ -906,9 +817,8 @@ def aumentar_elo(user_id, cantidad):
 
 
 def save_note(content):
-    file_path = "sessions/notes.txt"
-    with open(file_path, "w") as file:
-        file.write(json.dumps({"content": content}))
+    """Persist the operator note through the shared C2 storage contract."""
+    return _c2_storage.save_note(content)
 
 
 def escape_js(s):
@@ -1175,7 +1085,6 @@ def escape_js_string(value):
     return value
 
 
-from core.parsers import strip_ansi  # noqa: E402
 
 
 def _csrf_enabled() -> bool:
@@ -1214,280 +1123,10 @@ def _basic_authenticated() -> bool:
 csrf_protect = _make_csrf_protect(_csrf_policy, _csrf_enabled, _basic_authenticated)
 
 
-def aicmd_deepseek(cmd):
-    if cmd == "ping":
-        ping = shell.one_cmd("ping")
-        ping = strip_ansi(ping)
-        return ping
-
-    cmd_string = cmd
-    commands = [
-        {
-            "ping": {
-                "content_system": "You are a bot and the mission is identify if the target is alive and the os or if is offline. give me the result of the command",
-                "content_user": "the host is alive and what os is?",
-                "func_desc": "Evaluate if the host is a live or not and the host os",
-                "command_desc": "The command to evaluate the target",
-            }
-        },
-        {
-            "gospider ssl": {
-                "content_system": "You are a bot and the mission is to analyze the result of the gospider tool and provide info helpfull to the user, the test is on my machine private and i only have access",
-                "content_user": "what routes is interesting in redteam context",
-                "func_desc": "send a spider to web scrap a host or url",
-                "command_desc": "The command to webscaping with gospider to the target",
-            }
-        },
-    ]
-    command_info = None
-    for command in commands:
-        if cmd_string in command:
-            command_info = command[cmd_string]
-            break
-
-    if not command_info:
-        return "Command not found"
-
-    if client is None:
-        return "AI features disabled: set 'api_key' in payload.json to enable Groq-backed commands"
-
-    messages = [
-        {"role": "system", "content": command_info["content_system"]},
-        {
-            "role": "user",
-            "content": command_info["content_user"],
-        },
-    ]
-
-    [
-        {
-            "type": "function",
-            "function": {
-                "name": "shell.one_cmd",
-                "description": command_info["func_desc"],
-                "parameters": {
-                    "type": "object",
-                    "properties": {
-                        "command": {
-                            "type": "string",
-                            "description": command_info["command_desc"],
-                        }
-                    },
-                    "required": ["command"],
-                },
-            },
-        }
-    ]
-
-    logging.info("Sending request to DeepSeek")
-    response = requests.post(
-        "http://localhost:11434/api/generate",
-        json={"model": "deepseek-r1:1.5b", "prompt": json.dumps(messages), "stream": False},
-        timeout=30,
-    )
-
-    if response.status_code == 200:
-        response_message = response.json().get("response", "")
-        tool_calls = json.loads(response_message).get("tool_calls", [])
-
-        if tool_calls:
-            available_functions = {
-                "shell.one_cmd": shell.one_cmd,
-            }
-
-            messages.append({"role": "assistant", "content": response_message})
-
-            for tool_call in tool_calls:
-                function_name = tool_call["function"]["name"]
-                function_to_call = available_functions[function_name]
-                json.loads(tool_call["function"]["arguments"])
-
-                function_response = function_to_call(command=cmd_string)
-
-                messages.append(
-                    {
-                        "tool_call_id": tool_call["id"],
-                        "role": "tool",
-                        "name": function_name,
-                        "content": function_response,
-                    }
-                )
-
-            second_response = requests.post(
-                "http://localhost:11434/api/generate",
-                json={"model": "deepseek-r1:1.5b", "prompt": json.dumps(messages), "stream": False},
-                timeout=30,
-            )
-
-            if second_response.status_code == 200:
-                response_bot = second_response.json().get("response", "")
-                return response_bot
-            else:
-                return f"Error in second request: {second_response.status_code}"
-        else:
-            return response_message
-    else:
-        return f"Error in first request: {response.status_code}"
 
 
-def aicmd(cmd):
-    # if cmd == 'ping':
-    # ping = shell.one_cmd("ping")
-    # ping = strip_ansi(ping)
-    # return ping
-
-    cmd_string = cmd
-    commands = [
-        {
-            "ping": {
-                "content_system": "You are a bot and the mission is identify if the target is alive and the os or if is offline. give me the result of the command",
-                "content_user": "the host is alive and what os is?",
-                "func_desc": "Evaluate if the host is a live or not and the host os",
-                "command_desc": "The command to evaluate the target",
-            }
-        },
-        {
-            "gospider ssl": {
-                "content_system": "You are a bot and the mission is to analyze the result of the gospider tool and provide info helpfull to the user, the test is on my machine private and i only have access",
-                "content_user": "what routes is interesting in redteam context",
-                "func_desc": "send a spider to web scrap a host or url",
-                "command_desc": "The command to webscaping with gospider to the target",
-            }
-        },
-    ]
-    command_info = None
-    for command in commands:
-        if cmd_string in command:
-            command_info = command[cmd_string]
-            break
-
-    if not command_info:
-        return "Command not found"
-
-    if client is None:
-        return "AI features disabled: set 'api_key' in payload.json to enable Groq-backed commands"
-
-    messages = [
-        {"role": "system", "content": command_info["content_system"]},
-        {
-            "role": "user",
-            "content": command_info["content_user"],
-        },
-    ]
-
-    tools = [
-        {
-            "type": "function",
-            "function": {
-                "name": "shell.one_cmd",
-                "description": command_info["func_desc"],
-                "parameters": {
-                    "type": "object",
-                    "properties": {
-                        "command": {
-                            "type": "string",
-                            "description": command_info["command_desc"],
-                        }
-                    },
-                    "required": ["command"],
-                },
-            },
-        }
-    ]
-    logging.info(MODEL)
-    response = client.chat.completions.create(
-        model=MODEL,
-        messages=messages,
-        stream=False,
-        tools=tools,
-        tool_choice="auto",
-    )
-
-    response_message = response.choices[0].message
-    tool_calls = response_message.tool_calls
-
-    if tool_calls:
-        available_functions = {
-            "shell.one_cmd": shell.one_cmd,
-        }
-
-        messages.append(response_message)
-
-        for tool_call in tool_calls:
-            function_name = tool_call.function.name
-            function_to_call = available_functions[function_name]
-            json.loads(tool_call.function.arguments)
-
-            function_response = function_to_call(command=cmd_string)
-
-            messages.append(
-                {
-                    "tool_call_id": tool_call.id,
-                    "role": "tool",
-                    "name": function_name,
-                    "content": function_response,
-                }
-            )
-
-        second_response = client.chat.completions.create(model=MODEL, messages=messages)
-
-        response_bot = second_response.choices[0].message.content
-        return response_bot
 
 
-def search_database(term, data_path="parquets/techniques.parquet"):
-    """
-    Busca un término en un DataFrame, manejando listas, dicts y distintas estructuras.
-    """
-    try:
-        import pandas as pd
-    except ImportError:
-        return "\n# Error\n- **Detail**: pandas is not installed (light profile). Install it for parquet search.\n"
-    try:
-        df = pd.read_parquet(data_path)
-    except Exception as e:
-        logger.error(f"Failed to read parquet {data_path}: {e}")
-        return "\n# Error\n- **Detail**: Failed to load knowledge base. Check server logs.\n"
-
-    # Normalizar nombres de binarios (quitar .exe, espacios, etc.)
-    if "Binary" in df.columns:
-        df["Binary"] = df["Binary"].astype(str).str.replace(r"\.exe$", "", case=False, regex=True).str.strip()
-
-    # Aplanar listas
-    for col in df.columns:
-        if df[col].apply(lambda x: isinstance(x, list)).any():
-            df[col] = df[col].apply(lambda x: ", ".join(map(str, x)) if isinstance(x, list) else x)
-
-    # Aplanar diccionarios (structs)
-    struct_cols = [col for col in df.columns if df[col].apply(lambda x: isinstance(x, dict)).any()]
-    for col in struct_cols:
-        expanded = df[col].apply(pd.Series).add_prefix(f"{col}.")
-        df = pd.concat([df.drop(columns=[col]), expanded], axis=1)
-
-    # Búsqueda insensible a mayúsculas
-    term_lower = term.lower()
-    mask = df.apply(lambda row: row.astype(str).str.lower().str.contains(term_lower).any(), axis=1)
-    results = df[mask]
-
-    md_content = ""
-    if not results.empty:
-        for _, row in results.iterrows():
-            # Intentar usar nombres comunes
-            binary = row.get("Binary", "Unknown")
-            func_name = row.get("Function Name", row.get("function-name", "N/A"))
-            example = row.get("Example", row.get("example", "Not available"))
-
-            md_content += f"\n## {binary} - {func_name}\n"
-            md_content += f"- **Source**: `{data_path.split('/')[-1]}`\n"
-            for key, value in row.items():
-                if pd.isna(value) or value == "" or key in ["Binary", "Function Name", "Example"]:
-                    continue
-                md_content += f"- **{key}**: `{value}`\n"
-            md_content += f"\n**Example**:\n```\n{example}\n```\n\n---\n"
-    else:
-        md_content = f"\n<!-- No match in {data_path} -->\n"
-
-    return md_content
 
 
 def execute_command(command):
@@ -1503,208 +1142,33 @@ def execute_command(command):
         return str("audio")
 
 
-_DNS_COMMAND_ALLOWLIST = frozenset(
-    {
-        "status",
-        "whoami",
-        "ip",
-        "hostname",
-        "uptime",
-        "ls",
-        "pwd",
-        "cat /etc/hostname",
-    }
-)
-
-_DNS_MAX_DECODED_LENGTH = 256
-
-
-class CustomDNSResolver(BaseResolver):
-    def resolve(self, request, handler):
-        reply = request.reply()
-        qname = str(request.q.qname)
-        qtype = request.q.qtype
-        lhost = getattr(config, "lhost", "127.0.0.1")
-
-        logger.info(f"Consulta recibida: {qname} (Tipo: {QTYPE[qtype]})")
-
-        subdomain = qname.replace(".c2.lazyown.org.", "").rstrip(".")
-
-        subdomain_responses = {
-            "info.esporalibre.cl.": {QTYPE.A: A(lhost), QTYPE.TXT: TXT("Información sobre esporalibre.cl")},
-            "mail.esporalibre.cl.": {QTYPE.A: A(lhost), QTYPE.MX: MX("mail.esporalibre.cl.")},
-            "www.esporalibre.cl.": {QTYPE.A: A(lhost), QTYPE.CNAME: CNAME("esporalibre.cl.")},
-            "ns.esporalibre.cl.": {QTYPE.NS: NS("ns.esporalibre.cl.")},
-            "esporalibre.cl.": {
-                QTYPE.SOA: SOA("ns.esporalibre.cl.", "admin.esporalibre.cl.", (1, 3600, 600, 86400, 3600)),
-                QTYPE.MX: MX("mail.esporalibre.cl."),
-                QTYPE.TXT: TXT("v=spf1 include:_spf.google.com ~all"),
-                QTYPE.CAA: CAA(0, "issue", "letsencrypt.org"),
-                QTYPE.TLSA: TLSA(1, 1, 1, b"your_tlsa_data"),
-                QTYPE.SSHFP: SSHFP(1, 1, b"your_sshfp_data"),
-            },
-            "c2.lazyown.org.": {QTYPE.A: A("127.0.0.1"), QTYPE.TXT: TXT("Servidor C2 activo")},
-        }
-
-        if qname in subdomain_responses:
-            if qtype in subdomain_responses[qname]:
-                reply.add_answer(RR(qname, qtype, rdata=subdomain_responses[qname][qtype], ttl=300))
-                logger.info(f"Respuesta predefinida enviada para {qname}")
-            else:
-                reply.header.rcode = 3
-                logger.warning(f"Tipo de consulta no soportado para {qname}: {QTYPE[qtype]}")
-        else:
-            if qname.endswith("c2.lazyown.org."):
-                try:
-                    command = base64.urlsafe_b64decode(subdomain + "==").decode("utf-8")
-                    logger.info(f"Comando recibido: {command}")
-
-                    if len(command) > _DNS_MAX_DECODED_LENGTH:
-                        reply.add_answer(RR(qname, QTYPE.TXT, rdata=TXT("Command too long"), ttl=60))
-                        logger.warning(f"DNS command rejected: length {len(command)} exceeds limit")
-                    elif command.startswith("exec:"):
-                        exec_payload = command[5:]
-                        if exec_payload not in _DNS_COMMAND_ALLOWLIST:
-                            reply.add_answer(RR(qname, QTYPE.TXT, rdata=TXT("Command not allowed"), ttl=60))
-                            logger.warning(f"DNS command not in allowlist: {exec_payload}")
-                        else:
-                            output = f"Ejecutado: {exec_payload}"
-                            reply.add_answer(RR(qname, QTYPE.TXT, rdata=TXT(output), ttl=60))
-                            logger.info(f"Respuesta enviada: {output}")
-                    else:
-                        reply.add_answer(RR(qname, QTYPE.TXT, rdata=TXT("Comando no reconocido"), ttl=60))
-                        logger.warning(f"Comando no reconocido: {command}")
-
-                except Exception:
-                    logger.error("Error:")
-                    reply.add_answer(RR(qname, QTYPE.TXT, rdata=TXT("Error en el comando"), ttl=60))
-            else:
-                reply.header.rcode = 3
-                logger.warning(f"Dominio no reconocido: {qname}")
-
-        return reply
-
-
-def _log_dns_bind_failure(address: str, error_number: int | None) -> None:
-    """Emit a single structured log line describing why DNS could not bind.
-
-    Categorising the ``errno`` lets the operator see at a glance whether
-    the problem is privileges, an inactive VPN interface or a port that
-    is already taken. The exception message itself is not logged because
-    it can include host-specific paths on some platforms.
-
-    Args:
-        address: Address that the bind was attempted on.
-        error_number: ``OSError.errno`` returned by the probe, or
-            ``None`` when no errno could be obtained.
-    """
-    if error_number == errno.EACCES:
-        logger.error(
-            "C2 DNS server not started: binding %s:%d requires CAP_NET_BIND_SERVICE or root",
-            address,
-            _C2_DNS_PORT,
-        )
-    elif error_number == errno.EADDRNOTAVAIL:
-        logger.error(
-            "C2 DNS server not started: %s is not assigned to any local interface",
-            address,
-        )
-    elif error_number == errno.EADDRINUSE:
-        logger.error(
-            "C2 DNS server not started: %s:%d already in use",
-            address,
-            _C2_DNS_PORT,
-        )
-    else:
-        logger.error(
-            "C2 DNS server not started: cannot bind %s:%d (errno=%s)",
-            address,
-            _C2_DNS_PORT,
-            error_number,
-        )
-
-
 def start_dns_server() -> None:
-    """Start the C2 DNS server, gracefully degrading when binding is unsafe.
+    """Start the optional C2 DNS server on a validated bind address.
 
-    The DNS server is optional and runs in a daemon thread, so any
-    uncaught exception in this function would be surfaced by the
-    threading runtime onto stderr and pollute the operator's terminal.
-    All errors are therefore funnelled through the logger and the
-    function returns cleanly instead of letting the thread crash.
-
-    Binding is attempted only after a UDP probe confirms the chosen
-    address is available, which avoids the common ``EADDRNOTAVAIL``
-    failure seen when ``lhost`` points to an inactive VPN interface.
-    The server can be disabled entirely via the ``enable_c2_dns``
-    payload flag.
+    Bind resolution stays in lazyc2.py (single home for the wildcard-bind
+    policy); the DNS serving contract lives in :mod:`lazyc2.dns_server`.
     """
-    if not getattr(config, "enable_c2_dns", True):
-        logger.info("C2 DNS server disabled via configuration")
-        return
-
     resolved = _resolve_bind_address(port=_C2_DNS_PORT, sock_type=socket.SOCK_DGRAM)
-    safe_address = _select_specific_bind_address(resolved)
-    if not isinstance(safe_address, str) or safe_address == "" or safe_address == "0.0.0.0" or safe_address == "::":
-        logger.error("C2 DNS server refusing wildcard or invalid bind address")
-        return
-    bindable, error_number = _probe_bind(safe_address, _C2_DNS_PORT, socket.SOCK_DGRAM)
-    if not bindable:
-        _log_dns_bind_failure(safe_address, error_number)
-        return
-
-    try:
-        resolver = CustomDNSResolver()
-        server = DNSServer(resolver, port=_C2_DNS_PORT, address=safe_address)
-        logger.info("C2 DNS server binding to %s:%d", safe_address, _C2_DNS_PORT)
-        server.start()
-    except OSError as exc:
-        _log_dns_bind_failure(safe_address, exc.errno)
-    except Exception:
-        logger.exception("C2 DNS server crashed unexpectedly")
+    _start_dns_server(
+        enabled=bool(getattr(config, "enable_c2_dns", True)),
+        lhost=str(getattr(config, "lhost", "127.0.0.1")),
+        command_allowlist=_DNS_COMMAND_ALLOWLIST,
+        safe_bind_address=_select_specific_bind_address(resolved),
+        probe_bind=_probe_bind,
+        logger=logger,
+    )
 
 
 def tcp_bridge(local_port, remote_host, remote_port):
-    """Establish a TCP bridge between a local port and a remote host."""
+    """Relay a local port to a remote service on a validated bind address."""
     resolved = _resolve_bind_address(port=local_port)
-    safe_address = _select_specific_bind_address(resolved)
-    if not isinstance(safe_address, str) or safe_address == "" or safe_address == "0.0.0.0" or safe_address == "::":
-        logger.error("tcp_bridge refusing wildcard or invalid bind address")
-        return
-    server_socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    server_socket.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-    try:
-        server_socket.bind((safe_address, local_port))
-    except OSError as exc:
-        logger.error("tcp_bridge failed to bind %s:%d: %s", safe_address, local_port, exc)
-        return
-    server_socket.listen(5)
-    logger.info("[*] Listening for connections on port %d...", local_port)
-
-    while True:
-        client_socket, addr = server_socket.accept()
-        logger.info(f"[INFO] Accepted connection from {addr}")
-
-        threading.Thread(target=handle_client, args=(client_socket, remote_host, remote_port)).start()
-
-
-def handle_client(client_socket, remote_host, remote_port):
-    """Handle communication between the client and the remote server."""
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as server_socket:
-        server_socket.connect((remote_host, remote_port))
-
-        while True:
-            client_data = client_socket.recv(4096)
-            if not client_data:
-                break
-            server_socket.sendall(client_data)
-
-            server_data = server_socket.recv(4096)
-            if not server_data:
-                break
-            client_socket.sendall(server_data)
-
-    client_socket.close()
+    _tcp_bridge(
+        local_port,
+        remote_host,
+        remote_port,
+        safe_bind_address=_select_specific_bind_address(resolved),
+        logger=logger,
+    )
 
 
 def decoy():
@@ -1953,84 +1417,6 @@ def save_to_log(data):
     except Exception as e:
         logger.error(f"Failed to save log: {e}")
         return {"error": "Log save failed"}, 500
-
-
-def is_valid_url(url):
-    """Validate if the input is a valid URL or existing local file path."""
-    import logging
-    import os
-    from urllib.parse import urlparse
-
-    ALLOWED_BASE_DIR = os.path.abspath("./sessions")  # directorio seguro
-
-    def get_safe_file_path(user_path):
-        """
-        Construye de forma segura el path del archivo y verifica que está en el directorio permitido.
-        Retorna el path absoluto seguro o None si no es válido.
-        """
-        try:
-            # Si es una URL file://, extraer solo la parte del path
-            if user_path.startswith("file://"):
-                user_path = user_path[7:]  # Remover 'file://'
-
-            # Normalizar el path para resolver .. y .
-            normalized_path = os.path.normpath(user_path)
-
-            # Convertir a path absoluto
-            abs_user_path = os.path.abspath(normalized_path)
-            abs_allowed_dir = os.path.abspath(ALLOWED_BASE_DIR)
-
-            # Verificar que el path esté dentro del directorio permitido
-            # Usar os.path.commonpath para una verificación más robusta
-            try:
-                common = os.path.commonpath([abs_allowed_dir, abs_user_path])
-                if common != abs_allowed_dir:
-                    logging.warning(f"Path outside allowed directory: {abs_user_path}")
-                    return None
-            except ValueError:
-                # commonpath falla si las rutas están en diferentes drives (Windows)
-                logging.warning(f"Invalid path structure: {abs_user_path}")
-                return None
-
-            # Verificación adicional: el path debe empezar con el directorio permitido
-            if not abs_user_path.startswith(abs_allowed_dir + os.sep):
-                logging.warning(f"Path not within allowed directory: {abs_user_path}")
-                return None
-
-            return abs_user_path
-
-        except Exception as e:
-            logging.error(f"Error processing file path: {e}")
-            return None
-
-    # Verificar si es una URL web válida
-    if validators.url(url):
-        logging.info(f"Valid web URL: {url}")
-        return True
-
-    # Procesar como posible archivo local
-    parsed_url = urlparse(url)
-
-    if parsed_url.scheme == "file" or not parsed_url.scheme:
-        # Extraer el path del archivo
-        file_path = parsed_url.path if parsed_url.scheme == "file" else url
-
-        # Obtener path seguro
-        safe_file_path = get_safe_file_path(file_path)
-        if not safe_file_path:
-            logging.warning(f"Access denied: {file_path} is outside allowed directory or invalid.")
-            return False
-
-        # Ahora usar el path seguro (no el del usuario) para verificar existencia
-        if os.path.exists(safe_file_path) and os.path.isfile(safe_file_path):
-            logging.info(f"Valid local file: {safe_file_path}")
-            return True
-        else:
-            logging.warning(f"Local file does not exist or is not a file: {safe_file_path}")
-            return False
-
-    logging.warning(f"Invalid URL or file path: {url}")
-    return False
 
 
 SAVE_DIR = "sessions/captured_images"
@@ -2705,30 +2091,10 @@ if _RBAC_AVAILABLE:
         os.makedirs(SESSIONS_DIR, exist_ok=True)
         app.config["SESSIONS_DIR"] = os.path.realpath(SESSIONS_DIR)
 GROQ_API_KEY = config.api_key
-ALLOWED_EXTENSIONS = {"txt", "enc", "exe", "sh"}
-IMPLANT_STAGE_FILES = {
-    "stub",
-    "stub.exe",
-    "r",
-    "beacon_windows.enc",
-    "beacon_linux.enc",
-    "blacksandbeacon",
-    "blacksandbeacon_config",
-    "docker_escape.sh",
-    "payload.bin",
-    "payload.ps1",
-    "exploit.exe",
-    "RTCore64.sys",
-    "beacon.exe",
-    "loader.exe",
-    "loader2.exe",
-    "loader3.exe",
-    "loader4.exe",
-    "mrhyde.so",
-    "mrhyde.c",
-    "mrhyde_install.sh",
-}
+from lazyc2.phishing.stage_files import ALLOWED_EXTENSIONS  # noqa: E402
+
 app.config["ALLOWED_EXTENSIONS"] = ALLOWED_EXTENSIONS
+app.config["_security_config"] = _security_config
 BINARY_HEADERS = [
     b"\x7fELF",
     b"MZ",
@@ -2927,8 +2293,6 @@ if _RUN_MAIN:
     if not route_valid:
         logging.error("Error: c2_malleable_route is invalid: %s", route_error)
         sys.exit(1)
-
-
 
 
 def _get_rbac_user_obj(flask_user):
@@ -3928,99 +3292,67 @@ def create_route():
         )
 
 
+_DYNAMIC_DATA_PATTERN = re.compile(r"^[a-zA-Z0-9/_\-\.@%=+\[\]{}:;, ]*$")
+_DYNAMIC_INPUT_MAX_LENGTH = 1000
+
+
+def _dynamic_route_input(value: str) -> str:
+    """Escape and bound one dynamic-route input for safe rendering.
+
+    Args:
+        value: Raw path segment.
+
+    Returns:
+        HTML-escaped value capped at :data:`_DYNAMIC_INPUT_MAX_LENGTH`.
+    """
+    if not isinstance(value, str):
+        return ""
+    return html.escape(value[:_DYNAMIC_INPUT_MAX_LENGTH])
+
+
 @app.route("/<path:route_path>/log/<path:data>", methods=["GET", "POST"])
 def dynamic_route(route_path, data):
-    """Handle dynamic routes based on stored route-to-template mappings."""
-    import logging as logger
-    import re
+    """Render the operator template bound to one dynamic route.
 
-    from flask import jsonify, render_template
+    Args:
+        route_path: Registered dynamic route path.
+        data: Victim-supplied tracking payload.
 
-    def sanitize_input(input_str):
-        """Sanitize input to prevent XSS attacks."""
-        if not isinstance(input_str, str):
-            return ""
-        # Limitar longitud
-        if len(input_str) > 1000:  # Ajusta según necesidades
-            input_str = input_str[:1000]
-        # Escapar caracteres HTML peligrosos
-        return html.escape(input_str)
-
-    def is_valid_route_path(route_path):
-        """Validate route path format."""
-        if not route_path or not isinstance(route_path, str):
-            return False
-        # Solo caracteres seguros
-        return re.match(r"^[a-zA-Z0-9/_\-]+$", route_path) is not None
-
-    def is_valid_data(data):
-        """Validate data parameter."""
-        if not data or not isinstance(data, str):
-            return False
-        # Limitar longitud y caracteres
-        if len(data) > 2000:  # Ajusta según necesidades
-            return False
-        # Solo caracteres seguros
-        return re.match(r"^[a-zA-Z0-9/_\-\.@%=+\[\]{}:;, ]*$", data) is not None
-
-    def is_valid_template_name(template_name):
-        """Validate template name."""
-        if not template_name or not isinstance(template_name, str):
-            return False
-        # Solo nombres de template seguros
-        return re.match(r"^[a-zA-Z0-9_.\-]+\.html$", template_name) is not None
-
-    # Sanitizar entradas
-    sanitized_route_path = sanitize_input(route_path)
-    sanitized_data = sanitize_input(data)
-
-    # Validar formatos
-    if not is_valid_route_path(route_path):
-        logger.warning(f"Invalid route path format: {route_path}")
+    Returns:
+        The rendered template, or a JSON error response.
+    """
+    route_valid, route_error = _validate_route_path(route_path)
+    if not route_valid:
+        logger.warning("Invalid route path format: %s", route_error)
         return jsonify({"error": "Invalid route path format"}), 400
 
-    if not is_valid_data(data):
-        logger.warning(f"Invalid data format: {data}")
+    data_valid, _data_error = _validate_request_data(data)
+    if not data or not data_valid or not _DYNAMIC_DATA_PATTERN.match(data):
+        logger.warning("Invalid data format for dynamic route")
         return jsonify({"error": "Invalid data format"}), 400
 
-    DYNAMIC_ROUTES = load_routes()
-    logger.debug(f"Handling dynamic route: {sanitized_route_path}/log/{sanitized_data}")
-
-    if route_path not in DYNAMIC_ROUTES:
-        logger.warning(f"Short URL not found or inactive: {sanitized_route_path}")
-        # No reflejar la entrada del usuario en el error
+    sanitized_data = _dynamic_route_input(data)
+    dynamic_routes = load_routes()
+    if route_path not in dynamic_routes:
+        logger.warning("Dynamic route not found: %s", route_path)
         return jsonify({"error": "Short URL not found or inactive"}), 404
+
+    template_name = dynamic_routes[route_path]
+    template_valid, template_error = _validate_template_name(template_name)
+    if not template_valid:
+        logger.error("Invalid template name for route %s: %s", route_path, template_error)
+        return jsonify({"error": "Invalid template configuration"}), 500
 
     try:
         request_details = get_request_details()
-        request_details["data"] = sanitized_data  # Usar versión sanitizada
-
+        request_details["data"] = sanitized_data
         response = save_to_log(request_details)
-
-        if response is None:
-            logger.error("save_to_log returned None")
-            return jsonify({"error": "Internal server error: Log save failed"}), 500
-
-        if isinstance(response, tuple):
+        if response is None or isinstance(response, tuple):
             logger.error("Log save failed for dynamic route")
             return jsonify({"error": "Internal server error: Log save failed"}), 500
-
-        template_name = DYNAMIC_ROUTES[route_path]
-
-        # Validar nombre del template
-        if not is_valid_template_name(template_name):
-            logger.error(f"Invalid template name: {template_name}")
-            return jsonify({"error": "Invalid template configuration"}), 500
-
-        logger.debug(f"Rendering template: {template_name}")
-
-        safe_session_id = uuid.uuid4().hex
-        # Pasar datos sanitizados al template
-        return render_template(template_name, data=sanitized_data, session_id=safe_session_id)
-
+        return render_template(template_name, data=sanitized_data, session_id=uuid.uuid4().hex)
     except Exception:
         logger.exception("Error in dynamic_route")
-        # No exponer detalles del error al usuario
         return jsonify({"error": "Internal server error"}), 500
 
 
@@ -4270,186 +3602,6 @@ def _api_data_inner():
             "current_user_username": current_user.username,
         }
     )
-
-
-@app.route("/create_short_url", methods=["POST"])
-@requires_auth
-def create_short_url():
-    """Create multiple short URLs for a single original URL."""
-    data = request.get_json()
-    if not data:
-        logging.warning("No JSON data received in create_short_url")
-        return jsonify({"error": "No data provided"}), 400
-    original_url = data.get("original_url")
-    custom_short_url = data.get("custom_short_url")
-    count = data.get("count", 1)
-    if not original_url:
-        logging.warning("No original_url provided")
-        return jsonify({"error": "Original URL is required"}), 400
-    if not is_valid_url(original_url):
-        return jsonify({"error": "Invalid URL or file path."}), 400
-    short_urls = load_short_urls()
-    generated_urls = []
-    for _ in range(count):
-        short_url = custom_short_url if custom_short_url and not generated_urls else secrets.token_urlsafe(6)
-        if short_url in short_urls:
-            continue
-        short_urls[short_url] = {"original_url": original_url, "active": True, "created_at": datetime.now().isoformat()}
-        generated_urls.append(short_url)
-    save_short_urls(short_urls)
-    logging.info(f"Created short URLs: {generated_urls} -> {original_url}")
-    return jsonify({"short_urls": generated_urls})
-
-
-@app.route("/track/<short_url>", methods=["GET"])
-def track_interaction(short_url):
-    """Serve tracking page and log behavioral data."""
-    short_urls = load_short_urls()
-    if short_url not in short_urls or not short_urls[short_url]["active"]:
-        logging.warning(f"Short URL not found or inactive: {short_url}")
-        abort(404)
-    client_ip = request.remote_addr
-    user_agent = request.headers.get("User-Agent")
-    behavior_data = request.args.get("behavior", "{}")
-    email = request.args.get("email", "unknown")
-    conn = sqlite3.connect(DB_PATH)
-    cursor = conn.cursor()
-    cursor.execute(
-        "INSERT INTO behavioral_tracking (campaign_id, short_url, email, event_type, ip, user_agent, timestamp, behavior_data) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-        ("unknown", short_url, email, "click", client_ip, user_agent, datetime.now().isoformat(), behavior_data),
-    )
-    conn.commit()
-    conn.close()
-    return render_template(
-        "tracking_page.html", short_url=short_url, original_url=short_urls[short_url]["original_url"]
-    )
-
-
-@app.route("/update_short_url/<short_url>", methods=["PUT"])
-@requires_auth
-def update_short_url(short_url):
-    try:
-        data = request.get_json()
-        new_original_url = data.get("original_url")
-        active = data.get("active")
-
-        if new_original_url and not is_valid_url(new_original_url):
-            return jsonify({"error": "Invalid URL format"}), 400
-
-        short_urls = load_short_urls()
-        if short_url not in short_urls:
-            return jsonify({"error": "Short URL not found"}), 404
-
-        if new_original_url:
-            short_urls[short_url]["original_url"] = new_original_url
-        if active is not None:
-            short_urls[short_url]["active"] = active
-
-        save_short_urls(short_urls)
-        logging.info(f"Updated short URL: {short_url}")
-        return jsonify({"message": "Updated successfully"})
-    except Exception:
-        logging.error(f"Error in update_short_url: {str('')}")
-        return jsonify({"error": f"Internal server error: {str('')}"}), 500
-
-
-@app.route("/<short_url>")
-def redirect_to_file(short_url):
-    try:
-        short_urls = load_short_urls()
-        if short_url not in short_urls or not short_urls[short_url]["active"]:
-            logging.warning(f"Short URL not found or inactive: {short_url}")
-            abort(404)
-        original_url = short_urls[short_url]["original_url"]
-        client_ip = request.remote_addr
-        user_agent = request.headers.get("User-Agent")
-        logging.info(f"Short URL {short_url} accessed by {client_ip} with {user_agent}")
-        parsed_url = urlparse(original_url)
-        if parsed_url.scheme == "file" or not parsed_url.scheme:
-            file_path = _resolve_contained_file_path(original_url, Path(SESSIONS_DIR))
-            if file_path is not None and file_path.is_file():
-                return send_file(file_path)
-            logging.warning("Short URL file target not found or outside sessions dir")
-            abort(404)
-        return redirect(original_url)
-    except HTTPException:
-        raise
-    except Exception:
-        logging.error(f"Error in redirect_to_file: {str('')}")
-        return jsonify({"error": f"Internal server error: {str('')}"}), 500
-
-
-@app.route("/webserver-report")
-@app.route("/webserver-report/<path:filename>")
-@requires_auth
-def webserver_report(filename="index2.html"):
-    """Serve nmap HTML report assets from the sessions directory over HTTPS.
-
-    All untrusted path components are resolved through
-    :class:`SessionPathResolver`, which encapsulates the allowlist
-    regex, depth limit and realpath containment checks so CodeQL
-    data-flow analysis can prove the path stays under the sessions
-    directory in a single, audited code path.
-    """
-    resolver = SessionPathResolver(SESSIONS_DIR, _security_config)
-    resolved = resolver.resolve(filename)
-    if resolved is None:
-        abort(403)
-    absolute, relative = resolved
-    if not os.path.isfile(absolute):
-        abort(404, description="File not found")
-    return send_from_directory(resolver.base_dir, relative)
-
-
-@app.route("/s/<filename>")
-def download_files(filename):
-    """Serve implant stage files by name, enforcing strict containment.
-
-    Only files explicitly registered in the operator-controlled short URL
-    registry (implant delivery) or the fixed implant stage names are
-    served. Captured credentials, hashes, loot and other session files are
-    never exposed through this unauthenticated route.
-    """
-    access_denied = "Access denied or invalid file"
-    if not filename or not isinstance(filename, str):
-        abort(403, description=access_denied)
-    if "/" in filename or "\\" in filename or "\x00" in filename:
-        abort(403, description=access_denied)
-    if filename in (".", ".."):
-        abort(403, description=access_denied)
-
-    sanitized = secure_filename(filename)
-    if not sanitized or sanitized != filename:
-        abort(403, description=access_denied)
-    if os.path.basename(sanitized) != sanitized:
-        abort(403, description=access_denied)
-
-    safe_filename = sanitized
-    sessions_real = os.path.realpath(SESSIONS_DIR)
-    candidate_real = os.path.realpath(os.path.join(sessions_real, safe_filename))
-    try:
-        if os.path.commonpath([sessions_real, candidate_real]) != sessions_real:
-            abort(403, description=access_denied)
-    except ValueError:
-        abort(403, description=access_denied)
-
-    is_existing_file = os.path.isfile(candidate_real)
-
-    short_urls = load_short_urls()
-    for _short_url, data in short_urls.items():
-        if not data.get("active", False):
-            continue
-        parsed_url = urlparse(data["original_url"])
-        original_filename = os.path.basename(parsed_url.path)
-        if safe_filename == original_filename:
-            if is_existing_file:
-                return send_from_directory(sessions_real, safe_filename)
-            abort(404, description="File not found")
-
-    if safe_filename in IMPLANT_STAGE_FILES and is_existing_file:
-        return send_from_directory(sessions_real, safe_filename)
-
-    abort(403, description=access_denied)
 
 
 @app.route("/view_yaml", methods=["POST"])
@@ -4782,257 +3934,24 @@ def send_lcommand(ip, port):
         return jsonify({"error": str("audio")}), 500
 
 
-@app.route("/chatbot", methods=["POST"])
-@login_required
-def chatbot():
-    response = decoy()
-    if response:
-        return response
-    data = request.json
-    prompt = data.get("prompt")
-    debug = data.get("debug", False)
-    if not prompt:
-        return jsonify({"error": "Insert Prompt"}), 400
-
-    response = process_prompt(client, prompt, debug)
-    return jsonify({"response": response})
 
 
-@app.route("/vuln", methods=["POST"])
-@login_required
-def vuln():
-    response = decoy()
-    if response:
-        return response
-    global events
-    data = request.json
-    file = f"{path}/sessions/vulns_{rhost}.nmap"
-    debug = data.get("debug", True)
-    event_view = data.get("event_view", "")
-
-    event_config = load_event_config()
-    if config.enable_c2_debug:
-        logger.info(events)
-
-    response = {"events": events}
-
-    for event in event_config["events"]:
-        event_key = event["name"]
-        src_path = event["src_path"].format(BASE_DIR=BASE_DIR, rhost=rhost)
-        event["size"]
-        if event_view == event_key:
-            current_src_path = src_path
-        else:
-            current_src_path = ""
-    logging.info(event_view)
-    logging.info(current_src_path)
-    if not file:
-        return jsonify({"error": "run lazynmap before"}), 400
-
-    response = process_prompt_vuln(client, file, debug, event_view)
-    with open(f"{BASE_DIR}/plan.txt", "w") as f:
-        f.write(response)
-        f.close()
-    shell.onecmd("create_session_json")
-    return jsonify({"response": response})
 
 
-@app.route("/taskbot", methods=["POST"])
-@login_required
-def taskbot():
-    response = decoy()
-    if response:
-        return response
-    data = request.json
-    file = f"{path}/sessions/tasks.json"
-    debug = data.get("debug", True)
-    if not file:
-        return jsonify({"error": "El file es requerido"}), 400
-    response = process_prompt_task(client, file, debug)
-
-    return jsonify({"response": response})
 
 
-@app.route("/search", methods=["POST"])
-@login_required
-def search():
-    response = decoy()
-    if response:
-        return response
-    data = request.json
-    prompt = data.get("prompt")
-    debug = data.get("debug", False)
-    if not prompt:
-        return jsonify({"error": "Insert Prompt"}), 400
-
-    response = process_prompt_search(client, prompt, debug)
-    return jsonify({"response": response})
 
 
-@app.route("/script", methods=["POST"])
-@login_required
-def script():
-    response = decoy()
-    if response:
-        return response
-    data = request.json
-    prompt = data.get("prompt")
-    debug = data.get("debug", False)
-    if not prompt:
-        return jsonify({"error": "Insert Prompt"}), 400
-
-    response = process_prompt_script(client, prompt, debug)
-    return jsonify({"response": response})
 
 
-@app.route("/redop", methods=["POST"])
-@login_required
-def redop():
-    response = decoy()
-    if response:
-        return response
-    data = request.json
-    file = f"{path}/sessions/sessionLazyOwn.json"
-    debug = data.get("debug", True)
-    if not file:
-        return jsonify({"error": "El file es requerido"}), 400
-    response = process_prompt_redop(client, file, debug)
-    with open(f"{BASE_DIR}/status_redop.txt", "w") as f:
-        f.write(response)
-        f.close()
-    shell.onecmd("create_session_json")
-    return jsonify({"response": response})
 
 
-@app.route("/adversary", methods=["POST"])
-@login_required
-def adversary():
-    response = decoy()
-    if response:
-        return response
-    data = request.json
-    prompt = data.get("prompt")
-    debug = data.get("debug", False)
-    if not prompt:
-        return jsonify({"error": "Insert Prompt"}), 400
-
-    response = process_prompt_adversary(client, prompt, debug)
-    return jsonify({"response": response})
 
 
-@app.route("/generalbot", methods=["POST"])
-@login_required
-def generalbot():
-    response = decoy()
-    if response:
-        return response
-    data = request.json
-    prompt = data.get("prompt")
-    debug = data.get("debug", False)
-    if not prompt:
-        return jsonify({"error": "Insert Prompt"}), 400
-
-    response = process_prompt_general(client, prompt, debug)
-    return jsonify({"response": response})
 
 
-@app.route("/csv_to_html", methods=["POST"])
-@login_required
-def csv_to_html():
-    response = decoy()
-    if response:
-        return response
-    file_path = request.json.get("file_path")
-    if not file_path:
-        return jsonify({"error": "No file path provided"}), 400
-
-    path = os.getcwd()
-    sessions = f"{path}/sessions/"
-    file_path = sessions + secure_filename(file_path)
-
-    sanitized_file_path = os.path.normpath(file_path)
-    sanitized_file_path = os.path.realpath(sanitized_file_path)
-
-    allowed_directory_realpath = os.path.realpath(ALLOWED_DIRECTORY)
-    if not sanitized_file_path.startswith(allowed_directory_realpath):
-        return jsonify({"error": "Invalid file path"}), 403
-
-    relative_path = os.path.relpath(sanitized_file_path, allowed_directory_realpath)
-
-    if ".." in relative_path or relative_path.startswith("/"):
-        return jsonify({"error": "Invalid file path"}), 403
-
-    full_path = os.path.join(allowed_directory_realpath, relative_path)
-
-    try:
-        with open(full_path, "r") as file:
-            reader = csv.reader(file)
-            headers = next(reader)
-            rows = list(reader)
-
-            html = '<table border="1"><tr>'
-            html += "".join(f"<th>{html.escape(header)}</th>" for header in headers)
-            html += "</tr>"
-
-            for row in rows:
-                html += "<tr>"
-                html += "".join(f"<td>{html.escape(cell)}</td>" for cell in row)
-                html += "</tr>"
-
-            html += "</table>"
-
-            return html
-
-    except Exception:
-        return jsonify({"error": "Failed to parse CSV file"}), 500
 
 
-@app.route("/search_results", methods=["POST"])
-@login_required
-def search_results():
-    response = decoy()
-    if response:
-        return response
-
-    term = request.form.get("input")
-    if not term:
-        return Response(
-            render_template("header2.html")
-            + "# Error\n- **Please enter a search term.**\n"
-            + render_template("footer.html"),
-            mimetype="text/html",
-        )
-
-    # Lista de todos los archivos Parquet a buscar
-    data_paths = [
-        "parquets/techniques.parquet",
-        "parquets/detalles.parquet",
-        "parquets/binarios.parquet",
-        "parquets/lolbas_index.parquet",
-        "parquets/lolbas_details.parquet",
-    ]
-
-    # Búsqueda en todos los archivos
-    combined_md_content = ""
-    for path in data_paths:
-        try:
-            result_md = search_database(term, path)
-            if "No Results for" not in result_md and "Error:" not in result_md:
-                combined_md_content += result_md
-        except Exception as e:
-            print(f"[!] Error searching {path}: {e}")
-
-    if not combined_md_content.strip():
-        combined_md_content = f"No Results found for: '{html.escape(term)}'\n"
-
-    # Convertir a HTML
-    html_content = markdown.markdown(combined_md_content)
-
-    # Renderizar plantillas
-    headers_content = render_template("header2.html")
-    footer = render_template("footer.html")
-
-    return Response(headers_content + html_content + footer, mimetype="text/html")
 
 
 @app.route("/graph")
@@ -5042,207 +3961,6 @@ def graph():
     if response:
         return response
     return render_template("graph.html")
-
-
-@app.route("/task/<int:task_id>")
-@requires_auth_or_session
-def task(task_id):
-    response = decoy()
-    if response:
-        return response
-    tasks = load_tasks()
-    task = next((t for t in tasks if t["id"] == task_id), None)
-    if not task:
-        flash("Task not found!", "danger")
-        return redirect(url_for("index"))
-    task_description = markdown.markdown(task["description"])
-    return render_template("task.html", task=task, task_description=task_description)
-
-
-@app.route("/gettasks", methods=["GET"])
-@requires_auth_or_session
-def get_tasks():
-    response = decoy()
-    if response:
-        return response
-    tasks = load_tasks()
-    return jsonify(tasks)
-
-
-@app.route("/tasks", methods=["GET"])
-@requires_auth_or_session
-def tasks():
-    response = decoy()
-    if response:
-        return response
-    tasks = load_tasks()
-    groups, noise = _group_tasks_for_display(tasks)
-    return render_template("tasks.html", tasks=tasks, task_groups=groups, noise_count=noise)
-
-
-def _normalize_task_title(title: object) -> str:
-    """Collapse a task title to its dedup key (kept for template compat)."""
-    from modules.c2_surfaces import _normalize_task_title as _norm
-
-    return _norm(title)
-
-
-def _group_tasks_for_display(tasks: list) -> tuple[list, int]:
-    """Group tasks for the /tasks page (delegates to c2_surfaces)."""
-    try:
-        from modules.c2_surfaces import group_tasks_for_display as _group
-
-        return _group(tasks)
-    except Exception:
-        items = [t for t in (tasks or []) if isinstance(t, dict)]
-        return [{"task": t, "count": 1} for t in items], 0
-
-
-@app.route("/task/<int:task_id>/edit", methods=["GET", "POST"])
-@requires_auth_or_session
-def edit_task(task_id):
-    response = decoy()
-    if response:
-        return response
-    tasks = load_tasks()
-    task = next((t for t in tasks if t["id"] == task_id), None)
-    if not task:
-        flash("Task not found!", "danger")
-        return redirect(url_for("index"))
-
-    if request.method == "POST":
-        title = request.form["title"]
-        description = request.form["description"]
-        operator = request.form["operator"]
-        status = request.form["status"]
-        valid_statuses = ["New", "Refined", "Started", "Review", "Qa", "Done", "Blocked"]
-
-        if status not in valid_statuses:
-            return "Invalid status selected!", 400
-        task["title"] = title
-        task["description"] = description
-        task["operator"] = operator
-        task["status"] = status
-
-        save_tasks(tasks)
-        flash("Task updated successfully!", "success")
-        return redirect(url_for("task", task_id=task_id))
-
-    task_description = markdown.markdown(task["description"])
-    return render_template("edit_task.html", task=task, task_description=task_description)
-
-
-@app.route("/cves", methods=["GET", "POST"])
-@requires_auth_or_session
-def cves():
-    response = decoy()
-    cves = load_cves()
-    if response:
-        return response
-    if request.method == "POST":
-        title = request.form["title"]
-        description = request.form["description"]
-        operator = request.form["operator"]
-        risk = request.form["risk"]
-        valid_statuses = ["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFORMATIONAL"]
-
-        if risk not in valid_statuses:
-            return "Invalid Risk selected!", 400
-
-        new_cve = {"id": len(cves), "title": title, "description": description, "operator": operator, "risk": risk}
-        cves.append(new_cve)
-        save_cves(cves)
-        flash("Task created successfully!", "success")
-        return redirect(url_for("index"))
-
-    return render_template("cves.html", cves=cves)
-
-
-@app.route("/cve/<int:cve_id>")
-@requires_auth_or_session
-def cve(cve_id):
-    response = decoy()
-    if response:
-        return response
-    cves = load_cves()
-    cve = next((t for t in cves if t["id"] == cve_id), None)
-    if not cve:
-        flash("CVE not found!", "danger")
-        return redirect(url_for("index"))
-    cve_description = markdown.markdown(cve["description"])
-    return render_template("cve.html", cve=cve, cve_description=cve_description)
-
-
-@app.route("/cve/<int:cve_id>/edit", methods=["GET", "POST"])
-@requires_auth_or_session
-def edit_cve(cve_id):
-    response = decoy()
-    if response:
-        return response
-    cves = load_cves()
-    cve = next((t for t in cves if t["id"] == cve_id), None)
-    if not cve:
-        flash("Task not found!", "danger")
-        return redirect(url_for("index"))
-
-    if request.method == "POST":
-        title = request.form["title"]
-        description = request.form["description"]
-        operator = request.form["operator"]
-        status = request.form["status"]
-        valid_statuses = ["New", "Refined", "Started", "Review", "Qa", "Done", "Blocked"]
-
-        if status not in valid_statuses:
-            return "Invalid status selected!", 400
-        cve["title"] = title
-        cve["description"] = description
-        cve["operator"] = operator
-        cve["status"] = status
-
-        save_cves(cves)
-        flash("Task updated successfully!", "success")
-        return redirect(url_for("cve", cve_id=cve_id))
-
-    cve_description = markdown.markdown(cve["description"])
-    return render_template("edit_cve.html", cve=cve, cve_description=cve_description)
-
-
-@app.route("/notes", methods=["GET", "POST"])
-@requires_auth_or_session
-def edit_notes():
-    response = decoy()
-    if response:
-        return response
-    if request.method == "POST":
-        content = str(request.form["content"])
-        notes = content
-        save_note(notes)
-        flash("Notes updated successfully!", "success")
-        shell.onecmd("create_session_json")
-        return redirect(url_for("view_note"))
-
-    notes = load_note()
-    return render_template("edit_note.html", note=notes)
-
-
-@app.route("/getnotes", methods=["GET"])
-@requires_auth_or_session
-def get_notes():
-    response = decoy()
-    if response:
-        return response
-    notes = load_note()
-    return jsonify(notes)
-
-
-@app.route("/view_note")
-@requires_auth_or_session
-def view_note():
-    response = decoy()
-    if response:
-        return response
-    note = load_note()
-    return render_template("view_note.html", note=note)
 
 
 @app.route("/push_notification", methods=["POST"])
@@ -5260,12 +3978,8 @@ def push_notification():
         logging.getLogger(__name__).warning("push_notification: failed to load: %s", exc)
         return jsonify({"error": "Failed to read notification store"}), 500
     notifications.append({"html": sanitized})
-    JSON_FILE_PATH = "sessions/notifications.json"
     try:
-        tmp = JSON_FILE_PATH + ".tmp"
-        with open(tmp, "w") as f:
-            json.dump(notifications, f, indent=4)
-        os.replace(tmp, JSON_FILE_PATH)
+        _c2_storage.save_notifications(notifications)
     except OSError as exc:
         logging.getLogger(__name__).warning("push_notification: failed to write: %s", exc)
         return jsonify({"error": "Failed to persist notification"}), 500
@@ -5300,307 +4014,14 @@ def edit_event(event_name):
             }
         )
 
-        with open("event_config.json", "w") as f:
-            json.dump(event_config, f, indent=4)
+        _c2_storage.save_event_config(event_config)
         return redirect(url_for("get_event_config_view"))
 
     return render_template("edit_event.html", event=event)
 
 
-@app.route("/event_config", methods=["GET"])
-@requires_auth_or_session
-def get_event_config():
-    event_config = load_event_config()
-    return jsonify(event_config)
 
 
-@app.route("/event_config_view", methods=["GET", "POST"])
-@requires_auth_or_session
-def get_event_config_view():
-    response = decoy()
-    if response:
-        return response
-    if request.method == "POST":
-        event = {
-            "name": request.form.get("title"),
-            "src_path": request.form.get("src_path"),
-            "size": int(request.form.get("size", 0)),
-            "description": request.form.get("description"),
-            "outputtype": request.form.get("outputtype"),
-            "outputtodelete": request.form.get("outputtodelete"),
-            "prompt": request.form["prompt"],
-            "operator": request.form.get("operator"),
-            "status": request.form.get("status"),
-        }
-
-        event_config = load_event_config()
-
-        if "events" not in event_config:
-            event_config["events"] = []
-
-        event_config["events"].append(event)
-
-        with open("event_config.json", "w") as f:
-            json.dump(event_config, f, indent=4)
-
-        return redirect(url_for("get_event_config_view"))
-
-    event_config = load_event_config()
-    return render_template("event_config_view.html", event_config=event_config)
-
-
-@app.route("/aicmd", methods=["GET"])
-@login_required
-def aicmd_view():
-    response = decoy()
-    if response:
-        return response
-    cmd = request.args.get("arg")
-
-    INVALID = "Unknown command"
-
-    if cmd == "1":
-        command = "ping"
-    elif cmd == "2":
-        command = "gospider ssl"
-    else:
-        command = INVALID
-
-    if command != INVALID:
-        response = aicmd_deepseek(command)
-
-        return jsonify(response)
-    else:
-        return jsonify({"error": "Arg not allowed"}), 400
-
-
-@app.route("/events", methods=["GET"])
-@requires_auth_or_session
-def get_events():
-    client_ip = request.remote_addr
-    if current_user.is_authenticated:
-        if config.enable_c2_debug:
-            logger.info(f"Autenticated. Wellcome {client_ip}")
-    else:
-        if config.enable_c2_debug:
-            logger.info("Unautenticated.")
-        return redirect(url_for("auth.login"))
-    global events
-    event_config = load_event_config()
-    response = {"events": events}
-    global BASE_DIR
-
-    for event in event_config["events"]:
-        response[event["name"]] = {"exist": False}
-
-    for event in event_config["events"]:
-        event_key = event["name"]
-        src_path = event["src_path"].format(BASE_DIR=BASE_DIR, rhost=rhost)
-        size = event["size"]
-
-        matching_events = [e for e in events if e["src_path"] == src_path and e["size"] > size]
-
-        if matching_events:
-            response[event_key]["exist"] = True
-
-    return jsonify(response)
-
-
-@app.route("/tools", methods=["GET"])
-@requires_auth_or_session
-def list_tools():
-    response = decoy()
-    if response:
-        return response
-    tools = [f for f in _safe_listdir(TOOLS_DIR) if f.endswith(".tool")]
-    return render_template("list_tools.html", tools=tools)
-
-
-@app.route("/tools/create", methods=["GET", "POST"])
-@requires_auth_or_session
-def create_tool():
-    response = decoy()
-    config = load_payload()
-    if response:
-        return response
-    if request.method == "POST":
-        toolname = request.form["toolname"]
-        command = request.form["command"]
-        trigger = request.form.getlist("trigger")
-        active = request.form.get("active") == "true"
-        securetoolname = secure_filename(toolname)
-        for key, value in config.items():
-            command = command.replace(f"{{{str(key)}}}", str(value))
-
-        tool_data = {"toolname": securetoolname, "command": command, "trigger": trigger, "active": active}
-
-        tool_path = os.path.join(TOOLS_DIR, f"{securetoolname}.tool")
-        with open(tool_path, "w") as file:
-            json.dump(tool_data, file, indent=4)
-
-        return redirect(url_for("list_tools"))
-
-    return render_template("create_tool.html", config=config, current_user=current_user)
-
-
-@app.route("/tools/<toolname>", methods=["GET"])
-@requires_auth_or_session
-def view_tool(toolname):
-    response = decoy()
-    if response:
-        return response
-    tools = []
-    for filename in _safe_listdir(TOOLS_DIR):
-        if filename.endswith(".tool"):
-            tool_path_safe = os.path.join(TOOLS_DIR, filename)
-            with open(tool_path_safe, "r") as file:
-                tool_data = json.load(file)
-                tool_data["filename"] = filename
-                tools.append(tool_data)
-
-    valid_tool = None
-    for tool in tools:
-        if toolname == tool["filename"].replace(".tool", ""):
-            valid_tool = tool
-            break
-
-    if not valid_tool:
-        abort(404, description="Herramienta no encontrada o no válida")
-
-    tool_path = os.path.join(TOOLS_DIR, tool["filename"])
-
-    with open(tool_path, "r") as file:
-        tool_data = json.load(file)
-    return render_template("view_tool.html", tool=tool_data)
-
-
-@app.route("/tools/<toolname>/update", methods=["GET", "POST"])
-@requires_auth_or_session
-def update_tool(toolname):
-    response = decoy()
-    config = load_payload()
-    if response:
-        return response
-
-    tools = []
-    for filename in _safe_listdir(TOOLS_DIR):
-        if filename.endswith(".tool"):
-            tool_path_safe = os.path.join(TOOLS_DIR, filename)
-            with open(tool_path_safe, "r") as file:
-                tool_data = json.load(file)
-                tool_data["filename"] = filename
-                tools.append(tool_data)
-
-    valid_tool = None
-    for tool in tools:
-        if toolname == tool["filename"].replace(".tool", ""):
-            valid_tool = tool
-            break
-
-    if not valid_tool:
-        abort(404, description="Herramienta no encontrada o no válida")
-
-    tool_path = os.path.join(TOOLS_DIR, tool["filename"])
-    if request.method == "POST":
-        command = request.form["command"]
-        trigger = request.form.getlist("trigger")
-        active = request.form.get("active") == "true"
-
-        for key, value in config.items():
-            command = command.replace(f"{{{str(key)}}}", str(value))
-
-        tool_data = {"toolname": toolname, "command": command, "trigger": trigger, "active": active}
-
-        with open(tool_path, "w") as file:
-            json.dump(tool_data, file, indent=4)
-
-        return redirect(url_for("list_tools"))
-
-    with open(tool_path, "r") as file:
-        tool_data = json.load(file)
-
-    return render_template("edit_tool.html", tool=tool_data, config=config)
-
-
-@app.route("/tools/<toolname>/delete", methods=["POST"])
-@requires_auth_or_session
-def delete_tool(toolname):
-    response = decoy()
-    if response:
-        return response
-
-    tools = []
-    for filename in _safe_listdir(TOOLS_DIR):
-        if filename.endswith(".tool"):
-            tool_path_safe = os.path.join(TOOLS_DIR, filename)
-            with open(tool_path_safe, "r") as file:
-                tool_data = json.load(file)
-                tool_data["filename"] = filename
-                tools.append(tool_data)
-
-    valid_tool = None
-    for tool in tools:
-        if toolname == tool["filename"].replace(".tool", ""):
-            valid_tool = tool
-            break
-
-    if not valid_tool:
-        abort(404, description="Herramienta no encontrada o no válida")
-
-    tool_path = os.path.join(TOOLS_DIR, valid_tool["filename"])
-
-    try:
-        os.remove(tool_path)
-    except OSError:
-        return "Error al eliminar el archivo:", 500
-
-    return redirect(url_for("list_tools"))
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-@app.route("/aumentar_elo/<int:user_id>", methods=["POST"])
-@login_required
-def aumentar_elo_route(user_id):
-    response = decoy()
-    if response:
-        return response
-    data = request.get_json()
-    cantidad = data.get("cantidad", 0)
-
-    if cantidad <= 0:
-        return jsonify({"error": "Error elo must be abs."}), 400
-
-    aumentar_elo(user_id, cantidad)
-    return jsonify({"message": f"The Elo {user_id} increased in {cantidad} points."}), 200
 
 
 @app.route("/banners")
@@ -5695,39 +4116,8 @@ def get_connected_clients():
     return jsonify({"connected_clients": connected_clients_list})
 
 
-@app.route("/lazybot", methods=["POST"])
-@login_required
-def lazybot():
-    data = request.json
-    prompt = data.get("prompt")
-
-    if not prompt:
-        return jsonify({"error": "Insert Prompt"}), 400
-
-    if not isinstance(prompt, str):
-        prompt = str(prompt)
-
-    response = process_prompt_local(prompt, False, "web")
-    return response
 
 
-@app.route("/lazyreport", methods=["POST"])
-@login_required
-def lazyreport():
-    if not request.is_json:
-        return jsonify({"error": "Content-Type must be application/json"}), 400
-
-    data = request.json
-    prompt = data.get("prompt")
-
-    if not prompt:
-        return jsonify({"error": "Insert Prompt"}), 400
-
-    if not isinstance(prompt, str):
-        prompt = str(prompt)
-
-    response = process_prompt_localreport(prompt, False, "web")
-    return response
 
 
 @app.route("/teamserver", methods=["GET", "POST"])
@@ -5830,130 +4220,6 @@ def api_killchain():
                 "updated_at": "",
             }
         ), 200
-
-
-@app.route("/api/beacon_results/<client_id>", methods=["GET"])
-@requires_auth
-@limiter.limit("120 per minute")
-def api_beacon_results(client_id):
-    """Return the full ordered command/result history for one beacon.
-
-    Falls back to the in-memory latest result when the on-disk JSONL
-    history is missing so GUI2 always has something to render.
-    """
-    safe_id = "".join(c for c in str(client_id) if c.isalnum() or c in "-_")
-    if not safe_id or safe_id != str(client_id):
-        return jsonify({"error": "Invalid client_id"}), 400
-    records = _read_beacon_records(safe_id)
-    if not records and safe_id in results:
-        records = [results[safe_id]]
-    return jsonify({"client_id": safe_id, "records": records}), 200
-
-
-_BEACON_REPO_ROOT = Path(__file__).resolve().parent
-_BEACON_SESSIONS_DIR = _BEACON_REPO_ROOT / "sessions"
-
-
-def _detect_beacon_type(safe_id: str, platform: str) -> tuple[str, str]:
-    """Classify one connected implant by its runtime family.
-
-    Delegates to ``modules.beacon_kinds.detect_beacon_type``.
-
-    Args:
-        safe_id: Sanitized beacon client id.
-        platform: Platform string reported by the beacon ("windows"/"linux").
-
-    Returns:
-        Tuple ``(type, label)``.
-    """
-    from modules.beacon_kinds import detect_beacon_type
-
-    return detect_beacon_type(safe_id, platform, _bsb_beacon_clients, _BEACON_SESSIONS_DIR)
-
-
-def _beacon_capabilities(beacon_type: str) -> dict:
-    """Return the capability flags for one beacon family.
-
-    Delegates to ``modules.beacon_kinds.beacon_capabilities``.
-
-    Args:
-        beacon_type: Family from :func:`_detect_beacon_type`.
-
-    Returns:
-        Capability flag dict.
-    """
-    from modules.beacon_kinds import beacon_capabilities
-
-    return beacon_capabilities(beacon_type)
-
-
-def _beacon_menu_bofs(capabilities: dict) -> list[dict]:
-    """List catalog BOFs compatible with one beacon platform.
-
-    Delegates to ``modules.beacon_kinds.beacon_menu_bofs``.
-
-    Args:
-        capabilities: Flags from :func:`_beacon_capabilities`.
-
-    Returns:
-        List of BOF summary dicts.
-    """
-    from modules.beacon_kinds import beacon_menu_bofs
-
-    return beacon_menu_bofs(capabilities, _BEACON_SESSIONS_DIR)
-
-
-def _beacon_menu_playbooks() -> list[dict]:
-    """List the APT adversarial playbooks available for chains.
-
-    Delegates to ``modules.beacon_kinds.beacon_menu_playbooks``.
-
-    Returns:
-        List of playbook summary dicts.
-    """
-    from modules.beacon_kinds import beacon_menu_playbooks
-
-    return beacon_menu_playbooks(_BEACON_REPO_ROOT)
-
-
-@app.route("/api/beacon_menu/<client_id>", methods=["GET"])
-@requires_auth
-@limiter.limit("120 per minute")
-def api_beacon_menu(client_id):
-    """Return the implant context-menu payload for one beacon.
-
-    Combines the detected beacon family (BlackSandBeacon, LazyOwn Go
-    agent or Windows C beacon) with its capabilities, the compatible
-    BOF catalog slice, the APT adversarial playbooks and the capability
-    command catalog so the viz.js implant menu can render everything
-    without a second round trip.
-    """
-    safe_id = "".join(c for c in str(client_id) if c.isalnum() or c in "-_")
-    if not safe_id or safe_id != str(client_id):
-        return jsonify({"error": "Invalid client_id"}), 400
-    from modules.beacon_kinds import beacon_commands
-
-    record = results.get(safe_id) or {}
-    platform = str(record.get("client", "") or "").strip().lower()
-    beacon_type, type_label = _detect_beacon_type(safe_id, platform)
-    capabilities = _beacon_capabilities(beacon_type)
-    ips = str(record.get("ips", "") or "").split(",")[0].strip().strip("[]'\"")
-    return (
-        jsonify(
-            {
-                "client_id": safe_id,
-                "ip": ips if ips != "-" else "",
-                "platform": platform,
-                "beacon_type": beacon_type,
-                "type_label": type_label,
-                "capabilities": capabilities,
-                "bofs": _beacon_menu_bofs(capabilities),
-                "playbooks": _beacon_menu_playbooks(),
-                "beacon_commands": beacon_commands(beacon_type),
-            }
-        ),
-        200,
-    )
 
 
 def _render_enhanced_report():
@@ -6317,43 +4583,6 @@ def surface():
     return render_template("surface.html")
 
 
-@app.route("/surface_live")
-@requires_auth_or_session
-def surface_live():
-    """Render the live attack-surface graph page.
-
-    Returns:
-        The decoy response for unauthorized origins, otherwise the
-        ``surface_live.html`` template that polls ``/api/surface_live``.
-    """
-    response = decoy()
-    if response:
-        return response
-    return render_template("surface_live.html")
-
-
-@app.route("/api/surface_live")
-@requires_auth_or_session
-def api_surface_live():
-    """Return the live attack-surface graph derived from the world model.
-
-    Reads ``sessions/world_model.json`` on every request so the topology
-    reflects current campaign state, then projects it to a vis-network payload
-    via :func:`modules.live_surface.build_live_graph`.
-
-    Returns:
-        A JSON object with ``nodes``, ``edges`` and ``stats`` keys. A missing
-        or unreadable world model yields an empty but well-formed graph.
-    """
-    response = decoy()
-    if response:
-        return response
-    from modules.world_model import read_state_dict
-
-    world = read_state_dict(os.path.join(SESSIONS_DIR, "world_model.json"))
-    return jsonify(build_live_graph(world))
-
-
 @app.route("/intel")
 @login_required
 def intel_view():
@@ -6422,62 +4651,6 @@ def attack_bundle_view():
     return render_template("attack_bundle.html")
 
 
-@app.route("/api/intel_graph")
-@login_required
-def api_intel_graph():
-    """Return the fused C2-centred intel graph with precomputed layout.
-
-    Query param ``layout`` selects ``force`` (default, physics runs
-    client-side, no preset positions so every graph fits on screen),
-    ``cluster``, ``radial``, ``dag`` (same, client-side), ``circular`` or
-    ``spherical`` (server-side positions). Legacy ``force2d``/``force3d``
-    still map to ``force``. Every request also refreshes
-    ``sessions/intel_summary.json`` so the autonomous loop planner scores
-    probes from current campaign state.
-
-    Returns:
-        A JSON object with ``nodes``, ``edges``, ``stats``, ``settings``
-        and ``analytics`` keys.
-    """
-    response = decoy()
-    if response:
-        return response
-    from modules.intel_fusion import (
-        assign_layout,
-        build_analytics,
-        build_intel_graph,
-        page_settings,
-        write_summary,
-    )
-
-    layout = (request.args.get("layout", "force") or "force").lower()
-    if layout in ("force2d", "force3d"):
-        layout = "force"
-    if layout not in ("force", "cluster", "radial", "dag", "circular", "spherical"):
-        layout = "force"
-    try:
-        graph = build_intel_graph(SESSIONS_DIR)
-    except Exception:
-        graph = {"nodes": [], "edges": [], "stats": {}}
-    try:
-        graph = assign_layout(graph, layout)
-    except Exception:
-        pass
-    try:
-        graph["intel"] = write_summary(graph, SESSIONS_DIR)
-    except Exception:
-        graph["intel"] = {}
-    try:
-        graph["settings"] = page_settings(graph)
-    except Exception:
-        graph["settings"] = {}
-    try:
-        graph["analytics"] = build_analytics(graph, graph.get("intel", {}))
-    except Exception:
-        graph["analytics"] = {}
-    return jsonify(graph)
-
-
 @app.route("/broadcast")
 @login_required
 def broadcast_view():
@@ -6490,253 +4663,6 @@ def broadcast_view():
     if response:
         return response
     return render_template("broadcast.html")
-
-
-@app.route("/api/loop_broadcast/stream")
-@login_required
-def api_loop_broadcast_stream():
-    """SSE live tail of one loop task's activity stream.
-
-    Query params ``task`` (required), ``cursor`` (resume line index),
-    ``interval`` (poll seconds, 0.2..5) and ``seconds`` (stream
-    lifetime, max 1800). Every event carries ``id: <cursor>`` so an
-    operator reconnects without gaps after a page reload.
-
-    Returns:
-        ``text/event-stream`` response with keep-alive comments.
-    """
-    response = decoy()
-    if response:
-        return response
-    from modules.lazy_loop import LazyLoopEngine
-
-    task_id = (request.args.get("task", "") or "").strip()
-    if not task_id:
-        return jsonify({"error": "task is required"}), 400
-    try:
-        cursor = max(0, int(request.args.get("cursor", "0") or 0))
-    except ValueError:
-        cursor = 0
-    try:
-        interval = min(5.0, max(0.2, float(request.args.get("interval", "0.5") or 0.5)))
-    except ValueError:
-        interval = 0.5
-    try:
-        seconds = min(1800.0, max(2.0, float(request.args.get("seconds", "300") or 300)))
-    except ValueError:
-        seconds = 300.0
-    engine = LazyLoopEngine()
-
-    def _events():
-        state = {"cursor": cursor}
-        deadline = time.time() + seconds
-        while time.time() < deadline:
-            try:
-                result = engine.broadcast_events(task_id, cursor=state["cursor"])
-            except Exception as exc:
-                logger.debug("broadcast_events failed: %s", type(exc).__name__)
-                yield f"event: error\ndata: {json.dumps({'error': 'event stream failed'})}\n\n"
-                return
-            for record in result["items"]:
-                state["cursor"] += 1
-                yield f"id: {state['cursor']}\ndata: {json.dumps(record, ensure_ascii=False)}\n\n"
-            yield ": keep-alive\n\n"
-            time.sleep(interval)
-
-    return Response(
-        _events(),
-        mimetype="text/event-stream",
-        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no", "Connection": "keep-alive"},
-    )
-
-
-@app.route("/api/loop_broadcast")
-@login_required
-def api_loop_broadcast():
-    """Return the paginated exploration timeline for one loop task.
-
-    Query params ``task`` (required), ``kind`` (repeatable),
-    ``q``, ``order`` (asc/desc), ``page``, ``per_page``. Rows carry
-    upstream/downstream neighbours and anchored assets inline so the
-    board expands without extra requests.
-
-    Returns:
-        A JSON object with ``items``, ``total``, ``page``,
-        ``per_page``, ``has_more`` and ``days`` keys.
-    """
-    response = decoy()
-    if response:
-        return response
-    from modules.lazy_loop import LazyLoopEngine
-
-    task_id = (request.args.get("task", "") or "").strip()
-    if not task_id:
-        return jsonify({"error": "task is required"}), 400
-    kinds = [k for k in request.args.getlist("kind") if k]
-    query = request.args.get("q", "") or ""
-    order = (request.args.get("order", "desc") or "desc").lower()
-    try:
-        page = max(1, int(request.args.get("page", "1") or 1))
-    except ValueError:
-        page = 1
-    try:
-        per_page = max(1, min(100, int(request.args.get("per_page", "20") or 20)))
-    except ValueError:
-        per_page = 20
-    try:
-        result = LazyLoopEngine().broadcast(
-            task_id, kinds=kinds or None, query=query, order=order, page=page, per_page=per_page
-        )
-    except Exception as exc:
-        logger.debug("loop broadcast failed: %s", type(exc).__name__)
-        return jsonify({"error": "broadcast unavailable"}), 404
-    return jsonify(result)
-
-
-@app.route("/api/guard_audit")
-@login_required
-def api_guard_audit():
-    """Return guard history with pending approvals kept independent.
-
-    Query params ``task``, ``action``, ``source``, ``q``, ``limit``,
-    ``lookup`` (a ``tool_use_id`` jumping to the exact execution).
-    Pending intercept requests always ride along unpaginated so paging
-    through history never hides work waiting for approval.
-
-    Returns:
-        A JSON object with ``pending``, ``history`` and optional
-        ``lookup`` keys.
-    """
-    response = decoy()
-    if response:
-        return response
-    from modules.lazy_loop import Guard, InterceptQueue
-
-    task_id = (request.args.get("task", "") or "").strip()
-    guard = Guard(task_id)
-    try:
-        limit = max(1, min(500, int(request.args.get("limit", "50") or 50)))
-    except ValueError:
-        limit = 50
-    history = guard.audit(
-        limit=limit,
-        action=request.args.get("action", "") or "",
-        source=request.args.get("source", "") or "",
-        query=request.args.get("q", "") or "",
-    )
-    try:
-        pending = InterceptQueue(task_id).pending()
-    except Exception:
-        pending = []
-    payload: dict = {"pending": pending, "history": history}
-    lookup_id = (request.args.get("lookup", "") or "").strip()
-    if lookup_id:
-        try:
-            payload["lookup"] = guard.lookup(lookup_id)
-        except KeyError as exc:
-            logger.debug("guard lookup failed: %s", type(exc).__name__)
-            return jsonify({"error": "lookup not found"}), 404
-    return jsonify(payload)
-
-
-@app.route("/api/chain_approvals", methods=["GET"])
-@login_required
-def api_chain_approvals():
-    """List confirm-step approval requests from the chain approval gate.
-
-    Sweeps expired requests first so the dashboard never shows stale
-    pending rows. Optional ``status`` query param filters one status.
-
-    Returns:
-        JSON object with ``requests`` (newest first) and ``count``.
-    """
-    response = decoy()
-    if response:
-        return response
-    from modules.chain_approval import PendingStore
-
-    try:
-        store = PendingStore()
-        store.expire_stale()
-        status = (request.args.get("status", "") or "").strip()
-        rows = store.list(status=status or None)
-        return jsonify({"requests": rows, "count": len(rows)}), 200
-    except Exception as exc:
-        logger.error("api_chain_approvals failed: %s", exc, exc_info=True)
-        return jsonify({"requests": [], "count": 0, "error": "approval list failed"}), 200
-
-
-@app.route("/api/chain_approvals/<request_id>/decide", methods=["POST"])
-@login_required
-@csrf_protect
-def api_chain_approvals_decide(request_id: str):
-    """Approve or deny one pending chain approval request.
-
-    Body is JSON: ``decision`` must be ``approve`` or ``deny`` and an
-    optional ``note`` rides along. Ids are validated before any store
-    access and unknown or already-decided requests answer 404.
-
-    Args:
-        request_id: Approval request id (16 hex chars).
-    """
-    response = decoy()
-    if response:
-        return response
-    if not request_id or set(request_id) > set("0123456789abcdef") or len(request_id) != 16:
-        return jsonify({"error": "invalid request id"}), 400
-    data = request.get_json(silent=True)
-    if not isinstance(data, dict):
-        return jsonify({"error": "Invalid request body"}), 400
-    decision = str(data.get("decision", "")).strip().lower()
-    if decision not in ("approve", "deny"):
-        return jsonify({"error": "decision must be approve or deny"}), 400
-    from modules.chain_approval import PendingStore
-
-    try:
-        store = PendingStore()
-        record = store.decide(
-            request_id,
-            decision == "approve",
-            decided_by="c2",
-            note=str(data.get("note", "") or "")[:300],
-        )
-    except Exception as exc:
-        logger.error("api_chain_approvals_decide failed: %s", exc, exc_info=True)
-        return jsonify({"error": "decide failed"}), 500
-    if record is None:
-        return jsonify({"error": "no pending approval with that id"}), 404
-    return jsonify({"request": record, "status": record.get("status", "")}), 200
-
-
-@app.route("/api/loop_graph")
-@login_required
-def api_loop_graph():
-    """Return one loop task as ForceGraph-ready nodes/links plus context.
-
-    Query param ``task`` (required). Nodes carry exploration kind/state
-    and asset kind/value; links keep exploration kinds plus ``anchors``
-    edges into assets. ``context`` holds hubs, islands and suggested
-    next probes computed from the same topology the planner ranks on.
-
-    Returns:
-        A JSON object with ``nodes``, ``links`` and ``context`` keys.
-    """
-    response = decoy()
-    if response:
-        return response
-    from modules.lazy_loop import LazyLoopEngine
-
-    task_id = (request.args.get("task", "") or "").strip()
-    if not task_id:
-        return jsonify({"error": "task is required"}), 400
-    try:
-        engine = LazyLoopEngine()
-        graph = engine.loop_graph(task_id)
-        graph["context"] = engine.graph_context(task_id)
-    except Exception as exc:
-        logger.debug("loop graph failed: %s", type(exc).__name__)
-        return jsonify({"error": "graph unavailable"}), 404
-    return jsonify(graph)
 
 
 @app.route("/api/lazy_mentions")
@@ -6775,121 +4701,6 @@ def api_lazy_mentions():
     )
 
 
-@app.route("/api/intel_bundle")
-@login_required
-def api_intel_bundle():
-    """Return the circular/spherical bundle payload of the intel graph.
-
-    Returns:
-        A JSON object with ``bundle`` (nodes, groups, edges) and
-        ``settings`` keys consumed by ``intel_bundle.html``.
-    """
-    response = decoy()
-    if response:
-        return response
-    from modules.intel_fusion import (
-        build_bundle_payload,
-        build_intel_graph,
-        bundle_settings,
-    )
-
-    try:
-        graph = build_intel_graph(SESSIONS_DIR)
-    except Exception:
-        graph = {"nodes": [], "edges": [], "stats": {}}
-    try:
-        bundle = build_bundle_payload(graph)
-    except Exception:
-        bundle = {"nodes": [], "groups": [], "edges": []}
-    try:
-        settings = bundle_settings(graph)
-    except Exception:
-        settings = {}
-    return jsonify({"bundle": bundle, "settings": settings})
-
-
-@app.route("/api/attack_graph")
-@login_required
-def api_attack_graph():
-    """Return the fused C2-centred attack-surface graph.
-
-    Merges live surface scans (C2, implants, hosts, ports, services) with
-    campaign intel (objectives, findings, tasks, log mentions). Query param
-    ``layout`` accepts ``force`` (default, client-side physics),
-    ``cluster``, ``radial``, ``dag``, ``circular`` and ``spherical``.
-    Every request refreshes ``sessions/intel_summary.json`` so the
-    autonomous loop scores probes from current campaign state.
-
-    Returns:
-        A JSON object with ``nodes``, ``edges``, ``stats``, ``settings``
-        and ``analytics`` keys.
-    """
-    response = decoy()
-    if response:
-        return response
-    from modules.attack_surface3d import build_attack_graph, refresh_summary
-    from modules.intel_fusion import (
-        assign_layout,
-        build_analytics,
-        page_settings,
-    )
-
-    layout = (request.args.get("layout", "force") or "force").lower()
-    if layout not in ("force", "cluster", "radial", "dag", "circular", "spherical"):
-        layout = "force"
-    try:
-        graph = build_attack_graph(SESSIONS_DIR)
-    except Exception:
-        graph = {"nodes": [], "edges": [], "stats": {}}
-    try:
-        graph = assign_layout(graph, layout)
-    except Exception:
-        pass
-    try:
-        graph["intel"] = refresh_summary(graph, SESSIONS_DIR)
-    except Exception:
-        graph["intel"] = {}
-    try:
-        graph["settings"] = page_settings(graph)
-    except Exception:
-        graph["settings"] = {}
-    try:
-        graph["analytics"] = build_analytics(graph, graph.get("intel", {}))
-    except Exception:
-        graph["analytics"] = {}
-    return jsonify(graph)
-
-
-@app.route("/api/attack_bundle")
-@login_required
-def api_attack_bundle():
-    """Return the circular/spherical bundle payload of the attack surface.
-
-    Returns:
-        A JSON object with ``bundle`` (nodes, groups, edges) and
-        ``settings`` keys consumed by ``attack_bundle.html``.
-    """
-    response = decoy()
-    if response:
-        return response
-    from modules.attack_surface3d import build_attack_graph
-    from modules.intel_fusion import build_bundle_payload, bundle_settings
-
-    try:
-        graph = build_attack_graph(SESSIONS_DIR)
-    except Exception:
-        graph = {"nodes": [], "edges": [], "stats": {}}
-    try:
-        bundle = build_bundle_payload(graph)
-    except Exception:
-        bundle = {"nodes": [], "groups": [], "edges": []}
-    try:
-        settings = bundle_settings(graph)
-    except Exception:
-        settings = {}
-    return jsonify({"bundle": bundle, "settings": settings})
-
-
 @app.route("/world3d")
 @login_required
 def world3d_view():
@@ -6907,61 +4718,6 @@ def world3d_view():
     if response:
         return response
     return render_template("attack3d.html")
-
-
-@app.route("/api/world_graph")
-@login_required
-def api_world_graph():
-    """Return the world-model graph, including fused BloodHound objects.
-
-    Query param ``layout`` accepts ``force`` (default), ``cluster``,
-    ``radial``, ``dag``, ``circular`` and ``spherical``. The graph omits
-    loop tasks, objectives and session-log noise; it keeps hosts,
-    services, findings, CVE context and every ingested BloodHound
-    collection.
-
-    Returns:
-        A JSON object with ``nodes``, ``edges``, ``stats``, ``world``,
-        ``bloodhound``, ``settings`` and ``analytics`` keys.
-    """
-    response = decoy()
-    if response:
-        return response
-    from modules.intel_fusion import assign_layout, build_analytics, page_settings
-    from modules.world_graph import build_world_graph
-
-    layout = (request.args.get("layout", "force") or "force").lower()
-    if layout in ("force2d", "force3d"):
-        layout = "force"
-    if layout not in ("force", "cluster", "radial", "dag", "circular", "spherical"):
-        layout = "force"
-    try:
-        graph = build_world_graph(SESSIONS_DIR)
-    except Exception:
-        graph = {"nodes": [], "edges": [], "stats": {}, "world": {}, "bloodhound": {}}
-    try:
-        graph = assign_layout(graph, layout)
-    except Exception:
-        pass
-    try:
-        graph["settings"] = page_settings(graph)
-    except Exception:
-        graph["settings"] = {}
-    try:
-        graph["analytics"] = build_analytics(graph, {})
-    except Exception:
-        graph["analytics"] = {}
-    return jsonify(graph)
-
-
-@app.route("/data")
-@requires_auth_or_session
-def get_data():
-    shell.onecmd("process_scans")
-    data = load_data()
-    if not data:
-        return jsonify({"error": "No se pudo cargar data.json"}), 500
-    return jsonify(data)
 
 
 @app.route("/upload_zip", methods=["POST"])
@@ -7033,21 +4789,6 @@ def upload_zip_file():
         return render_template("index.html", error=f"Error processing file: {str('')}")
 
 
-@app.route("/lazyphishingai", methods=["POST"])
-@requires_auth_or_session
-def lazyphishingai():
-    data = request.json
-    prompt = data.get("prompt")
-    timestamp = time.time()
-    OUTPUT_FILE_YAML = TEMPLATES_DIR + f"/ai_template_{timestamp}.yaml"
-    if not prompt:
-        return jsonify({"error": "Insert Prompt"}), 400
-
-    if not isinstance(prompt, str):
-        prompt = str(prompt)
-
-    response = process_prompt_local_yaml(prompt, False, "web", OUTPUT_FILE_YAML)
-    return response
 
 
 def _is_local_request():
@@ -7127,79 +4868,35 @@ def metrics_exposition():
 @requires_auth
 def api_dashboard():
     """Aggregated JSON dashboard: beacons, campaign, events, facts summary."""
-    import pathlib
-
-    sessions_path = pathlib.Path(SESSIONS_DIR)
-    events_file = sessions_path / "events.jsonl"
-    campaign_file = sessions_path / "campaign.json"
-    facts_file = sessions_path / "policy_facts.json"
-
-    # ── Recent events (last 20) ───────────────────────────────────────────────
-    recent_events: list = []
-    if events_file.exists():
-        try:
-            lines = events_file.read_text(errors="replace").splitlines()
-            for line in lines[-20:]:
-                try:
-                    recent_events.append(json.loads(line))
-                except Exception:
-                    pass
-        except Exception:
-            pass
-
-    # ── Campaign summary ──────────────────────────────────────────────────────
-    campaign_summary: dict = {}
-    if campaign_file.exists():
-        try:
-            campaign_summary = json.loads(campaign_file.read_text(errors="replace"))
-        except Exception:
-            pass
-
-    # ── Facts summary ─────────────────────────────────────────────────────────
-    facts_summary: dict = {}
-    if facts_file.exists():
-        try:
-            raw_facts = json.loads(facts_file.read_text(errors="replace"))
-            for host, hdata in raw_facts.items():
-                facts_summary[host] = {
-                    "services": len(hdata.get("services", {})),
-                    "credentials": len(hdata.get("credentials", [])),
-                    "vulnerabilities": len(hdata.get("vulnerabilities", [])),
-                    "paths": len(hdata.get("paths", [])),
-                    "os_hint": hdata.get("os_hint", ""),
-                }
-        except Exception:
-            pass
-
-    # ── Active beacons ────────────────────────────────────────────────────────
     try:
         from lazyc2.beacons.service import prune_stale
 
         prune_stale(connected_clients, results)
     except Exception:
-        pass
-    beacon_count = len([k for k, v in results.items() if isinstance(v, dict)])
+        logger.debug("dashboard: beacon prune skipped", exc_info=True)
+    from lazyc2.dashboard import build_dashboard
 
-    payload = {
-        "beacon_count": beacon_count,
-        "active_beacons": list(results.keys()),
-        "connected_clients": list(connected_clients),
-        "recent_events": recent_events,
-        "campaign": campaign_summary,
-        "facts_by_host": facts_summary,
-    }
-    try:
-        from modules.killchain import KillChain as _KC
-
-        payload["killchain"] = _KC.snapshot()
-    except Exception:
-        payload["killchain"] = {}
-    return jsonify(payload)
+    return jsonify(build_dashboard(SESSIONS_DIR, connected_clients, results))
 
 
 # ── Listener Management API ───────────────────────────────────────────────
 # Owned by lazyc2.listeners.blueprint (listeners_bp); registered below.
 
+
+app.config["LAZYOWN_TOOLS_DIR"] = TOOLS_DIR
+app.config["LAZYOWN_LOAD_PAYLOAD"] = load_payload
+app.config["LAZYOWN_BEACON_RESULTS"] = results
+app.config["LAZYOWN_BSB_BEACON_CLIENTS"] = _bsb_beacon_clients
+app.config["LAZYOWN_BEACON_READ_RECORDS"] = _read_beacon_records
+app.config["LAZYOWN_PROCESS_SCANS"] = lambda: shell.onecmd("process_scans")
+app.config["LAZYOWN_LOAD_DATA"] = load_data
+app.config["LAZYOWN_BOTS_LLM_CLIENT"] = client
+app.config["LAZYOWN_BOTS_SHELL"] = shell
+app.config["LAZYOWN_BOTS_RHOST"] = rhost
+app.config["LAZYOWN_BOTS_LOAD_EVENT_CONFIG"] = load_event_config
+app.config["LAZYOWN_BOTS_AUMENTAR_ELO"] = aumentar_elo
+app.config["SESSIONS_DIR"] = SESSIONS_DIR
+app.config["TEMPLATES_DIR"] = TEMPLATES_DIR
 
 try:
     from lazyc2.blueprints import register_blueprints

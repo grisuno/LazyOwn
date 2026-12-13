@@ -22,7 +22,7 @@
             {% endif %}
         {% endwith %}
         <h1>Update Tool</h1>
-        <form action="{{ url_for('update_tool', toolname=tool.toolname) }}" method="post">
+        <form action="{{ url_for('tools.update_tool', toolname=tool.toolname) }}" method="post">
             
             <div class="form-group">
                 <label for="command">Command</label>

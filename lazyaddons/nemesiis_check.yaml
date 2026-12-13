@@ -1,9 +1,9 @@
 name: nemesiis_check
 description: |
   External ASP.NET/IIS exposure scan for NemesIIS (CVE-2026-142748) plus an
-  IIS/HTTPERR log hunter. Runs nemesiis_exposure.py against http://{rhost},
+  IIS/HTTPERR log hunter. Runs nemesiis_exposure.py against http://{target},
   writing evidence to sessions/nemesiis_evidence (CSV index, per-target JSON,
-  raw HTTP). Needs only python3 (stdlib). First-time setup: assign rhost.
+  raw HTTP). Needs only python3 (stdlib). Setup: assign target.
   LIKELY_EXPOSED/POSSIBLE_ASPNET means run Check-NemesIIS.ps1 elevated on the
   IIS host (authoritative patch verdict). HTTPS targets: pass the URL as a
   free arg. Hunt logs with hunt_iis_logs.py <logs dir>.
@@ -11,10 +11,10 @@ author: LazyOwn RedTeam
 version: "1.0"
 enabled: true
 params:
-  - name: rhost
+  - name: target
     type: string
     required: false
-    description: Victim IIS host; the scan targets http://{rhost} by default.
+    description: Victim IIS host; scanned as http://{target} by default.
 os: windows
 trigger:
   - http
@@ -25,7 +25,7 @@ tool:
   name: NemesIIS Check
   repo_url: https://github.com/offseq/nemesiis-check.git
   install_path: external/.exploit/nemesiis_check
-  execute_command: python3 nemesiis_exposure.py http://{rhost} -o ../../../sessions/nemesiis_evidence
+  execute_command: python3 nemesiis_exposure.py http://{target} -o ../../../sessions/nemesiis_evidence
 
 capability:
   id: recon.iis_exposure_scan

@@ -912,7 +912,8 @@ class RedTeamReportGenerator:
     def collect_command_history(self, max_entries: int = 200) -> list[str]:
         """Collect operator command history for the engagement timeline.
 
-        Sources: ``LazyOwn_history.dat`` and ``sessions/*.log`` tails.
+        Sources: the cmd2 persistent history (lzma-compressed JSON at
+        :func:`core.history.history_path`) and ``sessions/*.log`` tails.
 
         Args:
             max_entries: Maximum history lines to keep.
@@ -920,10 +921,10 @@ class RedTeamReportGenerator:
         Returns:
             Ordered command history lines.
         """
-        history: list[str] = []
-        candidates = [BASE_DIR / "LazyOwn_history.dat"]
-        candidates.extend(sorted(SESSIONS_DIR.glob("*.log")))
-        for path in candidates:
+        from core.history import history_path, read_history
+
+        history: list[str] = list(read_history(history_path(), max_entries=max_entries))
+        for path in sorted(SESSIONS_DIR.glob("*.log")):
             try:
                 if not path.exists():
                     continue

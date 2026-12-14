@@ -1113,6 +1113,14 @@ def _stream_command(
         except subprocess.TimeoutExpired:
             os.kill(child.pid, signal.SIGKILL)
             child.wait(timeout=5)
+        while True:
+            try:
+                chunk = os.read(master, 65_536)
+            except OSError:
+                break
+            if not chunk:
+                break
+            chunks.append(chunk)
         os.close(master)
     text = b"".join(chunks).decode("utf-8", errors="replace")
     if buffer:

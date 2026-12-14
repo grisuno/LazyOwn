@@ -86,6 +86,7 @@ from core.config import load_and_validate as _load_and_validate
 from core.config import load_payload as _load_payload
 from core.config import save_payload as _save_payload
 from core.hardening import terminal_env as _terminal_env
+from core.history import history_path as _history_path
 from core.payload_schema import default_payload
 from modules.event_bus import EventCategory as _EventCategory
 from modules.event_bus import EventSeverity as _EventSeverity
@@ -364,7 +365,7 @@ class LazyOwnShell(
         use_ai = False
         super().__init__(
             multiline_commands=["echo"],
-            persistent_history_file="LazyOwn_history.dat",
+            persistent_history_file=_history_path(),
             startup_script="lazyscripts/startup.ls",
             include_ipy=True,
             allow_redirection=False,

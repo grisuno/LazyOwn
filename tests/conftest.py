@@ -283,3 +283,14 @@ def _no_browser_sync_wiring(monkeypatch):
     except Exception:
         return
     monkeypatch.setattr(browser_sync, "WIRING_ENABLED", False)
+
+
+@pytest.fixture(autouse=True)
+def _isolated_cli_history(tmp_path, monkeypatch):
+    """Never let a booted shell persist over the operator's cmd2 history.
+
+    Every ``LazyOwnShell`` instance rewrites the shared persistent history
+    file on exit; without isolation a test run would replace the
+    operator's real history with the test's (near-empty) one.
+    """
+    monkeypatch.setenv("LAZYOWN_HISTORY_FILE", str(tmp_path / "LazyOwn_history.dat"))

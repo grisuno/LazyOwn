@@ -1,0 +1,38 @@
+name: lazyartex
+description: |
+  LazyArtex: autonomous multi-agent pentest platform (Go backend with an
+  embedded web UI and a traffic recording proxy). The agents decompose a
+  goal, run real tools and accumulate assets/findings into graphs while a
+  runtime risk guard assesses every tool call.
+
+  First-time setup: installs with `go build` on a fresh clone (Go
+  toolchain required; the full web UI additionally needs Node/npm).
+  Operator flow:
+    lazyartex                       # serve on 127.0.0.1:8787
+    lazyartex -addr 127.0.0.1:9000   # free args go to the binary
+  Data lives in `data/` next to the binary (SQLite stores).
+author: markmini1234
+version: "1.0"
+enabled: true
+os: any
+trigger: []
+category: "16. Artificial Intelligence"
+module_type: auxiliary
+tool:
+  name: LazyArtex
+  repo_url: https://github.com/markmini1234/ARTEX-Ultra.git
+  install_path: external/.exploit/artex-ultra
+  install_command: go build -o artex ./cmd/artex
+  execute_command: ./artex
+capability:
+  id: agent.autonomous_pentest
+  permissions: [local_exec, network_egress, file_write]
+  platforms: [linux, macos]
+  dependencies: [binary:go]
+  evidence: [findings, hosts, logs]
+  scope:
+    requires_target: false
+    touches_network: true
+    destructive: false
+    privileged: false
+    requires_credentials: false

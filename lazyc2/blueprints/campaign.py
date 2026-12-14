@@ -107,7 +107,7 @@ def campaign_page():
 @campaign_bp.route("/api/campaign/overview", methods=["GET"])
 def api_overview():
     """Return the full campaign snapshot: host cards, frontier, totals."""
-    from cli.scope_guard import target_in_scope
+    from core.scope_guard import target_in_scope
 
     entries = _payload_entries()
     data = _index().overview(lambda target: target_in_scope(target, entries))
@@ -119,7 +119,7 @@ def api_overview():
 @campaign_bp.route("/api/campaign/host/<ip>", methods=["GET"])
 def api_host(ip: str):
     """Return one host card plus its artefacts."""
-    from cli.scope_guard import target_in_scope
+    from core.scope_guard import target_in_scope
 
     index = _index()
     entries = _payload_entries()

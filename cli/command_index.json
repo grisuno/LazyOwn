@@ -127,7 +127,7 @@
     "cli/commands/browser_sync.py": "a59cff19b90903bc764edc1dff1d97c6c700170b2f573169f2e580e87b0e9cd2",
     "cli/commands/c2_profile.py": "7dabe5e299e81deaf6ceab5930e7c5ca22302f7edfe07906bc9d059c72294b07",
     "cli/commands/c2_session.py": "a8e65edf029b91b0555b9f80f8489301e02360b2f3396f57e6309488d24823b4",
-    "cli/commands/caldera.py": "47c532d84b7af3c5647630700403682413c3b72974690c35a404f46f8a55a88a",
+    "cli/commands/caldera.py": "a87ddd1ab46a4fc0c0b074cf1fe72f217773ad0afdd2fd9bbe7eb09ba1827b9b",
     "cli/commands/campaign.py": "40b0515c49b558cc1d65cff07838c4070a6860f41944ab06d303b6d23df5a4a1",
     "cli/commands/capabilities.py": "d3629afbcfbeeb7591a6045a0572684a97dcbc0f008a2efe22e1fdbd9b12fb26",
     "cli/commands/catalog.py": "4ceddffc526e753495dfa1fc25e3bb858cb2579121630c6ef6c6bde5f7571ce6",
@@ -136,9 +136,9 @@
     "cli/commands/cloud.py": "55253fa9ba05b457327c7b5ae1e081ba4bfcae68890a7464f3c6d2aef24ec2ed",
     "cli/commands/cloud_attacks.py": "5c3ab1d2b36d1ef3c3ee0f801d67553b03d09f26e965ad9000036b18877271f4",
     "cli/commands/collaboration.py": "c6d6290b255cc64d22f5d6b6586567db0babf2ad1d14b359d98675a3a0a2fdb5",
-    "cli/commands/command_and_control.py": "995ce98216f7d3fb592fd69630fe416ef5b85c70aa963393b823a6f769ec53bb",
+    "cli/commands/command_and_control.py": "9856f0b6439ca9a73f6dc3f97e1de86ed40f6cf8a93e14694a62ca79e8e55662",
     "cli/commands/containers.py": "568632938ed52ae040b94c031bb5d653ddc103f42221e9e3da5023e08765d2b0",
-    "cli/commands/cred.py": "e3c82eb16f212f6620d99224ff8a8d2e7c84a47333962897c7ad1fa7a138a2c2",
+    "cli/commands/cred.py": "94208e7b48c91428f56f4c51b4c3a52b15135d97a6948e9b99ecd6c64933388e",
     "cli/commands/crystal_ball.py": "2a8849f7155c42704d1fe3ae777f109b1e4dc1d1fb2fd0d99e459c008231fe35",
     "cli/commands/cve_local.py": "3983c4c912560a0a210fafb98adc820913ef014db5fff34ea08c2677e1964bda",
     "cli/commands/daemon_ctl.py": "3e68c2481faf8ffc0a51b438d77d48810ceaf7d29e3ec9575050a95939f78876",
@@ -197,12 +197,12 @@
     "cli/commands/payload_generation.py": "c80b5770da6ec8d65e27d317b25517f58d0aaca60967c195177250d90dbd6ee4",
     "cli/commands/persist.py": "579bde6321b4a32e552634c3b2013bb380cea0bfddf80160e22fda9e89a3cb99",
     "cli/commands/phishing_wizard.py": "d539316ca741fb88ade8fb1b1bb166ce90d80ec71eb342a1143a62923bdd870b",
-    "cli/commands/pivoting.py": "8eb7db6cc59a15cefa055be91cc108c59e4bbd42f8690db729c834b51820a142",
+    "cli/commands/pivoting.py": "789837b8c80cade38b5ab27ee32e012cff8008a25a716f461792906aba113e89",
     "cli/commands/postexp.py": "87d829806b6c7774c1a297b7444f9b6774f5bf8517bc7df3233533542a8323fc",
     "cli/commands/privilege_escalation.py": "5f7bcad0636b88bd841c5810af5be5cb00d17cd70c5f346f2227fda495f05655",
     "cli/commands/prompt_packs.py": "0840ddd1313256cfb56c0cc18d375078c977d405772166f92d300d582c29ee52",
     "cli/commands/purple_team.py": "1b50ccf334dd6e7afb87a606a80437f14abb9013bd3518a80eb4d05fb4670af1",
-    "cli/commands/pwn.py": "cf758cbfd964ddd580b862ec30936486f09b82909d6c1c648b57ac4c557dbd74",
+    "cli/commands/pwn.py": "a8b2a9da16f51acf753cc5bfdbb821abdc38ca09ef38717ad73c6eed2d8ba49b",
     "cli/commands/recon.py": "39017794d45daa7fb0ee36476942333f3febc8189d080fae399dc0c7ecc0d6f1",
     "cli/commands/redteam_gym.py": "a6abe6390418049b0240233bab85faa4ad9e440aebe54c926180d3c582db6791",
     "cli/commands/reference_corpus.py": "dd0ef9dfb48559e123dbad003fe3bcde211b8bc0e4fe6e3b6eb98c4b4f1bafeb",
@@ -229,8 +229,8 @@
     "cli/commands/winbox_gym.py": "9cf60c6a80526452f5e13880cc8d4b80a59d5be515cabc18f3f1e4e20f455910"
   },
   "totals": {
-    "method_definitions": 1133,
-    "unique_commands": 1124,
+    "method_definitions": 1137,
+    "unique_commands": 1128,
     "duplicates": 9,
     "phases": 15,
     "categories": 29
@@ -1031,6 +1031,7 @@
       "do_ms08_067_netapi",
       "do_mysql_install_component_scheme",
       "do_mysql_jdv_definer_sqli",
+      "do_nemesiis_poc",
       "do_ntpdate",
       "do_owneredit",
       "do_packet_edit_meme",
@@ -1141,6 +1142,7 @@
       "do_mitre_attack_stix_clone",
       "do_mqtt_check_py",
       "do_nbtscan",
+      "do_nemesiis_check",
       "do_net_rpc_addmem",
       "do_netexec",
       "do_netview",
@@ -1268,7 +1270,8 @@
       "do_pth_net",
       "do_pup",
       "do_report_full",
-      "do_vulns"
+      "do_vulns",
+      "do_whitewraith"
     ],
     "persist": [
       "do_asprevbase64",
@@ -1386,6 +1389,7 @@
       "do_lazy_hermes",
       "do_lazy_llamacpp",
       "do_lazy_msf_lab",
+      "do_lazyartex",
       "do_lazygraph",
       "do_pentagi",
       "do_pi_qwen",
@@ -1951,6 +1955,7 @@
       "do_ms08_067_netapi",
       "do_mysql_install_component_scheme",
       "do_mysql_jdv_definer_sqli",
+      "do_nemesiis_poc",
       "do_ntpdate",
       "do_owneredit",
       "do_packet_edit_meme",
@@ -2061,6 +2066,7 @@
       "do_mitre_attack_stix_clone",
       "do_mqtt_check_py",
       "do_nbtscan",
+      "do_nemesiis_check",
       "do_net_rpc_addmem",
       "do_netexec",
       "do_netview",
@@ -2188,7 +2194,8 @@
       "do_pth_net",
       "do_pup",
       "do_report_full",
-      "do_vulns"
+      "do_vulns",
+      "do_whitewraith"
     ],
     "exploitation": [
       "do_lazy_netattack"
@@ -2321,6 +2328,7 @@
       "do_lazy_hermes",
       "do_lazy_llamacpp",
       "do_lazy_msf_lab",
+      "do_lazyartex",
       "do_lazygraph",
       "do_pentagi",
       "do_pi_qwen",
@@ -3502,7 +3510,7 @@
     },
     {
       "name": "do_plan_apply",
-      "line": 432,
+      "line": 434,
       "summary": "Run the planner, then auto-create and start an operation.",
       "category": "12. Miscellaneous",
       "phase": "misc",
@@ -4283,7 +4291,7 @@
     },
     {
       "name": "do_hashcat",
-      "line": 57,
+      "line": 58,
       "summary": "Run hashcat password cracking.",
       "category": "07. Credential Access",
       "phase": "cred",
@@ -4294,7 +4302,7 @@
     },
     {
       "name": "do_john2hash",
-      "line": 66,
+      "line": 67,
       "summary": "Convert a hash to John the Ripper format.",
       "category": "07. Credential Access",
       "phase": "cred",
@@ -4305,7 +4313,7 @@
     },
     {
       "name": "do_hydra",
-      "line": 74,
+      "line": 75,
       "summary": "Run Hydra for online password attacks.",
       "category": "07. Credential Access",
       "phase": "cred",
@@ -4316,7 +4324,7 @@
     },
     {
       "name": "do_medusa",
-      "line": 86,
+      "line": 87,
       "summary": "Run Medusa for online password attacks.",
       "category": "07. Credential Access",
       "phase": "cred",
@@ -4327,7 +4335,7 @@
     },
     {
       "name": "do_crunch",
-      "line": 94,
+      "line": 95,
       "summary": "Generate wordlists with crunch.",
       "category": "07. Credential Access",
       "phase": "cred",
@@ -4338,7 +4346,7 @@
     },
     {
       "name": "do_cewl",
-      "line": 102,
+      "line": 103,
       "summary": "Generate a wordlist from a website with cewl.",
       "category": "07. Credential Access",
       "phase": "cred",
@@ -4349,7 +4357,7 @@
     },
     {
       "name": "do_creds_py",
-      "line": 114,
+      "line": 115,
       "summary": "Extract credentials from a file or command output.",
       "category": "07. Credential Access",
       "phase": "cred",
@@ -4360,7 +4368,7 @@
     },
     {
       "name": "do_spraykatz",
-      "line": 119,
+      "line": 120,
       "summary": "Run SprayKatz for credential spraying.",
       "category": "07. Credential Access",
       "phase": "cred",
@@ -4371,7 +4379,7 @@
     },
     {
       "name": "do_createhash",
-      "line": 164,
+      "line": 165,
       "summary": "Creates a `hash.txt` file in the `sessions` directory with the specified hash value and analyzes it using `Name-the-hash`.",
       "category": "07. Credential Access",
       "phase": "cred",
@@ -4382,7 +4390,7 @@
     },
     {
       "name": "do_createcredentials",
-      "line": 218,
+      "line": 219,
       "summary": "Creates a `credentials.txt` file in the `sessions` directory with the specified username and password.",
       "category": "07. Credential Access",
       "phase": "cred",
@@ -4393,7 +4401,7 @@
     },
     {
       "name": "do_cred",
-      "line": 264,
+      "line": 265,
       "summary": "Display the credentials stored in the `credentials.txt` file and copy the password to the clipboard.",
       "category": "07. Credential Access",
       "phase": "cred",
@@ -4404,7 +4412,7 @@
     },
     {
       "name": "do_searchhash",
-      "line": 317,
+      "line": 318,
       "summary": "Helps to find hash types in Hashcat by searching through its help output.",
       "category": "07. Credential Access",
       "phase": "cred",
@@ -4415,7 +4423,7 @@
     },
     {
       "name": "do_smalldic",
-      "line": 353,
+      "line": 354,
       "summary": "Handles the creation of temporary files for users and passwords based on a small dictionary.",
       "category": "07. Credential Access",
       "phase": "cred",
@@ -4426,7 +4434,7 @@
     },
     {
       "name": "do_dacledit",
-      "line": 391,
+      "line": 392,
       "summary": "Execute the dacledit.py command for a specific user or all users listed in the users.txt file.",
       "category": "07. Credential Access",
       "phase": "cred",
@@ -4437,7 +4445,7 @@
     },
     {
       "name": "do_generatedic",
-      "line": 468,
+      "line": 469,
       "summary": "Generates a wordlist based on a target name and a list of characters, with various combinations.",
       "category": "07. Credential Access",
       "phase": "cred",
@@ -4448,7 +4456,7 @@
     },
     {
       "name": "do_createmail",
-      "line": 738,
+      "line": 739,
       "summary": "Generate email permutations based on a full name and self.params['domain'], then save them to a file.",
       "category": "07. Credential Access",
       "phase": "cred",
@@ -4459,7 +4467,7 @@
     },
     {
       "name": "do_passwordspray",
-      "line": 786,
+      "line": 787,
       "summary": "Perform password spraying using crackmapexec with the provided parameters.",
       "category": "07. Credential Access",
       "phase": "cred",
@@ -4470,7 +4478,7 @@
     },
     {
       "name": "do_addusers",
-      "line": 818,
+      "line": 819,
       "summary": "Opens or creates the users.txt file in the sessions directory for editing using nano.",
       "category": "07. Credential Access",
       "phase": "cred",
@@ -4481,7 +4489,7 @@
     },
     {
       "name": "do_passtightvnc",
-      "line": 840,
+      "line": 841,
       "summary": "Decrypts TightVNC passwords using Metasploit.",
       "category": "07. Credential Access",
       "phase": "cred",
@@ -4492,7 +4500,7 @@
     },
     {
       "name": "do_transform",
-      "line": 887,
+      "line": 888,
       "summary": "Transforms the input string based on user-defined casing style.",
       "category": "07. Credential Access",
       "phase": "cred",
@@ -4503,7 +4511,7 @@
     },
     {
       "name": "do_username_anarchy",
-      "line": 915,
+      "line": 916,
       "summary": "Generate usernames using the username-anarchy tool based on user input.",
       "category": "07. Credential Access",
       "phase": "cred",
@@ -4514,7 +4522,7 @@
     },
     {
       "name": "do_john2keepas",
-      "line": 1021,
+      "line": 1022,
       "summary": "List all .kdbx files in the 'sessions' directory, let the user select one, and run the",
       "category": "07. Credential Access",
       "phase": "cred",
@@ -4525,7 +4533,7 @@
     },
     {
       "name": "do_keepass",
-      "line": 1070,
+      "line": 1071,
       "summary": "Open a .kdbx file and print the titles and contents of all entries. The password can be provided through",
       "category": "07. Credential Access",
       "phase": "cred",
@@ -4536,7 +4544,7 @@
     },
     {
       "name": "do_crack_cisco_7_password",
-      "line": 1135,
+      "line": 1136,
       "summary": "Crack a Cisco Type 7 password hash and display the plaintext.",
       "category": "07. Credential Access",
       "phase": "cred",
@@ -4547,7 +4555,7 @@
     },
     {
       "name": "do_cubespraying",
-      "line": 1160,
+      "line": 1161,
       "summary": "Command cubespraying: Automates the installation and usage of CubeSpraying for performing credential spraying attacks.",
       "category": "07. Credential Access",
       "phase": "cred",
@@ -4558,7 +4566,7 @@
     },
     {
       "name": "do_john2zip",
-      "line": 1224,
+      "line": 1225,
       "summary": "List all .zip files in the 'sessions' directory, let the user select one, and run the command",
       "category": "07. Credential Access",
       "phase": "cred",
@@ -4569,7 +4577,7 @@
     },
     {
       "name": "do_createusers_and_hashs",
-      "line": 1285,
+      "line": 1286,
       "summary": "Command createusers_and_hashs: Extracts usernames and hashes from a dump file.",
       "category": "07. Credential Access",
       "phase": "cred",
@@ -4580,7 +4588,7 @@
     },
     {
       "name": "do_refill_password",
-      "line": 1331,
+      "line": 1332,
       "summary": "Generate a list of possible passwords by filling each asterisk in the input with user-specified characters.",
       "category": "07. Credential Access",
       "phase": "cred",
@@ -4591,7 +4599,7 @@
     },
     {
       "name": "do_rocky",
-      "line": 1367,
+      "line": 1368,
       "summary": "Reduces a wordlist based on the specified password length.",
       "category": "07. Credential Access",
       "phase": "cred",
@@ -4602,7 +4610,7 @@
     },
     {
       "name": "do_adsso_spray",
-      "line": 1403,
+      "line": 1404,
       "summary": "Performs a password spray attack on Azure Active Directory Seamless Single Sign-On (SSO) using a specified list of users.",
       "category": "07. Credential Access",
       "phase": "cred",
@@ -10047,7 +10055,7 @@
     },
     {
       "name": "do_auto_pwn",
-      "line": 284,
+      "line": 321,
       "summary": "Run the autonomous exploitation chain against one or more targets.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -10058,7 +10066,7 @@
     },
     {
       "name": "do_rich_tui",
-      "line": 387,
+      "line": 424,
       "summary": "Launch the Rich-based live dashboard TUI.",
       "category": "12. Miscellaneous",
       "phase": "misc",
@@ -10069,7 +10077,7 @@
     },
     {
       "name": "do_exploit_chain",
-      "line": 436,
+      "line": 473,
       "summary": "AI-driven multi-step exploit chaining with fallback strategies.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -10080,7 +10088,7 @@
     },
     {
       "name": "do_lolbas_list",
-      "line": 523,
+      "line": 560,
       "summary": "List available LOLBAS (Living Off The Land) techniques from plugins.",
       "category": "12. Miscellaneous",
       "phase": "misc",
@@ -10091,7 +10099,7 @@
     },
     {
       "name": "do_lolbas_use",
-      "line": 580,
+      "line": 617,
       "summary": "Execute a specific LOLBAS technique.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -10102,7 +10110,7 @@
     },
     {
       "name": "do_stealth_on",
-      "line": 672,
+      "line": 709,
       "summary": "Enable stealth mode for subsequent operations.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -10113,7 +10121,7 @@
     },
     {
       "name": "do_stealth_off",
-      "line": 700,
+      "line": 737,
       "summary": "Disable stealth mode.",
       "category": "12. Miscellaneous",
       "phase": "misc",
@@ -13929,6 +13937,17 @@
       "duplicate_of": null
     },
     {
+      "name": "do_lazyartex",
+      "line": 1,
+      "summary": "LazyArtex: autonomous multi-agent pentest platform (Go backend with an embedded web UI and a traffic recording proxy). The agents decompose a goal, run real too",
+      "category": "16. Artificial Intelligence",
+      "phase": "ai",
+      "source_file": "lazyaddons/lazyartex.yaml",
+      "class_name": "YamlAddon",
+      "community": null,
+      "duplicate_of": null
+    },
+    {
       "name": "do_lazyexploit",
       "line": 1,
       "summary": "LazyExploit — TopoExploit local exploit-development model driving the LazyOwn ExploitGym harness. Clones grisuno/TopoExploit (a 122M complex-valued autoregressi",
@@ -14199,6 +14218,28 @@
       "category": "05. Lateral Movement",
       "phase": "uncategorized",
       "source_file": "lazyaddons/nc_headless.yaml",
+      "class_name": "YamlAddon",
+      "community": null,
+      "duplicate_of": null
+    },
+    {
+      "name": "do_nemesiis_check",
+      "line": 1,
+      "summary": "External ASP.NET/IIS exposure scan for NemesIIS (CVE-2026-142748) plus an IIS/HTTPERR log hunter. Runs nemesiis_exposure.py against http://{target}, writing evi",
+      "category": "02. Scanning & Enumeration",
+      "phase": "enum",
+      "source_file": "lazyaddons/nemesiis_check.yaml",
+      "class_name": "YamlAddon",
+      "community": null,
+      "duplicate_of": null
+    },
+    {
+      "name": "do_nemesiis_poc",
+      "line": 1,
+      "summary": "Unauthenticated RCE check for NemesIIS (CVE-2026-142748) against IIS + ASP.NET Framework: one GET request; a hit prints NEMESIIS-RCE:<hostname> in the body or t",
+      "category": "03. Exploitation",
+      "phase": "exploit",
+      "source_file": "lazyaddons/nemesiis_poc.yaml",
       "class_name": "YamlAddon",
       "community": null,
       "duplicate_of": null
@@ -14936,6 +14977,17 @@
       "category": "10. Command & Control",
       "phase": "c2",
       "source_file": "lazyaddons/websocket_beacon.yaml",
+      "class_name": "YamlAddon",
+      "community": null,
+      "duplicate_of": null
+    },
+    {
+      "name": "do_whitewraith",
+      "line": 1,
+      "summary": "WhiteWraith: compile-on-victim differential detection harness. Runs C tasking in memory through CVM interpreter, CVM JIT and native ELF profiles, records a sign",
+      "category": "11. Reporting",
+      "phase": "report",
+      "source_file": "lazyaddons/whitewraith.yaml",
       "class_name": "YamlAddon",
       "community": null,
       "duplicate_of": null

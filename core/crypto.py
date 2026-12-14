@@ -298,9 +298,9 @@ def candidate_master_passwords(
             candidates.append(source)
     if include_legacy:
         try:
-            from modules.cli_auth import get_current_operator
+            from core.cli_session import current_operator
 
-            legacy = legacy_master_password(get_current_operator())
+            legacy = legacy_master_password(current_operator())
         except Exception:
             legacy = None
         if legacy and legacy not in candidates:

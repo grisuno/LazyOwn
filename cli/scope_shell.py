@@ -1,7 +1,7 @@
 """Scope-guard shell wiring mixin for ``LazyOwnShell``.
 
 The pure scope policy (classification, normalization, the ``ScopeGuard``
-decision engine) lives in :mod:`cli.scope_guard`. This mixin is the thin
+decision engine) lives in :mod:`core.scope_guard`. This mixin is the thin
 shell-bound layer that binds that policy to the live cmd2 shell: building
 the offensive-command set from cmd2 categories, authorizing each command
 against the live payload scope, rendering decisions, and the ``scope``
@@ -25,7 +25,7 @@ from typing import Any
 import cmd2
 from rich.console import Console
 
-from cli.scope_guard import (
+from core.scope_guard import (
     ScopeGuard,
     ScopeMode,
     build_offensive_commands,
@@ -61,7 +61,7 @@ class ScopeShellMixin:
 
         Reads each command's help category via cmd2 introspection and delegates
         the offensive/benign decision to
-        :func:`cli.scope_guard.build_offensive_commands`, so the classification
+        :func:`core.scope_guard.build_offensive_commands`, so the classification
         policy lives in one tested place.
 
         Returns:
@@ -95,7 +95,7 @@ class ScopeShellMixin:
     def _scope_check(self, cmd_name: str, target: str = "", force_offensive: bool = False) -> bool:
         """Authorize a command against the configured engagement scope.
 
-        Builds a fresh :class:`cli.scope_guard.ScopeGuard` from the live payload
+        Builds a fresh :class:`core.scope_guard.ScopeGuard` from the live payload
         values so mid-session changes to ``scope`` / ``scope_enforcement`` take
         effect immediately, then renders the decision. The guard fails open: any
         unexpected error allows the command so a defect here never blocks the
@@ -154,7 +154,7 @@ class ScopeShellMixin:
         default for an enforce-mode block.
 
         Args:
-            decision: The blocking :class:`cli.scope_guard.ScopeDecision`.
+            decision: The blocking :class:`core.scope_guard.ScopeDecision`.
 
         Returns:
             ``True`` only when an interactive operator explicitly confirms.

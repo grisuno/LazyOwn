@@ -125,7 +125,7 @@ def payload_scope_refusal(command: str) -> str:
         The refusal text, or "" when authorized or enforcement is off.
     """
     try:
-        from cli.scope_guard import (
+        from core.scope_guard import (
             ScopeMode,
             normalize_scope,
             target_in_deny,

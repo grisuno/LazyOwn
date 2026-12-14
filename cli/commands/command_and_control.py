@@ -2381,7 +2381,7 @@ class CommandAndControlMigratedCommandSet(LazyOwnCommandSet):
             """Refuse a chain command that mentions an out-of-scope host."""
             if not callable(scope_check):
                 return ""
-            from cli.scope_guard import ScopeMode, network_denied, network_in_scope, normalize_scope
+            from core.scope_guard import ScopeMode, network_denied, network_in_scope, normalize_scope
             from core.command_scope import command_scope_refusal
 
             mode = ScopeMode.from_value(self.params.get("scope_enforcement"))

@@ -294,7 +294,7 @@ def _network_scope_verdict(network: str) -> tuple[bool, str, str]:
         scope the lab-only default decides, so public sweeps are warned
         about or blocked exactly like loop targets.
     """
-    from cli.scope_guard import ScopeMode, network_denied, network_in_scope, normalize_scope
+    from core.scope_guard import ScopeMode, network_denied, network_in_scope, normalize_scope
 
     try:
         from core.config import load_payload

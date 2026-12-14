@@ -594,7 +594,7 @@ def _scope_predicate() -> Callable[[str], bool]:
         return True
 
     try:
-        from cli.scope_guard import ScopeMode, normalize_scope, target_in_scope
+        from core.scope_guard import ScopeMode, normalize_scope, target_in_scope
         from core.config import load_payload
 
         payload = load_payload() or {}

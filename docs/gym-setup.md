@@ -194,3 +194,11 @@ the services.
 
 **MCP tools not appearing** — restart the MCP client; register the
 server with `bash scripts/setup_hermes_mcp.sh`.
+
+## Metasploitable 2 setup contracts (moved from CLAUDE.md §15m)
+
+- `modules/metasploitable_migrations.py` — idempotent migrations applied on every `lab start metasploitable` (wired in `cli/commands/lab.py::_lab_start`); each step `check` then argv-form `docker exec` `apply`; subnet prefix defaults to `172.17.0.`. Tests: `tests/test_metasploitable_migrations.py`.
+- `modules/world_model._master_password()` — resolution order env `LAZYOWN_MASTER_PASSWORD` → OS keyring → device secret → none (no predictable key), shared with `cli/auto_crypto`; MCP subprocesses and background loops decrypt `sessions/world_model.json.encrypted` with no extra config, and legacy archives stay readable.
+- `modules/atomic_exploit_bridge.py` — per-vector shells: `_ShellSession.owner` + `_PORT_OWNERS` block cross-vector `(target, port)` adoption; `live_sessions()` exposes the owner; `close_sessions` releases claims.
+- Browser specs (`ms2_dvwa_xss_dom`, `ms2_twiki_xss`, `ms2_mutillidae_csrf`) run the system interpreter explicitly and need chromium + chromedriver + selenium.
+- Verified: 42/45 vectors yield a shell; `ms2_dns_recursion`, `ms2_nfs_exports`, `ms2_rlogin_trust` fail inside Docker by design.

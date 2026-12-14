@@ -73,7 +73,6 @@ def mark_beacon_connected(client_id: str) -> bool:
         return True
 
 
-
 def mark_first_checkin(client_id: str) -> bool:
     """Return True exactly once per beacon for the first-checkin side effects.
 
@@ -97,7 +96,6 @@ def mark_first_checkin(client_id: str) -> bool:
             return False
         _FIRST_CHECKIN.add(key)
         return True
-
 
 
 def note_seen(client_id: str) -> None:

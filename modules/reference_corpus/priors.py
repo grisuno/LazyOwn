@@ -78,9 +78,7 @@ def _technique_matches(observed: str, catalogued: str) -> bool:
     return left == right or left.startswith(f"{right}.") or right.startswith(f"{left}.")
 
 
-def aggregate_priors(
-    events: Iterable[ReferenceEvent], windows: Sequence[LabelWindow]
-) -> dict[str, Any]:
+def aggregate_priors(events: Iterable[ReferenceEvent], windows: Sequence[LabelWindow]) -> dict[str, Any]:
     """Aggregate relative alert rates per technique and sensor class.
 
     Counts inside labelled windows are attack evidence; everything else is
@@ -116,9 +114,7 @@ def aggregate_priors(
     techniques: dict[str, Any] = {}
     for technique, sensors in sorted(counts.items()):
         relevant = [
-            window
-            for window in windows
-            if any(_technique_matches(technique, label) for label in window.techniques)
+            window for window in windows if any(_technique_matches(technique, label) for label in window.techniques)
         ]
         technique_attack_minutes = _window_union_minutes(relevant or windows) or attack_minutes or _MIN_MINUTES
         aggregate_a = sum(values[0] for values in sensors.values())
@@ -207,9 +203,7 @@ def calibration_from_priors(
             base = max(0.0, min(1.0, float(rule.base_probability)))
         except (TypeError, ValueError):
             continue
-        out[str(rule.rule_id)] = round(
-            max(_CALIBRATION_FLOOR, min(_CALIBRATION_CEILING, base * (rr_low**exponent))), 4
-        )
+        out[str(rule.rule_id)] = round(max(_CALIBRATION_FLOOR, min(_CALIBRATION_CEILING, base * (rr_low**exponent))), 4)
     return out
 
 
@@ -235,9 +229,7 @@ def coverage_gap(events: Iterable[ReferenceEvent], rules: Iterable[Any]) -> dict
         if not any(_technique_matches(technique, mitre) for _, mitre in catalogue)
     ]
     unused_rules = [
-        rule_id
-        for rule_id, mitre in catalogue
-        if not any(_technique_matches(technique, mitre) for technique in counts)
+        rule_id for rule_id, mitre in catalogue if not any(_technique_matches(technique, mitre) for technique in counts)
     ]
     return {
         "schema": "reference-coverage/v1",

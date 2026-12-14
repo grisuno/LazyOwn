@@ -67,9 +67,7 @@ def test_detection_cut_semantics_are_positional(tmp_path, monkeypatch):
 
     monkeypatch.setattr(cfg, "limits", lambda: {"detection_budget": 0.5})
     probabilities = {"loud": 0.9, "quiet": 0.1, "silent": 0.0}
-    monkeypatch.setattr(
-        bridge, "annotate_detection", lambda summary, phase: {"probability": probabilities[summary]}
-    )
+    monkeypatch.setattr(bridge, "annotate_detection", lambda summary, phase: {"probability": probabilities[summary]})
     out = [(summary, [], [], 3) for summary in ("loud", "quiet", "silent")]
     assert planner._detection_penalties(out) == {"loud": -2, "quiet": -1, "silent": -1}
 

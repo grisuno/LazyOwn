@@ -67,7 +67,20 @@ EVENT_COLUMNS: tuple[str, ...] = (
 )
 
 FILTER_COLUMNS = frozenset(
-    {"host", "task_id", "kind", "phase", "source", "worker", "guard", "severity", "provenance", "trust", "mitre_id", "cve"}
+    {
+        "host",
+        "task_id",
+        "kind",
+        "phase",
+        "source",
+        "worker",
+        "guard",
+        "severity",
+        "provenance",
+        "trust",
+        "mitre_id",
+        "cve",
+    }
 )
 ORDER_COLUMNS = frozenset({"seq", "ts"})
 JSON_COLUMNS = frozenset({"artifacts", "metadata"})

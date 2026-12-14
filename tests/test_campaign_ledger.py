@@ -56,7 +56,16 @@ def tree(tmp_path):
     )
     _write(
         sessions / "lazy_changes.jsonl",
-        [{"kind": "port_opened", "ip": "10.0.0.5", "port": 22, "before": None, "after": {"service": "ssh"}, "detected": 12.0}],
+        [
+            {
+                "kind": "port_opened",
+                "ip": "10.0.0.5",
+                "port": 22,
+                "before": None,
+                "after": {"service": "ssh"},
+                "detected": 12.0,
+            }
+        ],
     )
     _write(
         sessions / "lazy" / "activity_t0001.jsonl",
@@ -64,11 +73,30 @@ def tree(tmp_path):
     )
     _write(
         sessions / "lazy" / "traffic_t0001.jsonl",
-        [{"ts": 14.0, "kind": "bash", "command": "id", "output": "uid=0(root)", "digest": "abc", "meta": {"intent": 3}}],
+        [
+            {
+                "ts": 14.0,
+                "kind": "bash",
+                "command": "id",
+                "output": "uid=0(root)",
+                "digest": "abc",
+                "meta": {"intent": 3},
+            }
+        ],
     )
     _write(
         sessions / "lazy" / "guard_audit_t0001.jsonl",
-        [{"ts": 15.0, "tool": "Bash", "action": "deny", "reason": "scope", "command": "rm -rf /", "intent_id": 4, "source": "worker"}],
+        [
+            {
+                "ts": 15.0,
+                "tool": "Bash",
+                "action": "deny",
+                "reason": "scope",
+                "command": "rm -rf /",
+                "intent_id": 4,
+                "source": "worker",
+            }
+        ],
     )
     _write(
         sessions / "beacon_10_0_0_5_abc.records.jsonl",
@@ -86,23 +114,70 @@ def tree(tmp_path):
     )
     _write(
         sessions / "metrics.jsonl",
-        [{"ts": "2026-12-07T02:36:01+00:00", "command": "ls", "args": "sessions", "duration_ms": 6, "success": True, "exit_code": 0, "source": "cli"}],
+        [
+            {
+                "ts": "2026-12-07T02:36:01+00:00",
+                "command": "ls",
+                "args": "sessions",
+                "duration_ms": 6,
+                "success": True,
+                "exit_code": 0,
+                "source": "cli",
+            }
+        ],
     )
     _write(
         sessions / "decisions.jsonl",
-        [{"ts": 16.0, "run_id": "task:t0001", "chosen": "bloodhound 10.0.0.5", "reason": "ad", "source": "bloodhound", "candidates": [], "filtered": []}],
+        [
+            {
+                "ts": 16.0,
+                "run_id": "task:t0001",
+                "chosen": "bloodhound 10.0.0.5",
+                "reason": "ad",
+                "source": "bloodhound",
+                "candidates": [],
+                "filtered": [],
+            }
+        ],
     )
     _write(
         sessions / "autonomous_events.jsonl",
-        [{"id": "a1", "ts": 17.0, "type": "lazynmap.recon_plan", "severity": "info", "payload": {"target": "10.0.0.5", "phase": "enum", "item_count": 5}}],
+        [
+            {
+                "id": "a1",
+                "ts": 17.0,
+                "type": "lazynmap.recon_plan",
+                "severity": "info",
+                "payload": {"target": "10.0.0.5", "phase": "enum", "item_count": 5},
+            }
+        ],
     )
     _write(
         sessions / "worker_traces.jsonl",
-        [{"ts": 18.0, "task_id": "t0001", "worker": "worker-1", "intent_id": 7, "cmd": "bloodhound 10.0.0.5", "state": "done", "blocked": ""}],
+        [
+            {
+                "ts": 18.0,
+                "task_id": "t0001",
+                "worker": "worker-1",
+                "intent_id": 7,
+                "cmd": "bloodhound 10.0.0.5",
+                "state": "done",
+                "blocked": "",
+            }
+        ],
     )
     _write(
         sessions / "lazy" / "deviations.jsonl",
-        [{"ts": 19.0, "scope": "loop:t0001", "planned": "nmap -sV", "actual": "nmap -sT", "reason": "stealth", "source": "sanitizer"}],
+        [
+            {
+                "ts": 19.0,
+                "scope": "loop:t0001",
+                "planned": "nmap -sV",
+                "actual": "nmap -sT",
+                "reason": "stealth",
+                "source": "sanitizer",
+            }
+        ],
     )
     return sessions
 

@@ -93,6 +93,7 @@ def _chain_file(name: str, chains_dir: Path | str | Sequence[Path | str] | None)
             return candidate
     return None
 
+
 _NAME_RE = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 _CAPTURE_RE = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 STEP_TOKEN_RE = re.compile(r"(?<!%)\{([A-Za-z_][A-Za-z0-9_]*)\}")

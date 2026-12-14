@@ -363,7 +363,9 @@ def main() -> int:
         Process exit code: 0 on success, 1 on failure.
     """
     parser = argparse.ArgumentParser(description="Sync external attack-intelligence repositories.")
-    parser.add_argument("--source", action="append", choices=sorted(SOURCES), help="Sync only this source (repeatable).")
+    parser.add_argument(
+        "--source", action="append", choices=sorted(SOURCES), help="Sync only this source (repeatable)."
+    )
     parser.add_argument(
         "--refresh-existing", action="store_true", help="Skip work when the pinned commit is already deployed."
     )

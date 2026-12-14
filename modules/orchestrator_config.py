@@ -492,9 +492,7 @@ def _merge_stage(base: dict, override: dict) -> dict:
     return merged
 
 
-_STRUCTURAL_PROFILE_KEYS = frozenset(
-    {"extends", "description", "stages", "harness", "chain", "playbook", "mode"}
-)
+_STRUCTURAL_PROFILE_KEYS = frozenset({"extends", "description", "stages", "harness", "chain", "playbook", "mode"})
 
 
 def _merge_profile(parent: dict, child: dict) -> dict:
@@ -1973,9 +1971,7 @@ def validate_config(data: Any) -> list[str]:
             ):
                 errors.append(f"profile {name} environment AD_LAB_INSTALL_PATH must be a non-empty path")
             gym_path = environment_values.get("GYM_INSTALL_PATH")
-            if gym_path is not None and (
-                not isinstance(gym_path, str) or not gym_path.strip() or "\x00" in gym_path
-            ):
+            if gym_path is not None and (not isinstance(gym_path, str) or not gym_path.strip() or "\x00" in gym_path):
                 errors.append(f"profile {name} environment GYM_INSTALL_PATH must be a non-empty path")
         termination = profile.get("termination") or {}
         if isinstance(termination, dict):

@@ -6,7 +6,7 @@ every shell boot rewrites it on exit, so a repo-relative path means a
 test run (which boots the shell dozens of times) silently replaces the
 operator's real history with the test's near-empty one. The default
 therefore lives in the per-user data directory, and tests override it
-through ``LAZYOWN_HISTORY_FILE`` (an empty value disables persistence).
+through ``LZ_HISTORY_FILE`` (an empty value disables persistence).
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ import os
 from pathlib import Path
 
 HISTORY_FILENAME = "LazyOwn_history.dat"
-HISTORY_ENV = "LAZYOWN_HISTORY_FILE"
+HISTORY_ENV = "LZ_HISTORY_FILE"
 
 _HISTORY_ITEMS_FIELD = "history_items"
 _STATEMENT_FIELD = "statement"
@@ -27,7 +27,7 @@ _RAW_FIELD = "raw"
 def history_path() -> str | None:
     """Return the persistent history file path; None disables persistence.
 
-    Precedence: the ``LAZYOWN_HISTORY_FILE`` environment variable (an
+    Precedence: the ``LZ_HISTORY_FILE`` environment variable (an
     empty value disables persistence), then
     ``$XDG_DATA_HOME/lazyown/LazyOwn_history.dat`` (default
     ``~/.local/share/lazyown``).

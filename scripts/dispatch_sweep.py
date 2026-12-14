@@ -44,7 +44,7 @@ os.environ.setdefault("LAZYOWN_AUTO_CRYPTO", "0")
 
 CRASH_MARKS = ("AttributeError", "NameError", "TypeError", "UnboundLocalError", "Traceback (most recent call last)")
 _PER_COMMAND_TIMEOUT_SEC = 5.0
-_ISOLATED_COMMAND_TIMEOUT_SEC = 20.0
+_ISOLATED_COMMAND_TIMEOUT_SEC = 12.0
 
 
 class _FakeResult:

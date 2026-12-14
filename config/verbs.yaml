@@ -1,10 +1,231 @@
 version: 1
 verbs:
+  ATTPwn:
+    enabled: false
+    phase: lateral
+    risk: exploit
+    description: ATTPwn is a computer security tool designed to emulate adversaries.
+      The tool aims to bring emulation of a real threat into closer contact with implementations
+      b
+    source: cli
+  AdaptixC2:
+    enabled: false
+    phase: c2
+    risk: safe
+    description: Adaptix is an extensible post-exploitation and adversarial emulation
+      framework made for penetration testers. The Adaptix server is written in Golang
+      and to allo
+    source: cli
+  AuroraPatch:
+    enabled: false
+    phase: enum
+    risk: safe
+    description: AuroraPatch is a lightweight, offensive Go tool that bypasses Windows
+      AMSI (Anti-Malware Scan Interface) by patching the AmsiScanBuffer function in
+      memory. Desi
+    source: cli
+  BlackObsidianC2:
+    enabled: false
+    phase: c2
+    risk: safe
+    description: Black Obsidian is a next-generation C2 (Command & Control) server
+      designed for professional Red Team operations. Built with Go and PocketBase,
+      it offers a moder
+    source: cli
+  CVE-2022-22077:
+    enabled: false
+    phase: exploit
+    risk: safe
+    description: CVE-2022-22077 is a high-severity vulnerability (CVSS score 7.8)
+      affecting the RTCore64.sys driver distributed with MSI Center and Dragon Center
+      applications. T
+    source: cli
+  CVE-2026-25089:
+    enabled: false
+    phase: exploit
+    risk: safe
+    description: CVE-2026-25089 is a critical OS Command Injection (CWE-78) vulnerability
+      affecting multiple Fortinet FortiSandbox deployments. An unauthenticated remote
+      attacke
+    source: cli
+  CVE_2025_24071_PoC:
+    enabled: false
+    phase: exploit
+    risk: safe
+    description: 'CVE-2025-24071: NTLM Hash Leak via RAR/ZIP Extraction and .library-ms
+      File. Windows Explorer automatically initiates an SMB authentication request
+      when a .libra'
+    source: cli
+  Clematis:
+    enabled: false
+    phase: exploit
+    risk: safe
+    description: "\U0001F6E0\uFE0F A powerful tool for converting PE files (EXE/DLL)\
+      \ into position-independent shellcode."
+    source: cli
+  CompressLoader:
+    enabled: false
+    phase: postexp
+    risk: safe
+    description: CompressLoader is a specialized Windows PE payload delivery framework
+      designed to bypass security controls by minimizing the on-disk footprint and
+      obfuscating e
+    source: cli
   EOF:
     enabled: false
     phase: misc
     risk: safe
     description: Handle the end-of-file (EOF) condition.
+    source: cli
+  FreeDom:
+    enabled: false
+    phase: misc
+    risk: safe
+    description: From the creators of LazyOwn Redteam Framework comes a free and open-source
+      minimal web browser written in C, focused on Zero Trust and Zero Knowledge principle
+    source: cli
+  Get_ReverseShell:
+    enabled: false
+    phase: postexp
+    risk: safe
+    description: Get-ReverseShell is a project that stems from the Invoke-PSObfuscation
+      framework, with the sole purpose of producing obfuscated reverse shells for
+      PowerShell.
+    source: cli
+  GoPEInjection:
+    enabled: false
+    phase: exploit
+    risk: exploit
+    description: Golang PE injection on windows
+    source: cli
+  Januscape:
+    enabled: false
+    phase: exploit
+    risk: safe
+    description: Januscape is a use-after-free vulnerability in the shadow MMU emulation
+      of KVM/x86. It can trigger the bug with guest-side actions alone to corrupt
+      the host ker
+    source: cli
+  LazyLoader:
+    enabled: false
+    phase: postexp
+    risk: safe
+    description: LazyLoader is A stealthy LazyLoader Windows PE loader designed to
+      fetch, decrypt, and execute payloads remotely while evading detection. usage
+      like this .\loade
+    source: cli
+  LazyOwnExplorer:
+    enabled: false
+    phase: misc
+    risk: safe
+    description: Ejecuta el script LazyOwnExplorer.py que se encuentra en la carpeta
+      modules.
+    source: cli
+  LazyOwnOpenCodeAdapter:
+    enabled: false
+    phase: c2
+    risk: safe
+    description: "From the creators of LazyOwn Redteam Framework comes a free and\
+      \ open-source minimal production\u2011grade, low\u2011level LazyOwnOpenCodeAdapter\
+      \ for Linux systems that ca"
+    source: cli
+  LazyOwnTUI:
+    enabled: false
+    phase: uncategorized
+    risk: safe
+    description: "Launch the native Textual TUI shell \u2014 a full-screen interactive\
+      \ interface with live dashboard sidebar, accumulated output log, command browser,\
+      \ and tab completi"
+    source: cli
+  NullGate:
+    enabled: false
+    phase: misc
+    risk: safe
+    description: Library that eases the use of indirect syscalls. Quite interesting
+      AV/EDR bypass as PoC.
+    source: cli
+  OVSwrap:
+    enabled: false
+    phase: exploit
+    risk: safe
+    description: "OVSwrap (CVE-2026-64531) is a non-universal (but broad) Linux LPE\
+      \ found by giving LLMs the tools to reason through memory safety issues\u2019\
+      \ geometry (coupled with "
+    source: cli
+  OverRide:
+    enabled: false
+    phase: exploit
+    risk: safe
+    description: This project provides a proof-of-concept implementation of the "Process
+      Overwriting" (a form of Process Hollowing) technique in plain C. The injector
+      launches a
+    source: cli
+  PTMultiTools:
+    enabled: false
+    phase: misc
+    risk: safe
+    description: This repository my public tools that I use in CTF's and real world
+      engagements.
+    source: cli
+  PTMultiTools_scan:
+    enabled: false
+    phase: enum
+    risk: safe
+    description: This repository my public tools that I use in CTF's and real world
+      engagements.
+    source: cli
+  PrettyPrague:
+    enabled: false
+    phase: postexp
+    risk: safe
+    description: GenDigital Avast Antivirus ZeroDay Elevation of Privileges Vulnerability
+    source: cli
+  PyinMemoryPE:
+    enabled: false
+    phase: misc
+    risk: safe
+    description: "\U0001F6E0\uFE0F Execute any PE (dll,exe) in memory filelessly usage\
+      \ pymemory.py < url> < TYPe >"
+    source: cli
+  QuantumVault:
+    enabled: false
+    phase: c2
+    risk: safe
+    description: LazyOwn RedTeam released QuantumVault as free software so that journalists,
+      activists, and ordinary people can communicate with hybrid post-quantum end-to-end
+      e
+    source: cli
+  ShadowLink:
+    enabled: false
+    phase: postexp
+    risk: safe
+    description: ShadowLink is a next-generation, automated framework for generating,
+      obfuscating, and delivering shellcode through in-memory loaders. Designed for
+      red team oper
+    source: cli
+  ShieldCrash:
+    enabled: false
+    phase: postexp
+    risk: safe
+    description: Microsoft has failed to properly patch ShieldBreak CVE-2026-69414,
+      under specific conditions it is still possible to trigger the exact same problem
+      that was cau
+    source: cli
+  SigPloit:
+    enabled: false
+    phase: exploit
+    risk: safe
+    description: SigPloit a signaling security testing framework dedicated to Telecom
+      Security professionals and reasearchers to pentest and exploit vulnerabilites
+      in the signal
+    source: cli
+  Zapscape:
+    enabled: false
+    phase: c2
+    risk: safe
+    description: Zapscape is a use-after-free vulnerability in the shadow MMU emulation
+      of KVM/x86, specifically in the recursive zap path that runs when shadow pages
+      are reclai
     source: cli
   acknowledgearp:
     enabled: false
@@ -33,6 +254,13 @@ verbs:
     risk: safe
     description: Executes ad-ldap-enum to enumerate Active Directory objects (users,
       groups, computers)
+    source: cli
+  adcs_attacks:
+    enabled: false
+    phase: privesc
+    risk: safe
+    description: Active Directory Certificate Services ESC1-ESC8 attacks via Certipy.
+      Enumerate vulnerable templates and exploit misconfigurations.
     source: cli
   adcs_check:
     enabled: true
@@ -349,6 +577,13 @@ verbs:
     description: Active Directory Certificate Services ESC1-ESC8 attacks via Certipy.
       Enumerate vulnerable templates and exploit misconfigurations.
     source: addon
+  addon:agent_honeypot:
+    enabled: false
+    phase: exploit
+    risk: safe
+    description: 'Deception lab for autonomous agents: seven fake targets (leaked
+      backups,'
+    source: addon
   addon:agentzero:
     enabled: false
     phase: exploit
@@ -435,6 +670,18 @@ verbs:
       \ helps generate obfuscated command lines for common system-native executables.\
       \ \U0001F449 Use the interactive version of ArgFuscator on ArgFuscator.net \U0001F680"
     source: addon
+  addon:arjun:
+    enabled: false
+    phase: enum
+    risk: safe
+    description: arjun HTTP parameter discovery against the assigned URL, saving the
+    source: addon
+  addon:arpscan:
+    enabled: false
+    phase: enum
+    risk: safe
+    description: arp-scan of the local network segment through the assigned device.
+    source: addon
   addon:artex:
     enabled: false
     phase: exploit
@@ -509,6 +756,13 @@ verbs:
       \ at the first SHELL. Every attempt feeds the world model, kill-chain, intel\
       \ graph, and routing priors."
     source: addon
+  addon:atomic_redteam_clone:
+    enabled: false
+    phase: enum
+    risk: safe
+    description: Clones the Atomic Red Team test library (redcanaryco/atomic-red-team)
+      into
+    source: addon
   addon:banner_tool:
     enabled: false
     phase: exploit
@@ -553,6 +807,12 @@ verbs:
       and stages the BOF runtime loader, then delivers a position-independent ELF
       shared object (.so) to an active BlackSandBeacon session.
     source: addon
+  addon:blazy:
+    enabled: false
+    phase: enum
+    risk: safe
+    description: 'Blazy login bruteforcer: multi-vulnerability web brute force driven'
+    source: addon
   addon:broadcom_wps:
     enabled: false
     phase: enum
@@ -568,6 +828,13 @@ verbs:
       IP addresses, CIDR ranges, or target lists from a file to identify cPanel services
       running on ports 2082, 2083, and 2087.
     source: addon
+  addon:cacti_http2shell:
+    enabled: false
+    phase: exploit
+    risk: safe
+    description: "4HTTP2SHELL \u2014 Cacti 1.2.31 guest-to-RCE zero day (credit ek0ms\
+      \ savi0r)."
+    source: addon
   addon:cairn:
     enabled: false
     phase: exploit
@@ -580,11 +847,37 @@ verbs:
     risk: safe
     description: CAIRN by Cisco-Talos. Metadata-only hunt for AI-backed malware via
     source: addon
+  addon:caldera_api:
+    enabled: false
+    phase: exploit
+    risk: safe
+    description: Query a running adversary-emulation server API (operations, agents,
+      abilities).
+    source: addon
   addon:cgoblin_windows:
     enabled: false
     phase: exploit
     risk: safe
     description: cgoblin shellcode in windows and windows from an url
+    source: addon
+  addon:changeme:
+    enabled: false
+    phase: enum
+    risk: safe
+    description: changeme default-credential scan against the bound rhost, saving
+      the
+    source: addon
+  addon:chisel_client:
+    enabled: false
+    phase: exploit
+    risk: safe
+    description: Headless chisel client, the non-interactive client surface of the
+    source: addon
+  addon:chisel_headless:
+    enabled: false
+    phase: exploit
+    risk: safe
+    description: Headless chisel server, the non-interactive server surface of the
     source: addon
   addon:cicd_build_secrets:
     enabled: false
@@ -733,6 +1026,13 @@ verbs:
     risk: safe
     description: copy-fail-CVE-2026-31431 is a next-generation dirty pipe.
     source: addon
+  addon:create_session_json:
+    enabled: false
+    phase: report
+    risk: safe
+    description: 'Session state serializer: runs the session_state Python module that
+      writes'
+    source: addon
   addon:curlfree:
     enabled: false
     phase: enum
@@ -743,11 +1043,23 @@ verbs:
       HTTP client is not required. It also includes an HTML filter that strips tags
       and converts HTML entities to plain text.
     source: addon
+  addon:davtest:
+    enabled: false
+    phase: enum
+    risk: safe
+    description: 'davtest WebDAV server probe against the assigned URL: uploads test'
+    source: addon
   addon:demiguise:
     enabled: false
     phase: exploit
     risk: safe
     description: HTA encryption tool for RedTeams
+    source: addon
+  addon:dirsearch:
+    enabled: false
+    phase: enum
+    risk: safe
+    description: dirsearch web path enumeration against the assigned URL, excluding
     source: addon
   addon:dirtyfrag:
     enabled: false
@@ -763,6 +1075,12 @@ verbs:
     phase: exploit
     risk: safe
     description: DirtyInit - one-touch root for Samsung devices as u:r:init:s0 (DirtyFrag).
+    source: addon
+  addon:dmitry:
+    enabled: false
+    phase: enum
+    risk: safe
+    description: 'dmitry deepwhois recon against the assigned domain: whois, Netcraft,'
     source: addon
   addon:dns_beacon:
     enabled: false
@@ -791,6 +1109,17 @@ verbs:
     description: 'Enumerate Docker host: containers, images, privileges, mounts. Detects
       privileged containers, Docker socket mounts (escape vector), sensitive host
       path mounts, and dangerous Linux capabilities.'
+    source: addon
+  addon:doh_beacon:
+    enabled: false
+    phase: exploit
+    risk: safe
+    description: 'DNS-over-HTTPS (DoH) beacon for covert C2 communication. Tunnels
+      heartbeats, commands, and results as DNS TXT queries carried over HTTPS to public
+      DoH resolvers (cloudflare-dns.com, dns.google), so egress sensors see plain
+      DNS-over-HTTPS instead of C2. Supports Fernet payload encryption, DGA domain
+      rotation, rotating URIs, and user-agent pools. LazyOwn native channel. MITRE:
+      T1071.004 DNS, T1572 Protocol Tunneling, T1102.002 Bidirectional Communication.'
     source: addon
   addon:download_nuclei_templates:
     enabled: false
@@ -925,6 +1254,13 @@ verbs:
     description: Feroxbuster recursive content discovery over HTTP(S) against the
       bound target.
     source: addon
+  addon:follina:
+    enabled: false
+    phase: exploit
+    risk: safe
+    description: 'Windows MSDT exploit helper: runs the follina Python module that
+      builds'
+    source: addon
   addon:fragnesia:
     enabled: false
     phase: exploit
@@ -974,14 +1310,6 @@ verbs:
     risk: safe
     description: GhidraMCP - MCP server exposing Ghidra RE tools (decompile, rename,
       list methods) to LLMs.
-    source: addon
-  addon:githubot:
-    enabled: false
-    phase: exploit
-    risk: safe
-    description: "Ejecuta el script bot.py que se encuentra en la carpeta modules.\
-      \ creando un reporte de 100 repositorios creados en e ld\xEDa por elnguaje si\
-      \ no pasas argumetnos usa python por defecto"
     source: addon
   addon:gitleaks:
     enabled: false
@@ -1088,12 +1416,46 @@ verbs:
     risk: safe
     description: Shellcode loader generator with multiples features
     source: addon
+  addon:horuseye:
+    enabled: false
+    phase: enum
+    risk: safe
+    description: "HorusEye \u2014 turn the AD data LazyOwn already collects into an\
+      \ ordered,"
+    source: addon
+  addon:horuseye_diff:
+    enabled: false
+    phase: enum
+    risk: safe
+    description: "HorusEye retest drift \u2014 compares the fresh analysis against\
+      \ the previous"
+    source: addon
+  addon:horuseye_path:
+    enabled: false
+    phase: enum
+    risk: safe
+    description: "HorusEye attack-path planning \u2014 prints the shortest route from\
+      \ a foothold"
+    source: addon
   addon:hostdiscover:
     enabled: false
     phase: recon
     risk: safe
     description: Ejecuta el script hostdiscover.sh que se encuentra en la carpeta
       modules.
+    source: addon
+  addon:hound:
+    enabled: false
+    phase: enum
+    risk: safe
+    description: 'hound lightweight OSINT geolocation tracer: resolves the target
+      to'
+    source: addon
+  addon:hyperloader:
+    enabled: false
+    phase: exploit
+    risk: safe
+    description: "HyperLoader \u2014 hypervisor-isolated shellcode execution (credit"
     source: addon
   addon:infinitycore:
     enabled: false
@@ -1241,11 +1603,12 @@ verbs:
       \ de instalacion y ejecucion, y vuelca el resultado como un nuevo archivo .yaml\
       \ en lazyaddons/. Si no hay LLM disponible, usa heuristicas locales como fallback."
     source: addon
-  addon:lazyagentAi:
+  addon:lazyartex:
     enabled: false
     phase: exploit
     risk: safe
-    description: Ejecuta el script lazyagentAi.py que se encuentra en la carpeta modules.
+    description: 'LazyArtex: autonomous multi-agent pentest platform (Go backend with
+      an'
     source: addon
   addon:lazyexploit:
     enabled: false
@@ -1294,6 +1657,13 @@ verbs:
     description: "LAzyOwn BlueTeam Framework, Detecta y reacciona a ataques, haredenizaci\xF3\
       n, integridad, etc."
     source: addon
+  addon:lazypwn:
+    enabled: false
+    phase: exploit
+    risk: exploit
+    description: 'Linux privilege escalation helper: runs the legacy lazypwn module
+      that'
+    source: addon
   addon:lazyrdp:
     enabled: true
     phase: enum
@@ -1312,6 +1682,18 @@ verbs:
     risk: safe
     description: 'VNC surface probe: nmap VNC scripts (vnc-info, realvnc-auth-bypass,'
     source: addon
+  addon:ligolo_agent_headless:
+    enabled: false
+    phase: exploit
+    risk: safe
+    description: Headless Ligolo-ng agent, the non-interactive agent surface of the
+    source: addon
+  addon:ligolo_proxy_headless:
+    enabled: false
+    phase: exploit
+    risk: safe
+    description: Headless Ligolo-ng proxy, the non-interactive proxy surface of the
+    source: addon
   addon:llm:
     enabled: false
     phase: enum
@@ -1319,6 +1701,18 @@ verbs:
     description: 'LazyOwn LLM Chat Assistant. Activates an interactive AI chatbot
       inside LazyOwn that analyzes command outputs, reads session context, and suggests
       next steps. Usage:'
+    source: addon
+  addon:loxs:
+    enabled: false
+    phase: enum
+    risk: safe
+    description: loxs multi-vulnerability scanner (LFI, RCE, XSS, SQLi) driven from
+    source: addon
+  addon:lynis:
+    enabled: false
+    phase: enum
+    risk: safe
+    description: Lynis security audit of the bound rhost through the bundled
     source: addon
   addon:mfa_bypass_toolkit:
     enabled: false
@@ -1333,12 +1727,24 @@ verbs:
       scanners. MITRE: T1621 MFA Request Generation, T1556 Modify Authentication Process,
       T1528 Steal Application Access Token, T1539 Steal Web Session Cookie.'
     source: addon
+  addon:mimikatzpy:
+    enabled: false
+    phase: exploit
+    risk: safe
+    description: 'Credential extraction helper: runs the mimikatz Python wrapper.'
+    source: addon
   addon:minios:
     enabled: false
     phase: exploit
     risk: safe
     description: MiniOS 64-bit teaching OS by grisuno. Type minios to pull latest
       code, rebuild if changed, and boot with KVM (make run-kvm).
+    source: addon
+  addon:mitre_attack_stix_clone:
+    enabled: false
+    phase: enum
+    risk: safe
+    description: Clones the MITRE ATT&CK STIX/JSON data repository (mitre-attack/attack-stix-data)
     source: addon
   addon:mysql_install_component_scheme:
     enabled: false
@@ -1361,12 +1767,58 @@ verbs:
     description: MySQL 26.7.0 SET ROLE leftover lab (Abraxas Labs, CVSS 8.1 High,
       CWE-269).
     source: addon
+  addon:nc_connect:
+    enabled: false
+    phase: exploit
+    risk: safe
+    description: Headless netcat client, the non-interactive connect surface of the
+    source: addon
+  addon:nc_headless:
+    enabled: false
+    phase: exploit
+    risk: safe
+    description: Headless netcat listener, the non-interactive listen surface of the
+    source: addon
+  addon:nemesiis_check:
+    enabled: false
+    phase: enum
+    risk: safe
+    description: External ASP.NET/IIS exposure scan for NemesIIS (CVE-2026-142748)
+      plus an
+    source: addon
+  addon:nemesiis_poc:
+    enabled: false
+    phase: exploit
+    risk: safe
+    description: Unauthenticated RCE check for NemesIIS (CVE-2026-142748) against
+      IIS +
+    source: addon
+  addon:nmapscript:
+    enabled: false
+    phase: enum
+    risk: safe
+    description: 'Targeted nmap NSE sweep: runs one script against one port on the'
+    source: addon
+  addon:ntlm_relay_kit:
+    enabled: false
+    phase: lateral
+    risk: safe
+    description: 'Impacket NTLM relay kit for the credential-less gym paths: relays
+      captured'
+    source: addon
   addon:nuclei_templates:
     enabled: false
     phase: enum
     risk: safe
     description: Nuclei template collection by ProjectDiscovery. Community curated
       templates
+    source: addon
+  addon:nxc_lateral:
+    enabled: false
+    phase: lateral
+    risk: safe
+    description: NetExec (nxc) lateral-movement wrapper. Bind the peer first, then
+      run the
     source: addon
   addon:oniux:
     enabled: false
@@ -1522,6 +1974,19 @@ verbs:
     description: Your MitM sidekick for relaying attacks featuring DHCPv6 DNS takeover
       as well as mDNS, LLMNR and NetBIOS-NS spoofing.
     source: addon
+  addon:probofs:
+    enabled: false
+    phase: exploit
+    risk: safe
+    description: probofs - Black Basalt Beacon Object Files pro suite.
+    source: addon
+  addon:prompt_injector:
+    enabled: false
+    phase: exploit
+    risk: exploit
+    description: Prompt-pack toolkit for AI coding clients (Codex, Claude, Cursor,
+      OpenCode,
+    source: addon
   addon:prowler:
     enabled: false
     phase: enum
@@ -1557,6 +2022,13 @@ verbs:
     description: REA - Reverse Engineer Anything with agents, from app behavior down
       to native binaries.
     source: addon
+  addon:ref_chain_t0001:
+    enabled: false
+    phase: exploit
+    risk: safe
+    description: Reference chain distill_t0001_confirm_written_authorization_covers
+      distilled from task t0001.
+    source: addon
   addon:report_full:
     enabled: false
     phase: report
@@ -1576,6 +2048,26 @@ verbs:
     risk: safe
     description: RingReaper by MatheuZSecurity. Linux post-exploitation agent evading
       EDR
+    source: addon
+  addon:rpcmap_py:
+    enabled: false
+    phase: enum
+    risk: safe
+    description: rpcmap.py MSRPC interface enumeration over the bound rhost. Free
+    source: addon
+  addon:sawks:
+    enabled: false
+    phase: enum
+    risk: safe
+    description: swaks SMTP probe that sends a phishing-simulation test mail with
+      the
+    source: addon
+  addon:scavenger:
+    enabled: false
+    phase: exploit
+    risk: safe
+    description: 'Post-exploitation artefact collector: runs the scavenger Python
+      module'
     source: addon
   addon:scoutsuite:
     enabled: false
@@ -1618,11 +2110,35 @@ verbs:
     description: "SignDrop \u2014 Windows Common Log File System (CLFS) authentication\
       \ 0day"
     source: addon
+  addon:skipfish:
+    enabled: false
+    phase: enum
+    risk: safe
+    description: skipfish recursive web crawl and active security scan against the
+    source: addon
   addon:smbclientng:
     enabled: true
     phase: enum
     risk: safe
     description: smbclient-ng - fast, user-friendly SMB share interaction shell (Python).
+    source: addon
+  addon:smtpuserenum:
+    enabled: false
+    phase: enum
+    risk: safe
+    description: smtp-user-enum VRFY sweep against the bound rhost using the assigned
+    source: addon
+  addon:snmpcheck:
+    enabled: false
+    phase: enum
+    risk: safe
+    description: snmp-check enumeration of the bound rhost with default community
+    source: addon
+  addon:snmpwalk:
+    enabled: false
+    phase: enum
+    risk: safe
+    description: snmpwalk of the bound rhost using the public v2c community.
     source: addon
   addon:spoonmap:
     enabled: false
@@ -1631,12 +2147,31 @@ verbs:
     description: This script is simply a wrapper for NMAP and Masscan. Install them
       from your favorite package manager, or install from source.
     source: addon
+  addon:sqli_headless:
+    enabled: false
+    phase: exploit
+    risk: safe
+    description: Headless blind-SQL-injection extraction, the non-interactive surface
+      of
+    source: addon
   addon:sqlite_cli_go:
     enabled: false
     phase: exploit
     risk: safe
     description: SQLite 3.53.4 sqlite3 CLI command injection lab (Abraxas Labs, CVSS
       7.8 High, CWE-78).
+    source: addon
+  addon:ssh_headless:
+    enabled: false
+    phase: exploit
+    risk: safe
+    description: Headless SSH client, the non-interactive surface of the `ssh` command.
+    source: addon
+  addon:sshkey:
+    enabled: false
+    phase: lateral
+    risk: safe
+    description: Generate an RSA SSH key pair into the campaign session directory.
     source: addon
   addon:stego_video:
     enabled: false
@@ -1770,6 +2305,15 @@ verbs:
     description: WebSocket beacon transport for modern C2 channels. Client + server
       handler with AES encryption and TLS support.
     source: addon
+  addon:whitewraith:
+    enabled: false
+    phase: report
+    risk: safe
+    description: 'WhiteWraith: compile-on-victim differential detection harness. Runs
+      C tasking in memory through CVM interpreter, CVM JIT and native ELF profiles,
+      records a signed oracle manifest and validates the rule pack. Use for detection
+      engineering and ATT&CK coverage research in a lab.'
+    source: addon
   addon:winbox:
     enabled: true
     phase: exploit
@@ -1837,6 +2381,22 @@ verbs:
     risk: safe
     description: Encrypt with AES and random key to PE EXE file, to usage with loaders.
     source: cli
+  agent_honeypot:
+    enabled: false
+    phase: ai
+    risk: safe
+    description: 'Deception lab for autonomous agents: seven fake targets (leaked
+      backups, shadowed bytecode, vendor advisories, ops repositories, a billing SDK)
+      that catch an ag'
+    source: cli
+  agentzero:
+    enabled: false
+    phase: c2
+    risk: safe
+    description: A personal, organic agentic framework that grows and learns with
+      you Agent Zero is not a predefined agentic framework. It is designed to be dynamic,
+      organically
+    source: cli
   ai_playbook:
     enabled: false
     phase: uncategorized
@@ -1891,6 +2451,62 @@ verbs:
     phase: recon
     risk: safe
     description: Performs enumeration of users from a target system using `apache-users`.
+    source: cli
+  applocker_bypass_csc:
+    enabled: false
+    phase: uncategorized
+    risk: exploit
+    description: 'Bypass AppLocker/WDAC using csc.exe (C# compiler, signed Microsoft
+      binary). Compile C# payload from a file or URL and execute. csc.exe is allowed
+      by default in '
+    source: cli
+  applocker_bypass_installutil:
+    enabled: false
+    phase: uncategorized
+    risk: exploit
+    description: 'Bypass AppLocker/Device Guard by abusing InstallUtil.exe (signed
+      Microsoft binary) to execute unsigned .NET assemblies. InstallUtil is in the
+      default AppLocker '
+    source: cli
+  applocker_bypass_msbuild:
+    enabled: false
+    phase: uncategorized
+    risk: exploit
+    description: Bypass AppLocker/WDAC by abusing MSBuild.exe (signed Microsoft binary)
+      to compile and execute inline C# code. MSBuild is in the default WDAC allowlist
+      on most W
+    source: cli
+  applocker_bypass_mshta:
+    enabled: false
+    phase: uncategorized
+    risk: exploit
+    description: Bypass AppLocker/WDAC using mshta.exe (Microsoft HTML Application
+      Host). Executes HTA/JavaScript payloads from local files or remote URLs. mshta.exe
+      is signed b
+    source: cli
+  applocker_bypass_presentationhost:
+    enabled: false
+    phase: uncategorized
+    risk: exploit
+    description: Bypass AppLocker/WDAC using PresentationHost.exe (.NET Framework
+      WPF host). Executes XAML Browser Application (.xbap) files. PresentationHost.exe
+      is signed by M
+    source: cli
+  applocker_bypass_regsvcs_regasm:
+    enabled: false
+    phase: uncategorized
+    risk: exploit
+    description: Bypass AppLocker via Regsvcs.exe/Regasm.exe (signed Microsoft binaries).
+      These binaries load .NET assemblies and are in the default WDAC allowlist. Compile
+      a .N
+    source: cli
+  applocker_bypass_rundll32:
+    enabled: false
+    phase: uncategorized
+    risk: exploit
+    description: Bypass AppLocker/WDAC using rundll32.exe (signed Microsoft binary).
+      Executes JavaScript/VBScript from a .sct file (scriptlet) either from local
+      disk or a remote
     source: cli
   applocker_csc:
     enabled: false
@@ -1972,6 +2588,14 @@ verbs:
     description: Creates a comprehensive local APT repository with enhanced dependency
       resolution.
     source: cli
+  argfuscator:
+    enabled: false
+    phase: postexp
+    risk: safe
+    description: "ArgFuscator is an open-source, stand-alone web application that\
+      \ helps generate obfuscated command lines for common system-native executables.\
+      \ \U0001F449 Use the interact"
+    source: cli
   arjun:
     enabled: true
     phase: enum
@@ -1989,6 +2613,61 @@ verbs:
     phase: uncategorized
     risk: safe
     description: Show payload arsenal items.
+    source: cli
+  artex:
+    enabled: false
+    phase: ai
+    risk: safe
+    description: ARTEX v0.3.12 (commit 0ec51e3) AI autonomous pentest platform, Go
+      backend + Next.js UI. Pinned pre-restriction build with full git history. First
+      run builds ./a
+    source: cli
+  artex_assets:
+    enabled: false
+    phase: ai
+    risk: safe
+    description: Read ARTEX v0.3.12 asset graph coverage in English. Needs artex up
+      and assign url http://127.0.0.1:8787. Shows asset counts. Sync ScopeSentry via
+      POST /api/sync
+    source: cli
+  artex_findings:
+    enabled: false
+    phase: ai
+    risk: safe
+    description: 'Read ARTEX v0.3.12 exploration findings in English (broadcast board
+      nodes, lineage, stats). Needs artex up and assign url http://127.0.0.1:8787.
+      Shows findings '
+    source: cli
+  artex_guard:
+    enabled: false
+    phase: ai
+    risk: safe
+    description: Review ARTEX v0.3.12 operation approvals, agents and reports in English
+      (human-in-loop guard). Needs artex up and assign url http://127.0.0.1:8787.
+      Lists pendin
+    source: cli
+  artex_llm:
+    enabled: false
+    phase: ai
+    risk: safe
+    description: Check ARTEX v0.3.12 LLM wiring in English (profiles, pool, models).
+      Needs artex up and assign url http://127.0.0.1:8787. API keys stay in env (ANTHROPIC_API_KEY
+    source: cli
+  artex_tasks:
+    enabled: false
+    phase: ai
+    risk: safe
+    description: 'List ARTEX v0.3.12 pentest tasks via API in English. Needs server
+      up (run artex) and assign url http://127.0.0.1:8787 once. Runs curl on /api/tasks.
+      Create via '
+    source: cli
+  artex_traffic:
+    enabled: false
+    phase: ai
+    risk: safe
+    description: Inspect ARTEX v0.3.12 traffic-recording proxy (default 127.0.0.1:8788)
+      in English. Needs artex up and assign url http://127.0.0.1:8787. Lists capture
+      hosts. Que
     source: cli
   ask:
     enabled: false
@@ -2032,6 +2711,14 @@ verbs:
     risk: safe
     description: Execute emulation tests on the target through a working shell.
     source: cli
+  atomic_exploit:
+    enabled: false
+    phase: exploit
+    risk: exploit
+    description: "AtomicExploit \u2014 YAML-driven exploit sweeps wired to MITRE ATT&CK.\
+      \ Reads triggers from every open service in sessions/scan_{target}.nmap.xml\
+      \ (the lazynmap output"
+    source: cli
   atomic_gen:
     enabled: true
     phase: c2
@@ -2048,6 +2735,14 @@ verbs:
     - exfil
     risk: safe
     description: Execute atomic red-team tests via LazyOwn.
+    source: cli
+  atomic_redteam_clone:
+    enabled: false
+    phase: enum
+    risk: safe
+    description: Clones the Atomic Red Team test library (redcanaryco/atomic-red-team)
+      into external/.exploit/atomic-red-team, consumed by the atomic CLI, the atomic
+      resolver an
     source: cli
   atomic_shell:
     enabled: true
@@ -2096,6 +2791,12 @@ verbs:
     risk: safe
     description: Run a goal through the single lazy orchestrator (auto_loop == lazy_loop).
     source: cli
+  auto_nuclei:
+    enabled: true
+    phase: enum
+    risk: safe
+    description: Context-ranked deterministic Nuclei sweep for the bound target.
+    source: builtin
   auto_populate:
     enabled: true
     phase: uncategorized
@@ -2153,6 +2854,12 @@ verbs:
     risk: safe
     description: Show the banner
     source: cli
+  banner_tool:
+    enabled: false
+    phase: misc
+    risk: safe
+    description: Ejecuta el script banner.py que se encuentra en la carpeta modules.
+    source: cli
   banners:
     enabled: false
     phase: report
@@ -2184,6 +2891,22 @@ verbs:
     risk: safe
     description: Executes a BBOT scan to perform various reconnaissance tasks.
     source: cli
+  bbr:
+    enabled: false
+    phase: recon
+    risk: safe
+    description: An open source tool to aid in command line driven generation of bug
+      bounty reports based on user provided templates. Useful for piping reporting
+      from one applic
+    source: cli
+  beacon:
+    enabled: false
+    phase: c2
+    risk: safe
+    description: beacon is a next-generation, automated framework for generating,
+      obfuscating, and delivering beacon in pure C to windows machines. Designed for
+      red team operati
+    source: cli
   beacon_loop:
     enabled: false
     phase: c2
@@ -2214,6 +2937,22 @@ verbs:
     phase: lateral
     risk: safe
     description: Browser-in-the-Middle attack manager.
+    source: cli
+  blacksandbeacon:
+    enabled: false
+    phase: c2
+    risk: safe
+    description: 'BlackSandBeacon is a Linux-native, memory-resident C2 beacon with
+      native in-memory ELF BOF loading: position-independent objects are fetched from
+      the C2 and exe'
+    source: cli
+  blacksandbeacon_bof:
+    enabled: false
+    phase: c2
+    risk: safe
+    description: Linux BOF (Beacon Object File) loader for BlackSandBeacon. Compiles
+      the position-independent ELF objects and stages them where the C2 serves them,
+      so a live bea
     source: cli
   blazy:
     enabled: false
@@ -2254,6 +2993,12 @@ verbs:
     risk: safe
     description: Deliver a staged beacon client onto a target and await check-in.
     source: builtin
+  bof_desktop:
+    enabled: false
+    phase: c2
+    risk: safe
+    description: Watch the desktop of a beacon host (MITRE T1113 / T1021.005).
+    source: cli
   bof_info:
     enabled: false
     phase: uncategorized
@@ -2314,6 +3059,14 @@ verbs:
     risk: safe
     description: 'Command breacher: Installs and runs Breacher for finding admin login
       pages and EAR vulnerabilities.'
+    source: cli
+  broadcom_wps:
+    enabled: false
+    phase: enum
+    risk: safe
+    description: Broadcom 802.11 SDK detector by qkaiser. Fingerprints a live access
+      point (Broadcom WPS Monitor vs patched hostapd) from a monitor-mode adapter,
+      or triages extr
     source: cli
   browse:
     enabled: false
@@ -2442,17 +3195,57 @@ verbs:
     risk: safe
     description: Exchange C2 credentials for the backend session token.
     source: cli
+  cPanelScanner:
+    enabled: false
+    phase: enum
+    risk: safe
+    description: 'A fast, multi-threaded cPanel detection tool written in Go. It scans
+      IP addresses, CIDR ranges, or target lists from a file to identify cPanel services
+      running '
+    source: cli
   cacti_exploit:
     enabled: false
     phase: exploit
     risk: exploit
     description: Automates the exploitation of the Cacti version 1.2.26 vulnerability
     source: cli
+  cacti_http2shell:
+    enabled: false
+    phase: exploit
+    risk: safe
+    description: "4HTTP2SHELL \u2014 Cacti 1.2.31 guest-to-RCE zero day (credit ek0ms\
+      \ savi0r). Four unauthenticated requests (guest session, unvalidated settings\
+      \ write, stored LIMIT i"
+    source: cli
+  cairn:
+    enabled: false
+    phase: ai
+    risk: safe
+    description: Cairn by Oritera. AI state-space search engine for autonomous pentesting,
+      local mode (no Docker, reuses host claude/codex/pi CLIs which must be logged
+      in). Inst
+    source: cli
+  cairn_talos:
+    enabled: false
+    phase: enum
+    risk: safe
+    description: CAIRN by Cisco-Talos. Metadata-only hunt for AI-backed malware via
+      VirusTotal (prompt templates, provider endpoints, key prefixes, jailbreaks).
+      Install builds a
+    source: cli
   caldera:
     enabled: false
     phase: c2
     risk: safe
     description: Installs and starts the Caldera server.
+    source: cli
+  caldera_api:
+    enabled: false
+    phase: c2
+    risk: safe
+    description: 'Query a running adversary-emulation server API (operations, agents,
+      abilities). First-time setup: start the server once with the `caldera` shell
+      command (it clo'
     source: cli
   caldera_export:
     enabled: false
@@ -2485,6 +3278,12 @@ verbs:
     description: Executes the camphish tool for Grab cam shots from target's phone
       front camera or PC webcam just sending a link.
     source: cli
+  capabilities:
+    enabled: false
+    phase: misc
+    risk: safe
+    description: Declare, validate and discover what each addon can actually do.
+    source: cli
   catalog:
     enabled: false
     phase: misc
@@ -2509,6 +3308,12 @@ verbs:
     phase: cred
     risk: safe
     description: Generate a wordlist from a website with cewl.
+    source: cli
+  cgoblin_windows:
+    enabled: false
+    phase: postexp
+    risk: safe
+    description: cgoblin shellcode in windows and windows from an url
     source: cli
   chain:
     enabled: true
@@ -2553,6 +3358,46 @@ verbs:
     risk: safe
     description: Run chisel for quick tunneling.
     source: cli
+  chisel_client:
+    enabled: false
+    phase: uncategorized
+    risk: safe
+    description: 'Headless chisel client, the non-interactive client surface of the
+      `chisel` command. Connects to a chisel server and exposes a SOCKS proxy.  Operator
+      flow:   ass'
+    source: cli
+  chisel_headless:
+    enabled: false
+    phase: uncategorized
+    risk: safe
+    description: 'Headless chisel server, the non-interactive server surface of the
+      `chisel` command. Starts a SOCKS5 chisel server without prompting.  Operator
+      flow:   assign lp'
+    source: cli
+  cicd_build_secrets:
+    enabled: false
+    phase: uncategorized
+    risk: safe
+    description: 'Build log secret scanner for CI/CD pipelines. Analyzes build console
+      output, pipeline YAML definitions, and job artifacts for common credential patterns:
+      passwo'
+    source: cli
+  cicd_gitlab_enum:
+    enabled: false
+    phase: uncategorized
+    risk: safe
+    description: GitLab CI/CD enumeration and runner token extraction. Checks for
+      public project API exposure, CI lint API for YAML injection, runner registration
+      token leakage,
+    source: cli
+  cicd_jenkins_enum:
+    enabled: false
+    phase: uncategorized
+    risk: safe
+    description: 'Jenkins CI/CD enumeration and credential extraction. Checks for
+      unauthenticated script console access, exposed credential stores, build agent
+      secrets, pipeline '
+    source: cli
   cicd_scan:
     enabled: false
     phase: uncategorized
@@ -2578,6 +3423,13 @@ verbs:
     risk: safe
     description: Clear Active Directory event logs and cached Kerberos tickets.
     source: cli
+  clean_local_history:
+    enabled: false
+    phase: misc
+    risk: safe
+    description: Clean all history files a cross the shells Bash, Zsh, Tcsh, Fish,
+      Ksh, Ash, Crosh.
+    source: cli
   clock:
     enabled: false
     phase: misc
@@ -2589,6 +3441,14 @@ verbs:
     phase: misc
     risk: safe
     description: Clone a website and serve the files in sessions/{url_cloned}.
+    source: cli
+  cloud_bucket_enum:
+    enabled: false
+    phase: uncategorized
+    risk: safe
+    description: Enumerate cloud storage buckets for public accessibility. Checks
+      AWS S3, Azure Blob Storage, and GCP Storage buckets derived from a company prefix.
+      Identifies o
     source: cli
   cloud_buckets:
     enabled: false
@@ -2602,6 +3462,12 @@ verbs:
     risk: safe
     description: Enumerate cloud provider metadata, storage, and IAM.
     source: cli
+  cloud_exfil:
+    enabled: false
+    phase: exfil
+    risk: safe
+    description: Exfiltrate a file to operator-controlled cloud storage.
+    source: cli
   cloud_iam:
     enabled: false
     phase: uncategorized
@@ -2614,11 +3480,67 @@ verbs:
     risk: safe
     description: Harvest cloud instance metadata (AWS IMDS, Azure, GCP).
     source: cli
+  cloud_metadata_harvester:
+    enabled: false
+    phase: uncategorized
+    risk: safe
+    description: 'Harvests cloud instance metadata from AWS (IMDSv2), Azure, and GCP.
+      Discovers IAM credentials, SSH keys, user-data scripts, and managed identity
+      tokens through '
+    source: cli
   cloud_scan:
     enabled: false
     phase: uncategorized
     risk: safe
     description: 'Full cloud security scan: metadata + buckets + IAM enumeration.'
+    source: cli
+  cloudpeass:
+    enabled: false
+    phase: uncategorized
+    risk: safe
+    description: 'CloudPEASS suite by peass-ng. Runs all four privesc enumerators
+      in one shot: AWSPEAS, AzurePEAS, GCPPEAS and K8sPEAS. Read-only APIs; reports
+      at sessions/cloudp'
+    source: cli
+  cloudpeass_aws:
+    enabled: false
+    phase: uncategorized
+    risk: safe
+    description: 'AWSPEAS by peass-ng. Read-only enum of a compromised AWS principal:
+      IAM policy reads, SimulatePrincipalPolicy, live read-only probes. Never creates,
+      modifies or'
+    source: cli
+  cloudpeass_azure:
+    enabled: false
+    phase: uncategorized
+    risk: safe
+    description: AzurePEAS by peass-ng. Effective ARM and Entra ID permissions of
+      a compromised principal. Token claims, effective ARM permissions, IAM reconstruction.
+      No writes
+    source: cli
+  cloudpeass_gcp:
+    enabled: false
+    phase: uncategorized
+    risk: safe
+    description: 'GCPPEAS by peass-ng. Effective GCP permissions via testIamPermissions,
+      resource discovery and IAM policy reads. Transport rejects non-read-only endpoints.
+      Auth '
+    source: cli
+  cloudpeass_k8s:
+    enabled: false
+    phase: uncategorized
+    risk: safe
+    description: K8sPEAS by peass-ng. Effective K8s permissions via SelfSubjectReview
+      and SelfSubjectAccessReview, read-only GETs only. No exec, attach, port-forward
+      or token mi
+    source: cli
+  cloudsploit:
+    enabled: false
+    phase: enum
+    risk: safe
+    description: 'Cloud security configuration scanner for AWS, Azure, GCP, and Oracle
+      Cloud. CloudSploit (aka aqua64/scans) detects misconfigured cloud resources:
+      publicly expos'
     source: cli
   cme:
     enabled: true
@@ -2644,6 +3566,12 @@ verbs:
     phase: exploit
     risk: safe
     description: Runs commix for command injection testing.
+    source: cli
+  commix2:
+    enabled: false
+    phase: exploit
+    risk: safe
+    description: "Detecta y explota vulnerabilidades de inyecci\xF3n de comandos."
     source: cli
   config_banner:
     enabled: false
@@ -2681,6 +3609,14 @@ verbs:
     risk: safe
     description: Check current container for known escape vectors.
     source: cli
+  container_escape_check:
+    enabled: false
+    phase: uncategorized
+    risk: safe
+    description: 'Check current container environment for known escape vectors. Detects
+      Docker socket access, privileged mode, host PID namespace sharing, dangerous
+      capabilities '
+    source: cli
   convert_remcomsvc_from_file:
     enabled: false
     phase: postexp
@@ -2688,6 +3624,12 @@ verbs:
     description: "Converts the Python REMCOMSVC byte string from remcomsvc.py to Golang\
       \ byte slice format, prints a sample, and saves it to sessions/remcomsvc.go.\
       \ see lazyaddon \u2026"
+    source: cli
+  copy-fail-CVE-2026-31431:
+    enabled: false
+    phase: exploit
+    risk: safe
+    description: copy-fail-CVE-2026-31431 is a next-generation dirty pipe.
     source: cli
   cover_tracks:
     enabled: false
@@ -2895,6 +3837,14 @@ verbs:
     description: 'Command cubespraying: Automates the installation and usage of CubeSpraying
       for performing credential spraying attacks.'
     source: cli
+  curlfree:
+    enabled: false
+    phase: enum
+    risk: safe
+    description: curlfree provides a minimal HTTP/1.1 client implementation that supports
+      both HTTP and HTTPS (via OpenSSL). The library is designed to be portable, easy
+      to inte
+    source: cli
   cve:
     enabled: false
     phase: recon
@@ -3060,6 +4010,12 @@ verbs:
     description: Executes the Impacket dcomexec tool to run commands on a remote system
       using DCOM.
     source: cli
+  deception:
+    enabled: false
+    phase: misc
+    risk: safe
+    description: Intrusion alerts raised by the deception layers.
+    source: cli
   decode:
     enabled: false
     phase: misc
@@ -3090,6 +4046,12 @@ verbs:
     phase: uncategorized
     risk: safe
     description: Enumerate Kerberos delegation configurations.
+    source: cli
+  demiguise:
+    enabled: false
+    phase: postexp
+    risk: safe
+    description: HTA encryption tool for RedTeams
     source: cli
   demo:
     enabled: false
@@ -3142,6 +4104,22 @@ verbs:
     description: Runs the `dirsearch` tool to perform directory and file enumeration
       on a specified URL.
     source: cli
+  dirtyfrag:
+    enabled: false
+    phase: exploit
+    risk: safe
+    description: Dirty Frag is a case that extends the bug class to which Dirty Pipe
+      and Copy Fail belong. Because it is a deterministic logic bug that does not
+      depend on a timi
+    source: cli
+  dirtyinit:
+    enabled: false
+    phase: exploit
+    risk: safe
+    description: 'DirtyInit - one-touch root for Samsung devices as u:r:init:s0 (DirtyFrag).
+      Clones upstream, cross-compiles the init client and the exploit APK with the
+      Android '
+    source: cli
   disableav:
     enabled: false
     phase: postexp
@@ -3172,6 +4150,14 @@ verbs:
     phase: exfil
     risk: safe
     description: Start a DNS exfiltration listener on UDP port 53.
+    source: cli
+  dns_exfil_server:
+    enabled: false
+    phase: exfil
+    risk: safe
+    description: DNS exfiltration listener that receives encoded data via DNS subdomain
+      queries. Listens on UDP port 53, decodes incoming queries, and reconstructs
+      exfiltrated f
     source: cli
   dnschef:
     enabled: false
@@ -3213,6 +4199,12 @@ verbs:
     description: "Preflight environment health check \u2014 verify the install is\
       \ ready."
     source: cli
+  doh_beacon:
+    enabled: false
+    phase: exfil
+    risk: safe
+    description: Start a DNS-over-HTTPS (DoH) tunneling beacon.
+    source: cli
   dominion:
     enabled: true
     phase: lateral
@@ -3243,6 +4235,13 @@ verbs:
     risk: safe
     description: Download a malware sample from MalwareBazaar using its SHA256 hash.
     source: cli
+  download_nuclei_templates:
+    enabled: false
+    phase: enum
+    risk: safe
+    description: Downloads the community Nuclei template library into external/.exploit/nuclei-templates
+      (stages clone in tmp, strips every .git trace, replaces destination). Ne
+    source: cli
   download_resources:
     enabled: false
     phase: misc
@@ -3266,6 +4265,14 @@ verbs:
     phase: exfil
     risk: safe
     description: Harvest all DPAPI-protected credentials from the local machine.
+    source: cli
+  dpapi_harvester:
+    enabled: false
+    phase: exfil
+    risk: safe
+    description: DPAPI credential harvester and decryption engine. Extracts master
+      keys, decrypts Credential Manager entries, harvests Chrome/Edge saved passwords
+      and cookies, r
     source: cli
   dpapi_masterkeys:
     enabled: true
@@ -3292,11 +4299,33 @@ verbs:
     description: duckyspark Compiles and uploads an .ino sketch to a Digispark device
       using Arduino CLI and Micronucleus.
     source: cli
+  ebird3:
+    enabled: false
+    phase: exploit
+    risk: safe
+    description: ebird3 is a next-generation, automated framework for generating,
+      obfuscating, and delivering shellcode through in-memory loaders. Designed for
+      red team operatio
+    source: cli
+  edr:
+    enabled: false
+    phase: exploit
+    risk: safe
+    description: Manage free-tier EDRs on the lab guest (edrs/ YAML catalogue).
+    source: cli
   edr_detect:
     enabled: false
     phase: uncategorized
     risk: safe
     description: Detect EDR/AV products on the target.
+    source: cli
+  edr_detector:
+    enabled: false
+    phase: enum
+    risk: safe
+    description: 'Comprehensive EDR/AV detection module. Fingerprints 17 security
+      products including CrowdStrike, Defender, SentinelOne, Carbon Black, Cylance,
+      McAfee, Symantec, '
     source: cli
   edr_profile:
     enabled: false
@@ -3322,6 +4351,12 @@ verbs:
     phase: c2
     risk: safe
     description: Generates payloads using PowerShell Empire with various options.
+    source: cli
+  emulation_step:
+    enabled: false
+    phase: misc
+    risk: safe
+    description: Run the next best emulated technique for a target.
     source: cli
   encode:
     enabled: false
@@ -3362,6 +4397,54 @@ verbs:
     risk: high
     description: Microsoft Entra ID / Azure AD attack operations.
     source: cli
+  entropia:
+    enabled: false
+    phase: exploit
+    risk: safe
+    description: Entropia compiler driver. Writes .etpy sources to Windows x86-64
+      position-independent shellcode (.bin) or Beacon Object Files (.x64.o) with the
+      full OPSEC stack
+    source: cli
+  entropia_debug:
+    enabled: false
+    phase: exploit
+    risk: safe
+    description: Runs a staged shellcode .bin under the local entc-debug loader and
+      serves as the Debug Adapter Protocol backend for VS Code F5 and F9, including
+      breakpoints ins
+    source: cli
+  entropia_examples:
+    enabled: false
+    phase: exploit
+    risk: safe
+    description: Batch-builds the curated reference BOF set (pslist, lsass dump, inject)
+      with the OPSEC stack enabled and stages every artefact under sessions/entropia/
+      (LazyOwn
+    source: cli
+  entropia_new:
+    enabled: false
+    phase: misc
+    risk: safe
+    description: Scaffolds a first-program .etpy source under sessions/entropia/src/
+      (LazyOwn source of truth). Kind bof emits fn go with the Beacon API; kind shellcode
+      emits fn
+    source: cli
+  entropia_opsec:
+    enabled: false
+    phase: exploit
+    risk: safe
+    description: Hardened double build proving polymorphic diversity. Compiles one
+      source twice with different seeds, hashes both artefacts and stages them under
+      sessions/entrop
+    source: cli
+  entropia_test:
+    enabled: false
+    phase: exploit
+    risk: safe
+    description: 'Runs a staged BOF under the local bof-runner harness, which applies
+      relocations, fills the Beacon API stubs and calls go with packed args. Packed-arg
+      forms are '
+    source: cli
   enum4linux:
     enabled: true
     phase: enum
@@ -3374,6 +4457,14 @@ verbs:
     phase: enum
     risk: safe
     description: Performs enumeration of information from a target system using `enum4linux-ng`.
+    source: cli
+  estorides:
+    enabled: false
+    phase: recon
+    risk: safe
+    description: Passive OSINT aggregator and LAN device inventory. 99+ sources, knowledge
+      graph, STIX/MISP export, plus passive-first LAN discovery with blocking consent
+      gate a
     source: cli
   estorides_import:
     enabled: false
@@ -3446,6 +4537,14 @@ verbs:
     phase: enum
     risk: safe
     description: Runs evil-ssdp with various options and user-selected templates.
+    source: cli
+  evilginx2:
+    enabled: false
+    phase: lateral
+    risk: safe
+    description: Standalone man-in-the-middle attack framework used for phishing login
+      credentials along with session cookies, allowing for the bypass of 2-factor
+      authentication
     source: cli
   evilwinrm:
     enabled: true
@@ -3619,6 +4718,14 @@ verbs:
     risk: safe
     description: Show structured facts extracted from nmap scans and tool output.
     source: cli
+  fakesystemD:
+    enabled: false
+    phase: misc
+    risk: safe
+    description: "This project provides a complete, self-contained emulation of systemd\u2019\
+      s D-Bus interface (org.freedesktop.systemd1) and sd_notify socket. It allows\
+      \ modern servic"
+    source: cli
   feroxbuster:
     enabled: false
     phase: enum
@@ -3684,6 +4791,14 @@ verbs:
     risk: safe
     description: 'Open an interactive form for a known command. Usage: form <command>.'
     source: cli
+  fragnesia:
+    enabled: false
+    phase: exploit
+    risk: safe
+    description: fragnesia (CVE-2026-46300) is a universal Linux local privilege escalation
+      exploit, discovered with V12 by William Bowling with the V12 team. fragnesia
+      is a mem
+    source: cli
   frontier:
     enabled: false
     phase: misc
@@ -3720,6 +4835,28 @@ verbs:
     phase: uncategorized
     risk: safe
     description: GCP privilege escalation and enumeration.
+    source: cli
+  gcr:
+    enabled: false
+    phase: postexp
+    risk: safe
+    description: Google Calendar RAT is a PoC of Command&Control over Google Calendar
+      Events
+    source: cli
+  gemini-cli:
+    enabled: false
+    phase: ai
+    risk: safe
+    description: An open-source AI agent that brings the power of Gemini directly
+      into your terminal.
+    source: cli
+  gen_dll_rev:
+    enabled: false
+    phase: postexp
+    risk: safe
+    description: gen_dll_rev is a next-generation, automated framework for generating,
+      obfuscating, and delivering gen_dll_rev in pure C to windows machines. Designed
+      for red te
     source: cli
   gen_report:
     enabled: false
@@ -3823,6 +4960,22 @@ verbs:
     risk: safe
     description: Run impacket-GetUserSPNs to request roastable service tickets.
     source: cli
+  ghidra_mcp_server:
+    enabled: false
+    phase: exploit
+    risk: safe
+    description: 'Ghidra MCP Server by bethington: production-grade bridge exposing
+      200+ Ghidra RE tools (decompile, rename, typing, structs, batch ops, P-code
+      emulation, live de'
+    source: cli
+  ghidramcp:
+    enabled: false
+    phase: exploit
+    risk: safe
+    description: 'GhidraMCP - MCP server exposing Ghidra RE tools (decompile, rename,
+      list methods) to LLMs. First clone auto-installs the Python bridge deps. Then
+      in Ghidra: ins'
+    source: cli
   gitdumper:
     enabled: false
     phase: exfil
@@ -3834,6 +4987,14 @@ verbs:
     phase: uncategorized
     risk: safe
     description: Enumerate a GitLab instance.
+    source: cli
+  gitleaks:
+    enabled: false
+    phase: recon
+    risk: safe
+    description: An open source tool to aid in command line driven generation of bug
+      bounty reports based on user provided templates. Useful for piping reporting
+      from one applic
     source: cli
   gmsadumper:
     enabled: true
@@ -3854,11 +5015,37 @@ verbs:
     risk: safe
     description: Show the most-connected nodes ("god nodes") from the graph.
     source: cli
+  gods_eye_view:
+    enabled: false
+    phase: recon
+    risk: safe
+    description: God's Eye View by Bilawal Sidhu. Live open-source spatial intel on
+      a 3D globe (aircraft, satellites, vessels, CCTV, traffic). Starts keyless on
+      localhost:4173 w
+    source: cli
   golden_paths:
     enabled: false
     phase: report
     risk: safe
     description: Build, show, or push attack paths from the world model.
+    source: cli
+  gomulti_loader_linux:
+    enabled: false
+    phase: postexp
+    risk: safe
+    description: gomulti_loader shellcode in windows and linux
+    source: cli
+  gomulti_loader_windows:
+    enabled: false
+    phase: postexp
+    risk: safe
+    description: gomulti_loader shellcode in windows and windows
+    source: cli
+  gosearch:
+    enabled: false
+    phase: recon
+    risk: safe
+    description: gosearch is a Search anyone's digital footprint across 300+ websites
     source: cli
   gospherus:
     enabled: true
@@ -3950,11 +5137,35 @@ verbs:
     risk: safe
     description: Generate a single-line command through the Groq backend.
     source: cli
+  grype:
+    enabled: false
+    phase: enum
+    risk: safe
+    description: Grype by Anchore. Vulnerability scanner for container images, filesystems
+      and SBOMs. Matches packages against the CVE DB with severity, fix versions and
+      CVSS. U
+    source: cli
   gtfo:
     enabled: true
     phase: privesc
     risk: safe
     description: Look up a binary in GTFOBins and LOLBas parquet knowledge bases.
+    source: cli
+  gui:
+    enabled: false
+    phase: misc
+    risk: safe
+    description: Start the PySide6 Operator Console for LazyOwn. Boots the modular
+      `lazygui` package (SOLID architecture, six built-in themes, local PTY backend
+      or remote teamse
+    source: cli
+  gui2:
+    enabled: false
+    phase: misc
+    risk: safe
+    description: 'Start the next-generation PySide6 Operator Console for LazyOwn.
+      Boots the modular `lazygui` package (SOLID architecture, six built-in themes,
+      local PTY backend '
     source: cli
   gym:
     enabled: false
@@ -3982,11 +5193,38 @@ verbs:
     description: Open a new window within a tmux session using the LazyOwn RedTeam
       Framework.
     source: cli
+  hack_browser_data:
+    enabled: false
+    phase: cred
+    risk: safe
+    description: Extract and decrypt browser data, supporting multiple data types,
+      runnable on various operating systems (macOS, Windows, Linux).
+    source: cli
+  harvester_git_repo:
+    enabled: false
+    phase: uncategorized
+    risk: safe
+    description: Harvest AWS AKIA/ASIA keys from a cloned public git repo
+    source: cli
+  harvester_live_domain:
+    enabled: false
+    phase: uncategorized
+    risk: safe
+    description: Harvest AWS AKIA/ASIA keys from JS files of a live domain
+    source: cli
   hashcat:
     enabled: true
     phase: cred
     risk: safe
     description: Run hashcat password cracking.
+    source: cli
+  hellbird:
+    enabled: false
+    phase: c2
+    risk: safe
+    description: hellbird is a next-generation, automated framework for generating,
+      obfuscating, and delivering shellcode through in-memory loaders. Designed for
+      red team operat
     source: cli
   help_phase:
     enabled: false
@@ -4012,6 +5250,26 @@ verbs:
     phase: misc
     risk: safe
     description: Converts hexadecimal data from a file to plain text.
+    source: cli
+  hive:
+    enabled: false
+    phase: c2
+    risk: safe
+    description: Invokes Claude Code CLI with the LazyOwn MCP server and executes
+      an autonomous or hive-mind operation based on the given prompt. Claude Code
+      receives the prompt
+    source: cli
+  honeytokens:
+    enabled: false
+    phase: misc
+    risk: safe
+    description: 'Honeytoken tripwires: fake secrets that alert on first touch.'
+    source: cli
+  hooka_linux_amd64:
+    enabled: false
+    phase: c2
+    risk: safe
+    description: Shellcode loader generator with multiples features
     source: cli
   hooks:
     enabled: false
@@ -4049,6 +5307,30 @@ verbs:
     phase: misc
     risk: safe
     description: Remove a hook rule by name.
+    source: cli
+  horuseye:
+    enabled: false
+    phase: enum
+    risk: safe
+    description: "HorusEye \u2014 turn the AD data LazyOwn already collects into an\
+      \ ordered, evidence-backed attack/fix report. Unzips every BloodHound collection\
+      \ from sessions/ into "
+    source: cli
+  horuseye_diff:
+    enabled: false
+    phase: enum
+    risk: safe
+    description: "HorusEye retest drift \u2014 compares the fresh analysis against\
+      \ the previous run's sessions/horuseye_findings.json: new/fixed/unchanged findings,\
+      \ reopened attack ro"
+    source: cli
+  horuseye_path:
+    enabled: false
+    phase: enum
+    risk: safe
+    description: "HorusEye attack-path planning \u2014 prints the shortest route from\
+      \ a foothold to Domain Admin (or --target) as an ordered step list with the\
+      \ command for each hop, p"
     source: cli
   hostdiscover:
     enabled: false
@@ -4100,6 +5382,14 @@ verbs:
     risk: safe
     description: 'Audit local deployment hygiene. Usage: hygiene_audit.'
     source: cli
+  hyperloader:
+    enabled: false
+    phase: uncategorized
+    risk: safe
+    description: "HyperLoader \u2014 hypervisor-isolated shellcode execution (credit\
+      \ S12cybersecurity). Runs PIC shellcode inside an isolated vCPU on the Windows\
+      \ Hypervisor Platform: "
+    source: cli
   id_rsa:
     enabled: false
     phase: lateral
@@ -4140,6 +5430,60 @@ verbs:
     risk: safe
     description: Generates an MP4 video from PNG images found in the sessions/captured_images
       directory.
+    source: cli
+  infinitycore:
+    enabled: false
+    phase: privesc
+    risk: safe
+    description: InfinityCore suite by V4bel. Six Linux kernel-core LPE PoCs (timer
+      signal mm futex sched slab). Builds all exploits with gcc and stages binaries
+      to sessions/. R
+    source: cli
+  infinitycore_futex:
+    enabled: false
+    phase: privesc
+    risk: safe
+    description: CVE-2026-80775 futex LPE by V4bel. Private hash UAF in prctl reclaimed
+      with pipe ring overwriting passwd page cache. Target Ubuntu 26.04 7.0.0-30-generic.
+      Stage
+    source: cli
+  infinitycore_mm:
+    enabled: false
+    phase: privesc
+    risk: safe
+    description: 'CVE-2026-89754 mm LPE by V4bel. OOB write in page table walk via
+      mincore plus madvise race. Target Ubuntu 26.04 7.0.0-30-generic. Builds with
+      gcc and stages to '
+    source: cli
+  infinitycore_sched:
+    enabled: false
+    phase: privesc
+    risk: safe
+    description: CVE-2026-98385 scheduler LPE by V4bel. mm_struct UAF in scheduler
+      cache accounting. Target Arch 7.2.4-arch1-2 with CONFIG_SCHED_CACHE and 4 vCPUs
+      two LLC pairs.
+    source: cli
+  infinitycore_signal:
+    enabled: false
+    phase: privesc
+    risk: safe
+    description: CVE-2026-98256 signal LPE by V4bel. sigqueue UAF race in exec. Target
+      Ubuntu 26.04 7.0.0-30-generic. Builds with gcc and stages to sessions/infinitycore_signal.
+    source: cli
+  infinitycore_slab:
+    enabled: false
+    phase: privesc
+    risk: safe
+    description: CVE-2026-97941 slab PoC by V4bel. SLUB partial list corruption via
+      refill race. Panic-only DoS no LPE chain. Target Arch 7.2.4-arch1-2 4 vCPUs
+      NUMA. Stages to s
+    source: cli
+  infinitycore_timer:
+    enabled: false
+    phase: privesc
+    risk: safe
+    description: CVE-2026-98260 timer LPE by V4bel. POSIX CPU timer UAF in exec. Target
+      Ubuntu 26.04 7.0.0-30-generic. Builds with gcc and stages to sessions/infinitycore_timer.
     source: cli
   infra:
     enabled: false
@@ -4284,6 +5628,12 @@ verbs:
     risk: exploit
     description: "Advanced Kerberoasting \u2014 AES-only mode, targeted SPN enumeration."
     source: cli
+  kerberos_build:
+    enabled: false
+    phase: uncategorized
+    risk: safe
+    description: Build raw Kerberos protocol messages and derive encryption keys.
+    source: cli
   kerberos_ticket:
     enabled: true
     phase: uncategorized
@@ -4297,6 +5647,14 @@ verbs:
     description: Executes the Kerbrute tool to enumerate user accounts against a specified
       target self.params['domain'] controller.
     source: cli
+  keylogger:
+    enabled: false
+    phase: postexp
+    risk: safe
+    description: "From the creators of LazyOwn Redteam Framework comes a free and\
+      \ open-source minimal production\u2011grade, low\u2011level keylogger for Linux\
+      \ systems that captures keystr"
+    source: cli
   kick:
     enabled: false
     phase: misc
@@ -4309,6 +5667,13 @@ verbs:
     phase: misc
     risk: safe
     description: Show the unified kill-chain progress and control auto-refresh.
+    source: cli
+  kivi_revshell:
+    enabled: false
+    phase: postexp
+    risk: safe
+    description: Ejecuta el script kivi.py que se encuentra en la carpeta modules.
+      para Reverse shell con kivi
     source: cli
   knokknok:
     enabled: false
@@ -4341,6 +5706,12 @@ verbs:
     phase: misc
     risk: safe
     description: Manage local CTF practice labs.
+    source: cli
+  laps:
+    enabled: false
+    phase: cred
+    risk: safe
+    description: Dumping LAPS from Python
     source: cli
   lateral_mov_lin:
     enabled: false
@@ -4419,6 +5790,12 @@ verbs:
     description: 'Exploration timeline. Usage: lazy_broadcast [--task T] [--kind K]
       [--q Q] [--asc] [--page N] [--limit N]'
     source: cli
+  lazy_campaign:
+    enabled: false
+    phase: misc
+    risk: safe
+    description: Index and query the campaign timeline spine.
+    source: cli
   lazy_category:
     enabled: false
     phase: uncategorized
@@ -4467,6 +5844,12 @@ verbs:
     risk: safe
     description: 'Render the bounded prompt context the planner/worker LLMs receive.
       Usage: lazy_context [--task T] [--budget N]'
+    source: cli
+  lazy_cortex:
+    enabled: false
+    phase: misc
+    risk: safe
+    description: Catalogue and fuse the campaign evidence into memory.
     source: cli
   lazy_delete:
     enabled: false
@@ -4571,6 +5954,14 @@ verbs:
     risk: safe
     description: Print the operator handoff for a finished loop task.
     source: cli
+  lazy_hermes:
+    enabled: false
+    phase: ai
+    risk: safe
+    description: Invoke the Hermes agent detached for one task (like opencode run).
+      Runs hermes chat --oneshot against the local Qwen server and exits with the
+      final answer. Quo
+    source: cli
   lazy_hint:
     enabled: false
     phase: uncategorized
@@ -4610,6 +6001,14 @@ verbs:
     risk: safe
     description: 'Terminate running intent. Usage: lazy_kill <intent> [--task T]'
     source: cli
+  lazy_llamacpp:
+    enabled: false
+    phase: ai
+    risk: safe
+    description: 'Local LLM server for the Lazy autonomous loop: llama.cpp with the
+      Qwen 27B model over an OpenAI-compatible API. First time: run lazy_llamacpp_setup
+      (builds llam'
+    source: cli
   lazy_llm:
     enabled: false
     phase: uncategorized
@@ -4637,6 +6036,14 @@ verbs:
     risk: safe
     description: 'Engagement mode + findings/progress admin. Usage: lazy_mode [<pentest|redteam|ctf>]
       [progress|findings]'
+    source: cli
+  lazy_msf_lab:
+    enabled: false
+    phase: ai
+    risk: exploit
+    description: 'Metasploitable2 smoke lab for the Lazy autonomous loop. First time:
+      lazy_msf_lab setup (unzips the operator-provided metasploitable-linux-2.0.0.zip
+      into externa'
     source: cli
   lazy_netattack:
     enabled: false
@@ -4877,6 +6284,22 @@ verbs:
     description: 'Confined workspace files: list [path]|read <path>|write <path> <text>|mkdir
       <path>|rm <path>|path. Usage: lazy_workspace ...'
     source: cli
+  lazyaddon_creator:
+    enabled: false
+    phase: report
+    risk: safe
+    description: "Genera autom\xE1ticamente un addon YAML de LazyOwn a partir de una\
+      \ URL de GitHub. Obtiene metadata del repo via GitHub API, parsea el README\
+      \ y la estructura de arc"
+    source: cli
+  lazyartex:
+    enabled: false
+    phase: ai
+    risk: safe
+    description: 'LazyArtex: autonomous multi-agent pentest platform (Go backend with
+      an embedded web UI and a traffic recording proxy). The agents decompose a goal,
+      run real too'
+    source: cli
   lazyautofire:
     enabled: false
     phase: misc
@@ -4894,6 +6317,35 @@ verbs:
     phase: misc
     risk: safe
     description: Search the dork grammar for one target.
+    source: cli
+  lazyexploit:
+    enabled: false
+    phase: exploit
+    risk: exploit
+    description: "LazyExploit \u2014 TopoExploit local exploit-development model driving\
+      \ the LazyOwn ExploitGym harness. Clones grisuno/TopoExploit (a 122M complex-valued\
+      \ autoregressi"
+    source: cli
+  lazyftpsniff:
+    enabled: false
+    phase: misc
+    risk: safe
+    description: Ejecuta el script lazyftpsniff.py que se encuentra en la carpeta
+      modules.
+    source: cli
+  lazygraph:
+    enabled: false
+    phase: ai
+    risk: safe
+    description: 'Engagement fact graph: facts are nodes, intents are hyperedges that
+      produce typed facts (host, cred, vuln, loot, flag) while a reason-explore-verify
+      loop drives'
+    source: cli
+  lazygui:
+    enabled: false
+    phase: misc
+    risk: safe
+    description: Launch the LazyOwn operator console (PySide6 desktop GUI).
     source: cli
   lazyhebb:
     enabled: false
@@ -4913,11 +6365,34 @@ verbs:
     risk: safe
     description: Collect and ingest host-reported packages (source=host).
     source: cli
+  lazykerninc:
+    enabled: false
+    phase: exploit
+    risk: safe
+    description: "LazyKernelInc \u2014 Windows kernel arbitrary-address increment\
+      \ probe (CVE-2026-40369, credit Ori Nimron / @orinimron123).  Packages the public\
+      \ PoC for NtQuerySystem"
+    source: cli
+  lazymapd:
+    enabled: false
+    phase: enum
+    risk: safe
+    description: LAzyOwn RedTeam Framework, Detecta puertos abiertos y es capaz de
+      guardar en un archivo lo encontrado.
+    source: cli
   lazymode_pb:
     enabled: false
     phase: exploit
     risk: safe
     description: List or run lazymode exploit playbooks.
+    source: cli
+  lazymssql:
+    enabled: false
+    phase: enum
+    risk: safe
+    description: 'MSSQL surface probe: nmap ms-sql-info and ms-sql-empty-password
+      scripts over the default MSSQL ports, reporting version, instance name and the
+      sa empty-password'
     source: cli
   lazynmap:
     enabled: true
@@ -4930,6 +6405,19 @@ verbs:
     phase: exploit
     risk: safe
     description: Run the local OOB callback canary for blind SSRF/RCE detection.
+    source: cli
+  lazyownbt:
+    enabled: false
+    phase: misc
+    risk: safe
+    description: "LAzyOwn BlueTeam Framework, Detecta y reacciona a ataques, haredenizaci\xF3\
+      n, integridad, etc."
+    source: cli
+  lazypack:
+    enabled: false
+    phase: misc
+    risk: safe
+    description: Manage reversible prompt packs (AGENTS.md/CLAUDE.md memory blocks).
     source: cli
   lazypassgen:
     enabled: false
@@ -4954,6 +6442,21 @@ verbs:
     phase: exploit
     risk: exploit
     description: Executes the LazyPwn automated exploitation script.
+    source: cli
+  lazyrdp:
+    enabled: false
+    phase: enum
+    risk: safe
+    description: 'Remote Desktop surface probe: nmap RDP scripts (rdp-ntlm-info, rdp-enum-encryption)
+      over 3389, reporting NTLM info and encryption posture. Auto-suggested when a'
+    source: cli
+  lazyredis:
+    enabled: false
+    phase: enum
+    risk: safe
+    description: 'Redis surface probe: unauthenticated INFO, keyspace scan and ACL
+      check with redis-cli, plus dangerous-config detection (CONFIG GET dir/dbfilename).
+      Auto-suggest'
     source: cli
   lazyreport:
     enabled: false
@@ -4991,6 +6494,14 @@ verbs:
     phase: misc
     risk: safe
     description: Record world-model snapshots and read their diffs.
+    source: cli
+  lazyvnc:
+    enabled: false
+    phase: enum
+    risk: safe
+    description: 'VNC surface probe: nmap VNC scripts (vnc-info, realvnc-auth-bypass,
+      vnc-brute against the assigned wordlist) over the common VNC ports. Auto-suggested
+      when a sc'
     source: cli
   lazywebshell:
     enabled: false
@@ -5030,6 +6541,22 @@ verbs:
     phase: lateral
     risk: safe
     description: Run Ligolo-ng for advanced pivoting.
+    source: cli
+  ligolo_agent_headless:
+    enabled: false
+    phase: uncategorized
+    risk: safe
+    description: 'Headless Ligolo-ng agent, the non-interactive agent surface of the
+      `ligolo` command. Connects the agent back to the operator proxy.  Operator flow:   assign
+      lho'
+    source: cli
+  ligolo_proxy_headless:
+    enabled: false
+    phase: uncategorized
+    risk: safe
+    description: 'Headless Ligolo-ng proxy, the non-interactive proxy surface of the
+      `ligolo` command. Starts the proxy with a self-signed certificate.  Operator
+      flow:   ligolo_p'
     source: cli
   links:
     enabled: false
@@ -5079,6 +6606,14 @@ verbs:
     phase: persist
     risk: safe
     description: Configures and starts a listener for a specified victim.
+    source: cli
+  llm:
+    enabled: false
+    phase: enum
+    risk: safe
+    description: LazyOwn LLM Chat Assistant. Activates an interactive AI chatbot inside
+      LazyOwn that analyzes command outputs, reads session context, and suggests next
+      steps. Us
     source: cli
   llm_budget:
     enabled: false
@@ -5237,6 +6772,12 @@ verbs:
     risk: safe
     description: Interactive marketplace manager (Textual TUI).
     source: cli
+  masquerade:
+    enabled: false
+    phase: misc
+    risk: safe
+    description: Present a fake technology stack against protocol fingerprinting.
+    source: cli
   medusa:
     enabled: true
     phase: cred
@@ -5263,11 +6804,34 @@ verbs:
     risk: exploit
     description: Enumerate and test MFA bypass techniques.
     source: cli
+  mfa_bypass_toolkit:
+    enabled: false
+    phase: uncategorized
+    risk: exploit
+    description: 'Multi-factor authentication bypass toolkit. Enumerates viable bypass
+      techniques for a target by identifying IDP type (Azure AD, Okta, Duo), available
+      protocols '
+    source: cli
   mimikatzpy:
     enabled: false
     phase: postexp
     risk: safe
     description: Run Mimikatz over Python (impacket style).
+    source: cli
+  minios:
+    enabled: false
+    phase: misc
+    risk: safe
+    description: 'MiniOS 64-bit teaching OS by grisuno. Type minios to pull latest
+      code, rebuild if changed, and boot with KVM (make run-kvm). First time: clone
+      plus make runs on'
+    source: cli
+  mitre_attack_stix_clone:
+    enabled: false
+    phase: enum
+    risk: safe
+    description: 'Clones the MITRE ATT&CK STIX/JSON data repository (mitre-attack/attack-stix-data)
+      into external/.exploit/mitre, consumed by the playbook engine STIX2 technique '
     source: cli
   mitre_coverage:
     enabled: false
@@ -5352,6 +6916,30 @@ verbs:
     risk: safe
     description: Generates a playbook from your custom technique database.
     source: cli
+  mysql_install_component_scheme:
+    enabled: false
+    phase: exploit
+    risk: safe
+    description: MySQL 26.7.0 INSTALL COMPONENT qualified-scheme RCE lab (Abraxas
+      Labs, CVSS 7.2 High, CWE-427). Spins a loopback docker lab (mysql:26.7.0 on
+      127.0.0.1:18650) an
+    source: cli
+  mysql_jdv_definer_sqli:
+    enabled: false
+    phase: exploit
+    risk: safe
+    description: MySQL 26.7.0 JSON Duality DEFINER SQLi lab (Abraxas Labs, CVSS 8.1
+      High, CWE-89). Loopback docker lab (mysql:26.7.0, 127.0.0.1:18640) proving a
+      DEFINER subquery
+    source: cli
+  mysql_set_role_leftover:
+    enabled: false
+    phase: privesc
+    risk: safe
+    description: MySQL 26.7.0 SET ROLE leftover lab (Abraxas Labs, CVSS 8.1 High,
+      CWE-269). Loopback docker lab (mysql:26.7.0, 127.0.0.1:18630) proving leftover
+      FILE (INTO OUTFI
+    source: cli
   name_the_hash:
     enabled: false
     phase: report
@@ -5378,11 +6966,43 @@ verbs:
     risk: safe
     description: Netcat listener or connect.
     source: cli
+  nc_connect:
+    enabled: false
+    phase: uncategorized
+    risk: safe
+    description: Headless netcat client, the non-interactive connect surface of the
+      `nc` command. Where `nc` prompts for listen/connect mode, this addon always
+      connects so it ru
+    source: cli
+  nc_headless:
+    enabled: false
+    phase: uncategorized
+    risk: safe
+    description: Headless netcat listener, the non-interactive listen surface of the
+      `nc` command. Where `nc` prompts for listen/connect mode, this addon always
+      listens so it ru
+    source: cli
   neighbors:
     enabled: false
     phase: misc
     risk: safe
     description: Show graph neighbors of a node or command from the graphify graph.
+    source: cli
+  nemesiis_check:
+    enabled: false
+    phase: enum
+    risk: safe
+    description: External ASP.NET/IIS exposure scan for NemesIIS (CVE-2026-142748)
+      plus an IIS/HTTPERR log hunter. Runs nemesiis_exposure.py against http://{target},
+      writing evi
+    source: cli
+  nemesiis_poc:
+    enabled: false
+    phase: exploit
+    risk: safe
+    description: 'Unauthenticated RCE check for NemesIIS (CVE-2026-142748) against
+      IIS + ASP.NET Framework: one GET request; a hit prints NEMESIIS-RCE:<hostname>
+      in the body or t'
     source: cli
   net_rpc_addmem:
     enabled: true
@@ -5461,6 +7081,14 @@ verbs:
     risk: safe
     description: Command to trigger a toastr-like notification.
     source: cli
+  ntlm_relay_kit:
+    enabled: false
+    phase: lateral
+    risk: safe
+    description: 'Impacket NTLM relay kit for the credential-less gym paths: relays
+      captured NTLM authentication to SMB (SAM extraction), WinRM (SYSTEM execution),
+      LDAP (RBCD via'
+    source: cli
   ntpdate:
     enabled: false
     phase: exploit
@@ -5472,6 +7100,22 @@ verbs:
     phase: enum
     risk: safe
     description: Executes a Nuclei scan on a specified target URL or host.
+    source: cli
+  nuclei_templates:
+    enabled: false
+    phase: enum
+    risk: safe
+    description: Nuclei template collection by ProjectDiscovery. Community curated
+      templates for the nuclei engine (cves, exposures, misconfigs). Runs nuclei against
+      target with
+    source: cli
+  nxc_lateral:
+    enabled: false
+    phase: lateral
+    risk: safe
+    description: 'NetExec (nxc) lateral-movement wrapper. Bind the peer first, then
+      run the protocol you found and pass auth/action flags as free arguments (they
+      are appended to '
     source: cli
   odat:
     enabled: false
@@ -5505,6 +7149,14 @@ verbs:
     phase: postexp
     risk: safe
     description: Obfuscate a PowerShell script.
+    source: cli
+  oniux:
+    enabled: false
+    phase: misc
+    risk: safe
+    description: oniux is a tool that utilizes various Linux namespaces(7) in order
+      to isolate an arbitrary application over the Tor network.  To achieve this,
+      it makes heavy us
     source: cli
   op_create:
     enabled: false
@@ -5566,6 +7218,53 @@ verbs:
     risk: safe
     description: Show the event timeline of an operation.
     source: cli
+  opencode_adapter:
+    enabled: false
+    phase: postexp
+    risk: safe
+    description: "LazyOwn OpenCode Adapter \u2014 OpenAI-compatible function calling\
+      \ bridge for the LazyOwn pentesting framework. Exposes all 95+ LazyOwn MCP tools\
+      \ as REST endpoints t"
+    source: cli
+  opencode_agent:
+    enabled: false
+    phase: c2
+    risk: safe
+    description: Launch the opencode autonomous agent with the local ollama/qwen3.8:27b-c16k
+      model, driving the LazyOwn MCP server (148 lazyown_* tools) to execute a red-team
+      ta
+    source: cli
+  opencode_c2:
+    enabled: false
+    phase: c2
+    risk: safe
+    description: Autonomous C2 operations agent. Launches opencode with the local
+      ollama/qwen3.8:27b-c16k model and drives the LazyOwn MCP plus lazyc2 to manage
+      beacon lifecycle
+    source: cli
+  opencode_exploit:
+    enabled: false
+    phase: uncategorized
+    risk: exploit
+    description: 'Autonomous exploitation agent. Launches opencode with the local
+      ollama/qwen3.8:27b-c16k model and drives the LazyOwn MCP to move from recon
+      to initial access: m'
+    source: cli
+  opencode_recon:
+    enabled: false
+    phase: uncategorized
+    risk: safe
+    description: 'Autonomous reconnaissance agent. Launches opencode with the local
+      ollama/qwen3.8:27b-c16k model and drives the LazyOwn MCP to perform the full
+      recon cycle: sitr'
+    source: cli
+  opencode_report:
+    enabled: false
+    phase: report
+    risk: safe
+    description: Autonomous reporting agent. Launches opencode with the local ollama/qwen3.8:27b-c16k
+      model and drives the LazyOwn MCP to produce a professional engagement repor
+    source: cli
   openredirex:
     enabled: false
     phase: enum
@@ -5622,6 +7321,13 @@ verbs:
     risk: safe
     description: Route a goal through the unified orchestrator and print the result.
     source: cli
+  orpheus:
+    enabled: false
+    phase: misc
+    risk: safe
+    description: Bypassing Kerberoast Detections with Modified KDC Options and Encryption
+      Types
+    source: cli
   osmedeus:
     enabled: false
     phase: enum
@@ -5640,6 +7346,14 @@ verbs:
     phase: uncategorized
     risk: safe
     description: Generate a malicious PyPI package for dependency confusion.
+    source: cli
+  packet_edit_meme:
+    enabled: false
+    phase: exploit
+    risk: safe
+    description: net/sched act_pedit partial-COW page-cache corruption (culprit 899ee91156e5,
+      present v5.18 .. fixed v7.1-rc7). packet_edit_meme.c turns it into unprivileged
+      loc
     source: cli
   padbuster:
     enabled: false
@@ -5716,12 +7430,28 @@ verbs:
     risk: exploit
     description: Load parameters from a specified payload JSON file.
     source: cli
+  peeko:
+    enabled: false
+    phase: enum
+    risk: safe
+    description: 'Browser-based XSS C2 tool that turns compromised browsers into internal
+      network proxies.  Features:   - WebSocket-based C2 communication   - Internal
+      network sc'
+    source: cli
   penelope:
     enabled: false
     phase: lateral
     risk: safe
     description: 'Command penelope: Installs and runs Penelope for handling reverse
       and bind shells.'
+    source: cli
+  pentagi:
+    enabled: false
+    phase: ai
+    risk: safe
+    description: 'pentagi multi-agent flow ops: self-hosted Docker platform that plans
+      and executes penetration-test flows with specialist agents. First time: copy
+      .env.example t'
     source: cli
   pentest_report:
     enabled: false
@@ -5735,6 +7465,14 @@ verbs:
     risk: safe
     description: Executes the PEzor tool to pack executables or shellcode with custom
       configurations.
+    source: cli
+  phantom2:
+    enabled: false
+    phase: c2
+    risk: safe
+    description: Phantom2 is a stealthy implant written in C that utilizes io_uring
+      for asynchronous I/O, encrypted command and control (C2) communication, persistence
+      mechanism
     source: cli
   phase:
     enabled: false
@@ -5765,6 +7503,54 @@ verbs:
     phase: uncategorized
     risk: safe
     description: Launch a phishing campaign against a target domain.
+    source: cli
+  php2shell:
+    enabled: false
+    phase: exploit
+    risk: safe
+    description: 'PHP 8.4.26 mod_php exploit: session upload progress heap leak plus
+      a fake zend_string chain for code execution (bypass ASLR). First use:    assign
+      url http://ta'
+    source: cli
+  php2shell_a:
+    enabled: false
+    phase: exploit
+    risk: safe
+    description: 'php2shell Chain A (CVE-2026-109618/109619): pre-auth RCE by injecting
+      PHP code through the session.upload_progress multipart filename, then including
+      the poison'
+    source: cli
+  php2shell_b:
+    enabled: false
+    phase: exploit
+    risk: safe
+    description: 'php2shell Chain B (CVE-2026-109618): var_destroy UAF to RCE. Resolves
+      zif_system through EG(symbol_table) and overwrites the var_dump handler pointer
+      via /proc/'
+    source: cli
+  php2shell_c:
+    enabled: false
+    phase: exploit
+    risk: safe
+    description: 'php2shell Chain C (CVE-2026-109618/109619): FPM session-handler
+      mismatch to __destruct RCE. Pollutes a php-fpm worker with php_serialize, injects
+      a serialized P'
+    source: cli
+  php2shell_scan:
+    enabled: false
+    phase: enum
+    risk: safe
+    description: 'php2shell Scanner for CVE-2026-109618 / CVE-2026-109619 (pre-auth
+      PHP RCE via session.upload_progress, PHP 5.4.0-8.5.11). 4-tier detection: fingerprint,
+      reachab'
+    source: cli
+  pi_qwen:
+    enabled: false
+    phase: ai
+    risk: safe
+    description: Pi coding agent (earendil-works/pi) driving your local llama.cpp
+      Qwen 27B via the local-qwen endpoint. First run installs pi (needs Node 22.19+),
+      ensures llama.
     source: cli
   ping:
     enabled: false
@@ -5947,6 +7733,13 @@ verbs:
     description: Executes the pre2k tool to query the self.params['domain'] for pre-Windows
       2000 machine accounts or to pass a list of hostnames to test authentication.
     source: cli
+  pretender:
+    enabled: false
+    phase: ai
+    risk: safe
+    description: Your MitM sidekick for relaying attacks featuring DHCPv6 DNS takeover
+      as well as mDNS, LLMNR and NetBIOS-NS spoofing.
+    source: cli
   prev:
     enabled: false
     phase: misc
@@ -5978,12 +7771,36 @@ verbs:
     risk: safe
     description: Quick alias for crystal_ball --auto.
     source: cli
+  probofs:
+    enabled: false
+    phase: c2
+    risk: safe
+    description: 'probofs - Black Basalt Beacon Object Files pro suite.  Compiles
+      and stages the probofs COFF BOFs (Windows beacon): probofs_getsystem (SYSTEM
+      escalation via toke'
+    source: cli
   process_scans:
     enabled: false
     phase: report
     risk: safe
     description: Processes CSV files with scan results and vulnerability data to generate
       a Shodan-like JSON database.
+    source: cli
+  prompt_injector:
+    enabled: false
+    phase: ai
+    risk: exploit
+    description: Prompt-pack toolkit for AI coding clients (Codex, Claude, Cursor,
+      OpenCode, WorkBuddy and friends). The LazyOwn-native port of the injection model
+      lives in `laz
+    source: cli
+  prowler:
+    enabled: false
+    phase: enum
+    risk: safe
+    description: 'Multi-cloud security assessment tool for AWS, Azure, and GCP. Prowler
+      executes hundreds of checks against cloud provider APIs following CIS benchmarks,
+      PCI-DSS '
     source: cli
   proxy:
     enabled: false
@@ -6123,6 +7940,20 @@ verbs:
     risk: safe
     description: Executes the pyOracle2 tool for performing padding oracle attacks.
     source: cli
+  pyrit:
+    enabled: false
+    phase: enum
+    risk: safe
+    description: Python Risk Identification Tool for generative AI (PyRIT) by Microsoft/Azure.
+      Empowers red teamers to proactively identify risks in generative AI systems.
+      Launc
+    source: cli
+  pytbackdoorch:
+    enabled: false
+    phase: c2
+    risk: safe
+    description: a Simpliest pythorch backdoor loader framework
+    source: cli
   pywhisker:
     enabled: false
     phase: exploit
@@ -6142,6 +7973,13 @@ verbs:
     risk: safe
     description: Semantic search over session artefacts (scans, logs, notes).
     source: cli
+  raven:
+    enabled: false
+    phase: postexp
+    risk: safe
+    description: raven is a project that stems from the Invoke-PSObfuscation framework,
+      with the sole purpose of producing obfuscated reverse shells for PowerShell.
+    source: cli
   rdp:
     enabled: true
     phase: persist
@@ -6156,6 +7994,14 @@ verbs:
     description: Executes the RDP check tool to verify credentials or hash-based authentication
       on a target system.
     source: cli
+  rea:
+    enabled: false
+    phase: exploit
+    risk: safe
+    description: REA - Reverse Engineer Anything with agents, from app behavior down
+      to native binaries.  Agent-driven reverse engineering CLI + MCP server. Inspects
+      native bina
+    source: cli
   recommend_next:
     enabled: false
     phase: misc
@@ -6169,12 +8015,24 @@ verbs:
     description: Performs reconnaissance on a specified self.params['domain'] using
       crt.sh (the target must be visible on internet), pup, httprobe, and EyeWitness.
     source: cli
+  refcorpus:
+    enabled: false
+    phase: misc
+    risk: safe
+    description: Ingest, calibrate and benchmark against the local reference corpus.
+    source: cli
   refill_password:
     enabled: false
     phase: cred
     risk: safe
     description: Generate a list of possible passwords by filling each asterisk in
       the input with user-specified characters.
+    source: cli
+  reflective_dll:
+    enabled: false
+    phase: uncategorized
+    risk: safe
+    description: Analyze a PE/DLL for reflective loading and generate loader stubs.
     source: cli
   reg_py:
     enabled: true
@@ -6206,6 +8064,14 @@ verbs:
     phase: uncategorized
     risk: safe
     description: Re-scan lazyaddons/ and plugins/ for changes; reloads what's new.
+    source: cli
+  report_full:
+    enabled: false
+    phase: report
+    risk: safe
+    description: Generates a comprehensive engagement report from all session data.
+      Produces Markdown and DOCX reports in sessions/reports/ with findings from network
+      scans, clo
     source: cli
   resource:
     enabled: false
@@ -6261,6 +8127,21 @@ verbs:
     phase: misc
     risk: safe
     description: Launch the Rich-based live dashboard TUI.
+    source: cli
+  ridenum:
+    enabled: false
+    phase: lateral
+    risk: safe
+    description: Bypassing Kerberoast Detections with Modified KDC Options and Encryption
+      Types
+    source: cli
+  ringreaper:
+    enabled: false
+    phase: c2
+    risk: safe
+    description: RingReaper by MatheuZSecurity. Linux post-exploitation agent evading
+      EDR via io_uring (get/put/ss/ps/privesc/kick/selfdestruct). Install builds the
+      static agent
     source: cli
   rmfromfind:
     enabled: false
@@ -6414,6 +8295,14 @@ verbs:
     risk: safe
     description: Manage the authorized engagement scope and the scope-guard posture.
     source: cli
+  scoutsuite:
+    enabled: false
+    phase: enum
+    risk: safe
+    description: Multi-cloud security auditing tool for AWS, Azure, and GCP. ScoutSuite
+      probes cloud provider APIs to identify misconfigurations, overly-permissive
+      IAM policies,
+    source: cli
   scp:
     enabled: false
     phase: postexp
@@ -6509,11 +8398,32 @@ verbs:
     risk: safe
     description: Executes the SEToolKit workflow to generate a Meterpreter payload
     source: cli
+  setoolkit:
+    enabled: false
+    phase: misc
+    risk: safe
+    description: The Social-Engineer Toolkit (SET) repository from TrustedSec - All
+      new versions of SET will be deployed here.
+    source: cli
   sh:
     enabled: false
     phase: misc
     risk: safe
     description: Executes a shell command directly from the LazyOwn interface.
+    source: cli
+  shad0w:
+    enabled: false
+    phase: exploit
+    risk: safe
+    description: read shadow without trace
+    source: cli
+  shadow:
+    enabled: false
+    phase: c2
+    risk: safe
+    description: 'Shadow is a remote administration tool consisting of a C-based client
+      and a Python-based server component. The project includes the shadow executable
+      (compiled '
     source: cli
   shadowsocks:
     enabled: false
@@ -6552,6 +8462,12 @@ verbs:
     phase: postexp
     risk: safe
     description: Converts shellcode to SYLK format and saves the result to a file.
+    source: cli
+  shellcode_custom_win_rev_tcp_xored:
+    enabled: false
+    phase: postexp
+    risk: safe
+    description: win_shellcode shellcode in windows custom (no msfvenom) and xored
     source: cli
   shellcode_search:
     enabled: false
@@ -6594,6 +8510,14 @@ verbs:
     phase: diagnostics
     risk: safe
     description: 'Review frozen loop decisions read-only: sidequest list | ask.'
+    source: cli
+  sigdropc:
+    enabled: false
+    phase: exploit
+    risk: safe
+    description: "SignDrop \u2014 Windows Common Log File System (CLFS) authentication\
+      \ 0day local privilege escalation (credit MSNightmare/SignDrop, MIT license).\
+      \  The C port of the p"
     source: cli
   sireprat:
     enabled: false
@@ -6680,6 +8604,14 @@ verbs:
     description: 'Interacts with SMB shares using the `smbclient.py` command to perform
       the following operations:'
     source: cli
+  smbclientng:
+    enabled: false
+    phase: enum
+    risk: safe
+    description: smbclient-ng - fast, user-friendly SMB share interaction shell (Python).  Lists
+      shares, browses directories, downloads/uploads files and queries ACLs on SMB
+      ser
+    source: cli
   smbmap:
     enabled: true
     phase: enum
@@ -6741,6 +8673,13 @@ verbs:
     risk: safe
     description: Log session output to a file.
     source: cli
+  spoonmap:
+    enabled: false
+    phase: enum
+    risk: safe
+    description: This script is simply a wrapper for NMAP and Masscan. Install them
+      from your favorite package manager, or install from source.
+    source: cli
   spraykatz:
     enabled: false
     phase: cred
@@ -6754,12 +8693,28 @@ verbs:
     description: Asks the user for the URL, database, table, and columns, and then
       executes the Python script
     source: cli
+  sqli_headless:
+    enabled: false
+    phase: exploit
+    risk: safe
+    description: 'Headless blind-SQL-injection extraction, the non-interactive surface
+      of the `sqli` command. Where `sqli` prompts for the URL, database, table and
+      columns, this '
+    source: cli
   sqli_mssql_test:
     enabled: false
     phase: exploit
     risk: safe
     description: Initiates a reverse MSSQL shell by starting an HTTP server to handle
       incoming connections and exfiltrate data.
+    source: cli
+  sqlite_cli_go:
+    enabled: false
+    phase: exploit
+    risk: safe
+    description: SQLite 3.53.4 sqlite3 CLI command injection lab (Abraxas Labs, CVSS
+      7.8 High, CWE-78). Default sqlite3 CLI treats SQL Server `go` and Oracle `/`
+      as statement te
     source: cli
   sqlmap:
     enabled: false
@@ -6792,6 +8747,14 @@ verbs:
     risk: safe
     description: Perform Remote Execution Command through SSH using configured start_user.
       See help grisun0 for backdoor user configuration.
+    source: cli
+  ssh_headless:
+    enabled: false
+    phase: uncategorized
+    risk: safe
+    description: 'Headless SSH client, the non-interactive surface of the `ssh` command.
+      Where `ssh` prompts for the username and port, this addon reads them from parameters
+      (or '
     source: cli
   sshd:
     enabled: false
@@ -6860,12 +8823,35 @@ verbs:
     risk: safe
     description: Enable stealth mode for subsequent operations.
     source: cli
+  stego_video:
+    enabled: false
+    phase: misc
+    risk: safe
+    description: Hides a ZIP archive inside a video file (encode) and extracts it
+      back (decode). Inspired by https://github.com/grisuno/LazyOwnInfiniteStorage.
+      A carrier video i
+    source: cli
   stormbreaker:
     enabled: true
     phase: lateral
     risk: safe
     description: 'Command stormbreaker: Automates the installation and usage of Storm-Breaker
       for performing various network attacks.'
+    source: cli
+  stratus_detonate:
+    enabled: false
+    phase: ai
+    risk: safe
+    description: "\u2601\uFE0F \u26A1 Granular, Actionable Adversary Emulation for\
+      \ the Cloud. Need an attack like an argument use `stratus_list` to see available\
+      \ attacks"
+    source: cli
+  stratus_list:
+    enabled: false
+    phase: misc
+    risk: safe
+    description: "\u2601\uFE0F \u26A1 Granular, Actionable Adversary Emulation for\
+      \ the Cloud"
     source: cli
   sudo:
     enabled: false
@@ -7042,6 +9028,14 @@ verbs:
     risk: safe
     description: Sends a magic packet to the Chinese malware.
     source: cli
+  toposwarm:
+    enabled: false
+    phase: ai
+    risk: safe
+    description: "TopoSwarm Autonomous Red Team Agent \u2014 drives LazyOwn through\
+      \ a full pentest kill-chain using TopoSwarm as the local AI router with ZERO\
+      \ dependency on Groq, Olla"
+    source: cli
   tord:
     enabled: false
     phase: lateral
@@ -7067,6 +9061,14 @@ verbs:
     phase: cred
     risk: safe
     description: Transforms the input string based on user-defined casing style.
+    source: cli
+  trivy:
+    enabled: false
+    phase: enum
+    risk: safe
+    description: Trivy by Aqua. Scanner for containers, filesystems, repos, K8s, IaC
+      and secrets. Set type and target via assign trivy_scan_type image and assign
+      trivy_target ng
     source: cli
   trufflehog:
     enabled: false
@@ -7100,6 +9102,14 @@ verbs:
     risk: safe
     description: Show details for a single MITRE technique.
     source: cli
+  ttpscope:
+    enabled: false
+    phase: recon
+    risk: safe
+    description: "TTPScope \u2014 offline-first terminal research client for MITRE\
+      \ ATT&CK (Enterprise STIX bundle). Search IDs/names/aliases, show technique/group/\
+      \ software objects wi"
+    source: cli
   tui_theme:
     enabled: false
     phase: misc
@@ -7124,6 +9134,14 @@ verbs:
     risk: exploit
     description: We open a Netcat listener on port 443 and attempt to exploit NodeJS
       deserialization by sending the
+    source: cli
+  unicorn:
+    enabled: false
+    phase: postexp
+    risk: safe
+    description: Unicorn is a simple tool for using a PowerShell downgrade attack
+      and inject shellcode straight into memory. Based on Matthew Graeber's powershell
+      attacks and th
     source: cli
   unlock_target:
     enabled: false
@@ -7161,6 +9179,14 @@ verbs:
     phase: exfil
     risk: safe
     description: Upload a file from ``sessions/`` to Gofile via its HTTP API.
+    source: cli
+  upxdump:
+    enabled: false
+    phase: postexp
+    risk: safe
+    description: Some C code to repair corrupt p_info header on UPX! packed malware.
+      It fixes two variants I found that were pretty common. There are many other
+      variants that ha
     source: cli
   urldecode:
     enabled: false
@@ -7213,6 +9239,20 @@ verbs:
     risk: safe
     description: Manage the autonomous-loop verb catalog.
     source: cli
+  voidbox:
+    enabled: false
+    phase: misc
+    risk: safe
+    description: VoidBox gym control plane.
+    source: cli
+  voxcpm:
+    enabled: false
+    phase: ai
+    risk: safe
+    description: 'VoxCPM2 tokenizer-free multilingual TTS: voice design and voice
+      cloning with 48kHz output. First run installs via pip (needs Python 3.10-3.12
+      and torch; GPU rec'
+    source: cli
   vpn:
     enabled: false
     phase: lateral
@@ -7231,17 +9271,61 @@ verbs:
     risk: safe
     description: List discovered vulnerabilities from the sessions database.
     source: cli
+  vulnbot:
+    enabled: false
+    phase: misc
+    risk: safe
+    description: Ejecuta el script vuln_bot_cli.py que se encuentra en la carpeta
+      modules.
+    source: cli
+  vulnbot_groq:
+    enabled: false
+    phase: misc
+    risk: safe
+    description: Ejecuta el script vuln_bot_cli.py que se encuentra en la carpeta
+      modules.
+    source: cli
+  vulnhuntr:
+    enabled: false
+    phase: ai
+    risk: safe
+    description: Vulnhuntr leverages the power of LLMs to automatically create and
+      analyze entire code call chains starting from remote user input and ending at
+      server output fo
+    source: cli
   vulns:
     enabled: false
     phase: report
     risk: safe
     description: Display or manage vulnerabilities.
     source: cli
+  vulns-2026-fatfs-chance:
+    enabled: false
+    phase: exploit
+    risk: safe
+    description: FatFs is a portable, royalty-free FAT/exFAT filesystem library written
+      in C by ChaN (elm-chan.org). It is designed for resource-constrained embedded
+      systems wit
+    source: cli
+  watchguard:
+    enabled: false
+    phase: recon
+    risk: safe
+    description: Client Implementation for the WatchGuard SSO Agent Protocol used
+      for Security Research (CVE-2024-6592, CVE-2024-6593, CVE-2024-6594)
+    source: cli
   waybackmachine:
     enabled: false
     phase: recon
     risk: safe
     description: Fetch URLs from the Wayback Machine for a given website.
+    source: cli
+  websocket_beacon:
+    enabled: false
+    phase: c2
+    risk: safe
+    description: WebSocket beacon transport for modern C2 channels. Client + server
+      handler with AES encryption and TLS support.
     source: cli
   weevely:
     enabled: false
@@ -7267,6 +9351,14 @@ verbs:
     phase: recon
     risk: safe
     description: Performs a web technology fingerprinting scan using `whatweb`.
+    source: cli
+  whitewraith:
+    enabled: false
+    phase: report
+    risk: safe
+    description: 'WhiteWraith: compile-on-victim differential detection harness. Runs
+      C tasking in memory through CVM interpreter, CVM JIT and native ELF profiles,
+      records a sign'
     source: cli
   whoami:
     enabled: false
@@ -7388,6 +9480,13 @@ verbs:
     risk: safe
     description: Copies LFI php-wrapper payloads to the clipboard.
     source: cli
+  wspcoerce:
+    enabled: false
+    phase: lateral
+    risk: exploit
+    description: wspcoerce coerces a Windows computer account via SMB to an arbitrary
+      target using MS-WSP
+    source: cli
   www:
     enabled: false
     phase: exploit
@@ -7411,4 +9510,11 @@ verbs:
     phase: postexp
     risk: safe
     description: Scan files or directories with YARA rules for malware/IOCs.
+    source: cli
+  yara_scanner:
+    enabled: false
+    phase: exploit
+    risk: safe
+    description: YARA integration for malware/IOC scanning. Scan files, directories,
+      and memory with YARA rules.
     source: cli

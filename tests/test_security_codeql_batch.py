@@ -273,7 +273,6 @@ class TestGenericErrorResponses:
 
     def test_broadcast_hides_exception(self, tmp_path, monkeypatch):
         import modules.lazy_loop as loop
-
         from lazyc2.blueprints.loop_api import api_loop_broadcast
 
         monkeypatch.setattr(
@@ -286,7 +285,6 @@ class TestGenericErrorResponses:
 
     def test_loop_graph_hides_exception(self, tmp_path, monkeypatch):
         import modules.lazy_loop as loop
-
         from lazyc2.blueprints.graphs import api_loop_graph
 
         monkeypatch.setattr(
@@ -300,7 +298,6 @@ class TestGenericErrorResponses:
 
     def test_guard_lookup_hides_exception(self, tmp_path, monkeypatch):
         import modules.lazy_loop as loop
-
         from lazyc2.blueprints.loop_api import api_guard_audit
 
         monkeypatch.setattr(loop.Guard, "lookup", lambda self, *a, **k: (_ for _ in ()).throw(KeyError("CANARY-G-9f8")))
@@ -324,7 +321,6 @@ class TestGenericErrorResponses:
 
     def test_sse_stream_hides_exception(self, tmp_path, monkeypatch):
         import modules.lazy_loop as loop
-
         from lazyc2.blueprints.loop_api import api_loop_broadcast_stream
 
         monkeypatch.setattr(

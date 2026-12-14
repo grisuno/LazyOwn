@@ -70,7 +70,14 @@ def to_loop_rows(
     """
     traffic: list[dict[str, Any]] = []
     nodes: list[dict[str, Any]] = [
-        {"node_id": 1, "kind": "goal", "text": "reference objective", "state": "done", "priority": _DEFAULT_NODE_PRIORITY, "meta": {}}
+        {
+            "node_id": 1,
+            "kind": "goal",
+            "text": "reference objective",
+            "state": "done",
+            "priority": _DEFAULT_NODE_PRIORITY,
+            "meta": {},
+        }
     ]
     edges: list[dict[str, Any]] = []
     stats = {"mapped": 0, "skipped_unknown": 0, "skipped_empty": 0}

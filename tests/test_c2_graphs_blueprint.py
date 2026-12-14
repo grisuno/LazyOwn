@@ -100,7 +100,9 @@ def test_graph_payload_builder_failure_degrades(app, monkeypatch):
 def test_bundle_payload_composes(app, monkeypatch):
     import modules.intel_fusion as fusion
 
-    monkeypatch.setattr(fusion, "build_bundle_payload", lambda graph: {"nodes": graph["nodes"], "groups": [], "edges": []})
+    monkeypatch.setattr(
+        fusion, "build_bundle_payload", lambda graph: {"nodes": graph["nodes"], "groups": [], "edges": []}
+    )
     monkeypatch.setattr(fusion, "bundle_settings", lambda graph: {"radius": 3})
 
     with app.test_request_context("/api/attack_bundle"):

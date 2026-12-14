@@ -530,9 +530,7 @@ class CommandRegistrationMixin:
                                 deploy_host = _stage_host(self.params, target) if target else ""
                                 if not deploy_host:
                                     deploy_host = str(
-                                        self.params.get("c2_bind_address", "")
-                                        or self.params.get("lhost", "")
-                                        or ""
+                                        self.params.get("c2_bind_address", "") or self.params.get("lhost", "") or ""
                                     ).strip()
                                 if deploy_host:
                                     lazy_params["deploy_host"] = deploy_host

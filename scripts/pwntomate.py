@@ -232,7 +232,9 @@ if args.execute:
             mkdir_argv = shlex.split(parts[0])
             subprocess.run(mkdir_argv, shell=False, capture_output=True, text=True, timeout=30, check=False)
             tool_argv = shlex.split(parts[1])
-            return subprocess.run(tool_argv, shell=False, capture_output=True, text=True, timeout=tool_timeout, check=False)
+            return subprocess.run(
+                tool_argv, shell=False, capture_output=True, text=True, timeout=tool_timeout, check=False
+            )
         return subprocess.run(
             shlex.split(cmd), shell=False, capture_output=True, text=True, timeout=tool_timeout, check=False
         )

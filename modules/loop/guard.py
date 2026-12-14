@@ -11,7 +11,6 @@ call time, so the historical seams keep working.
 
 from __future__ import annotations
 
-
 import hashlib
 import re
 import time
@@ -167,8 +166,6 @@ class Guard:
                 audit_rows = []
             working_dir = ""
             try:
-                from modules.loop.paths import STORE_DIR
-
                 working_dir = str(_host().STORE_DIR)
             except Exception:
                 working_dir = ""
@@ -231,7 +228,9 @@ class Guard:
             task_id = task_id[len("guard_audit_") :]
         intercept_hit = None
         try:
-            raw = _host()._load_json(_host()._store_path(f"intercept_{task_id}.json" if task_id else "intercept.json"), {"items": []})
+            raw = _host()._load_json(
+                _host()._store_path(f"intercept_{task_id}.json" if task_id else "intercept.json"), {"items": []}
+            )
             intercept_hit = next((i for i in raw.get("items", []) if str(i.get("tool_use_id", "")) == wanted), None)
         except OSError:
             intercept_hit = None
@@ -249,7 +248,9 @@ class Guard:
             traffic_hit = None
         activity_hits = []
         try:
-            activity_hits = [r for r in _host().ActivityLog(task_id).read(2000) if str(r.get("tool_use_id", "")) == wanted]
+            activity_hits = [
+                r for r in _host().ActivityLog(task_id).read(2000) if str(r.get("tool_use_id", "")) == wanted
+            ]
         except OSError:
             activity_hits = []
         return {"audit": match, "intercept": intercept_hit, "traffic": traffic_hit, "activity": activity_hits[:20]}

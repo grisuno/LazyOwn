@@ -16,9 +16,7 @@ from typing import Any
 SCHEMA_EVENT = "reference-event/v1"
 SCHEMA_PRIORS = "reference-priors/v1"
 
-SENSOR_CLASSES = frozenset(
-    {"endpoint", "network", "identity", "cloud_audit", "web", "email", "unknown"}
-)
+SENSOR_CLASSES = frozenset({"endpoint", "network", "identity", "cloud_audit", "web", "email", "unknown"})
 
 EPOCH_MS_THRESHOLD = 10_000_000_000
 ATTACK_PRIOR = 0.5

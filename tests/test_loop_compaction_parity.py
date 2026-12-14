@@ -12,7 +12,11 @@ def test_single_member_block_is_not_folded():
 
 
 def test_revived_member_is_not_covered_after_digest_drops_it():
-    digest = type("N", (), {"node_id": 1, "kind": "fact", "state": "done", "text": "d", "meta": {"cold_digest": True, "members": [2]}})()
+    digest = type(
+        "N",
+        (),
+        {"node_id": 1, "kind": "fact", "state": "done", "text": "d", "meta": {"cold_digest": True, "members": [2]}},
+    )()
     assert cold_graph.covered_members([digest]) == {2}
     digest.meta["members"] = []
     assert cold_graph.covered_members([digest]) == set()

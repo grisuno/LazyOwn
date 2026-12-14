@@ -371,7 +371,7 @@ class CampaignCommandSet(LazyOwnCommandSet):
         import shlex
 
         from modules.campaign_ledger import CampaignLedger
-        from modules.campaign_store import CampaignStore, DEFAULT_RETENTION_DAYS
+        from modules.campaign_store import DEFAULT_RETENTION_DAYS, CampaignStore
 
         args = shlex.split(line)
         action = args[0].lower() if args else "stats"
@@ -427,7 +427,9 @@ class CampaignCommandSet(LazyOwnCommandSet):
             elif action == "prune":
                 days = int(args[1]) if len(args) > 1 and args[1].isdigit() else DEFAULT_RETENTION_DAYS
                 removed = store.prune_days(days)
-                print_msg(f"pruned: {removed['events']} events, {removed['world_frames']} world frames (older than {days}d)")
+                print_msg(
+                    f"pruned: {removed['events']} events, {removed['world_frames']} world frames (older than {days}d)"
+                )
             else:
                 print_error(f"Unknown action: {action}. Use sync, query, stats or prune.")
         finally:

@@ -11,9 +11,8 @@ from modules.opsec_scorer import GateAction, OpsecContext, OpsecScorerV2
 def test_oracle_default_unchanged():
     base = DetectionOracle()
     calibrated = DetectionOracle(calibration={"LAZ-001": 0.05}, calibration_weight=0.0)
-    assert (
-        base.probability("mimikatz", "sekurlsa::logonpasswords", "credential")
-        == calibrated.probability("mimikatz", "sekurlsa::logonpasswords", "credential")
+    assert base.probability("mimikatz", "sekurlsa::logonpasswords", "credential") == calibrated.probability(
+        "mimikatz", "sekurlsa::logonpasswords", "credential"
     )
 
 

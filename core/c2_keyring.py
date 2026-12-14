@@ -274,9 +274,7 @@ def _open_key(ciphertext: str, vault: bytes) -> bytes | None:
     return raw if len(raw) == KEY_BYTES else None
 
 
-def _open_key_with(
-    ciphertext: str, vaults: list[tuple[str, bytes]]
-) -> tuple[bytes | None, str | None]:
+def _open_key_with(ciphertext: str, vaults: list[tuple[str, bytes]]) -> tuple[bytes | None, str | None]:
     """Decrypt one archived key, reporting which vault key authenticated it.
 
     Args:
@@ -361,8 +359,7 @@ def candidate_keys(
             connection = _connect(sessions_dir)
             try:
                 rows = connection.execute(
-                    "SELECT key_id, ciphertext FROM c2_keyring "
-                    "ORDER BY created_at DESC, rowid DESC LIMIT ?",
+                    "SELECT key_id, ciphertext FROM c2_keyring ORDER BY created_at DESC, rowid DESC LIMIT ?",
                     (MAX_KEYS,),
                 ).fetchall()
             finally:

@@ -89,11 +89,7 @@ def scrubbed_environment(
     """
     source = dict(os.environ if environment is None else environment)
     allowed = {str(name).upper() for name in keep}
-    return {
-        name: value
-        for name, value in source.items()
-        if name.upper() in allowed or not is_secret_env_name(name)
-    }
+    return {name: value for name, value in source.items() if name.upper() in allowed or not is_secret_env_name(name)}
 
 
 __all__ = [

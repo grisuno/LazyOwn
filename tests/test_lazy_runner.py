@@ -1728,10 +1728,9 @@ def test_run_loop_applies_configured_environment(monkeypatch):
     monkeypatch.setattr(
         runner,
         "_run_loop",
-        lambda shell, params, run_config: seen.append(
-            (run_config.profile, {key: os.environ.get(key) for key in configured})
-        )
-        or {"ok": True},
+        lambda shell, params, run_config: (
+            seen.append((run_config.profile, {key: os.environ.get(key) for key in configured})) or {"ok": True}
+        ),
     )
 
     summary = runner.run_loop(None, {}, runner.LoopRunConfig(profile="lab"))

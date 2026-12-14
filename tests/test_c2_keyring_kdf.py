@@ -19,9 +19,7 @@ def _master_password(monkeypatch):
 def _archive_rows(sessions_dir: Path) -> list:
     connection = keyring._connect(str(sessions_dir))
     try:
-        return connection.execute(
-            "SELECT key_id, ciphertext FROM c2_keyring ORDER BY rowid"
-        ).fetchall()
+        return connection.execute("SELECT key_id, ciphertext FROM c2_keyring ORDER BY rowid").fetchall()
     finally:
         connection.close()
 

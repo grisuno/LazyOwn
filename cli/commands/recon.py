@@ -1025,9 +1025,7 @@ class ReconMigratedCommandSet(LazyOwnCommandSet):
                         print_msg(f"TTL:{ttl_value}")
                     if os_family == "linux":
                         print_msg(f"{GREEN}Host alive {CYAN}likely {BLUE}Linux{RESET}")
-                        os_json.append(
-                            {"id": "1", "os": "Linux", "ttl": ttl_value, "state": "active", "target": rhost}
-                        )
+                        os_json.append({"id": "1", "os": "Linux", "ttl": ttl_value, "state": "active", "target": rhost})
                     elif os_family == "windows":
                         print_msg(f"{GREEN}Host alive {CYAN}likely {RED}Windows{RESET}")
                         os_json.append(
@@ -1045,9 +1043,7 @@ class ReconMigratedCommandSet(LazyOwnCommandSet):
                             }
                         )
                     if os_family:
-                        remember_host_os(
-                            self.params["rhost"], os_family, str(inferred.get("reason") or "ping ttl")
-                        )
+                        remember_host_os(self.params["rhost"], os_family, str(inferred.get("reason") or "ping ttl"))
                 except ValueError:
                     print_error("Could not convert TTL to an integer")
             else:

@@ -30,7 +30,11 @@ require_operator_session(campaign_bp)
 DEFAULT_QUERY_LIMIT = 100
 EXPORT_MAX_EVENTS = 5000
 ORACLE_READ_CAP = 2 * 1024 * 1024
-_ACCESS_RANK: dict[str, tuple[int, str]] = {"lateral": (1, "lateral"), "exploit": (2, "exploited"), "shell": (3, "owned")}
+_ACCESS_RANK: dict[str, tuple[int, str]] = {
+    "lateral": (1, "lateral"),
+    "exploit": (2, "exploited"),
+    "shell": (3, "owned"),
+}
 MAX_STREAM_SECONDS_LIMIT = 1800.0
 MIN_STREAM_SECONDS = 2.0
 STREAM_BATCH = 200
@@ -324,7 +328,9 @@ def api_stream():
     resume = request.headers.get("Last-Event-ID", "")
     since = _to_int(resume, 0) if resume else _int_arg("since", 0)
     live = request.args.get("live", "1").strip().lower() not in ("0", "false", "no", "off")
-    deadline = _float_arg("deadline", float(config["stream_deadline_sec"]), MIN_STREAM_SECONDS, MAX_STREAM_SECONDS_LIMIT)
+    deadline = _float_arg(
+        "deadline", float(config["stream_deadline_sec"]), MIN_STREAM_SECONDS, MAX_STREAM_SECONDS_LIMIT
+    )
     interval = float(config["tail_interval_sec"])
     filters = _filters()
     try:

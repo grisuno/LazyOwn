@@ -158,9 +158,7 @@ def rank_lessons(
         return []
     scored: list[tuple[float, dict[str, Any]]] = []
     for lesson in lessons:
-        haystack = " ".join(
-            str(lesson.get(key, "") or "") for key in ("situation", "lesson", "tool_class", "phase")
-        )
+        haystack = " ".join(str(lesson.get(key, "") or "") for key in ("situation", "lesson", "tool_class", "phase"))
         candidate = _lesson_tokens(haystack)
         if not candidate:
             continue

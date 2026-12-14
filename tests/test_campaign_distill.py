@@ -19,12 +19,24 @@ def _seed_task(root: Path, task: str = "t0100") -> None:
     }
     (task_dir / f"exp_{task}.json").write_text(json.dumps(graph), encoding="utf-8")
     rows = [
-        {"ts": 1.0, "kind": "bash", "command": "lazynmap 10.0.0.5", "output": "22/tcp open ssh", "digest": "a", "meta": {"intent": 2}},
-        {"ts": 2.0, "kind": "bash", "command": "frobnicate 10.0.0.5", "output": "widget ready", "digest": "b", "meta": {"intent": 2}},
+        {
+            "ts": 1.0,
+            "kind": "bash",
+            "command": "lazynmap 10.0.0.5",
+            "output": "22/tcp open ssh",
+            "digest": "a",
+            "meta": {"intent": 2},
+        },
+        {
+            "ts": 2.0,
+            "kind": "bash",
+            "command": "frobnicate 10.0.0.5",
+            "output": "widget ready",
+            "digest": "b",
+            "meta": {"intent": 2},
+        },
     ]
-    (task_dir / f"traffic_{task}.jsonl").write_text(
-        "\n".join(json.dumps(row) for row in rows) + "\n", encoding="utf-8"
-    )
+    (task_dir / f"traffic_{task}.jsonl").write_text("\n".join(json.dumps(row) for row in rows) + "\n", encoding="utf-8")
 
 
 def test_distill_campaign_writes_overlays(tmp_path):

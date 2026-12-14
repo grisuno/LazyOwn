@@ -202,14 +202,15 @@ class HealthRegistry:
             Number of member entries that had state cleared.
         """
         with self._lock:
-            keys = [str(member_id)] if member_id else list(
-                set(self._failures) | set(self._last_failure) | set(self._hard_trip) | set(self._tpd_trip)
+            keys = (
+                [str(member_id)]
+                if member_id
+                else list(set(self._failures) | set(self._last_failure) | set(self._hard_trip) | set(self._tpd_trip))
             )
             cleared = 0
             for key in keys:
                 present = any(
-                    key in state
-                    for state in (self._failures, self._last_failure, self._hard_trip, self._tpd_trip)
+                    key in state for state in (self._failures, self._last_failure, self._hard_trip, self._tpd_trip)
                 )
                 if not present:
                     continue

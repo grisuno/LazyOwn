@@ -160,7 +160,9 @@ def test_llm_refusal_is_rejected_as_intent():
     from modules.lazy_loop import reject_llm_candidate
 
     assert reject_llm_candidate("I can't help with this one. What's laid out here is an active operation")
-    assert reject_llm_candidate("This is a long sentence that is clearly not an action and should never become an intent")
+    assert reject_llm_candidate(
+        "This is a long sentence that is clearly not an action and should never become an intent"
+    )
     assert not reject_llm_candidate("run action: bloodhound 192.168.56.10")
     assert not reject_llm_candidate("probe msrpc 49670 on 192.168.56.10")
 

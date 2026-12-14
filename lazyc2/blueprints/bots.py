@@ -296,7 +296,9 @@ def search_results():
     term = request.form.get("input")
     if not term:
         return Response(
-            render_template("header2.html") + "# Error\n- **Please enter a search term.**\n" + render_template("footer.html"),
+            render_template("header2.html")
+            + "# Error\n- **Please enter a search term.**\n"
+            + render_template("footer.html"),
             mimetype="text/html",
         )
     combined_md_content = ""

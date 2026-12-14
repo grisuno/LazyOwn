@@ -114,8 +114,6 @@ def test_corpus_root_is_outside_or_disposable(tmp_path, monkeypatch):
 def test_no_corpus_data_files_tracked():
     forbidden = {".ndjson", ".pcap", ".pcapng", ".evtx"}
     offenders = [
-        str(path.relative_to(REPO))
-        for path in _all_paths()
-        if path.is_file() and path.suffix.lower() in forbidden
+        str(path.relative_to(REPO)) for path in _all_paths() if path.is_file() and path.suffix.lower() in forbidden
     ]
     assert not offenders, offenders

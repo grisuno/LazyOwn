@@ -447,9 +447,7 @@ class BofMarketplaceCommandSet(LazyOwnCommandSet):
                 return
             tokens[index : index + 2] = []
         if len(tokens) < 2:
-            print_msg(
-                "Usage: bof_desktop <beacon_client_id> snap [scale] | serve [port] | stop [--wait <sec>]"
-            )
+            print_msg("Usage: bof_desktop <beacon_client_id> snap [scale] | serve [port] | stop [--wait <sec>]")
             return
         client_id, mode = tokens[0], tokens[1].lower()
         extra = [token for token in tokens[2:] if not token.startswith("--")]
@@ -501,7 +499,9 @@ class BofMarketplaceCommandSet(LazyOwnCommandSet):
             print_succ(f"VNC serve queued on beacon '{clean_id}' ({bof_name})")
             if rhost:
                 print_msg(f"connect from the operator host: vncviewer {rhost}:<port>  (scope: {rhost})")
-            print_msg("firewall note: allow the VNC inbound port on the target or run it through the beacon host firewall rule")
+            print_msg(
+                "firewall note: allow the VNC inbound port on the target or run it through the beacon host firewall rule"
+            )
             return
         if mode == "stop":
             result = run_bof(bof_name, clean_id, args=["stop"], wait=wait)

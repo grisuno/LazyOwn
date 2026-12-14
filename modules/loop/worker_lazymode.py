@@ -248,6 +248,8 @@ class WorkerLazymodeMixin:
         scoped = []
         for member in members or []:
             if not isinstance(member, dict):
+                if not preferred:
+                    scoped.append(member)
                 continue
             backend = str(member.get("model", "") or "").partition(":")[0].strip().lower()
             if preferred and backend != preferred:

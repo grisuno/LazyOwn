@@ -154,7 +154,9 @@ class SyncResult:
 
 def _event_id(source: str, line_offset: int, line: str) -> str:
     """Return the durable idempotency key for one ledger line."""
-    digest = hashlib.sha1(f"{source}|{line_offset}|{line}".encode("utf-8", "replace"), usedforsecurity=False).hexdigest()
+    digest = hashlib.sha1(
+        f"{source}|{line_offset}|{line}".encode("utf-8", "replace"), usedforsecurity=False
+    ).hexdigest()
     return digest
 
 
@@ -330,7 +332,15 @@ def _normalize_outcome(row: Mapping[str, Any], source: Source, redact: Callable[
             "command": _redact_with(redact, event.get("command"), COMMAND_LIMIT),
             "output_ref": _output_ref(str(event.get("output") or "")),
             "artifacts": [str(item)[:512] for item in (event.get("artifacts") or [])][:ARTIFACT_LIMIT],
-            "metadata": _meta({"sinks": row.get("sinks"), "port": event.get("port"), "service": event.get("service"), "protocol": event.get("protocol")}, redact),
+            "metadata": _meta(
+                {
+                    "sinks": row.get("sinks"),
+                    "port": event.get("port"),
+                    "service": event.get("service"),
+                    "protocol": event.get("protocol"),
+                },
+                redact,
+            ),
         }
     )
     return fields
@@ -356,7 +366,11 @@ def _normalize_event(row: Mapping[str, Any], source: Source, redact: Callable[[s
             "command": _redact_with(redact, _as_str(payload, "command", "args"), COMMAND_LIMIT),
             "trust": "operator" if _as_str(row, "source") == "cli" else "untrusted",
             "worker": _as_str(row, "operator"),
-            "metadata": _meta({"operator": row.get("operator"), "session_id": row.get("session_id"), "payload": payload}, redact, exclude=("command", "args", "output_snippet")),
+            "metadata": _meta(
+                {"operator": row.get("operator"), "session_id": row.get("session_id"), "payload": payload},
+                redact,
+                exclude=("command", "args", "output_snippet"),
+            ),
         }
     )
     return fields
@@ -375,7 +389,9 @@ def _world_frame(row: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
-def _normalize_world_diff(row: Mapping[str, Any], source: Source, redact: Callable[[str], str]) -> dict[str, Any] | None:
+def _normalize_world_diff(
+    row: Mapping[str, Any], source: Source, redact: Callable[[str], str]
+) -> dict[str, Any] | None:
     """Normalise one world-diff row."""
     ip = _host(_as_str(row, "ip"))
     if not ip:
@@ -435,7 +451,9 @@ def _normalize_traffic(row: Mapping[str, Any], source: Source, redact: Callable[
             "title": _redact_with(redact, command, TITLE_LIMIT),
             "command": _redact_with(redact, command, COMMAND_LIMIT),
             "output_ref": _output_ref(str(row.get("output") or "")),
-            "metadata": _meta({"digest": row.get("digest"), "intent": meta.get("intent"), "kind": row.get("kind")}, redact),
+            "metadata": _meta(
+                {"digest": row.get("digest"), "intent": meta.get("intent"), "kind": row.get("kind")}, redact
+            ),
         }
     )
     return fields
@@ -457,7 +475,9 @@ def _normalize_guard(row: Mapping[str, Any], source: Source, redact: Callable[[s
             "title": _redact_with(redact, f"{tool} {action}".strip(), TITLE_LIMIT),
             "text": _redact_with(redact, row.get("reason")),
             "command": _redact_with(redact, row.get("command"), COMMAND_LIMIT),
-            "metadata": _meta({"tool": row.get("tool"), "tool_use_id": row.get("tool_use_id"), "source": row.get("source")}, redact),
+            "metadata": _meta(
+                {"tool": row.get("tool"), "tool_use_id": row.get("tool_use_id"), "source": row.get("source")}, redact
+            ),
         }
     )
     return fields
@@ -476,7 +496,15 @@ def _normalize_deviation(row: Mapping[str, Any], source: Source, redact: Callabl
             "title": _redact_with(redact, f"deviation {scope}".strip(), TITLE_LIMIT),
             "text": _redact_with(redact, f"planned={row.get('planned', '')} actual={row.get('actual', '')}"),
             "command": _redact_with(redact, row.get("actual"), COMMAND_LIMIT),
-            "metadata": _meta({"scope": scope, "planned": row.get("planned"), "actual": row.get("actual"), "source": row.get("source")}, redact),
+            "metadata": _meta(
+                {
+                    "scope": scope,
+                    "planned": row.get("planned"),
+                    "actual": row.get("actual"),
+                    "source": row.get("source"),
+                },
+                redact,
+            ),
         }
     )
     return fields
@@ -502,7 +530,9 @@ def _normalize_decision(row: Mapping[str, Any], source: Source, redact: Callable
     return fields
 
 
-def _normalize_autonomous(row: Mapping[str, Any], source: Source, redact: Callable[[str], str]) -> dict[str, Any] | None:
+def _normalize_autonomous(
+    row: Mapping[str, Any], source: Source, redact: Callable[[str], str]
+) -> dict[str, Any] | None:
     """Normalise one autonomous daemon event."""
     raw_payload = row.get("payload")
     payload: Mapping[str, Any] = raw_payload if isinstance(raw_payload, Mapping) else {}
@@ -524,7 +554,9 @@ def _normalize_autonomous(row: Mapping[str, Any], source: Source, redact: Callab
     return fields
 
 
-def _normalize_worker_trace(row: Mapping[str, Any], source: Source, redact: Callable[[str], str]) -> dict[str, Any] | None:
+def _normalize_worker_trace(
+    row: Mapping[str, Any], source: Source, redact: Callable[[str], str]
+) -> dict[str, Any] | None:
     """Normalise one worker trace row."""
     command = _as_str(row, "cmd")
     fields = _base_fields(source)
@@ -539,7 +571,16 @@ def _normalize_worker_trace(row: Mapping[str, Any], source: Source, redact: Call
             "title": _redact_with(redact, command, TITLE_LIMIT),
             "command": _redact_with(redact, command, COMMAND_LIMIT),
             "text": _redact_with(redact, row.get("blocked")),
-            "metadata": _meta({"via": row.get("via"), "evidence": row.get("evidence"), "traffic": row.get("traffic"), "state": row.get("state"), "goals": row.get("goals")}, redact),
+            "metadata": _meta(
+                {
+                    "via": row.get("via"),
+                    "evidence": row.get("evidence"),
+                    "traffic": row.get("traffic"),
+                    "state": row.get("state"),
+                    "goals": row.get("goals"),
+                },
+                redact,
+            ),
         }
     )
     return fields
@@ -561,7 +602,16 @@ def _normalize_beacon(row: Mapping[str, Any], source: Source, redact: Callable[[
             "text": _redact_with(redact, f"{_as_str(row, 'hostname')} {_as_str(row, 'user')}".strip()),
             "command": _redact_with(redact, command, COMMAND_LIMIT),
             "output_ref": _output_ref(str(row.get("output") or "")),
-            "metadata": _meta({"client_id": row.get("client_id"), "hostname": row.get("hostname"), "user": row.get("user"), "pid": row.get("pid"), "ips": row.get("ips")}, redact),
+            "metadata": _meta(
+                {
+                    "client_id": row.get("client_id"),
+                    "hostname": row.get("hostname"),
+                    "user": row.get("user"),
+                    "pid": row.get("pid"),
+                    "ips": row.get("ips"),
+                },
+                redact,
+            ),
         }
     )
     return fields
@@ -582,7 +632,15 @@ def _normalize_metrics(row: Mapping[str, Any], source: Source, redact: Callable[
             "title": _redact_with(redact, line, TITLE_LIMIT),
             "text": _redact_with(redact, f"duration_ms={row.get('duration_ms', '')} exit={row.get('exit_code', '')}"),
             "command": _redact_with(redact, line, COMMAND_LIMIT),
-            "metadata": _meta({"args": args, "duration_ms": row.get("duration_ms"), "exit_code": row.get("exit_code"), "source": row.get("source")}, redact),
+            "metadata": _meta(
+                {
+                    "args": args,
+                    "duration_ms": row.get("duration_ms"),
+                    "exit_code": row.get("exit_code"),
+                    "source": row.get("source"),
+                },
+                redact,
+            ),
         }
     )
     return fields

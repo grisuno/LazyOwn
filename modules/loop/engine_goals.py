@@ -24,7 +24,8 @@ class EngineGoalsMixin:
         priority: int | None = None,
     ) -> ExplorationNode:
         """Directly inject high-priority intent like the planner main-agent add_intent."""
-        from modules.lazy_loop import DEFAULT_PRIORITY, ActivityLog, AssetGate, ExplorationGraph
+        from modules.lazy_loop import ActivityLog, AssetGate, ExplorationGraph
+        from modules.loop.vocabulary import DEFAULT_PRIORITY
 
         if priority is None:
             priority = DEFAULT_PRIORITY

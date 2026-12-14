@@ -22,9 +22,7 @@ import modules.external_sync as es  # noqa: E402
 
 
 def _git(repo: Path, *argv: str) -> str:
-    result = subprocess.run(
-        ["git", "-C", str(repo), *argv], capture_output=True, text=True, check=True
-    )
+    result = subprocess.run(["git", "-C", str(repo), *argv], capture_output=True, text=True, check=True)
     return result.stdout.strip()
 
 

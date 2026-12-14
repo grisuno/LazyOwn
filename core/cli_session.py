@@ -9,9 +9,12 @@ module is the single lower-layer home for reading it, so core consumers
 from __future__ import annotations
 
 import json
+import logging
 import os
 from pathlib import Path
 from typing import Any
+
+log = logging.getLogger(__name__)
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 SESSIONS_DIR = BASE_DIR / "sessions"
@@ -58,8 +61,8 @@ def write_cli_session_raw(data: dict[str, Any]) -> None:
         with open(tmp, "w") as handle:
             json.dump(data, handle, indent=2)
         os.replace(tmp, CLI_SESSION_PATH)
-    except Exception:
-        pass
+    except (OSError, TypeError, ValueError) as exc:
+        log.debug("cli session write skipped: %s", exc)
 
 
 def clear_cli_session() -> None:
@@ -67,8 +70,8 @@ def clear_cli_session() -> None:
     try:
         if CLI_SESSION_PATH.exists():
             CLI_SESSION_PATH.unlink()
-    except Exception:
-        pass
+    except OSError as exc:
+        log.debug("cli session clear skipped: %s", exc)
 
 
 __all__ = [

@@ -110,9 +110,7 @@ def test_run_one_hint_action_creates_pending_hint(agent_env):
     from modules.loop.triggered_agent import run_one, spec_for
 
     loop, task_id, graph, activity = agent_env
-    spec = spec_for(
-        {"kind": "goal", "id": 4, "agent": "intel", "message": "review", "action": "hint"}
-    )
+    spec = spec_for({"kind": "goal", "id": 4, "agent": "intel", "message": "review", "action": "hint"})
     outcome = run_one(
         spec,
         task_id=task_id,
@@ -132,7 +130,12 @@ def test_run_hits_skips_triggers_without_agent(agent_env):
     from modules.loop.triggered_agent import run_hits
 
     loop, task_id, graph, activity = agent_env
-    assert run_hits([{"kind": "interval", "id": 1}], task_id=task_id, graph=graph, activity=activity, store=loop.TaskStore()) == []
+    assert (
+        run_hits(
+            [{"kind": "interval", "id": 1}], task_id=task_id, graph=graph, activity=activity, store=loop.TaskStore()
+        )
+        == []
+    )
 
 
 def test_dispatch_hits_runs_inline_under_fake_thread(agent_env, monkeypatch):

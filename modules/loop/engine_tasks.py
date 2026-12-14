@@ -53,7 +53,9 @@ class EngineTaskMixin:
             except (KeyError, ValueError):
                 continue
         ActivityLog(task.task_id).emit(
-            "engine", "task", f"created: {goal[:200]} (scope={added}, goals={len(graph.list('goal'))}, source={plan.source})"
+            "engine",
+            "task",
+            f"created: {goal[:200]} (scope={added}, goals={len(graph.list('goal'))}, source={plan.source})",
         )
         self._sync_c2_board([task.task_id])
         return {"task_id": task.task_id, "goal": task.goal, "goals": len(graph.list("goal")), "scope": added}
@@ -362,9 +364,7 @@ class EngineTaskMixin:
         if decision["admitted"]:
             return decision
         self.store.enqueue(task_id)
-        ActivityLog(task_id).emit(
-            "engine", "admission", f"queued: {active}/{cap} task(s) running"
-        )
+        ActivityLog(task_id).emit("engine", "admission", f"queued: {active}/{cap} task(s) running")
         return decision
 
     def _parts(self, task_id: str) -> tuple[ExplorationGraph, ActivityLog, TrafficLog, Guard]:

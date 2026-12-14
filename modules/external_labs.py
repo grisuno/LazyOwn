@@ -118,11 +118,7 @@ def _winbox_row() -> dict[str, Any]:
 
     payload = load_payload() or {}
     install_path = str(payload.get("winbox_install_path", "") or "").strip()
-    root = (
-        Path(install_path)
-        if install_path
-        else winbox_gym.BASE_DIR / winbox_gym.INSTALL_PATH_DEFAULT
-    )
+    root = Path(install_path) if install_path else winbox_gym.BASE_DIR / winbox_gym.INSTALL_PATH_DEFAULT
     if not root.is_absolute():
         root = winbox_gym.BASE_DIR / root
     installed = (root / "pyproject.toml").is_file() or (root / "setup.py").is_file()

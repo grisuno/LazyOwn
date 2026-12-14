@@ -16,11 +16,7 @@ _COLLECTION_QUEUE_PRIORITY = 9
 
 
 def _taken_verbs(exclude: frozenset[str]) -> set[str]:
-    return {
-        str(command).split()[0]
-        for command in exclude or frozenset()
-        if str(command).split()
-    }
+    return {str(command).split()[0] for command in exclude or frozenset() if str(command).split()}
 
 
 def _has_collected_graph() -> bool:
@@ -59,10 +55,7 @@ class HorusEyeSelector:
             return ActionDecision(
                 command="horuseye",
                 source=self.name,
-                reason=(
-                    f"AD graph collected for {ctx.target}: turn it into attack "
-                    "paths, exposure and a finding list"
-                ),
+                reason=(f"AD graph collected for {ctx.target}: turn it into attack paths, exposure and a finding list"),
                 priority=_ANALYSIS_PRIORITY,
                 mitre="T1087",
                 queue_priority=_COLLECTION_QUEUE_PRIORITY,

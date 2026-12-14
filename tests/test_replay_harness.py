@@ -137,9 +137,7 @@ def test_recorded_index_exact_template_and_overlap():
 
 
 def test_recorded_executor_never_executes_and_counts():
-    index = replay_harness.RecordedCommandIndex(
-        [replay_harness.RecordedResult("id", "uid=0(root)", ts=5.0)]
-    )
+    index = replay_harness.RecordedCommandIndex([replay_harness.RecordedResult("id", "uid=0(root)", ts=5.0)])
     executor = replay_harness.RecordedExecutor(index)
     assert executor("id") == "uid=0(root)"
     assert executor("rm -rf /") == replay_harness.RecordedExecutor.MISS_OUTPUT
@@ -177,9 +175,7 @@ def test_wrap_replay_executor_records_audit(tmp_path):
     rows = [json.loads(line) for line in audit.path.read_text().splitlines()]
     commands = [row for row in rows if row.get("kind") == "command"]
     assert [row["command"] for row in commands] == ["id", "rm -rf /"]
-    metrics = replay_harness.collect_metrics(
-        "t1", executor.stats(), audit_dir=tmp_path, store_dir=tmp_path / "store"
-    )
+    metrics = replay_harness.collect_metrics("t1", executor.stats(), audit_dir=tmp_path, store_dir=tmp_path / "store")
     assert metrics.commands == 2
     assert metrics.commands_ok == 1
     assert metrics.replay_hits == 1
@@ -213,8 +209,10 @@ def test_normalize_command():
 def test_from_jsonl(tmp_path):
     path = tmp_path / "replay.jsonl"
     path.write_text(
-        json.dumps({"command": "id", "output": "root", "ts": 1}) + "\n"
-        + json.dumps({"command": "", "output": "ignored"}) + "\n",
+        json.dumps({"command": "id", "output": "root", "ts": 1})
+        + "\n"
+        + json.dumps({"command": "", "output": "ignored"})
+        + "\n",
         encoding="utf-8",
     )
     index = replay_harness.RecordedCommandIndex.from_jsonl(path)
@@ -283,9 +281,7 @@ def test_policy_similarity():
     assert identical["class_overlap"] == 1.0
     assert identical["lcs_ratio"] == 1.0
     assert identical["exact_ratio"] == 1.0
-    reordered = replay_harness.policy_similarity(
-        ["bloodhound 10.0.0.5", "nmap -sV 10.0.0.5"], recorded
-    )
+    reordered = replay_harness.policy_similarity(["bloodhound 10.0.0.5", "nmap -sV 10.0.0.5"], recorded)
     assert reordered["class_overlap"] == pytest.approx(2 / 3, abs=1e-4)
     assert 0 < reordered["lcs_ratio"] < 1
     unrelated = replay_harness.policy_similarity(["echo hi"], recorded)

@@ -59,10 +59,7 @@ def test_bridge_invocations_resolve_capabilities_from_exploit_spec():
         "python3 modules/atomic_exploit_bridge.py run --id win_llmnr_poison_capture "
         "--rhost 10.0.0.5 --lhost 10.0.2.2 --port 445 --feed"
     )
-    probe = (
-        "python3 modules/atomic_exploit_bridge.py run --id win_alpc_2026_privesc "
-        "--rhost 10.0.0.5 --port 445 --feed"
-    )
+    probe = "python3 modules/atomic_exploit_bridge.py run --id win_alpc_2026_privesc --rhost 10.0.0.5 --port 445 --feed"
     assert caps.requires_privilege(relay) is True
     assert caps.requires_privilege(poison) is True
     assert caps.requires_privilege(probe) is False

@@ -85,7 +85,14 @@ def test_offsets_roundtrip(store):
 
 
 def test_world_frames_are_deduped_and_parsed(store):
-    frame = {"ts": 5.0, "ip": "10.0.0.5", "kind": "port_opened", "port": 22, "after": {"service": "ssh"}, "detected": 5.0}
+    frame = {
+        "ts": 5.0,
+        "ip": "10.0.0.5",
+        "kind": "port_opened",
+        "port": 22,
+        "after": {"service": "ssh"},
+        "detected": 5.0,
+    }
     assert store.insert_world_frames([frame]) == 1
     assert store.insert_world_frames([frame]) == 0
     rows = store.world_frames(until_ts=6.0)

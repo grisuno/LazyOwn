@@ -11,13 +11,13 @@ test seams intact.
 
 from __future__ import annotations
 
-
 import re
 import threading
 from pathlib import Path
 
-
-import time
+from modules.loop.evidence import extract_quote
+from modules.loop.finding_class import class_for_finding
+from modules.loop.vocabulary import SEV_RANK
 
 
 def _host():
@@ -30,7 +30,9 @@ def _host():
 class FindingService:
     """Finding lifecycle: report/status/bind like finding_workflow."""
 
-    def __init__(self, task_id: str, graph: _host().ExplorationGraph, activity: _host().ActivityLog, store=None) -> None:
+    def __init__(
+        self, task_id: str, graph: _host().ExplorationGraph, activity: _host().ActivityLog, store=None
+    ) -> None:
         """Bind service to task collaborators."""
         self.task_id = task_id
         self.graph = graph
@@ -89,7 +91,7 @@ class FindingService:
             return existing
         sev = (severity or "").lower() if severity in _host().SEVERITIES else _host().finding_severity(text, poc)
         technique = self._technique_for(vulnclass, text)
-        declared_class = _host().class_for_finding({"vulnclass": vulnclass, "technique_id": technique}, text)
+        declared_class = class_for_finding({"vulnclass": vulnclass, "technique_id": technique}, text)
         try:
             from modules import lazy_findings
 
@@ -114,7 +116,7 @@ class FindingService:
                 "sig": self.graph.finding_signature(text),
                 "evidence_version": 1,
                 "report": "",
-                "quote": _host().extract_quote(f"{summary} {poc}"),
+                "quote": extract_quote(f"{summary} {poc}"),
                 "traffic_refs": list(traffic_refs or []),
             },
         )
@@ -355,5 +357,6 @@ class FindingService:
     def ranked(self) -> list[_host().ExplorationNode]:
         """Findings ordered critical-first like the Markdown renderer."""
         return sorted(
-            self.graph.list("finding"), key=lambda n: (_host().SEV_RANK.get(str(n.meta.get("severity", "")), 5), n.node_id)
+            self.graph.list("finding"),
+            key=lambda n: (SEV_RANK.get(str(n.meta.get("severity", "")), 5), n.node_id),
         )

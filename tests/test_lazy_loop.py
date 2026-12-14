@@ -940,8 +940,10 @@ def test_round_worker_timeout_is_bounded_and_configurable(tmp_path, monkeypatch)
     import modules.orchestrator_config as oc
 
     engine = loop.LazyLoopEngine()
-    assert loop.ENGINE_DEFAULT_WORKER_ROUND_TIMEOUT_SEC > 0
-    assert engine.worker_round_timeout_sec == loop.ENGINE_DEFAULT_WORKER_ROUND_TIMEOUT_SEC
+    from modules.loop.vocabulary import ENGINE_DEFAULT_WORKER_ROUND_TIMEOUT_SEC
+
+    assert ENGINE_DEFAULT_WORKER_ROUND_TIMEOUT_SEC > 0
+    assert engine.worker_round_timeout_sec == ENGINE_DEFAULT_WORKER_ROUND_TIMEOUT_SEC
 
     monkeypatch.setattr(oc, "active_profile", lambda: "custom", raising=False)
     monkeypatch.setattr(

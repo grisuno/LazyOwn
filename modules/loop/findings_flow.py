@@ -10,9 +10,7 @@ from __future__ import annotations
 
 import hashlib
 
-RETESTABLE_STATUSES = frozenset(
-    {"pending", "in_progress", "inconclusive", "confirmed", "identified", "verified"}
-)
+RETESTABLE_STATUSES = frozenset({"pending", "in_progress", "inconclusive", "confirmed", "identified", "verified"})
 NON_RETESTABLE_STATUSES = frozenset(
     {"false_positive", "duplicate", "ignored", "reproduced", "resolved", "risk_accepted", "fixed"}
 )

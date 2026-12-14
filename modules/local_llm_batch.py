@@ -231,13 +231,9 @@ class LocalBatchRunner:
 
             self._ledger = shared_ledger()
         with self._gate.acquire():
-            text = self._complete_fn(
-                self._model(), prompt, max_tokens=job.max_tokens, temperature=job.temperature
-            )
+            text = self._complete_fn(self._model(), prompt, max_tokens=job.max_tokens, temperature=job.temperature)
         try:
-            self._ledger.charge_chars(
-                self._model(), len(prompt), len(str(text)), task_id=f"offline:{job.name}"
-            )
+            self._ledger.charge_chars(self._model(), len(prompt), len(str(text)), task_id=f"offline:{job.name}")
         except Exception:
             pass
         return str(text)
@@ -378,7 +374,7 @@ def batch_job(name: str) -> BatchJob | None:
             name="verbs",
             system=_SYSTEM,
             prompt_template=(
-                'Map the recorded tool step to one LazyOwn verb. Reply only as JSON: '
+                "Map the recorded tool step to one LazyOwn verb. Reply only as JSON: "
                 '{{"verb": "<verb>", "reason": "<short>"}}.\n\nStep:\n{content}'
             ),
             schema={
@@ -410,8 +406,8 @@ def batch_job(name: str) -> BatchJob | None:
             name="judge",
             system=_SYSTEM,
             prompt_template=(
-                'Critique this benchmark run in at most five bullets, focusing on wasted steps and '
-                "missed pivots. Reply only as JSON: {{\"critique\": [\"...\"]}}.\n\nRun:\n{content}"
+                "Critique this benchmark run in at most five bullets, focusing on wasted steps and "
+                'missed pivots. Reply only as JSON: {{"critique": ["..."]}}.\n\nRun:\n{content}'
             ),
             schema={
                 "type": "object",

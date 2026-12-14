@@ -17,13 +17,11 @@ import re
 import threading
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any
 
 from modules.loop.vocabulary import (
     DEFAULT_PRIORITY,
     EDGE_KINDS,
     EXPLORATION_NODE_KINDS,
-    EXPLORATION_TERMINAL_STATES,
     INTENT_OPEN_STATES,
     MAX_PRIORITY,
 )

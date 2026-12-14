@@ -125,13 +125,13 @@ def payload_scope_refusal(command: str) -> str:
         The refusal text, or "" when authorized or enforcement is off.
     """
     try:
+        from core.config import load_payload
         from core.scope_guard import (
             ScopeMode,
             normalize_scope,
             target_in_deny,
             target_in_scope,
         )
-        from core.config import load_payload
 
         payload = load_payload() or {}
         mode = ScopeMode.from_value(payload.get("scope_enforcement"))

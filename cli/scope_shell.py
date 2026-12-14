@@ -25,13 +25,13 @@ from typing import Any
 import cmd2
 from rich.console import Console
 
+from core.config import save_payload
 from core.scope_guard import (
     ScopeGuard,
     ScopeMode,
     build_offensive_commands,
     normalize_scope,
 )
-from core.config import save_payload
 from utils import (
     GREEN,
     RESET,

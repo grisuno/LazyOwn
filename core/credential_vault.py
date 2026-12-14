@@ -151,9 +151,7 @@ def is_sealed_value(value: str) -> bool:
     return bool(value) and value.startswith(b64encode(_VAULT_MARKER).decode("ascii"))
 
 
-def read_credentials_file(
-    path: str | Path, repair: bool = True
-) -> tuple[list[tuple[str, str]], list[str]]:
+def read_credentials_file(path: str | Path, repair: bool = True) -> tuple[list[tuple[str, str]], list[str]]:
     """Read credential pairs, dropping sealed lines whose key was rotated.
 
     Undecryptable sealed entries are removed from the file atomically so a

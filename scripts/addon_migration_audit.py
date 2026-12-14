@@ -118,9 +118,7 @@ def _module_string_constants(tree: ast.Module) -> dict[str, str]:
     return constants
 
 
-def _extract_category(
-    func: ast.FunctionDef, source: str, constants: dict[str, str]
-) -> str | None:
+def _extract_category(func: ast.FunctionDef, source: str, constants: dict[str, str]) -> str | None:
     """Return the category of a ``with_category`` decorator, resolving names."""
     for decorator in func.decorator_list:
         if not isinstance(decorator, ast.Call):
@@ -238,9 +236,7 @@ def _is_single_runner_statement(func: ast.FunctionDef) -> bool:
         return False
     only = statements[0]
     return (
-        isinstance(only, ast.Expr)
-        and isinstance(only.value, ast.Call)
-        and _call_name(only.value) in SHELL_RUNNER_NAMES
+        isinstance(only, ast.Expr) and isinstance(only.value, ast.Call) and _call_name(only.value) in SHELL_RUNNER_NAMES
     )
 
 

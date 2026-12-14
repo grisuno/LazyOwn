@@ -35,9 +35,7 @@ def test_relay_argv_keeps_the_capture_listener_and_real_flags():
 
 def test_target_urls_are_protocols_not_bare_ips():
     assert rc.target_url("ldap", "10.0.0.5", "10.0.0.5", "DomainController") == "ldap://10.0.0.5"
-    assert rc.target_url("adcs", "10.0.0.5", "10.0.0.9", "DomainController") == (
-        "http://10.0.0.9/certsrv/certfnsh.asp"
-    )
+    assert rc.target_url("adcs", "10.0.0.5", "10.0.0.9", "DomainController") == ("http://10.0.0.9/certsrv/certfnsh.asp")
     assert rc.target_url("winrm", "10.0.0.5", "10.0.0.5", "DomainController") == "http://10.0.0.5@5985/wsman"
 
 

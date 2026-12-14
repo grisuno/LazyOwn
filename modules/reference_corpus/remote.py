@@ -137,8 +137,7 @@ def fetch_remote(
             )
         elif gated:
             message = (
-                "dataset is gated: accept its terms on the Hub and authenticate "
-                "(hf auth login or export HF_TOKEN)"
+                "dataset is gated: accept its terms on the Hub and authenticate (hf auth login or export HF_TOKEN)"
             )
         else:
             message = text[:300]

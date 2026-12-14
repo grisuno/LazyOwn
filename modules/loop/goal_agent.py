@@ -158,7 +158,10 @@ def _heuristic(goal: str, description: str, store=None, task_id: str = "") -> Go
         result.goals = _collect_goals(decompose_goals(goal, description))
         result.scope = _collect_scope(extract_scope_items(goal, description))
         result.constraints = _collect_constraints(
-            [{"type": item.get("type", ""), "text": item.get("text", "")} for item in extract_constraint_items(goal, description)]
+            [
+                {"type": item.get("type", ""), "text": item.get("text", "")}
+                for item in extract_constraint_items(goal, description)
+            ]
         )
     except Exception:
         result.goals = _collect_goals(goal)
@@ -210,9 +213,7 @@ def decompose_with_agent(
         return fallback
 
     def set_constraints(constraints=None, **_kwargs: object) -> str:
-        result.constraints.extend(
-            item for item in _collect_constraints(constraints) if item not in result.constraints
-        )
+        result.constraints.extend(item for item in _collect_constraints(constraints) if item not in result.constraints)
         return f"constraints registered: {len(result.constraints)}"
 
     def add_task_scope(kind: str = "", value: str = "", reason: str = "", **_kwargs: object) -> str:

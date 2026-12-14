@@ -11,10 +11,9 @@ logging handle stay owned by the host module and resolve through
 
 from __future__ import annotations
 
-
-from modules.loop.vocabulary import LLM_EMPTY_RETRIES
-from modules.loop.vocabulary import RAW_LOG_TASK_LIMIT
 import time
+
+from modules.loop.vocabulary import LLM_EMPTY_RETRIES, RAW_LOG_TASK_LIMIT
 
 
 def _host():
@@ -391,9 +390,7 @@ class LlmPool:
 
                             try:
                                 text = str(
-                                    _complete(
-                                        model_spec, prompt_text, max_tokens=max_tokens, temperature=temperature
-                                    )
+                                    _complete(model_spec, prompt_text, max_tokens=max_tokens, temperature=temperature)
                                     or ""
                                 )
                             except TypeError:

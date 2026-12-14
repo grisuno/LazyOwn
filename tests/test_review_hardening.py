@@ -44,9 +44,7 @@ def test_replay_scope_is_visible_from_worker_threads():
     seen: list[tuple[bool, bool]] = []
     with replay_harness.replay_mode("task-a"):
         worker = threading.Thread(
-            target=lambda: seen.append(
-                (replay_harness.replay_active("task-a"), replay_harness.replay_active("task-b"))
-            )
+            target=lambda: seen.append((replay_harness.replay_active("task-a"), replay_harness.replay_active("task-b")))
         )
         worker.start()
         worker.join()
@@ -84,9 +82,7 @@ def _build_executor(monkeypatch, guard_on: bool, audit=None):
     monkeypatch.setattr(auto_registry, "is_routable_command", lambda _text: False)
     monkeypatch.setattr(auto_registry, "execute_streaming", lambda text, on_output=None, timeout_sec=None: "dispatched")
     monkeypatch.setattr(auto_registry, "execute_shell_verb", lambda *a, **k: "dispatched")
-    return lazy_runner.build_executor(
-        None, lazy_runner.LoopRunConfig(), lambda _s: None, {"flag": False}, audit=audit
-    )
+    return lazy_runner.build_executor(None, lazy_runner.LoopRunConfig(), lambda _s: None, {"flag": False}, audit=audit)
 
 
 def test_executor_does_not_throttle_spray_commands_when_guard_off(monkeypatch):

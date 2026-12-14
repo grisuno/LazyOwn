@@ -124,9 +124,7 @@ def test_zip_extract_traversal_rejected(tmp_path):
             ],
         }
     }
-    report = lab_artifacts.provision(
-        "lab", specs=specs, fetcher=_fetcher(bundle.read_bytes())
-    )
+    report = lab_artifacts.provision("lab", specs=specs, fetcher=_fetcher(bundle.read_bytes()))
     assert report["success"] is False
     assert not (tmp_path / "evil.txt").exists()
     assert not (tmp_path / "root" / "evil.txt").exists()
@@ -149,9 +147,7 @@ def test_zip_extract_success(tmp_path):
             ],
         }
     }
-    report = lab_artifacts.provision(
-        "lab", specs=specs, fetcher=_fetcher(bundle.read_bytes())
-    )
+    report = lab_artifacts.provision("lab", specs=specs, fetcher=_fetcher(bundle.read_bytes()))
     assert report["success"] is True
     assert (tmp_path / "root" / "out" / "nested" / "ok.txt").read_text() == "safe"
     assert report["artifacts"][0]["status"] == "extracted"
@@ -181,9 +177,7 @@ def test_unconfigured_url(tmp_path):
     specs = {
         "lab": {
             "root": str(tmp_path),
-            "artifacts": [
-                {"name": "disk", "url": "", "dest": "vm/dc01.vdi", "extract": "none"}
-            ],
+            "artifacts": [{"name": "disk", "url": "", "dest": "vm/dc01.vdi", "extract": "none"}],
         }
     }
     report = lab_artifacts.provision("lab", specs=specs)
@@ -218,9 +212,7 @@ def test_git_source_skips_existing(tmp_path):
     specs = {
         "lab": {
             "root": str(tmp_path),
-            "artifacts": [
-                {"name": "repo", "source": "git", "url": "https://example.com/r.git", "dest": "repo"}
-            ],
+            "artifacts": [{"name": "repo", "source": "git", "url": "https://example.com/r.git", "dest": "repo"}],
         }
     }
     report = lab_artifacts.provision("lab", specs=specs)
@@ -265,9 +257,7 @@ def test_archive_skip_verified_reflects_digest(tmp_path):
     specs = {
         "lab": {
             "root": str(tmp_path / "root"),
-            "artifacts": [
-                {"name": "bundle", "url": "https://e/b.zip", "dest": "out", "extract": "zip"}
-            ],
+            "artifacts": [{"name": "bundle", "url": "https://e/b.zip", "dest": "out", "extract": "zip"}],
         }
     }
     report = lab_artifacts.provision("lab", specs=specs)
@@ -295,9 +285,7 @@ def test_extract_expansion_cap(tmp_path):
             ],
         }
     }
-    report = lab_artifacts.provision(
-        "lab", specs=specs, fetcher=_fetcher(bundle.read_bytes())
-    )
+    report = lab_artifacts.provision("lab", specs=specs, fetcher=_fetcher(bundle.read_bytes()))
     assert report["success"] is False
     assert "expands past" in report["artifacts"][0]["error"]
     assert not (tmp_path / "root" / "out" / "big.bin").exists()

@@ -18,8 +18,10 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 LAZYC2_SRC = (REPO_ROOT / "lazyc2.py").read_text(encoding="utf-8")
 LAZYOWN_SRC = (REPO_ROOT / "lazyown.py").read_text(encoding="utf-8")
+SHELL_SCRIPTS_SRC = (REPO_ROOT / "cli" / "shell_scripts.py").read_text(encoding="utf-8")
 LAZYC2_TREE = ast.parse(LAZYC2_SRC)
 LAZYOWN_TREE = ast.parse(LAZYOWN_SRC)
+SHELL_SCRIPTS_TREE = ast.parse(SHELL_SCRIPTS_SRC)
 TERMINAL_GLUE_SRC = (REPO_ROOT / "lazyc2" / "terminal" / "glue.py").read_text(encoding="utf-8")
 TERMINAL_GLUE_TREE = ast.parse(TERMINAL_GLUE_SRC)
 
@@ -214,7 +216,7 @@ def _resolve_c2_tls_verify_fn():
 
 class TestPathHijackingQuoting:
     def test_binary_name_is_shell_quoted(self) -> None:
-        fn = _find(LAZYOWN_TREE, "run_lazypathhijacking")
+        fn = _find(SHELL_SCRIPTS_TREE, "run_lazypathhijacking")
         quoted = any(
             isinstance(node, ast.Call)
             and isinstance(node.func, ast.Attribute)

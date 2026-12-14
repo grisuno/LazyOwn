@@ -142,7 +142,10 @@ def resolve_agentic_model(exclude: set[str] | None = None):
     skipped = {str(name) for name in (exclude or set())}
     ordered = sorted(
         members,
-        key=lambda member: (0 if preferred and _member_backend(member) == preferred else 1, -int(member.get("priority", 0))),
+        key=lambda member: (
+            0 if preferred and _member_backend(member) == preferred else 1,
+            -int(member.get("priority", 0)),
+        ),
     )
     for member in ordered:
         spec = str(member.get("model", "") or "")

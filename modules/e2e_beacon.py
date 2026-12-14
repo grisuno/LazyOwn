@@ -101,7 +101,11 @@ def _check_c2_auth(payload: dict[str, Any]) -> tuple[bool, str, str]:
     context = _c2_ssl_context(payload)
     try:
         with urllib.request.urlopen(request, context=context, timeout=10) as response:
-            return response.status == 200, f"HTTP {response.status} for {user}", response.read(300).decode("utf-8", "replace")
+            return (
+                response.status == 200,
+                f"HTTP {response.status} for {user}",
+                response.read(300).decode("utf-8", "replace"),
+            )
     except Exception as exc:
         return False, f"auth request failed for {user}: {exc}", ""
 

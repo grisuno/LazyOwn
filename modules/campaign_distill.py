@@ -240,7 +240,11 @@ def _build_manifest(steps: list[tuple[str, str, str]]) -> dict[str, Any]:
             "mitre": [],
             "keywords": [verb],
             "needs_target": True,
-            "cost": {"tokens": _DEFAULT_COST_TOKENS, "seconds": _DEFAULT_COST_SECONDS, "toolcalls": _DEFAULT_COST_TOOLCALLS},
+            "cost": {
+                "tokens": _DEFAULT_COST_TOKENS,
+                "seconds": _DEFAULT_COST_SECONDS,
+                "toolcalls": _DEFAULT_COST_TOOLCALLS,
+            },
             "noise": {"weight": _DEFAULT_NOISE_WEIGHT, "why": "observed once; empirical noise unknown."},
             "idempotent": False,
         }

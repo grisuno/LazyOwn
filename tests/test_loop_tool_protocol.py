@@ -37,5 +37,5 @@ def test_nested_tool_call_object():
 
 
 def test_xml_function_call():
-    reply = '<tool_call>\n<function=graph_overview>\n</function>\n</tool_call>'
+    reply = "<tool_call>\n<function=graph_overview>\n</function>\n</tool_call>"
     assert parse_tool_call(reply)["tool"] == "graph_overview"

@@ -2454,7 +2454,9 @@ class LazyCommandSet(LazyOwnCommandSet):
         elif args[0] == "reset":
             target = args[1] if len(args) > 1 else ""
             count = pool.reset_health(target)
-            print_msg(f"[+] cleared {count} breaker entr{'y' if count == 1 else 'ies'}" + (f" for {target}" if target else ""))
+            print_msg(
+                f"[+] cleared {count} breaker entr{'y' if count == 1 else 'ies'}" + (f" for {target}" if target else "")
+            )
         elif args[0] == "context":
             rest = [a for a in args[1:] if not a.startswith("--")]
             if not rest:

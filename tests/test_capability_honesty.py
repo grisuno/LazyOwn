@@ -79,7 +79,6 @@ class TestCapabilityClaims:
         rows = check_matrix_contract(text, lambda path: True)
         assert rows and rows[0]["capability"] == "Thing"
 
-
     def test_lint_flags_a_bare_claim(self):
         rows = find_unbacked_claims("We are the first C2 that does this.")
         assert rows and rows[0]["claim"].lower() == "the first"

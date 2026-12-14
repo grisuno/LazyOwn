@@ -114,7 +114,9 @@ class TestTelemetryMediator:
     def test_assess_opsec_forwards_to_bridge(self, monkeypatch):
         import modules.loop_ai_bridge as lab
 
-        monkeypatch.setattr(lab, "assess_opsec", lambda command, rhost="", oracle_prior=0.0: {"gate": "warn", "noise": 4})
+        monkeypatch.setattr(
+            lab, "assess_opsec", lambda command, rhost="", oracle_prior=0.0: {"gate": "warn", "noise": 4}
+        )
         out = TelemetryMediator().assess_opsec("nmap 10.0.0.1", rhost="10.0.0.1")
         assert out == {"gate": "warn", "noise": 4}
 

@@ -81,9 +81,7 @@ EVIDENCE_KINDS: frozenset[str] = frozenset(
     }
 )
 
-DEPENDENCY_KINDS: frozenset[str] = frozenset(
-    {"binary", "package", "python", "service", "credential", "hardware"}
-)
+DEPENDENCY_KINDS: frozenset[str] = frozenset({"binary", "package", "python", "service", "credential", "hardware"})
 
 SCOPE_KEYS: frozenset[str] = frozenset(
     {"requires_target", "touches_network", "destructive", "privileged", "requires_credentials"}
@@ -309,7 +307,9 @@ def validate_capability(capability: Capability) -> list[str]:
     for dependency in capability.dependencies:
         match = DEPENDENCY_RE.match(dependency)
         if not match or match.group(1) not in DEPENDENCY_KINDS:
-            errors.append(f"{label} dependency {dependency!r} must be kind:name with kind in {sorted(DEPENDENCY_KINDS)}")
+            errors.append(
+                f"{label} dependency {dependency!r} must be kind:name with kind in {sorted(DEPENDENCY_KINDS)}"
+            )
     unknown_evidence = sorted(set(capability.evidence) - _known_evidence())
     if unknown_evidence:
         errors.append(f"{label} unknown evidence kinds: {', '.join(unknown_evidence)}")

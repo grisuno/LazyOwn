@@ -70,9 +70,7 @@ class TimelinePanel(PanelBase):
         ordered = list(reversed(self._events))
         self._table.setRowCount(len(ordered))
         for row, event in enumerate(ordered):
-            stamp = (
-                datetime.fromtimestamp(event.timestamp).strftime("%Y-%m-%d %H:%M:%S") if event.timestamp else ""
-            )
+            stamp = datetime.fromtimestamp(event.timestamp).strftime("%Y-%m-%d %H:%M:%S") if event.timestamp else ""
             values = (stamp, event.kind, event.host, event.title)
             for column, value in enumerate(values):
                 item = self._table.item(row, column) or QTableWidgetItem()

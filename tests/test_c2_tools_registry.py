@@ -110,5 +110,7 @@ def test_blueprint_create_update_delete_flow(app, client):
 
 
 def test_blueprint_rejects_unsafe_name_and_missing_tool(client):
-    assert client.post("/tools/create", data={"toolname": "../x", "command": "id"}, headers=_headers()).status_code == 400
+    assert (
+        client.post("/tools/create", data={"toolname": "../x", "command": "id"}, headers=_headers()).status_code == 400
+    )
     assert client.post("/tools/ghost/delete", headers=_headers()).status_code == 404

@@ -13,20 +13,19 @@ working unchanged.
 
 from __future__ import annotations
 
+import re
+import threading
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+
+from modules.loop.vocabulary import ENGINE_DEFAULT_MAX_ROUNDS, EXPLORATION_TERMINAL_STATES, INTENT_OPEN_STATES
+
+
 def _host():
     """Return the host module for call-time lookups of shared state."""
     from modules import lazy_loop
 
     return lazy_loop
-
-import json
-import re
-import threading
-import time
-from dataclasses import asdict, dataclass, field
-from pathlib import Path
-
-from modules.loop.vocabulary import EXPLORATION_TERMINAL_STATES, INTENT_OPEN_STATES
 
 
 def _now() -> float:
@@ -131,10 +130,8 @@ def _lease_store():
 
 
 def _engine_default_max_rounds() -> int:
-    """Return the engine round default through the host constant."""
-    from modules import lazy_loop as _host
-
-    return _host.ENGINE_DEFAULT_MAX_ROUNDS
+    """Return the engine round default from the vocabulary leaf."""
+    return ENGINE_DEFAULT_MAX_ROUNDS
 
 
 def token_guard(*args, **kwargs):

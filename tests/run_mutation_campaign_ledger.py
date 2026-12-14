@@ -43,7 +43,7 @@ MUTATIONS = {
     "world_frames_disabled": {
         "file": "modules/campaign_ledger.py",
         "description": "Do not project world-diff rows into frames",
-        "old": "                if source.family == \"world_diff\":\n                    result.frames.append(_world_frame(row))",
+        "old": '                if source.family == "world_diff":\n                    result.frames.append(_world_frame(row))',
         "new": "                if False:\n                    result.frames.append(_world_frame(row))",
         "expected": "test_sync_normalizes_every_family must fail",
     },

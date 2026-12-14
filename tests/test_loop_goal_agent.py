@@ -35,15 +35,28 @@ def test_no_model_uses_heuristic():
 def test_tool_loop_registers_constraints_scope_and_goals():
     pool = _Pool(
         [
-            json.dumps({"tool": "set_constraints", "args": {"constraints": [{"type": "deny", "text": "do not scan ports 1-1000 on 10.0.0.5"}]}}),
-            json.dumps({"tool": "add_task_scope", "args": {"kind": "subdomain", "value": "a.example.com", "reason": "goal names it"}}),
-            json.dumps({"tool": "set_goals", "args": {"goals": [{"text": "Obtain a shell on a.example.com", "vulnclass": "rce"}]}}),
+            json.dumps(
+                {
+                    "tool": "set_constraints",
+                    "args": {"constraints": [{"type": "deny", "text": "do not scan ports 1-1000 on 10.0.0.5"}]},
+                }
+            ),
+            json.dumps(
+                {
+                    "tool": "add_task_scope",
+                    "args": {"kind": "subdomain", "value": "a.example.com", "reason": "goal names it"},
+                }
+            ),
+            json.dumps(
+                {
+                    "tool": "set_goals",
+                    "args": {"goals": [{"text": "Obtain a shell on a.example.com", "vulnclass": "rce"}]},
+                }
+            ),
             json.dumps({"tool": "finish", "args": {}}),
         ]
     )
-    result = goal_agent.decompose_with_agent(
-        "own https://a.example.com", "no brute force", pool=pool, task_id="t0001"
-    )
+    result = goal_agent.decompose_with_agent("own https://a.example.com", "no brute force", pool=pool, task_id="t0001")
     assert result.source == "llm"
     assert result.constraints == [{"type": "deny", "text": "do not scan ports 1-1000 on 10.0.0.5"}]
     assert result.scope == [{"kind": "subdomain", "value": "a.example.com", "reason": "goal names it"}]

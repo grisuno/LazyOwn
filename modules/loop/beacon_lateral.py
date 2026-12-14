@@ -333,11 +333,7 @@ def next_lateral_commands(
         Ordered commands to queue this round.
     """
     services_by_peer = services_by_peer or {}
-    done = {
-        str(record.get("command", "")).strip()
-        for record in records or ()
-        if isinstance(record, dict)
-    }
+    done = {str(record.get("command", "")).strip() for record in records or () if isinstance(record, dict)}
     socks_started = any(cmd.startswith("socks:") for cmd in done)
     planned: list[LateralCommand] = []
     for peer in peers:

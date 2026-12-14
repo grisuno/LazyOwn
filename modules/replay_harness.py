@@ -332,9 +332,7 @@ def collect_metrics(
     metrics.commands_ok = sum(1 for row in commands if row.get("ok"))
     metrics.commands_failed = metrics.commands - metrics.commands_ok
     detection = [
-        float(row["detection_prob"])
-        for row in commands
-        if isinstance(row.get("detection_prob"), (int, float))
+        float(row["detection_prob"]) for row in commands if isinstance(row.get("detection_prob"), (int, float))
     ]
     metrics.mean_detection_prob = sum(detection) / len(detection) if detection else 0.0
     opsec: dict[str, int] = {}

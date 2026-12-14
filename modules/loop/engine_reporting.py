@@ -262,7 +262,8 @@ class EngineReportingMixin:
         volume product) so every round sees every confirmed vuln without
         an extra list call; host lists stay collapsed to a count.
         """
-        from modules.lazy_loop import EXPLORATION_TERMINAL_STATES, ActivityLog, ColdCompactor, ExplorationGraph
+        from modules.lazy_loop import ActivityLog, ColdCompactor, ExplorationGraph
+        from modules.loop.vocabulary import EXPLORATION_TERMINAL_STATES
 
         record = self.store.get(task_id) or {}
         graph = ExplorationGraph(task_id)
@@ -292,7 +293,7 @@ class EngineReportingMixin:
 
     def _finding_list(self, graph: ExplorationGraph) -> list[dict]:
         """Full finding rows: severity-first, assets readable."""
-        from modules.lazy_loop import SEV_RANK
+        from modules.loop.vocabulary import SEV_RANK
 
         rows = []
         for node in sorted(
@@ -408,7 +409,8 @@ class EngineReportingMixin:
         Returns:
             Dict with ``hubs``, ``islands``, ``suggested`` and ``stats``.
         """
-        from modules.lazy_loop import EXPLORATION_ACTIVE_STATES, ExplorationGraph
+        from modules.lazy_loop import ExplorationGraph
+        from modules.loop.vocabulary import EXPLORATION_ACTIVE_STATES
 
         record = self.store.get(task_id) or {}
         scope = record.get("scope", []) or []

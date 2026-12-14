@@ -57,9 +57,7 @@ def _bloodhound_world(tmp_path: Path) -> Path:
         ],
         "attack_vectors": {
             "privileged_accounts": [{"id": "S-1-DA", "label": "Domain Admins@redlab.local", "type": "Group"}],
-            "dangerous_permissions": [
-                {"from": "alice@redlab.local", "to": "REDLAB.LOCAL", "right": "GenericAll"}
-            ],
+            "dangerous_permissions": [{"from": "alice@redlab.local", "to": "REDLAB.LOCAL", "right": "GenericAll"}],
             "potential_attack_paths": [{"path": "alice@redlab.local -> Domain Admins"}],
             "misconfigurations": [],
         },

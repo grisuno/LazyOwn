@@ -8,20 +8,21 @@ names.
 """
 
 from __future__ import annotations
+
+import json
+import os
 from dataclasses import asdict
+from pathlib import Path
+
 from modules.loop import paths as paths_leaf
 from modules.loop.vocabulary import DEFAULT_PRIORITY
+
 
 def _host():
     """Return the host module for call-time lookups of shared state."""
     from modules import lazy_loop
 
     return lazy_loop
-
-import json
-import os
-import time
-from pathlib import Path
 
 
 def _now() -> float:
@@ -31,7 +32,7 @@ def _now() -> float:
     return now_epoch()
 
 
-def _store_path(name: str) :
+def _store_path(name: str):
     """Return JSON store path through the host seam.
 
     The host delegates to the leaf resolver at call time, so patching

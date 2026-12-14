@@ -23,26 +23,26 @@ class TestHistoryPath:
     """BDD: the history belongs to the operator, not to the checkout."""
 
     def test_default_lives_in_user_data_dir(self, monkeypatch):
-        monkeypatch.delenv("LAZYOWN_HISTORY_FILE", raising=False)
+        monkeypatch.delenv("LZ_HISTORY_FILE", raising=False)
         monkeypatch.setenv("XDG_DATA_HOME", "/tmp/xdg-data")
         assert history_path() == f"/tmp/xdg-data/lazyown/{HISTORY_FILENAME}"
 
     def test_default_falls_back_to_home_share(self, monkeypatch):
-        monkeypatch.delenv("LAZYOWN_HISTORY_FILE", raising=False)
+        monkeypatch.delenv("LZ_HISTORY_FILE", raising=False)
         monkeypatch.delenv("XDG_DATA_HOME", raising=False)
         monkeypatch.setenv("HOME", "/home/operator")
         assert history_path() == f"/home/operator/.local/share/lazyown/{HISTORY_FILENAME}"
 
     def test_env_override_wins(self, monkeypatch):
-        monkeypatch.setenv("LAZYOWN_HISTORY_FILE", "/tmp/custom/history.dat")
+        monkeypatch.setenv("LZ_HISTORY_FILE", "/tmp/custom/history.dat")
         assert history_path() == "/tmp/custom/history.dat"
 
     def test_empty_env_disables_persistence(self, monkeypatch):
-        monkeypatch.setenv("LAZYOWN_HISTORY_FILE", "")
+        monkeypatch.setenv("LZ_HISTORY_FILE", "")
         assert history_path() is None
 
     def test_repo_relative_default_is_gone(self, monkeypatch):
-        monkeypatch.delenv("LAZYOWN_HISTORY_FILE", raising=False)
+        monkeypatch.delenv("LZ_HISTORY_FILE", raising=False)
         resolved = history_path()
         assert resolved is not None
         assert not resolved.startswith(".")

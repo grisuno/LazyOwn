@@ -184,9 +184,7 @@ def load_specs(
             else:
                 continue
             items = [
-                item
-                for position, entry in enumerate(entries)
-                if (item := _normalize_item(entry, position)) is not None
+                item for position, entry in enumerate(entries) if (item := _normalize_item(entry, position)) is not None
             ]
             specs[str(scenario)] = {"root": root, "artifacts": items}
     return specs

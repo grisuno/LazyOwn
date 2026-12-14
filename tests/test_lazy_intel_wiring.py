@@ -13,6 +13,8 @@ def _loop_source() -> str:
         path.read_text(encoding="utf-8")
         for path in (_LOOP_ROOT / "lazy_loop.py", *sorted((_LOOP_ROOT / "loop").glob("*.py")))
     )
+
+
 LAZYOWN_PATH = Path(__file__).resolve().parent.parent / "lazyown.py"
 MCP_PATH = Path(__file__).resolve().parent.parent / "skills" / "lazyown_mcp.py"
 OPENCODE_BRIDGE_PATH = Path(__file__).resolve().parent.parent / "skills" / "lazyown_mcp_opencode.py"

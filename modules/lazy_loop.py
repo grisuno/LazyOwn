@@ -35,8 +35,6 @@ import sys
 import threading
 import time
 import urllib.request
-from collections.abc import Callable
-from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -44,18 +42,6 @@ from core.atomic_store import append_jsonl as atomic_store_append_jsonl
 from core.atomic_store import read_jsonl as atomic_store_read_jsonl
 from modules.lazy_blindspot import BlindspotFinding, BlindspotReview  # noqa: F401 (BlindspotFinding re-exported)
 from modules.lazy_deviations import DeviationLedger
-from modules.loop import (
-    EngineGoalsMixin,
-    EngineProxyMixin,
-    EngineReportingMixin,
-    EngineTaskMixin,
-    EngineVerdictMixin,
-    WorkerAgenticMixin,
-    WorkerExecutionMixin,
-    WorkerGatingMixin,
-    WorkerLazymodeMixin,
-    WorkerMemoryMixin,
-)
 from modules.loop.boundary import code_tail, fence
 from modules.loop.channel_secrets import (  # noqa: F401 (channel sealing re-exported)
     CHANNEL_SECRET_PREFIX,
@@ -63,6 +49,7 @@ from modules.loop.channel_secrets import (  # noqa: F401 (channel sealing re-exp
     _decrypt_channel_secret,
     _encrypt_channel_secret,
 )
+from modules.loop.cold_compactor import ColdCompactor
 from modules.loop.command_sanitize import (  # noqa: F401 (sanitizer re-exported)
     NETWORK_TOOL_HEADS,
     NMAP_LONG_FLAGS,
@@ -83,14 +70,20 @@ from modules.loop.command_sanitize import (  # noqa: F401 (sanitizer re-exported
     strip_framework_prefix,
     strip_loop_ui_noise,
 )
-from modules.loop.evidence import citation_enabled, extract_quote
+from modules.loop.engine_core import LazyLoopEngine
 from modules.loop.evidence_store import EvidenceStore
-from modules.loop.finding_class import class_for_finding, evidence_supports_class
+from modules.loop.finding_service import FindingService
 from modules.loop.graph import (  # noqa: F401 (graph base re-exported)
     ExplorationEdge,
     ExplorationGraph,
     ExplorationNode,
 )
+from modules.loop.guard import Guard
+from modules.loop.leases import LeaseStore
+from modules.loop.llm_pool import LlmPool
+from modules.loop.planner_core import Planner
+from modules.loop.retester import _SHELL_UID_RE, RETEST_MAX_ATTEMPTS, Retester  # noqa: F401
+from modules.loop.side_questions import SideQuestions
 from modules.loop.state import (  # noqa: F401 (state stores re-exported)
     ABORT_CAUSES,
     ASSET_GATE_KINDS,
@@ -106,16 +99,6 @@ from modules.loop.state import (  # noqa: F401 (state stores re-exported)
     Frontier,
     RuntimeTracker,
 )
-from modules.loop.retester import RETEST_MAX_ATTEMPTS, Retester, _SHELL_UID_RE  # noqa: F401
-from modules.loop.guard import Guard
-from modules.loop.finding_service import FindingService
-from modules.loop.planner_core import Planner
-from modules.loop.worker_core import Worker
-from modules.loop.engine_core import LazyLoopEngine
-from modules.loop.cold_compactor import ColdCompactor
-from modules.loop.llm_pool import LlmPool
-from modules.loop.side_questions import SideQuestions
-from modules.loop.leases import LeaseStore
 from modules.loop.stores import (
     CompanyScope as CompanyScope,
 )
@@ -143,16 +126,12 @@ from modules.loop.stores import (
 from modules.loop.stores import (
     ToolCatalog as ToolCatalog,
 )
-from modules.loop.tokens import TerminationPolicy, TokenLedger, register_llm_sink
 from modules.loop.task_records import TaskArchive, TaskChat
+from modules.loop.tokens import TerminationPolicy, TokenLedger
 from modules.loop.traffic import TrafficMixin
+from modules.loop.worker_core import Worker
 from modules.loop_guardrails import (
-    EdrPacer,
-    FactVectorStore,
-    ListingNoiseDetector,
-    RepeatDetector,
     TargetLimiter,
-    listing_forbidden,
 )
 from modules.loop_triggers import TRIGGER_KINDS, TriggerStore  # noqa: F401
 
@@ -182,28 +161,7 @@ STORE_DIR = paths_leaf.STORE_DIR
 SESSIONS_DIR = BASE_DIR / "sessions"
 
 from modules.loop.vocabulary import (  # noqa: E402
-    CONSTRAINT_SCOPES,
-    CONSTRAINT_TYPES,
-    DEFAULT_COLD_DEBOUNCE_SEC,
-    DEFAULT_COLD_THRESHOLD,
-    ENGINE_DEFAULT_MAX_ROUNDS,
-    ENGINE_DEFAULT_WORKERS,
-    ENGINE_DEFAULT_WORKER_ROUND_TIMEOUT_SEC,
-    DEFAULT_PRIORITY,
-    EDGE_KINDS,
     EVIDENCE_ROLES,
-    EXPLORATION_ACTIVE_STATES,
-    EXPLORATION_NODE_KINDS,
-    EXPLORATION_TERMINAL_STATES,
-    INTENT_OPEN_STATES,
-    LLM_EMPTY_RETRIES,
-    MAX_PRIORITY,
-    RAW_LOG_TASK_LIMIT,
-    SEV_RANK,
-    TASK_STATUSES,
-    TRAFFIC_INLINE_CUTOFF,
-    TRAFFIC_KINDS,
-    TRAFFIC_PREVIEW,
     WIRE_CAPTURE_DEFAULT,
 )
 
@@ -346,7 +304,6 @@ INTEL_SYNC_INTERVAL_SEC = 15.0
 DEFAULT_TARGET_CONCURRENCY = 3
 
 _TARGET_LIMITER = TargetLimiter(max_concurrent=DEFAULT_TARGET_CONCURRENCY)
-
 
 
 _WAKE_LOCK = threading.Lock()
@@ -1242,31 +1199,12 @@ def _judge_comment_complete(comment: str) -> bool:
     return text.lower() not in ("(no comment)", "none", "n/a")
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 class TrafficLog(TrafficMixin):
     """Append-only record of every tool execution like the Lazy MITM proxy.
 
     Composition of :class:`modules.loop.traffic.TrafficMixin` kept under the
     historical name so every importer and test seam keeps working.
     """
-
-
-
-
-
 
 
 def _scope_host(value: str) -> str:
@@ -1508,8 +1446,6 @@ def _match_gate_rule(rule: dict, target: str) -> bool:
     return False
 
 
-
-
 _TOKEN_LOCK = threading.Lock()
 _TOKEN_POLICY: TerminationPolicy | None = None
 
@@ -1543,10 +1479,6 @@ def citation_service_bound():
         from modules.loop.evidence import CitationService
 
         return CitationService()
-
-
-
-
 
 
 def _payload_scope_items() -> list[dict]:
@@ -2020,8 +1952,8 @@ def _ledger_side_hits(task_id: str, scoped_ips: list[str] | set[str], primary: s
         if not_before and _row_epoch(row.get("recorded_at", 0)) < not_before:
             continue
         evidence = row.get("evidence") if isinstance(row.get("evidence"), dict) else {}
-        blob = " ".join(str(row.get(field, "") or "") for field in ("title", "target", "description"))
-        blob += " " + " ".join(str(evidence.get(field, "") or "") for field in ("command", "output"))
+        blob = " ".join(str(row.get(key, "") or "") for key in ("title", "target", "description"))
+        blob += " " + " ".join(str(evidence.get(key, "") or "") for key in ("command", "output"))
         for ip in scoped_ips:
             if ip and ip != primary and ip in blob:
                 ActivityLog(task_id).emit(
@@ -2263,10 +2195,6 @@ def enrich_asset(value: str) -> dict:
     return result
 
 
-
-
-
-
 _RETEST_SCAN_HEADS = frozenset(
     {
         "nmap",
@@ -2321,7 +2249,6 @@ _RETEST_EXPLOIT_HEADS = frozenset(
 )
 
 
-
 def _is_exploit_command(command: str) -> bool:
     """Return True when a command establishes access and must not be replayed.
 
@@ -2357,10 +2284,6 @@ def _exploit_target(command: str, finding: ExplorationNode) -> str:
     for token in re.findall(r"\b(?:\d{1,3}\.){3}\d{1,3}\b", text):
         return token
     return ""
-
-
-
-
 
 
 def constraint_block(constraints: list[dict], scope: str = "") -> str:
@@ -2763,9 +2686,7 @@ def build_prompt_context(
         try:
             from modules.reference_corpus import lessons_context
 
-            lesson_text = lessons_context(
-                f"{record.get('goal', '')} {' '.join(n.text[:60] for n in facts[-top:])}"
-            )
+            lesson_text = lessons_context(f"{record.get('goal', '')} {' '.join(n.text[:60] for n in facts[-top:])}")
             if lesson_text:
                 parts.append(fence("reference_lessons", lesson_text) if boundary_on else lesson_text)
         except Exception:
@@ -2884,10 +2805,6 @@ def _derive_finding_class(blob: str) -> tuple[str, str]:
     return ("cve" if cve else ""), cve
 
 
-
-
-
-
 _LOCAL_LLM_LOCK = threading.Lock()
 
 
@@ -2899,14 +2816,6 @@ def _local_llm_gate():
         return shared_gate()
     except Exception:
         return None
-
-
-
-
-
-
-
-
 
 
 def _ledger_confirmed_count(task_id: str) -> int:
@@ -2934,8 +2843,6 @@ def _ledger_confirmed_count(task_id: str) -> int:
         return sum(1 for state in latest.values() if state == "confirmed")
     except Exception:
         return 0
-
-
 
 
 __all__ = [

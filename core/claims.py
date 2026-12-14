@@ -105,10 +105,7 @@ def check_matrix_contract(text: str, exists) -> list[dict]:
         capability, state, _implementation, _test, detection = cells[:5]
         if "native" not in state.lower():
             continue
-        tokens = [
-            re.sub(r":\d+(?:-\d+)?$", "", token.strip())
-            for token in re.findall(r"`([^`]+)`", detection)
-        ]
+        tokens = [re.sub(r":\d+(?:-\d+)?$", "", token.strip()) for token in re.findall(r"`([^`]+)`", detection)]
         if not any(token and exists(token) for token in tokens):
             problems.append(
                 {

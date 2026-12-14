@@ -95,7 +95,10 @@ def find_golden_paths(
 
     target_ids: list[str] = []
     for node in nodes:
-        if str(node.get("type", "") or "").lower() in ("group", "groups") and _normalized_label(node) in _GOLDEN_TARGET_LABELS:
+        if (
+            str(node.get("type", "") or "").lower() in ("group", "groups")
+            and _normalized_label(node) in _GOLDEN_TARGET_LABELS
+        ):
             target_ids.append(str(node.get("id", "")))
     if not target_ids:
         return []

@@ -771,7 +771,9 @@ def api_prompts_set():
     kind = str(data.get("kind", "prompt") or "prompt")
     try:
         if kind == "wrapup":
-            result = prompt_store.set_wrapup(agent, str(data.get("family", "per_run") or "per_run"), str(data.get("text", "") or ""))
+            result = prompt_store.set_wrapup(
+                agent, str(data.get("family", "per_run") or "per_run"), str(data.get("text", "") or "")
+            )
         else:
             result = prompt_store.set_override(agent, str(data.get("text", "") or ""))
     except ValueError:
@@ -897,8 +899,7 @@ def api_llm_health():
         from modules.lazy_loop import LlmPool
 
         members = [
-            {"member_id": m.member_id, "name": m.name, "model": m.model, "rank": m.rank}
-            for m in LlmPool().members
+            {"member_id": m.member_id, "name": m.name, "model": m.model, "rank": m.rank} for m in LlmPool().members
         ]
     except Exception:
         members = []

@@ -7,7 +7,7 @@ from modules.loop import beacon_lateral
 
 
 def _allow_scope(monkeypatch):
-    monkeypatch.setattr(beacon_loop, "_scope_predicate", lambda: (lambda _ip: True))
+    monkeypatch.setattr(beacon_loop, "_scope_predicate", lambda: lambda _ip: True)
 
 
 def test_parse_discovered_ips_structured_and_text():
@@ -49,9 +49,7 @@ def test_select_peers_excludes_self_and_operator():
 
 
 def test_next_lateral_commands_credential_first():
-    commands = beacon_lateral.next_lateral_commands(
-        ["10.0.0.5"], outcomes={}, records=[]
-    )
+    commands = beacon_lateral.next_lateral_commands(["10.0.0.5"], outcomes={}, records=[])
     assert [c.command for c in commands] == ["lateral:10.0.0.5"]
     assert commands[0].mechanism == "cred"
 

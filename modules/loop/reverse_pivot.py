@@ -270,10 +270,7 @@ def _powershell_fetch(url: str, local: str, arguments: str = "", sha256: str = "
             f"if($h.ToLower() -ne '{sha256.lower()}'){{Remove-Item -Force {target};exit 1}}; "
         )
     return (
-        'powershell -NoP -Command "'
-        f"Invoke-WebRequest -UseBasicParsing -Uri '{url}' -OutFile {target}; "
-        f"{verify}{run}"
-        '"'
+        f"powershell -NoP -Command \"Invoke-WebRequest -UseBasicParsing -Uri '{url}' -OutFile {target}; {verify}{run}\""
     )
 
 

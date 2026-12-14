@@ -39,15 +39,36 @@ def seeded(sessions):
     store.initialize()
     store.insert_events(
         [
-            {"id": "a", "ts": 10.0, "source": "events.jsonl", "kind": "command", "host": "10.0.0.5", "task_id": "t0001"},
+            {
+                "id": "a",
+                "ts": 10.0,
+                "source": "events.jsonl",
+                "kind": "command",
+                "host": "10.0.0.5",
+                "task_id": "t0001",
+            },
             {"id": "b", "ts": 20.0, "source": "lazy/traffic_t0001.jsonl", "kind": "bash", "host": "10.0.0.5"},
             {"id": "c", "ts": 30.0, "source": "lazy_changes.jsonl", "kind": "port_opened", "host": "10.0.0.6"},
         ]
     )
     store.insert_world_frames(
         [
-            {"ts": 12.0, "ip": "10.0.0.5", "kind": "host_new", "port": 0, "after": {"state": "scanned"}, "detected": 12.0},
-            {"ts": 13.0, "ip": "10.0.0.5", "kind": "port_opened", "port": 22, "after": {"service": "ssh"}, "detected": 13.0},
+            {
+                "ts": 12.0,
+                "ip": "10.0.0.5",
+                "kind": "host_new",
+                "port": 0,
+                "after": {"state": "scanned"},
+                "detected": 12.0,
+            },
+            {
+                "ts": 13.0,
+                "ip": "10.0.0.5",
+                "kind": "port_opened",
+                "port": 22,
+                "after": {"service": "ssh"},
+                "detected": 13.0,
+            },
         ]
     )
     yield store
@@ -155,7 +176,7 @@ def test_timeline_assets_are_vendored_offline():
     assert "campaign_timeline.css" in template
     assert "vis-network-9.1.2.min.js" in template
     assert "http://" not in template and "https://" not in template
-    assert "http://" not in script.replace('http://www.w3.org/2000/svg', "")
+    assert "http://" not in script.replace("http://www.w3.org/2000/svg", "")
     assert "https://" not in script
     assert "innerHTML" not in script
     assert style.strip()
@@ -200,7 +221,17 @@ def test_events_tail_returns_newest_in_order(client, seeded):
 
 def test_graph_colours_access_from_spine_events(client, seeded):
     seeded.insert_events(
-        [{"id": "d", "ts": 15.0, "source": "outcomes.jsonl", "kind": "shell", "host": "10.0.0.5", "success": True, "title": "root shell"}]
+        [
+            {
+                "id": "d",
+                "ts": 15.0,
+                "source": "outcomes.jsonl",
+                "kind": "shell",
+                "host": "10.0.0.5",
+                "success": True,
+                "title": "root shell",
+            }
+        ]
     )
     before = client.get("/api/campaign/graph?ts=14").get_json()
     host_before = next(node for node in before["nodes"] if node["id"] == "host:10.0.0.5")
@@ -213,7 +244,17 @@ def test_graph_colours_access_from_spine_events(client, seeded):
 
 def test_graph_ignores_failed_access(client, seeded):
     seeded.insert_events(
-        [{"id": "e", "ts": 15.0, "source": "outcomes.jsonl", "kind": "shell", "host": "10.0.0.5", "success": False, "title": "failed"}]
+        [
+            {
+                "id": "e",
+                "ts": 15.0,
+                "source": "outcomes.jsonl",
+                "kind": "shell",
+                "host": "10.0.0.5",
+                "success": False,
+                "title": "failed",
+            }
+        ]
     )
     data = client.get("/api/campaign/graph?ts=16").get_json()
     host = next(node for node in data["nodes"] if node["id"] == "host:10.0.0.5")

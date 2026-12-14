@@ -293,4 +293,4 @@ def _isolated_cli_history(tmp_path, monkeypatch):
     file on exit; without isolation a test run would replace the
     operator's real history with the test's (near-empty) one.
     """
-    monkeypatch.setenv("LAZYOWN_HISTORY_FILE", str(tmp_path / "LazyOwn_history.dat"))
+    monkeypatch.setenv("LZ_HISTORY_FILE", str(tmp_path / "LazyOwn_history.dat"))

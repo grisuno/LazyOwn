@@ -141,10 +141,7 @@ def planner_priors_from_verb_priors(path: Path) -> dict[str, Any]:
                     bucket = totals.setdefault(str(verb), [0, 0])
                     bucket[0] += total
                     bucket[1] += success
-    classes = {
-        verb: round(_beta_mean(success, total), 4)
-        for verb, (total, success) in sorted(totals.items())
-    }
+    classes = {verb: round(_beta_mean(success, total), 4) for verb, (total, success) in sorted(totals.items())}
     return {
         "schema": "reference-planner-priors/v1",
         "source": "verb_priors",

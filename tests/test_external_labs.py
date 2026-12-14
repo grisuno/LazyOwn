@@ -25,10 +25,22 @@ class ExternalLabsSpec(unittest.TestCase):
         from modules import external_labs
 
         fake = [
-            {"id": "ad-training-lab", "kind": "vm", "path": "/mnt/lab", "ready": True,
-             "found": ["vm/dc01.vdi"], "hint": "attach the disk"},
-            {"id": "gym-storage", "kind": "exports", "path": "/mnt/exp", "ready": False,
-             "found": ["empty"], "hint": ""},
+            {
+                "id": "ad-training-lab",
+                "kind": "vm",
+                "path": "/mnt/lab",
+                "ready": True,
+                "found": ["vm/dc01.vdi"],
+                "hint": "attach the disk",
+            },
+            {
+                "id": "gym-storage",
+                "kind": "exports",
+                "path": "/mnt/exp",
+                "ready": False,
+                "found": ["empty"],
+                "hint": "",
+            },
         ]
         with patch.object(external_labs, "rows", return_value=fake):
             lines = external_labs.render()

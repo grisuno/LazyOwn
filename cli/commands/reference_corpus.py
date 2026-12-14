@@ -175,9 +175,7 @@ class ReferenceCorpusCommandSet(
             return f"workers={workers} enrich=off"
 
         def _replay() -> str:
-            index = replay_harness.RecordedCommandIndex(
-                [replay_harness.RecordedResult("id", "uid=0(root)")]
-            )
+            index = replay_harness.RecordedCommandIndex([replay_harness.RecordedResult("id", "uid=0(root)")])
             executor = replay_harness.RecordedExecutor(index)
             if executor("id") != "uid=0(root)" or executor("rm -rf /") != executor.MISS_OUTPUT:
                 raise ValueError("recorded executor mismatch")

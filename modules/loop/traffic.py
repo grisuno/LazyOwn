@@ -12,17 +12,6 @@ historical import surface working.
 
 from __future__ import annotations
 
-def _host():
-    """Return the host module for call-time lookups of shared state."""
-    from modules import lazy_loop
-
-    return lazy_loop
-
-
-def _store_path(name: str):
-    """Return JSON store path through the host seam."""
-    return _host()._store_path(name)
-
 import hashlib
 import json
 import re
@@ -33,6 +22,18 @@ from core.atomic_store import read_jsonl as _read_jsonl
 from modules.loop.paths import now_epoch as _now
 from modules.loop.paths import traffic_template as _traffic_template
 from modules.loop.vocabulary import EVIDENCE_ROLES, TRAFFIC_INLINE_CUTOFF, TRAFFIC_KINDS, TRAFFIC_PREVIEW
+
+
+def _host():
+    """Return the host module for call-time lookups of shared state."""
+    from modules import lazy_loop
+
+    return lazy_loop
+
+
+def _store_path(name: str):
+    """Return JSON store path through the host seam."""
+    return _host()._store_path(name)
 
 
 class TrafficMixin:

@@ -38,7 +38,6 @@ from flask import (
     flash,
     g,
     jsonify,
-    make_response,
     redirect,
     render_template,
     render_template_string,
@@ -49,11 +48,11 @@ from flask import (
 )
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
-from flask_login import LoginManager, UserMixin, current_user, login_required, login_user, logout_user
+from flask_login import LoginManager, current_user, login_required
 from flask_socketio import SocketIO, disconnect, emit
 from watchdog.events import FileSystemEventHandler
 from watchdog.observers import Observer
-from werkzeug.security import check_password_hash, generate_password_hash
+from werkzeug.security import generate_password_hash
 from werkzeug.utils import secure_filename
 
 from cli.palette import CommandIndexError as _PaletteIndexError
@@ -111,7 +110,6 @@ from lazyc2.security.constants import AES_KEY_SIZE_BYTES as _AES_KEY_SIZE_BYTES
 from lazyc2.security.constants import CONTENT_SECURITY_POLICY
 from lazyc2.security.cors import CorsPolicy
 from lazyc2.security.csrf import CSRFPolicy
-from lazyc2.security.csrf_flow import SESSION_KEY as _CSRF_SESSION_KEY
 from lazyc2.security.csrf_flow import make_csrf_protect as _make_csrf_protect
 from lazyc2.security.csrf_flow import register_csrf_flow as _register_csrf_flow
 from lazyc2.security.health import build_health_report as _build_health_report
@@ -174,8 +172,6 @@ _LAZYOWN_SECRET_KEY_ENV = "LAZYOWN_SECRET_KEY"
 logger = logging.getLogger(__name__)
 
 try:
-    import pyotp
-
     from modules.lazy_rbac import (
         MFA_ISSUER,
         ROLE_DEFAULT,
@@ -184,12 +180,10 @@ try:
         Role,
         TenantManager,
         check_cli_permission,  # noqa: F401
-        generate_mfa_qr_url,
         get_rbac_store,
         get_tenant_manager,
         get_user_role,  # noqa: F401
         require_mfa,  # noqa: F401
-        require_role,
         set_rbac_store,
         set_tenant_manager,
     )
@@ -758,8 +752,6 @@ def load_tasks():
     return _c2_storage.load_tasks()
 
 
-
-
 def load_cves():
     """Load CVEs from the shared C2 storage contract."""
     return _c2_storage.load_cves()
@@ -1085,8 +1077,6 @@ def escape_js_string(value):
     return value
 
 
-
-
 def _csrf_enabled() -> bool:
     """Return whether the CSRF token gate is enabled.
 
@@ -1121,12 +1111,6 @@ def _basic_authenticated() -> bool:
 
 
 csrf_protect = _make_csrf_protect(_csrf_policy, _csrf_enabled, _basic_authenticated)
-
-
-
-
-
-
 
 
 def execute_command(command):
@@ -3934,26 +3918,6 @@ def send_lcommand(ip, port):
         return jsonify({"error": str("audio")}), 500
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 @app.route("/graph")
 @requires_auth_or_session
 def graph():
@@ -4018,10 +3982,6 @@ def edit_event(event_name):
         return redirect(url_for("get_event_config_view"))
 
     return render_template("edit_event.html", event=event)
-
-
-
-
 
 
 @app.route("/banners")
@@ -4114,10 +4074,6 @@ def get_connected_clients():
     global connected_clients
     connected_clients_list = list(connected_clients)
     return jsonify({"connected_clients": connected_clients_list})
-
-
-
-
 
 
 @app.route("/teamserver", methods=["GET", "POST"])
@@ -4787,8 +4743,6 @@ def upload_zip_file():
                 if config.enable_c2_debug:
                     logger.info(f"Error removing file during cleanup: {str('')}")
         return render_template("index.html", error=f"Error processing file: {str('')}")
-
-
 
 
 def _is_local_request():

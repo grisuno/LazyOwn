@@ -289,6 +289,7 @@ def _decrypt_payload_text(text: str, password: str, salt: bytes, passwords: list
     log.warning("world_model: exceeded nested token depth")
     return None
 
+
 def _read_encrypted_dict(path: Path) -> dict | None:
     """Decrypt an at-rest encrypted state document as ``read_state_dict``.
 
@@ -407,7 +408,6 @@ def read_state_dict(path: str | Path) -> dict:
         The decoded JSON document as a dict.
     """
     return read_state_dict_status(path)[0]
-
 
 
 def write_state_dict(path: str | Path, data: dict) -> bool:
@@ -1339,8 +1339,7 @@ class WorldModel:
         """
         with self._lock:
             existing = {
-                (row["source"], row["target"], row["relation"])
-                for row in self._graph.to_dict().get("relations", [])
+                (row["source"], row["target"], row["relation"]) for row in self._graph.to_dict().get("relations", [])
             }
             added = 0
             for relation in relations:

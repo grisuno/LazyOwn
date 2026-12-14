@@ -148,6 +148,7 @@ def init_auth_bp(app, limiter=None, login_limit: str = "10 per minute", register
             app.view_functions[endpoint] = limiter.limit(limit_string)(view)
         applied.add(endpoint)
 
+
 logger = logging.getLogger("lazyc2.blueprints.auth")
 
 

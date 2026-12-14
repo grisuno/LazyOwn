@@ -274,12 +274,8 @@ class ReferenceCorpusBenchMixin:
             try:
                 reference = json.loads(reference_file.read_text(encoding="utf-8"))
                 comparison = replay_harness.compare(metrics.to_dict(), reference)
-                (bench_dir / "compare.json").write_text(
-                    json.dumps(comparison, indent=2), encoding="utf-8"
-                )
-                print_msg(
-                    f"improved={comparison['improved']} regressed={comparison['regressed']}"
-                )
+                (bench_dir / "compare.json").write_text(json.dumps(comparison, indent=2), encoding="utf-8")
+                print_msg(f"improved={comparison['improved']} regressed={comparison['regressed']}")
             except (OSError, json.JSONDecodeError):
                 pass
         print_succ(

@@ -101,7 +101,9 @@ GOLDEN_CASES: list[GoldenCase] = [
         cli_args={},
         expected="nc -vn 10.0.0.5 445",
     ),
-    GoldenCase(addon="chisel_headless", params={"lport": "1080"}, cli_args={}, expected="chisel server -p 1080 --socks5"),
+    GoldenCase(
+        addon="chisel_headless", params={"lport": "1080"}, cli_args={}, expected="chisel server -p 1080 --socks5"
+    ),
     GoldenCase(
         addon="chisel_client",
         params={"lhost": "10.0.0.1", "lport": "1080"},
@@ -165,9 +167,7 @@ def test_rendered_command_matches_original(case: GoldenCase) -> None:
     assert _render(case) == case.expected
 
 
-@pytest.mark.parametrize(
-    "migrated", MIGRATED_COMMANDS, ids=lambda migrated: migrated.addon
-)
+@pytest.mark.parametrize("migrated", MIGRATED_COMMANDS, ids=lambda migrated: migrated.addon)
 def test_addon_present_with_required_keys(migrated: MigratedCommand) -> None:
     """Each migrated addon exists and carries the keys the loader needs."""
     addon = _load_addon(migrated.addon)
@@ -177,9 +177,7 @@ def test_addon_present_with_required_keys(migrated: MigratedCommand) -> None:
     assert addon.get("tool", {}).get("execute_command"), "needs execute_command"
 
 
-@pytest.mark.parametrize(
-    "migrated", MIGRATED_COMMANDS, ids=lambda migrated: migrated.addon
-)
+@pytest.mark.parametrize("migrated", MIGRATED_COMMANDS, ids=lambda migrated: migrated.addon)
 def test_migration_mode_invariant(migrated: MigratedCommand) -> None:
     """Replaced commands drop their ``do_*``; headless ones keep it."""
     survivors = _surviving_do_methods(migrated.origin_command)
@@ -190,12 +188,10 @@ def test_migration_mode_invariant(migrated: MigratedCommand) -> None:
         )
     elif migrated.mode == MODE_HEADLESS:
         assert survivors, (
-            f"do_{migrated.origin_command} missing; a dual-surface command "
-            "must keep its interactive method"
+            f"do_{migrated.origin_command} missing; a dual-surface command must keep its interactive method"
         )
         assert migrated.addon != migrated.origin_command, (
-            "headless addon must use a distinct name to avoid trigger-only "
-            "registration against the surviving built-in"
+            "headless addon must use a distinct name to avoid trigger-only registration against the surviving built-in"
         )
     else:
         raise AssertionError(f"unknown migration mode: {migrated.mode}")

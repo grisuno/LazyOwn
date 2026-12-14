@@ -46,7 +46,9 @@ def test_infer_from_ping_output_ttl_classes():
 def test_probe_uses_ping_ttl_and_remembers(monkeypatch, tmp_path):
     calls = _patch_ping(monkeypatch, "64 bytes: ttl=64 time=0.3 ms\n")
     remembered: list[tuple[str, str]] = []
-    monkeypatch.setattr(lazy_osinfer, "remember_host_os", lambda t, o, r="": remembered.append((t, o, r)) or True, raising=False)
+    monkeypatch.setattr(
+        lazy_osinfer, "remember_host_os", lambda t, o, r="": remembered.append((t, o, r)) or True, raising=False
+    )
     out = probe_target_os("10.0.0.7")
     assert calls and calls[0][:5] == ["ping", "-c", "1", "-W", "1"]
     assert out["os"] == "linux"
@@ -65,7 +67,9 @@ def test_probe_falls_back_to_banner_when_ping_has_no_ttl(monkeypatch, tmp_path):
         raising=False,
     )
     remembered: list[tuple[str, str]] = []
-    monkeypatch.setattr(lazy_osinfer, "remember_host_os", lambda t, o, r="": remembered.append((t, o)) or True, raising=False)
+    monkeypatch.setattr(
+        lazy_osinfer, "remember_host_os", lambda t, o, r="": remembered.append((t, o)) or True, raising=False
+    )
     out = probe_target_os("10.0.0.9")
     assert out["os"] == "windows"
     assert out["ttl"] is None
@@ -82,7 +86,9 @@ def test_cross_platform_banner_alone_never_claims_a_family(monkeypatch, tmp_path
         raising=False,
     )
     remembered: list[tuple[str, str]] = []
-    monkeypatch.setattr(lazy_osinfer, "remember_host_os", lambda t, o, r="": remembered.append((t, o)) or True, raising=False)
+    monkeypatch.setattr(
+        lazy_osinfer, "remember_host_os", lambda t, o, r="": remembered.append((t, o)) or True, raising=False
+    )
     out = probe_target_os("10.0.0.9")
     assert out["os"] in ("", lazy_osinfer.OS_UNKNOWN)
     assert remembered == []
@@ -97,7 +103,9 @@ def test_windows_host_running_openssh_stays_windows(monkeypatch, tmp_path):
         raising=False,
     )
     remembered: list[tuple[str, str]] = []
-    monkeypatch.setattr(lazy_osinfer, "remember_host_os", lambda t, o, r="": remembered.append((t, o)) or True, raising=False)
+    monkeypatch.setattr(
+        lazy_osinfer, "remember_host_os", lambda t, o, r="": remembered.append((t, o)) or True, raising=False
+    )
     out = probe_target_os("10.0.0.9")
     assert out["os"] == "windows"
 
@@ -155,7 +163,9 @@ def test_probe_inconclusive_remembers_nothing(monkeypatch):
     _patch_ping(monkeypatch, "no reply\n")
     monkeypatch.setattr(lazy_osinfer, "banner_evidence_for", lambda t: "", raising=False)
     remembered: list[tuple[str, str]] = []
-    monkeypatch.setattr(lazy_osinfer, "remember_host_os", lambda t, o, r="": remembered.append((t, o)) or True, raising=False)
+    monkeypatch.setattr(
+        lazy_osinfer, "remember_host_os", lambda t, o, r="": remembered.append((t, o)) or True, raising=False
+    )
     out = probe_target_os("10.0.0.5")
     assert out["os"] == ""
     assert out["remembered"] is False
@@ -168,7 +178,13 @@ def test_banner_evidence_reads_world_model_services(monkeypatch, tmp_path):
     wm = WorldModel(tmp_path / "world_model.json")
     host = wm.add_host("10.0.0.42")
     host.services = {"22": {"port": 22, "name": "ssh", "product": "OpenSSH", "version": "4.7"}}
-    monkeypatch.setattr("modules.world_model.read_state_dict", lambda path: json.loads(json.dumps({"hosts": {"10.0.0.42": {"services": {"22": {"name": "ssh", "product": "OpenSSH"}}}}})), raising=False)
+    monkeypatch.setattr(
+        "modules.world_model.read_state_dict",
+        lambda path: json.loads(
+            json.dumps({"hosts": {"10.0.0.42": {"services": {"22": {"name": "ssh", "product": "OpenSSH"}}}}})
+        ),
+        raising=False,
+    )
     evidence = banner_evidence_for("10.0.0.42")
     assert "openssh" in evidence.lower()
 
@@ -190,7 +206,9 @@ def test_auto_pwn_runs_probe_before_profiling(monkeypatch):
     probes: list[str] = []
     monkeypatch.setattr(
         "modules.lazy_osinfer.probe_target_os",
-        lambda target, timeout=4.0: probes.append(target) or {"os": "linux", "ttl": 64, "reason": "ping ttl 64", "remembered": True},
+        lambda target, timeout=4.0: (
+            probes.append(target) or {"os": "linux", "ttl": 64, "reason": "ping ttl 64", "remembered": True}
+        ),
         raising=False,
     )
     monkeypatch.setattr("modules.loop_preflight.lab_state_for", lambda target: None, raising=False)
@@ -203,7 +221,7 @@ def test_auto_pwn_runs_probe_before_profiling(monkeypatch):
             pass
 
         @classmethod
-        def get_instance(cls) -> "_FakeEngine":
+        def get_instance(cls) -> _FakeEngine:
             return cls()
 
         def enable_stealth(self, level: str) -> None:

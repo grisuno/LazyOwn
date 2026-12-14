@@ -124,7 +124,9 @@ def test_planner_prioritizes_bloodhound_before_initial_access(tmp_path, monkeypa
     monkeypatch.setattr(planner, "_record_selector_decision", lambda *args: None)
     candidates = planner._selector_candidates()
     assert candidates[0][0] == "run action: bloodhound 10.0.0.8"
-    assert candidates[0][3] > loop.MAX_PRIORITY
+    from modules.loop.vocabulary import MAX_PRIORITY
+
+    assert candidates[0][3] > MAX_PRIORITY
 
 
 def test_process_bloodhound_zip_preserves_c2_contract(tmp_path):

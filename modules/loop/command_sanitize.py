@@ -444,9 +444,7 @@ def strip_loop_ui_noise(text: str) -> str:
     """
     lines = str(text or "").splitlines()
     kept = [
-        line
-        for line in lines
-        if line.strip() and not _UI_NOISE_RE.match(line) and not _UI_PANEL_LINE_RE.match(line)
+        line for line in lines if line.strip() and not _UI_NOISE_RE.match(line) and not _UI_PANEL_LINE_RE.match(line)
     ]
     cleaned = "\n".join(kept)
     return _CONTROL_LINE_RE.sub("", cleaned)

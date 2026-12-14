@@ -98,7 +98,9 @@ def _is_environment_probe(command: str, intent_text: str) -> bool:
         return not probe_allowed
     if head in ("ls", "find", "cat", "head", "tail", "grep"):
         intent_low = str(intent_text or "").lower()
-        allowed = any(word in intent_low for word in ("zip", "file", "loot", "collect", "download", "exfil", "bloodhound"))
+        allowed = any(
+            word in intent_low for word in ("zip", "file", "loot", "collect", "download", "exfil", "bloodhound")
+        )
         if not allowed:
             return True
     return False
@@ -223,7 +225,11 @@ def _parse_text_tool(reply: str) -> dict | None:
         if not command and isinstance(data.get("arguments"), dict):
             command = data["arguments"].get("command")
         if command and not _looks_like_command_fragment(str(command)):
-            return {"tool": "run_command", "command": str(command), "why": str(data.get("why") or data.get("reason") or "")[:300]}
+            return {
+                "tool": "run_command",
+                "command": str(command),
+                "why": str(data.get("why") or data.get("reason") or "")[:300],
+            }
     for value in _json_command_values(text):
         if not _looks_like_command_fragment(value):
             return {"tool": "run_command", "command": value, "why": ""}
@@ -441,6 +447,7 @@ def _try_json_commands(text: str) -> list[str] | None:
     if candidate.startswith("```"):
         candidate = re.sub(r"^```[a-zA-Z0-9]*\n?", "", candidate)
         candidate = re.sub(r"\n?```$", "", candidate).strip()
+
     def _from_data(data) -> list[str] | None:
         out: list[str] = []
         items = data if isinstance(data, list) else [data]
@@ -603,9 +610,7 @@ class WorkerAgenticMixin:
                 return "rejected: evidence is required; run the proof command first"
             if transcripts:
                 needle = proof[:120].lower()
-                if not any(
-                    needle in f"{command}\n{output}".lower() for command, output in transcripts
-                ):
+                if not any(needle in f"{command}\n{output}".lower() for command, output in transcripts):
                     return "rejected: evidence does not match captured command output"
             finding = FindingService(self.task_id, self.graph, self.activity, self.store).report(
                 name=name or "agent finding",
@@ -794,7 +799,10 @@ class WorkerAgenticMixin:
                 "parameters": {
                     "surface": {"type": "string", "description": "URL, endpoint, host or feature examined"},
                     "risk_area": {"type": "string", "description": "Risk class, e.g. sqli, xss, idor"},
-                    "outcome": {"type": "string", "description": "reported|no_issue_found|ruled_out|not_applicable|needs_follow_up"},
+                    "outcome": {
+                        "type": "string",
+                        "description": "reported|no_issue_found|ruled_out|not_applicable|needs_follow_up",
+                    },
                     "evidence": {"type": "string", "description": "Fact/intent/traffic reference"},
                     "reason": {"type": "string", "description": "Why a negative result holds"},
                 },
@@ -880,7 +888,9 @@ class WorkerAgenticMixin:
 
             specs = narrow_specs(specs)
             if self.store.expired(self.task_id) or not budget.check(self.task_id).get("ok", True):
-                specs = settlement_specs(specs, family="task_timeout" if self.store.expired(self.task_id) else "per_run")
+                specs = settlement_specs(
+                    specs, family="task_timeout" if self.store.expired(self.task_id) else "per_run"
+                )
         except Exception:
             pass
         return specs
@@ -1572,7 +1582,9 @@ class WorkerAgenticMixin:
                     f"text-tool turn {turn}: skipped duplicate command: {command[:120]}",
                     intent_id=intent.node_id,
                 )
-                history.append("ASSISTANT repeated a command already executed; choose a different action or call finish.")
+                history.append(
+                    "ASSISTANT repeated a command already executed; choose a different action or call finish."
+                )
                 continue
             from modules.loop.command_sanitize import action_family as _action_family
 
@@ -1614,7 +1626,7 @@ class WorkerAgenticMixin:
             already.add(command)
             transcripts.append((command, str(output or "")))
             executed += 1
-            history.append(f"COMMAND: {command}\nOUTPUT:\n{str(output or '')[: _TEXT_TOOL_OUTPUT_CHARS]}")
+            history.append(f"COMMAND: {command}\nOUTPUT:\n{str(output or '')[:_TEXT_TOOL_OUTPUT_CHARS]}")
             try:
                 self._repeats.record(command)
                 if self._repeats.stuck:
@@ -1866,8 +1878,7 @@ class WorkerAgenticMixin:
             self.activity.emit(
                 self.name,
                 "llm",
-                f"pool proposed {len(candidates)} step(s) but all were dropped ({reasons}); "
-                "deterministic steps win",
+                f"pool proposed {len(candidates)} step(s) but all were dropped ({reasons}); deterministic steps win",
                 intent_id=intent.node_id,
             )
         return out

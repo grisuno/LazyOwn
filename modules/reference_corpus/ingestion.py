@@ -47,9 +47,7 @@ _SAFE_STEM_HASH_CHARS = 10
 _TEXT_DEFAULT_CHARS = 200
 
 
-def iter_raw_lines(
-    path: Path, max_bytes: int = MAX_FILE_BYTES, max_line: int = MAX_LINE_CHARS
-) -> Iterator[str]:
+def iter_raw_lines(path: Path, max_bytes: int = MAX_FILE_BYTES, max_line: int = MAX_LINE_CHARS) -> Iterator[str]:
     """Yield bounded decoded lines from a plain or gzip text file.
 
     Args:
@@ -240,9 +238,7 @@ def normalize_row(
     sensor_label = _text(first_path(row, SENSOR_FIELD_PATHS), HOST_CHARS).lower()
     sensor_class = sensor_map.get(sensor_label)
     if sensor_class is None:
-        sensor_class = next(
-            (value for key, value in sensor_map.items() if key and key in sensor_label), "unknown"
-        )
+        sensor_class = next((value for key, value in sensor_map.items() if key and key in sensor_label), "unknown")
     rule = _text(first_path(row, RULE_FIELD_PATHS), RULE_CHARS)
     technique = _text(first_path(row, TECHNIQUE_FIELD_PATHS), TECHNIQUE_CHARS)
     if not technique and rule:

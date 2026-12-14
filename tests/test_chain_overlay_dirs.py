@@ -6,7 +6,7 @@ from modules import chain_registry
 def _chain(path, name, extra=""):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(
-        f"name: {name}\nversion: 2\n{extra}steps:\n  - id: s1\n    run: \"echo {name}\"\n",
+        f'name: {name}\nversion: 2\n{extra}steps:\n  - id: s1\n    run: "echo {name}"\n',
         encoding="utf-8",
     )
 

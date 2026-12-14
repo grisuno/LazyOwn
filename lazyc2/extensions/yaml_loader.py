@@ -12,6 +12,7 @@ from __future__ import annotations
 import logging
 import os
 import re
+from datetime import UTC
 
 import yaml
 from werkzeug.utils import secure_filename
@@ -108,7 +109,7 @@ def load_yaml_safely(file_path: str) -> dict | None:
             logger.error("No read permission for YAML file")
             return None
 
-        from datetime import datetime, timezone
+        from datetime import datetime
 
         with open(clean_path, "r", encoding="utf-8") as handle:
             data = yaml.safe_load(handle)
@@ -122,7 +123,7 @@ def load_yaml_safely(file_path: str) -> dict | None:
                 return None
 
             data.setdefault("beacon_url", "")
-            data.setdefault("created_at", datetime.now(timezone.utc).isoformat())
+            data.setdefault("created_at", datetime.now(UTC).isoformat())
             return data
 
     except yaml.YAMLError:

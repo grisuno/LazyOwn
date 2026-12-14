@@ -10,12 +10,11 @@ job locks and the LLM pool stay owned by the host and resolve through
 
 from __future__ import annotations
 
-
-from modules.loop.vocabulary import DEFAULT_COLD_THRESHOLD
-from modules.loop.vocabulary import DEFAULT_COLD_DEBOUNCE_SEC
 import json
 import threading
 from pathlib import Path
+
+from modules.loop.vocabulary import DEFAULT_COLD_DEBOUNCE_SEC, DEFAULT_COLD_THRESHOLD
 
 
 def _host():
@@ -307,7 +306,9 @@ class ColdCompactor:
             eligible = {
                 int(i)
                 for i, stamp in cold_since.items()
-                if i in {str(s) for s in struct} and stamp is not None and round_no - int(stamp) >= _host().COLD_R_ROUNDS
+                if i in {str(s) for s in struct}
+                and stamp is not None
+                and round_no - int(stamp) >= _host().COLD_R_ROUNDS
             }
         else:
             eligible = set()

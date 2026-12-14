@@ -58,11 +58,14 @@ def is_duplicate(existing: Iterable[object], text: str, asset_ids=(), parent_ids
     candidate = intent_signature(text, asset_ids, parent_ids)
     for node in existing:
         meta = getattr(node, "meta", {}) or {}
-        if intent_signature(
-            str(getattr(node, "text", "")),
-            meta.get("asset_ids", []),
-            meta.get("parent_ids", []),
-        ) == candidate:
+        if (
+            intent_signature(
+                str(getattr(node, "text", "")),
+                meta.get("asset_ids", []),
+                meta.get("parent_ids", []),
+            )
+            == candidate
+        ):
             return True
     return False
 
@@ -130,10 +133,7 @@ def quantitative_shortfall(goal_text: str, findings: int, coverage_pct: float | 
     """
     flags = re.search(r"(\d+)\s*(?:flags?|findings?|vulnerabilities)", goal_text, re.IGNORECASE)
     if flags and int(findings or 0) < int(flags.group(1)):
-        return (
-            f"goal requires {flags.group(1)} findings but the graph has {findings}; "
-            "keep dispatching work"
-        )
+        return f"goal requires {flags.group(1)} findings but the graph has {findings}; keep dispatching work"
     percent = re.search(r"(\d+)\s*%", goal_text)
     if percent and coverage_pct is not None and coverage_pct < int(percent.group(1)):
         return f"goal requires coverage {percent.group(1)}% but current coverage is {coverage_pct}%"
@@ -152,8 +152,8 @@ def build_toolset(planner, created: list, existing: set[str]) -> dict:
         Tool-name to callable mapping for the planner agent.
     """
     from modules import lazy_loop as _core
+    from modules.loop.vocabulary import MAX_PRIORITY
 
-    MAX_PRIORITY = _core.MAX_PRIORITY
     _loop_fact_gate = _core._loop_fact_gate
     _foothold_dependent_intent = _core._foothold_dependent_intent
     resolve_target = _core.resolve_target
@@ -167,7 +167,9 @@ def build_toolset(planner, created: list, existing: set[str]) -> dict:
 
     def list_facts(query: str = "", limit: int = 20) -> str:
         """Return recent facts, optionally keyword-filtered."""
-        return "\n".join(node.text[:220] for node in planner.graph.list_facts(query, limit=max(1, min(50, int(limit or 20)))))
+        return "\n".join(
+            node.text[:220] for node in planner.graph.list_facts(query, limit=max(1, min(50, int(limit or 20))))
+        )
 
     def list_findings(limit: int = 10) -> str:
         """Return findings with severity and status."""
@@ -180,19 +182,24 @@ def build_toolset(planner, created: list, existing: set[str]) -> dict:
     def list_assets(kind: str = "", limit: int = 20) -> str:
         """Return scoped assets of the engagement."""
         scope = (planner.store.get(planner.task_id) or {}).get("scope", []) or []
-        rows = [f"{asset.kind}:{asset.value[:120]}" for asset in planner.assets.scoped(scope, kind or "")[: max(1, min(60, int(limit or 20)))]]
+        rows = [
+            f"{asset.kind}:{asset.value[:120]}"
+            for asset in planner.assets.scoped(scope, kind or "")[: max(1, min(60, int(limit or 20)))]
+        ]
         return "\n".join(rows) or "(none)"
 
     def list_goals() -> str:
         """Return the goal tree with state."""
-        return "\n".join(f"#{goal.node_id} [{goal.state}] {goal.text[:200]}" for goal in planner.graph.list("goal")) or "(none)"
+        return (
+            "\n".join(f"#{goal.node_id} [{goal.state}] {goal.text[:200]}" for goal in planner.graph.list("goal"))
+            or "(none)"
+        )
 
     def node_detail(node_id: int = 0) -> str:
         """Return one node with its anchors and edges."""
         import json as _json
 
         return _json.dumps(planner.graph.node_detail(int(node_id)), default=str)[:3000]
-
 
     def _valid_assets(raw) -> list[int]:
         return valid_asset_ids(planner.assets, raw)
@@ -255,7 +262,11 @@ def build_toolset(planner, created: list, existing: set[str]) -> dict:
         import json as _json
 
         batch = isinstance(intents, list) and bool(intents)
-        items = intents if batch else [{"summary": summary, "priority": priority, "asset_ids": asset_ids, "parent_ids": parent_ids}]
+        items = (
+            intents
+            if batch
+            else [{"summary": summary, "priority": priority, "asset_ids": asset_ids, "parent_ids": parent_ids}]
+        )
         if batch and len(items) > 4:
             return "rejected: batch limit is 4 intents"
         ids: list[int] = []
@@ -330,7 +341,11 @@ def build_toolset(planner, created: list, existing: set[str]) -> dict:
             if intent_id <= 0:
                 continue
             grouped.setdefault(intent_id, []).append(
-                {"worker": record.get("worker", ""), "kind": record.get("kind", ""), "text": str(record.get("text", ""))[:160]}
+                {
+                    "worker": record.get("worker", ""),
+                    "kind": record.get("kind", ""),
+                    "text": str(record.get("text", ""))[:160],
+                }
             )
         return _json.dumps({str(k): v[-4:] for k, v in grouped.items()})[:3000]
 
@@ -409,7 +424,9 @@ def build_toolset(planner, created: list, existing: set[str]) -> dict:
             return "rejected: empty message"
         if not planner.store.steer(planner.task_id, int(intent_id or 0), body[:800]):
             return "unknown intent"
-        planner.activity.emit("planner", "steer", f"intent #{int(intent_id or 0)}: {body[:200]}", intent_id=int(intent_id or 0))
+        planner.activity.emit(
+            "planner", "steer", f"intent #{int(intent_id or 0)}: {body[:200]}", intent_id=int(intent_id or 0)
+        )
         return "steer queued"
 
     def kill_work(intent_id: int = 0, reason: str = "") -> str:
@@ -431,20 +448,27 @@ def build_toolset(planner, created: list, existing: set[str]) -> dict:
         body = str(text or "").strip()
         if not body:
             return "rejected: empty hypothesis"
-        state = "open" if str(status or "open").lower() not in ("closed", "rejected", "confirmed") else str(status).lower()
+        state = (
+            "open" if str(status or "open").lower() not in ("closed", "rejected", "confirmed") else str(status).lower()
+        )
         for node in planner.graph.list("hypothesis"):
             if node.text == body[:300]:
                 planner.graph.set_state(node.node_id, state)
                 return _json.dumps({"id": node.node_id, "state": state})
         node = planner.graph.add_node("hypothesis", body[:300], state=state, meta={"source": "planner"})
-        planner.activity.emit("planner", "hypothesis", f"#{node.node_id} [{state}] {body[:160]}", intent_id=node.node_id)
+        planner.activity.emit(
+            "planner", "hypothesis", f"#{node.node_id} [{state}] {body[:160]}", intent_id=node.node_id
+        )
         return _json.dumps({"id": node.node_id, "state": state})
 
     def list_hypotheses() -> str:
         """List hypothesis nodes with state."""
         import json as _json
 
-        rows = [{"id": node.node_id, "state": node.state, "text": node.text[:200]} for node in planner.graph.list("hypothesis")]
+        rows = [
+            {"id": node.node_id, "state": node.state, "text": node.text[:200]}
+            for node in planner.graph.list("hypothesis")
+        ]
         return _json.dumps(rows)[:3000] or "[]"
 
     def report_finding(name: str = "", evidence: str = "", severity: str = "medium") -> str:
@@ -603,6 +627,7 @@ def one_shot_plan(planner, pool, members, tools, coverage_block: str, todo_block
 def agentic_plan(planner, goals, existing: set[str], triggers) -> list:
     """Let the LLM planner inspect the graph and queue intents."""
     from modules.lazy_loop import build_prompt_context
+
     if not planner._agentic_enabled():
         return []
     try:
@@ -632,18 +657,17 @@ def agentic_plan(planner, goals, existing: set[str], triggers) -> list:
         coverage_block = coverage_ledger.render(planner.task_id)
     except Exception:
         coverage_block = ""
-    todo_block = "\n".join(
-        f"{item.get('id')}. [{item.get('state', 'pending')}] {item.get('text', '')[:140]}"
-        for item in planner.todos.as_list()[:12]
-    ) or "(empty)"
+    todo_block = (
+        "\n".join(
+            f"{item.get('id')}. [{item.get('state', 'pending')}] {item.get('text', '')[:140]}"
+            for item in planner.todos.as_list()[:12]
+        )
+        or "(empty)"
+    )
     finished = [
-        n
-        for n in planner.graph.list("intent")
-        if n.state in ("done", "blocked", "exhausted", "timeout", "failed")
+        n for n in planner.graph.list("intent") if n.state in ("done", "blocked", "exhausted", "timeout", "failed")
     ][-5:]
-    finished_block = "\n".join(
-        f"#{node.node_id} [{node.state}] {node.text[:160]}" for node in finished
-    ) or "(none)"
+    finished_block = "\n".join(f"#{node.node_id} [{node.state}] {node.text[:160]}" for node in finished) or "(none)"
     active = [n for n in planner.graph.list("intent") if n.state in ("pending", "open", "running")]
     stalled_lead = ""
     if not active:
@@ -661,8 +685,7 @@ def agentic_plan(planner, goals, existing: set[str], triggers) -> list:
         f"Situation:\n{context[:2800]}\n{coverage_block}\n"
         "Plan the next step. Intents are exploration directions, never commands. Keep the serial "
         "attack chain in todo_write and dispatch only the next step whose prerequisite facts exist. "
-        "Most wakes dispatch zero. If all goals are proven, prove_goal and finish_plan."
-        + stalled_lead
+        "Most wakes dispatch zero. If all goals are proven, prove_goal and finish_plan." + stalled_lead
     )
     plan_action = planner._one_shot_plan(pool, members, tools, coverage_block, todo_block)
     if plan_action:

@@ -48,8 +48,12 @@ def _config() -> dict:
     return {
         "enabled": bool(payload.get("trigger_agents_enabled", True)),
         "tool_calling": bool(payload.get("trigger_agents_tool_calling", True)),
-        "max_tokens": int(payload.get("trigger_agents_max_tokens", TRIGGER_AGENT_MAX_TOKENS) or TRIGGER_AGENT_MAX_TOKENS),
-        "budget": int(payload.get("trigger_agents_context_budget", TRIGGER_AGENT_CONTEXT_BUDGET) or TRIGGER_AGENT_CONTEXT_BUDGET),
+        "max_tokens": int(
+            payload.get("trigger_agents_max_tokens", TRIGGER_AGENT_MAX_TOKENS) or TRIGGER_AGENT_MAX_TOKENS
+        ),
+        "budget": int(
+            payload.get("trigger_agents_context_budget", TRIGGER_AGENT_CONTEXT_BUDGET) or TRIGGER_AGENT_CONTEXT_BUDGET
+        ),
     }
 
 
@@ -173,7 +177,10 @@ def build_tools(task_id: str, graph, activity, store, only: list[str] | None = N
 
     def list_facts(limit: int = 15) -> str:
         """List the most recent task facts."""
-        rows = [{"id": node.node_id, "text": node.text[:180]} for node in graph.list("fact")[-max(1, min(50, int(limit or 15))) :]]
+        rows = [
+            {"id": node.node_id, "text": node.text[:180]}
+            for node in graph.list("fact")[-max(1, min(50, int(limit or 15))) :]
+        ]
         return _truncate(rows, 4000)
 
     def node_detail(node_id: int = 0) -> str:
@@ -252,7 +259,9 @@ def build_tools(task_id: str, graph, activity, store, only: list[str] | None = N
     return specs
 
 
-def _run_session(spec: dict, task_id: str, system_prompt: str, prompt: str, tools: list[dict], activity) -> tuple[str, dict]:
+def _run_session(
+    spec: dict, task_id: str, system_prompt: str, prompt: str, tools: list[dict], activity
+) -> tuple[str, dict]:
     """Run the tool-calling agent session when a compatible model exists.
 
     Args:
@@ -397,11 +406,14 @@ def run_one(
             reply = _run_session_first(spec, task_id, system_prompt, prompt, tools, activity)
         if not reply.strip():
             try:
-                reply = active_pool.complete(
-                    prompt,
-                    max_tokens=cfg["max_tokens"],
-                    task_id=task_id,
-                ) or ""
+                reply = (
+                    active_pool.complete(
+                        prompt,
+                        max_tokens=cfg["max_tokens"],
+                        task_id=task_id,
+                    )
+                    or ""
+                )
             except Exception:
                 reply = ""
         reply = str(reply or "").strip()[:TRIGGER_AGENT_REPLY_CHARS]

@@ -12,7 +12,6 @@ test seams keep working.
 
 from __future__ import annotations
 
-
 import re
 import time
 from typing import Any
@@ -22,6 +21,13 @@ from modules.loop.worker_execution import WorkerExecutionMixin
 from modules.loop.worker_gating import WorkerGatingMixin
 from modules.loop.worker_lazymode import WorkerLazymodeMixin
 from modules.loop.worker_memory import WorkerMemoryMixin
+from modules.loop_guardrails import (
+    EdrPacer,
+    FactVectorStore,
+    ListingNoiseDetector,
+    RepeatDetector,
+    listing_forbidden,
+)
 
 
 def _host():
@@ -77,10 +83,10 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
         self._jobs: dict[str, dict] = {}
         self._shell_session = None
         self._shell_queue = None
-        self._pacer = _host().EdrPacer.from_config()
-        self._repeats = _host().RepeatDetector(window=16)
-        self._listing_noise = _host().ListingNoiseDetector()
-        self._fact_store: _host().FactVectorStore | None = None
+        self._pacer = EdrPacer.from_config()
+        self._repeats = RepeatDetector(window=16)
+        self._listing_noise = ListingNoiseDetector()
+        self._fact_store: FactVectorStore | None = None
         self._campaign_fact_store: Any = None
         _host().register_worker(self)
 
@@ -152,6 +158,8 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
         if not _host().live_llm_allowed():
             return False
         try:
+            from modules.loop.llm_pool import LlmPool
+
             chain = _host().task_llm_chain(self.store, self.task_id)
             return bool(chain or LlmPool().members())
         except Exception:
@@ -253,7 +261,7 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
             _target = self._target_for(intent)
             _stack = _intel.stack_signature(self.assets)
             steps = _feedback.order_steps(steps, _stack)
-            for _step in steps[:_host().MAX_WORKER_STEPS]:
+            for _step in steps[: _host().MAX_WORKER_STEPS]:
                 _intel.record_routing_decision(self.task_id, intent.node_id, _step, intent.text, _target, _stack)
         except Exception:
             pass
@@ -311,7 +319,7 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
         skipped_tools: set[str] = set()
         os_skipped = 0
         deadline = intent_deadline
-        for index, command in enumerate(steps[:_host().MAX_WORKER_STEPS], start=1):
+        for index, command in enumerate(steps[: _host().MAX_WORKER_STEPS], start=1):
             trailing = 0
             for prev_command, _prev_output in reversed(transcripts):
                 if prev_command == command:
@@ -380,7 +388,9 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
                     f"intent #{intent.node_id} yielded on pause (cancel, re-queue)",
                     intent_id=intent.node_id,
                 )
-                _host().RuntimeTracker(self.store).abort(self.task_id, "paused", f"intent #{intent.node_id} step {index}")
+                _host().RuntimeTracker(self.store).abort(
+                    self.task_id, "paused", f"intent #{intent.node_id} step {index}"
+                )
                 outcome["state"] = "stopped"
                 return outcome
             if self.store.killed(self.task_id, intent.node_id):
@@ -495,7 +505,7 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
                     intent_id=intent.node_id,
                 )
                 time.sleep(delay)
-        if not transcripts and os_skipped and os_skipped >= len(steps[:_host().MAX_WORKER_STEPS]):
+        if not transcripts and os_skipped and os_skipped >= len(steps[: _host().MAX_WORKER_STEPS]):
             self.graph.set_state(intent.node_id, "blocked")
             self.activity.emit(
                 self.name,
@@ -636,7 +646,7 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
                 intent_id=intent.node_id,
             )
             return "", "blocked", "prose"
-        listing_reason = _host().listing_forbidden(command)
+        listing_reason = listing_forbidden(command)
         if listing_reason:
             self.activity.emit(
                 self.name,
@@ -1050,6 +1060,8 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
         if hint:
             self.activity.emit(self.name, "disposition", hint, intent_id=intent.node_id)
         try:
+            from modules.loop.llm_pool import LlmPool
+
             pool = LlmPool()
             chain = _host().task_llm_chain(self.store, self.task_id)
             if not pool.members() and not chain:
@@ -1336,7 +1348,9 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
             ]
         )
 
-    def _credit_goal_from_evidence(self, intent: _host().ExplorationNode, command: str, output: str, evidence_id: int) -> None:
+    def _credit_goal_from_evidence(
+        self, intent: _host().ExplorationNode, command: str, output: str, evidence_id: int
+    ) -> None:
         """Mark a pending goal done when the evidence directly satisfies it.
 
         The planner otherwise keeps re-queueing ``collect BloodHound ZIP``
@@ -1376,7 +1390,7 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
     ) -> dict:
         """Write one aggregated fact plus assets/findings atomically with dedupe."""
         wrote = {"facts": 0, "assets": 0, "findings": 0}
-        listing_noise = _host().ListingNoiseDetector()
+        listing_noise = ListingNoiseDetector()
         useful = []
         for cmd, out in transcripts:
             raw = (out or "").strip()
@@ -1453,7 +1467,6 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
             "unauthorized",
             "login:",
             "password:",
-            "uid=0(",
             "shell obtained",
         )
         word_boundary_marks = frozenset({"vulnerable", "rce", "sqli", "lfi", "unauthorized"})
@@ -1461,7 +1474,8 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
         evidence_lines = [
             line
             for line in lowered.splitlines()
-            if any(
+            if re.search(r"\buid=\d+\(", line)
+            or any(
                 re.search(rf"\b{re.escape(mark)}\b", line) if mark in word_boundary_marks else mark in line
                 for mark in finding_marks
             )
@@ -1486,13 +1500,17 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
                 except Exception:
                     pass
                 return wrote
-            finding = _host().FindingService(self.graph.task_id, self.graph, self.activity, self.store).report(
-                name=name,
-                summary=best_out[:400],
-                poc=poc[:1500],
-                vulnclass=vulnclass,
-                intent_id=intent.node_id,
-                asset_ids=self.graph.anchors_for(intent.node_id),
+            finding = (
+                _host()
+                .FindingService(self.graph.task_id, self.graph, self.activity, self.store)
+                .report(
+                    name=name,
+                    summary=best_out[:400],
+                    poc=poc[:1500],
+                    vulnclass=vulnclass,
+                    intent_id=intent.node_id,
+                    asset_ids=self.graph.anchors_for(intent.node_id),
+                )
             )
             self.graph.add_edge(intent.node_id, finding.node_id, "proves")
             for asset_id in self.graph.anchors_for(intent.node_id):

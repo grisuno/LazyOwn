@@ -58,7 +58,9 @@ def test_agentic_planner_queues_intent_from_tool_call(tmp_path, monkeypatch):
         ]
     )
     monkeypatch.setattr(loop, "LlmPool", lambda *a, **k: pool)
-    planner = loop.Planner(task_id, engine.assets, loop.ExplorationGraph(task_id), loop.ActivityLog(task_id), engine.store)
+    planner = loop.Planner(
+        task_id, engine.assets, loop.ExplorationGraph(task_id), loop.ActivityLog(task_id), engine.store
+    )
     created = planner.plan(triggers=[{"kind": "enriched"}])
     assert [node.text for node in created] == ["Test SMB signing on 10.0.0.5"]
     assert any(node.text.startswith("Test SMB signing") for node in planner.graph.list("intent"))
@@ -122,11 +124,13 @@ def test_agentic_planner_tolerates_prose_and_markdown_json(tmp_path, monkeypatch
     task_id = engine.create_task("test SMB on 10.0.0.5")["task_id"]
     pool = _FakePool(
         [
-            "I will inspect the situation first.\n```json\n{\"tool\": \"add_intent\", \"args\": {\"summary\": \"Test SMB signing on 10.0.0.5\", \"priority\": 7}}\n```",
+            'I will inspect the situation first.\n```json\n{"tool": "add_intent", "args": {"summary": "Test SMB signing on 10.0.0.5", "priority": 7}}\n```',
             "**Tool Call: `finish_plan`**\n```json\n{}\n```",
         ]
     )
     monkeypatch.setattr(loop, "LlmPool", lambda *a, **k: pool)
-    planner = loop.Planner(task_id, engine.assets, loop.ExplorationGraph(task_id), loop.ActivityLog(task_id), engine.store)
+    planner = loop.Planner(
+        task_id, engine.assets, loop.ExplorationGraph(task_id), loop.ActivityLog(task_id), engine.store
+    )
     created = planner.plan(triggers=[{"kind": "heartbeat"}])
     assert [node.text for node in created] == ["Test SMB signing on 10.0.0.5"]

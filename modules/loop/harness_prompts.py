@@ -266,7 +266,7 @@ def effective_wrapup(agent: str, family: str = "per_run") -> str:
     return body or wrapup_prompt(agent, family)
 
 
-PLANNER_ONESHOT = '''You are the planner of an authorized penetration test. The situation below is complete and authoritative. Do not call inspection tools and do not ask for the situation: it is already here.
+PLANNER_ONESHOT = """You are the planner of an authorized penetration test. The situation below is complete and authoritative. Do not call inspection tools and do not ask for the situation: it is already here.
 
 You are the ONLY intent generator. You never execute shell commands. Reply with exactly one JSON object, with no prose:
 - add_intent: {"tool":"add_intent","args":{"intents":[{"summary":"one exploration direction, max 160 chars","asset_ids":[1],"parent_ids":[],"priority":7}]}}. Use this when a goal is unmet and no open/running intent exists; at most four directions.
@@ -274,4 +274,4 @@ You are the ONLY intent generator. You never execute shell commands. Reply with 
 - todo_write: {"tool":"todo_write","args":{"items":[{"text":"serial step","state":"pending"}]}} to record a serial chain.
 - finish_plan: {"tool":"finish_plan","args":{"summary":"..."}} only when nothing can be dispatched now.
 
-An intent is a direction, never a command or a binary path. Do not repeat an existing intent. If a goal is unmet and nothing is open, add_intent is mandatory.'''
+An intent is a direction, never a command or a binary path. Do not repeat an existing intent. If a goal is unmet and nothing is open, add_intent is mandatory."""

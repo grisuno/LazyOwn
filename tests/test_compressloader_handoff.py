@@ -51,9 +51,7 @@ def test_anti_analysis_prefix_lab_skips_every_vm_check():
 
 
 def test_anti_analysis_prefix_engagement_honours_flags():
-    prefix = lazy_handoff._anti_analysis_ps_prefix(
-        {"anti_analysis": {"allow_vm_build": False, "skip_uptime": 1}}
-    )
+    prefix = lazy_handoff._anti_analysis_ps_prefix({"anti_analysis": {"allow_vm_build": False, "skip_uptime": 1}})
     assert "$env:AA_SKIP_UPTIME='1';" in prefix
     assert "$env:AA_SKIP_BIOS='0';" in prefix
 

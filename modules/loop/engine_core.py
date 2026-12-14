@@ -12,7 +12,6 @@ working.
 
 from __future__ import annotations
 
-
 import json
 import threading
 import time
@@ -20,15 +19,16 @@ from collections.abc import Callable
 from typing import Any
 
 from modules.loop.engine_goals import EngineGoalsMixin
-from modules.loop.vocabulary import (
-    ENGINE_DEFAULT_MAX_ROUNDS,
-    ENGINE_DEFAULT_WORKERS,
-    ENGINE_DEFAULT_WORKER_ROUND_TIMEOUT_SEC,
-)
 from modules.loop.engine_proxy import EngineProxyMixin
 from modules.loop.engine_reporting import EngineReportingMixin
 from modules.loop.engine_tasks import EngineTaskMixin
 from modules.loop.engine_verdict import EngineVerdictMixin
+from modules.loop.tokens import register_llm_sink
+from modules.loop.vocabulary import (
+    ENGINE_DEFAULT_MAX_ROUNDS,
+    ENGINE_DEFAULT_WORKER_ROUND_TIMEOUT_SEC,
+    ENGINE_DEFAULT_WORKERS,
+)
 from modules.loop.worker_core import Worker
 
 
@@ -142,7 +142,9 @@ class LazyLoopEngine(
             self.profile_name = name or "default"
         resolved = dict(profile.get("limits") or {})
         self.limits = resolved
-        self.debounce_sec = float(resolved.get("step_delay_sec", _host().DEFAULT_DEBOUNCE_SEC) or _host().DEFAULT_DEBOUNCE_SEC)
+        self.debounce_sec = float(
+            resolved.get("step_delay_sec", _host().DEFAULT_DEBOUNCE_SEC) or _host().DEFAULT_DEBOUNCE_SEC
+        )
         try:
             from modules import orchestrator_config as _oc_pacing
 
@@ -154,7 +156,9 @@ class LazyLoopEngine(
             self.round_sleep_sec = max(0.0, float(pacing_cfg.get("round_sleep_sec", 0.0) or 0.0))
         except (TypeError, ValueError):
             self.round_sleep_sec = 0.0
-        self.heartbeat_sec = float(resolved.get("heartbeat_sec", _host().PLAN_HEARTBEAT_SEC) or _host().PLAN_HEARTBEAT_SEC)
+        self.heartbeat_sec = float(
+            resolved.get("heartbeat_sec", _host().PLAN_HEARTBEAT_SEC) or _host().PLAN_HEARTBEAT_SEC
+        )
         try:
             from core.config import load_payload as _load_payload_hb
 
@@ -163,7 +167,9 @@ class LazyLoopEngine(
                 self.heartbeat_sec = max(0.05, float(payload_hb))
         except (TypeError, ValueError, OSError):
             pass
-        self.wake_debounce_sec = float(resolved.get("wake_debounce_sec", _host().WAKE_DEBOUNCE_SEC) or _host().WAKE_DEBOUNCE_SEC)
+        self.wake_debounce_sec = float(
+            resolved.get("wake_debounce_sec", _host().WAKE_DEBOUNCE_SEC) or _host().WAKE_DEBOUNCE_SEC
+        )
         self.intel_sync_interval = float(
             resolved.get("intel_sync_sec", _host().INTEL_SYNC_INTERVAL_SEC) or _host().INTEL_SYNC_INTERVAL_SEC
         )
@@ -669,9 +675,9 @@ class LazyLoopEngine(
             activity.emit("planner", "constraints", block[:500])
         enriched = self._run_stage(
             "enrich",
-            lambda: self._auto_enrich(task_id, graph, activity, limit=self.enrich_limit)
-            if stage_enabled("enrich")
-            else 0,
+            lambda: (
+                self._auto_enrich(task_id, graph, activity, limit=self.enrich_limit) if stage_enabled("enrich") else 0
+            ),
             0,
         )
         trigger_store = _host().TriggerStore(task_id)
@@ -883,7 +889,9 @@ class LazyLoopEngine(
         )
         try:
             applied_reports = (
-                _host().FindingService(task_id, graph, activity, self.store).apply_drafts() if stage_enabled("reporter") else 0
+                _host().FindingService(task_id, graph, activity, self.store).apply_drafts()
+                if stage_enabled("reporter")
+                else 0
             )
         except Exception:
             applied_reports = 0
@@ -1055,7 +1063,9 @@ class LazyLoopEngine(
             self.runtime.note_trigger(task_id, max(int(t.get("id", watermark)) for t in out))
         return out
 
-    def _auto_enrich(self, task_id: str, graph: _host().ExplorationGraph, activity: _host().ActivityLog, limit: int = 2) -> int:
+    def _auto_enrich(
+        self, task_id: str, graph: _host().ExplorationGraph, activity: _host().ActivityLog, limit: int = 2
+    ) -> int:
         """Enrich untested scoped assets and record facts for the planner."""
         record = self.store.get(task_id) or {}
         scope = record.get("scope", []) or []
@@ -1355,7 +1365,9 @@ class LazyLoopEngine(
             chain = _host().task_llm_chain(self.store, task_id)
             if not pool.members() and not chain:
                 return ""
-            context = _host().build_prompt_context(task_id, graph, self.assets, self.store, budget=pool.context_budget(), top=8)
+            context = _host().build_prompt_context(
+                task_id, graph, self.assets, self.store, budget=pool.context_budget(), top=8
+            )
             try:
                 from modules.loop.deadline import final_directive
 
@@ -1363,7 +1375,8 @@ class LazyLoopEngine(
             except Exception:
                 directive = ""
             prompt = (
-                _host().settlement_prompt("planner", _host().task_settlement_reason(reason)) + f"\n{directive}{context[:2000]}\n"
+                _host().settlement_prompt("planner", _host().task_settlement_reason(reason))
+                + f"\n{directive}{context[:2000]}\n"
                 "Reply with at most 6 short bullet lines: facts observed, "
                 "coverage, open leads, recommended next steps."
             )
@@ -1421,7 +1434,7 @@ class LazyLoopEngine(
         if "max_rounds" not in persisted:
             self.budget.set_limits(task_id, max_rounds=max_rounds)
         try:
-            _host().register_llm_sink(task_id)
+            register_llm_sink(task_id)
         except Exception:
             pass
         try:
@@ -1439,7 +1452,9 @@ class LazyLoopEngine(
         rounds = []
         last_results = []
         wake = _host()._wake_event(task_id)
-        heartbeat = max(0.05, float(getattr(self, "heartbeat_sec", _host().PLAN_HEARTBEAT_SEC) or _host().PLAN_HEARTBEAT_SEC))
+        heartbeat = max(
+            0.05, float(getattr(self, "heartbeat_sec", _host().PLAN_HEARTBEAT_SEC) or _host().PLAN_HEARTBEAT_SEC)
+        )
         activity = _host().ActivityLog(task_id)
         wake.clear()
         try:
@@ -1547,9 +1562,9 @@ class LazyLoopEngine(
 
         if record.get("status") in ("exhausted", "timeout", "handoff") and _stage_enabled("wrapup"):
             try:
-                _host().Planner(task_id, self.assets, _host().ExplorationGraph(task_id), _host().ActivityLog(task_id), self.store).finalize(
-                    str(record.get("status", ""))
-                )
+                _host().Planner(
+                    task_id, self.assets, _host().ExplorationGraph(task_id), _host().ActivityLog(task_id), self.store
+                ).finalize(str(record.get("status", "")))
             except Exception:
                 pass
             self._wrapup_summary(task_id, str(record.get("status", "")))
@@ -1586,7 +1601,9 @@ class LazyLoopEngine(
             if _stage_enabled("archive"):
                 try:
                     package = self.export_evidence(task_id)
-                    _host().ActivityLog(task_id).emit("archive", "evidence", f"evidence package: {package.get('path', '')}")
+                    _host().ActivityLog(task_id).emit(
+                        "archive", "evidence", f"evidence package: {package.get('path', '')}"
+                    )
                 except Exception:
                     pass
             try:

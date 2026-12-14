@@ -25,7 +25,9 @@ def app():
         "memory-only": {"client": "linux", "ips": "-"},
     }
     app.config["LAZYOWN_BSB_BEACON_CLIENTS"] = set()
-    app.config["LAZYOWN_BEACON_READ_RECORDS"] = lambda cid: [{"cmd": "whoami", "out": "nt authority"}] if cid == "abc" else []
+    app.config["LAZYOWN_BEACON_READ_RECORDS"] = lambda cid: (
+        [{"cmd": "whoami", "out": "nt authority"}] if cid == "abc" else []
+    )
     beacons.beacons_bp._got_registered_once = False
     app.register_blueprint(beacons.beacons_bp)
     return app

@@ -82,8 +82,7 @@ class ReferenceCorpusImportMixin:
             return
         result = transcript_import.import_transcript(Path(transcript), Path(verb_map), root / "derived" / "chains")
         print_succ(
-            f"steps={result['steps']} written={result['written']} chains={result['chains']} "
-            f"skipped={result['skipped']}"
+            f"steps={result['steps']} written={result['written']} chains={result['chains']} skipped={result['skipped']}"
         )
 
     def _distill(self, args: list[str]) -> None:
@@ -172,7 +171,9 @@ class ReferenceCorpusImportMixin:
             print_warn("reference corpus root is not configured")
             return
         report = local_llm_batch.run_label_job(job, root, limit=limit)
-        print_succ(f"job={job} processed={report['processed']} accepted={report['accepted']} fallback={report['fallback']}")
+        print_succ(
+            f"job={job} processed={report['processed']} accepted={report['accepted']} fallback={report['fallback']}"
+        )
 
     def _pipeline(self, args: list[str]) -> None:
         from modules import local_llm_batch, reference_corpus

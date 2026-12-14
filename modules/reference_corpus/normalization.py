@@ -31,9 +31,7 @@ _MIN_SECRET_LEN = 4
 _PORT_SPEC_RE = re.compile(r"\A\d+(?:[,-]\d+)*\Z")
 _PORT_VALUE_VERBS = frozenset({"nmap", "masscan", "naabu", "rustscan", "nc", "netcat", "ncat", "smbclient"})
 _CRED_FLAGS = frozenset({"-p", "--password", "-pass", "--pass", "--passwd", "-password", "--pwd"})
-_CRED_ASSIGN_RE = re.compile(
-    r"(?i)\b(password|passwd|pwd|secret|token|api[_-]?key)\s*[:=]\s*([^\s,;\"']+)"
-)
+_CRED_ASSIGN_RE = re.compile(r"(?i)\b(password|passwd|pwd|secret|token|api[_-]?key)\s*[:=]\s*([^\s,;\"']+)")
 
 _SECRET_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (
@@ -265,9 +263,7 @@ def scrub_tree(root: Path) -> int:
         return 0
     suffixes = TEXT_SUFFIXES | {".md", ".yaml", ".yml"}
     files = [
-        path
-        for path in base.rglob("*")
-        if path.is_file() and not path.is_symlink() and path.suffix.lower() in suffixes
+        path for path in base.rglob("*") if path.is_file() and not path.is_symlink() and path.suffix.lower() in suffixes
     ]
     secrets: set[str] = set()
     for path in files:

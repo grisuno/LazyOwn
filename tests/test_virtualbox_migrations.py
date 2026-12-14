@@ -77,8 +77,8 @@ def test_render_inventory_contains_only_compat_hosts():
 def test_render_ludus_config_has_two_machines():
     text = virtualbox_migrations.render_ludus_config([])
     assert text.count("vm_name:") == 2
-    assert 'ip_last_octet: 10' in text
-    assert 'ip_last_octet: 50' in text
+    assert "ip_last_octet: 10" in text
+    assert "ip_last_octet: 50" in text
 
 
 def test_render_autounattend_targets_member_server():

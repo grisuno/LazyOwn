@@ -103,12 +103,7 @@ def _is_parenthesized(expression: str, node: ast.AST) -> bool:
     after = end
     while after < len(expression) and expression[after].isspace():
         after += 1
-    return (
-        before >= 0
-        and after < len(expression)
-        and expression[before] == "("
-        and expression[after] == ")"
-    )
+    return before >= 0 and after < len(expression) and expression[before] == "(" and expression[after] == ")"
 
 
 def when_precedence_hazards(expression: str) -> list[str]:
@@ -238,13 +233,7 @@ def _artifact_covers(needed: str, produced: str) -> bool:
 
 def _has_output_contract(step: ChainStep) -> bool:
     """Return True when a step declares any artefact or capture output."""
-    return bool(
-        step.artifacts
-        or step.capture
-        or step.capture_regex
-        or step.capture_json
-        or step.resolve_newest_as
-    )
+    return bool(step.artifacts or step.capture or step.capture_regex or step.capture_json or step.resolve_newest_as)
 
 
 def _exists_without_tokens(entry: str) -> bool:
@@ -269,16 +258,14 @@ def artifact_issues(chain: Chain) -> list[tuple[str, str, str]]:
             if step.continue_on_error:
                 continue
             earlier = chain.steps[:index]
-            exact = any(
-                _artifact_covers(entry, produced)
-                for prior in earlier
-                for produced in prior.artifacts
-            )
+            exact = any(_artifact_covers(entry, produced) for prior in earlier for produced in prior.artifacts)
             if exact:
                 continue
             if any(_has_output_contract(prior) for prior in earlier):
                 continue
-            findings.append((step.identifier, str(entry), "no producing predecessor declares or captures this artefact"))
+            findings.append(
+                (step.identifier, str(entry), "no producing predecessor declares or captures this artefact")
+            )
     return findings
 
 

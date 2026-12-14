@@ -8,12 +8,42 @@ import pytest
 
 from modules.campaign_export import render, render_json, render_markdown
 
-
 ROWS = [
-    {"ts": 10.0, "host": "10.0.0.5", "task_id": "t0001", "kind": "shell", "guard": "allow", "title": "root shell", "command": "id", "success": True},
-    {"ts": 20.0, "host": "10.0.0.6", "task_id": "t0002", "kind": "guard", "guard": "deny", "title": "blocked | piped", "command": ""},
-    {"ts": 30.0, "host": "10.0.0.5", "task_id": "t0001", "kind": "deviation", "title": "deviation loop:t0001", "text": "planned=nmap -sV actual=nmap -sT"},
-    {"ts": 40.0, "host": "10.0.0.5", "task_id": "t0001", "kind": "decision", "title": "bloodhound 10.0.0.5", "text": "credentialed target"},
+    {
+        "ts": 10.0,
+        "host": "10.0.0.5",
+        "task_id": "t0001",
+        "kind": "shell",
+        "guard": "allow",
+        "title": "root shell",
+        "command": "id",
+        "success": True,
+    },
+    {
+        "ts": 20.0,
+        "host": "10.0.0.6",
+        "task_id": "t0002",
+        "kind": "guard",
+        "guard": "deny",
+        "title": "blocked | piped",
+        "command": "",
+    },
+    {
+        "ts": 30.0,
+        "host": "10.0.0.5",
+        "task_id": "t0001",
+        "kind": "deviation",
+        "title": "deviation loop:t0001",
+        "text": "planned=nmap -sV actual=nmap -sT",
+    },
+    {
+        "ts": 40.0,
+        "host": "10.0.0.5",
+        "task_id": "t0001",
+        "kind": "decision",
+        "title": "bloodhound 10.0.0.5",
+        "text": "credentialed target",
+    },
 ]
 
 

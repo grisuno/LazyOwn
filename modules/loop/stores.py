@@ -22,10 +22,10 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from modules.loop.channel_secrets import _decrypt_channel_secret, _encrypt_channel_secret
+from modules.loop.vocabulary import CONSTRAINT_SCOPES, CONSTRAINT_TYPES, SEV_RANK, TASK_STATUSES
 
 _LOG = logging.getLogger("modules.lazy_loop")
 INTERCEPT_TIMEOUT_SEC = 30.0
-from modules.loop.vocabulary import CONSTRAINT_SCOPES, CONSTRAINT_TYPES, SEV_RANK, TASK_STATUSES
 
 
 def _now() -> float:

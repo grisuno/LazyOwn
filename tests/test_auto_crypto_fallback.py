@@ -50,7 +50,7 @@ class TestMachineSecret:
         assert machine_secret(tmp_sessions) == first
 
     def test_unsafe_mode_on_owned_secret_is_tightened(self, tmp_sessions):
-        from core.crypto import STATE_SECRET_FILE, machine_secret, _RESTRICTED_FILE_MODE
+        from core.crypto import _RESTRICTED_FILE_MODE, STATE_SECRET_FILE, machine_secret
 
         value = machine_secret(tmp_sessions)
         assert value is not None

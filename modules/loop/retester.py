@@ -11,7 +11,13 @@ historical seams keep working.
 """
 
 from __future__ import annotations
+
+import re
 import shlex
+
+from modules.loop.evidence import citation_enabled, extract_quote
+from modules.loop.finding_class import class_for_finding, evidence_supports_class
+
 
 def _host():
     """Return the host module for call-time lookups of shared state."""
@@ -19,9 +25,6 @@ def _host():
 
     return lazy_loop
 
-import re
-import time
-from typing import Any
 
 RETEST_MAX_ATTEMPTS = 2
 _SHELL_UID_RE = re.compile(r"uid=\d+")
@@ -58,7 +61,9 @@ def citation_service_bound(*args, **kwargs):
 class Retester:
     """Re-execute finding evidence under an optional authorization gate."""
 
-    def __init__(self, graph: _host().ExplorationGraph, activity: _host().ActivityLog, traffic: _host().TrafficLog, gate=None) -> None:
+    def __init__(
+        self, graph: _host().ExplorationGraph, activity: _host().ActivityLog, traffic: _host().TrafficLog, gate=None
+    ) -> None:
         """Bind retester to task collaborators.
 
         Args:
@@ -99,7 +104,7 @@ class Retester:
         verdict = "inconclusive"
         evidence = ""
         poc = str(finding.meta.get("poc", "") or finding.text or "")[:300]
-        finding_class = _host().class_for_finding(finding.meta, finding.text)
+        finding_class = class_for_finding(finding.meta, finding.text)
         blocked_marks = (
             "401",
             "403 forbidden",
@@ -124,7 +129,7 @@ class Retester:
             evidence = "[skipped] scan commands are not replayed during retest"
         elif (session := self._session_verdict(finding, command)) is not None:
             verdict, evidence, attempts = session
-        elif _host().citation_enabled() and (citation := self._citation_verdict(finding)) is not None:
+        elif citation_enabled() and (citation := self._citation_verdict(finding)) is not None:
             verdict, evidence, attempts = citation
         else:
             structured = self._structured_verdict(finding)
@@ -154,7 +159,7 @@ class Retester:
                         evidence += f"\n[blocked: {note or 'environment or evidence too thin to decide'}]"[:300]
                         break
                     if any(mark in lowered for mark in ("200", "vulnerable", "cve", "exploit", "open tcp")):
-                        if finding_class and not _host().evidence_supports_class(finding_class, evidence):
+                        if finding_class and not evidence_supports_class(finding_class, evidence):
                             verdict = "inconclusive"
                             evidence = (
                                 f"[typed] replay output matched generic success keywords but carried no "
@@ -318,7 +323,7 @@ class Retester:
             ``(verdict, evidence, attempts)`` or None.
         """
         try:
-            quote = str(finding.meta.get("quote", "") or "") or _host().extract_quote(
+            quote = str(finding.meta.get("quote", "") or "") or extract_quote(
                 f"{finding.text} {finding.meta.get('poc', '')}"
             )
             if not quote:
@@ -331,9 +336,9 @@ class Retester:
                 f"[citation] verbatim proof found in captured output "
                 f"(command: {verification.get('command', '')[:160]}, age {verification.get('age')}s)"
             )
-            finding_class = _host().class_for_finding(finding.meta, finding.text)
+            finding_class = class_for_finding(finding.meta, finding.text)
             cited_output = str(verification.get("output", "") or "")
-            if finding_class and not _host().evidence_supports_class(finding_class, cited_output):
+            if finding_class and not evidence_supports_class(finding_class, cited_output):
                 self.activity.emit(
                     "retester",
                     "citation",

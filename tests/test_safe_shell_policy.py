@@ -81,6 +81,28 @@ class TestRunCommandWiring:
         lazyown.LazyOwnShell.run_command(fake, "echo hi | tr a-z A-Z")
         assert "HI" in fake.output
 
+    def test_argv_sequence_runs_as_list_form(self):
+        import lazyown
+
+        class Fake:
+            def __init__(self):
+                self.output = ""
+
+        fake = Fake()
+        lazyown.LazyOwnShell.run_command(fake, ["python3", "-c", "print('argv ok')"])
+        assert "argv ok" in fake.output
+
+    def test_argv_sequence_keeps_argument_boundaries(self):
+        import lazyown
+
+        class Fake:
+            def __init__(self):
+                self.output = ""
+
+        fake = Fake()
+        lazyown.LazyOwnShell.run_command(fake, ["python3", "-c", "import sys; print(sys.argv[1])", "two words"])
+        assert "two words" in fake.output
+
     def test_stderr_streams_without_deadlock(self):
         import lazyown
 

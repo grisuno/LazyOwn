@@ -563,13 +563,13 @@ def render_bootstrap() -> str:
     return (
         "@echo off\r\n"
         "set SRC=\r\n"
-        "for %%D in (D E F G H I J) do if exist \"%%D:\\provision-ws1.ps1\" set \"SRC=%%D:\\provision-ws1.ps1\"\r\n"
-        "if \"%SRC%\"==\"\" exit /b 1\r\n"
-        "mkdir \"C:\\Windows\\Setup\\Scripts\" 2>nul\r\n"
-        "copy /y \"%SRC%\" \"C:\\Windows\\Setup\\Scripts\\provision-ws1.ps1\" >nul\r\n"
-        "schtasks /create /sc minute /mo 5 /tn LZWS1 /tr \"powershell -NoProfile -ExecutionPolicy Bypass "
-        "-File C:\\Windows\\Setup\\Scripts\\provision-ws1.ps1\" /ru SYSTEM /rl HIGHEST /f >nul 2>&1\r\n"
-        "powershell -NoProfile -ExecutionPolicy Bypass -File \"C:\\Windows\\Setup\\Scripts\\provision-ws1.ps1\"\r\n"
+        'for %%D in (D E F G H I J) do if exist "%%D:\\provision-ws1.ps1" set "SRC=%%D:\\provision-ws1.ps1"\r\n'
+        'if "%SRC%"=="" exit /b 1\r\n'
+        'mkdir "C:\\Windows\\Setup\\Scripts" 2>nul\r\n'
+        'copy /y "%SRC%" "C:\\Windows\\Setup\\Scripts\\provision-ws1.ps1" >nul\r\n'
+        'schtasks /create /sc minute /mo 5 /tn LZWS1 /tr "powershell -NoProfile -ExecutionPolicy Bypass '
+        '-File C:\\Windows\\Setup\\Scripts\\provision-ws1.ps1" /ru SYSTEM /rl HIGHEST /f >nul 2>&1\r\n'
+        'powershell -NoProfile -ExecutionPolicy Bypass -File "C:\\Windows\\Setup\\Scripts\\provision-ws1.ps1"\r\n'
     )
 
 
@@ -862,7 +862,9 @@ def _apply_ws1_vm(ctx: CompatContext) -> str:
     if config.returncode != 0:
         raise RuntimeError((config.stderr or config.stdout or "").strip()[-300:])
     for controller in ("SATA", "IDE"):
-        ctx.run([binary, "storagectl", WS1_VM_NAME, "--name", controller, "--add", controller.lower(), "--portcount", "2"])
+        ctx.run(
+            [binary, "storagectl", WS1_VM_NAME, "--name", controller, "--add", controller.lower(), "--portcount", "2"]
+        )
     ctx.run(
         [
             binary,
@@ -982,7 +984,9 @@ def _apply_ws1_eject(ctx: CompatContext) -> str:
         )
         if result.returncode != 0:
             raise RuntimeError((result.stderr or result.stdout or "").strip()[-300:])
-    order = ctx.run([binary, "modifyvm", WS1_VM_NAME, "--boot1", "disk", "--boot2", "none", "--boot3", "none", "--boot4", "none"])
+    order = ctx.run(
+        [binary, "modifyvm", WS1_VM_NAME, "--boot1", "disk", "--boot2", "none", "--boot3", "none", "--boot4", "none"]
+    )
     if order.returncode != 0:
         raise RuntimeError((order.stderr or order.stdout or "").strip()[-300:])
     return "ejected the WS1 install media and locked the disk boot order"

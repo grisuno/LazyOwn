@@ -43,7 +43,7 @@ def host_key_variants(host: str) -> tuple[str, ...]:
     text = str(host or "").strip()
     if not text:
         return ()
-    bare = text[len(HOST_NODE_PREFIX):] if text.startswith(HOST_NODE_PREFIX) else text
+    bare = text[len(HOST_NODE_PREFIX) :] if text.startswith(HOST_NODE_PREFIX) else text
     variants = (text, bare, f"{HOST_NODE_PREFIX}{bare}")
     return tuple(dict.fromkeys(variant for variant in variants if variant))
 
@@ -231,7 +231,7 @@ def crown_jewels_context(limit: int = DEFAULT_CROWN_LIMIT, priors: Mapping[str, 
             continue
         bare = str(host)
         if bare.startswith(HOST_NODE_PREFIX):
-            bare = bare[len(HOST_NODE_PREFIX):]
+            bare = bare[len(HOST_NODE_PREFIX) :]
         collapsed[bare] = max(collapsed.get(bare, 0.0), value)
     if not collapsed:
         return ""

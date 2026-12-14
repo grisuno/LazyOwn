@@ -12,10 +12,17 @@ test seams keep working.
 
 from __future__ import annotations
 
-
 import json
 import re
 import time
+
+from modules.loop.vocabulary import (
+    DEFAULT_PRIORITY,
+    EXPLORATION_ACTIVE_STATES,
+    EXPLORATION_TERMINAL_STATES,
+    INTENT_OPEN_STATES,
+    MAX_PRIORITY,
+)
 
 
 def _host():
@@ -29,7 +36,12 @@ class Planner:
     """Sole intent generator, woken on every graph change like the planner planner."""
 
     def __init__(
-        self, task_id: str, assets: _host().AssetGraph, graph: _host().ExplorationGraph, activity: _host().ActivityLog, store: _host().TaskStore
+        self,
+        task_id: str,
+        assets: _host().AssetGraph,
+        graph: _host().ExplorationGraph,
+        activity: _host().ActivityLog,
+        store: _host().TaskStore,
     ) -> None:
         """Bind planner to task collaborators."""
         self.task_id = task_id
@@ -92,7 +104,6 @@ class Planner:
 
     def _planner_model(self):
         """Return ``(pool, members)`` ordered for the planner."""
-        from modules.lazy_loop import LlmPool
 
         pool = _host().LlmPool()
         chain = _host().task_llm_chain(self.store, self.task_id)
@@ -436,7 +447,7 @@ class Planner:
             norm = re.sub(r"[^a-z0-9]+", " ", (text or "").lower())
             return re.sub(r"\s+", " ", norm).strip()
 
-        pending = [n for n in self.graph.list("intent") if n.state in _host().INTENT_OPEN_STATES]
+        pending = [n for n in self.graph.list("intent") if n.state in INTENT_OPEN_STATES]
         seen: dict[str, _host().ExplorationNode] = {}
         for node in sorted(pending, key=lambda n: n.node_id):
             sig = _signature(node.text)
@@ -452,10 +463,10 @@ class Planner:
                 continue
             if sig:
                 seen[sig] = node
-        pending = [n for n in self.graph.list("intent") if n.state in _host().INTENT_OPEN_STATES]
+        pending = [n for n in self.graph.list("intent") if n.state in INTENT_OPEN_STATES]
         terminal_asset_sets = []
         for node in self.graph.list("intent"):
-            if node.state in _host().EXPLORATION_TERMINAL_STATES:
+            if node.state in EXPLORATION_TERMINAL_STATES:
                 terminal_asset_sets.append(
                     (node.node_id, set(self.graph.anchors_for(node.node_id)), _signature(node.text))
                 )
@@ -491,7 +502,7 @@ class Planner:
                     summary["covered"] += 1
                     break
         pending = sorted(
-            [n for n in self.graph.list("intent") if n.state in _host().INTENT_OPEN_STATES],
+            [n for n in self.graph.list("intent") if n.state in INTENT_OPEN_STATES],
             key=lambda n: (n.priority, -n.node_id),
         )
         overflow = pending[: max(0, len(pending) - _host().REFINE_MAX_PENDING)]
@@ -881,7 +892,7 @@ class Planner:
             asset = _insert_asset(ip)
             if asset is None:
                 continue
-            out.append((f"{marker}lazynmap {ip}", [asset.asset_id], [], _host().MAX_PRIORITY + 1))
+            out.append((f"{marker}lazynmap {ip}", [asset.asset_id], [], MAX_PRIORITY + 1))
             self.activity.emit("planner", "lateral-scan", f"side host {ip} has no world-model services; scanning")
             taken.add(f"lazynmap {ip}")
         for proposal in proposals:
@@ -893,7 +904,7 @@ class Planner:
             if asset is None:
                 self.activity.emit("planner", "lateral-skip", f"{proposal.host}: asset rejected")
                 continue
-            out.append((f"{marker}{proposal.command}", [asset.asset_id], [], _host().MAX_PRIORITY + 1))
+            out.append((f"{marker}{proposal.command}", [asset.asset_id], [], MAX_PRIORITY + 1))
             self.activity.emit(
                 "planner",
                 "lateral",
@@ -1058,7 +1069,7 @@ class Planner:
                         summary,
                         asset_ids,
                         parents,
-                        priority if priority > _host().MAX_PRIORITY else min(10, priority + bonus),
+                        priority if priority > MAX_PRIORITY else min(10, priority + bonus),
                     )
                 )
             out = boosted
@@ -1068,7 +1079,7 @@ class Planner:
 
             asset_ids_by_value = {asset.value: asset.asset_id for asset in self.assets.list()}
             change_seen: set[str] = set()
-            for row in _recent_changes(_host().SESSIONS_DIR, days=7)[:_host().MAX_CHANGE_INTENTS]:
+            for row in _recent_changes(_host().SESSIONS_DIR, days=7)[: _host().MAX_CHANGE_INTENTS]:
                 value = str(row.get("ip", ""))
                 if not value or value in change_seen:
                     continue
@@ -1092,7 +1103,7 @@ class Planner:
                 for host, record in (_load_ghosts(_host().SESSIONS_DIR).get("hosts", {}) or {}).items()
                 if record.get("state") == "ghost"
             ]
-            for host, record in ghost_rows[:_host().MAX_GHOST_INTENTS]:
+            for host, record in ghost_rows[: _host().MAX_GHOST_INTENTS]:
                 if host in ghost_seen:
                     continue
                 ghost_seen.add(host)
@@ -1113,7 +1124,7 @@ class Planner:
             )
         heat: dict[int, int] = {}
         for node in self.graph.list("intent"):
-            if node.state in _host().EXPLORATION_ACTIVE_STATES:
+            if node.state in EXPLORATION_ACTIVE_STATES:
                 for asset_id in self.graph.anchors_for(node.node_id):
                     heat[asset_id] = heat.get(asset_id, 0) + 2
         for node in self.graph.list("finding"):
@@ -1130,7 +1141,7 @@ class Planner:
                         summary,
                         asset_ids,
                         parents,
-                        priority if priority > _host().MAX_PRIORITY else min(10, priority + bonus),
+                        priority if priority > MAX_PRIORITY else min(10, priority + bonus),
                     )
                 )
             ranked.sort(key=lambda row: (-max([heat.get(int(a), 0) for a in row[1]] or [0]), -row[3]))
@@ -1138,7 +1149,7 @@ class Planner:
             self.activity.emit("planner", "force", f"force-ranked {len(out)} candidates by graph heat")
         if not out and not self.graph.list("intent"):
             target = _host().resolve_target(self.task_id, self.store, self.graph)
-            out.append((f"baseline recon: enumerate {target or 'target surface'}", [], [], _host().DEFAULT_PRIORITY))
+            out.append((f"baseline recon: enumerate {target or 'target surface'}", [], [], DEFAULT_PRIORITY))
         try:
             from modules.auto_registry import propose_intents as _auto_intents
             from modules.finding_lifecycle import suppressed_values as _suppressed
@@ -1275,7 +1286,9 @@ class Planner:
             budget.charge(probability)
             if budget.over():
                 penalties[summary] = (
-                    _host().DETECTION_DEMOTE_HIGH if probability >= _host().DETECTION_HIGH_PRIOR else _host().DETECTION_DEMOTE
+                    _host().DETECTION_DEMOTE_HIGH
+                    if probability >= _host().DETECTION_HIGH_PRIOR
+                    else _host().DETECTION_DEMOTE
                 )
         return penalties
 
@@ -1331,7 +1344,7 @@ class Planner:
                     summary,
                     asset_ids,
                     parents,
-                    priority if priority > _host().MAX_PRIORITY else max(1, min(_host().MAX_PRIORITY, priority + delta)),
+                    priority if priority > MAX_PRIORITY else max(1, min(MAX_PRIORITY, priority + delta)),
                 )
             )
         if boosted or demoted:
@@ -1474,5 +1487,5 @@ class Planner:
         target = _host().resolve_target(self.task_id, self.store, self.graph) or "target"
         summary = f"baseline recon: enumerate {target}"
         if summary not in existing:
-            return summary, [], [], _host().DEFAULT_PRIORITY
+            return summary, [], [], DEFAULT_PRIORITY
         return None

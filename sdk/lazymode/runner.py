@@ -29,8 +29,8 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
-from core.scope_guard import ScopeGuard
 from core.dependencies import optional_attr
+from core.scope_guard import ScopeGuard
 from sdk.errors import ScopeBlocked
 from sdk.lazymode._bootstrap import ENVELOPE_SENTINEL
 

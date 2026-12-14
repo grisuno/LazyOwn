@@ -68,7 +68,9 @@ def hot_set(
     return hot
 
 
-def structural_cold(nodes: Iterable[object], hot: set[int], foldable: Callable[[object], bool] = is_foldable) -> set[int]:
+def structural_cold(
+    nodes: Iterable[object], hot: set[int], foldable: Callable[[object], bool] = is_foldable
+) -> set[int]:
     """Return foldable non-hot nodes before debounce."""
     return {
         int(getattr(node, "node_id", 0))
@@ -186,8 +188,7 @@ def group(
                 parent
                 for member in ids
                 for parent in parents.get(member, [])
-                if parent not in member_set
-                and (nodes.get(parent) is None or not is_digest(nodes.get(parent)))
+                if parent not in member_set and (nodes.get(parent) is None or not is_digest(nodes.get(parent)))
             }
         )
         blocks.append({"members": ids, "anchors": anchors})

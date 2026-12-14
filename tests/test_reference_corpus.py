@@ -224,8 +224,7 @@ def test_lessons_from_traffic(tmp_path):
     task_dir.mkdir()
     (task_dir / "exp_t0009.json").write_text("{}", encoding="utf-8")
     (task_dir / "traffic_t0009.jsonl").write_text(
-        json.dumps({"command": "secretsdump 10.0.0.5", "output": "access denied for user", "digest": "abc"})
-        + "\n",
+        json.dumps({"command": "secretsdump 10.0.0.5", "output": "access denied for user", "digest": "abc"}) + "\n",
         encoding="utf-8",
     )
     lessons = rc.lessons_from_traffic("t0009", sessions_dir=tmp_path)

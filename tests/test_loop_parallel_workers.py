@@ -54,7 +54,14 @@ def _tracking_runner(delay=0.05):
         time.sleep(delay)
         with lock:
             state["active"] -= 1
-        return {"intent_id": node.node_id, "worker": worker.name, "facts": 0, "assets": 0, "findings": 0, "state": "done"}
+        return {
+            "intent_id": node.node_id,
+            "worker": worker.name,
+            "facts": 0,
+            "assets": 0,
+            "findings": 0,
+            "state": "done",
+        }
 
     return state, _run
 

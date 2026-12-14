@@ -33,7 +33,9 @@ def _runner(responses):
         calls["n"] += 1
         return replies.pop(0)
 
-    return LocalBatchRunner(complete_fn=complete, gate=FakeGate(), ledger=FakeLedger(), model_spec="llamacpp:local-model")
+    return LocalBatchRunner(
+        complete_fn=complete, gate=FakeGate(), ledger=FakeLedger(), model_spec="llamacpp:local-model"
+    )
 
 
 def _job(**overrides):

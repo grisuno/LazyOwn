@@ -38,9 +38,7 @@ def test_read_zeek_conn(tmp_path):
         encoding="utf-8",
     )
     rows = reference_graph.read_flows(path)
-    assert rows == [
-        {"ts": "1.0", "src": "10.0.0.5", "dst": "10.0.0.10", "port": "445", "proto": "tcp", "bytes": 150.0}
-    ]
+    assert rows == [{"ts": "1.0", "src": "10.0.0.5", "dst": "10.0.0.10", "port": "445", "proto": "tcp", "bytes": 150.0}]
 
 
 def test_salt_pseudonymises_hosts(tmp_path):

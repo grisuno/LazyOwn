@@ -94,9 +94,7 @@ def narrow_specs(specs: list[dict]) -> list[dict]:
     return [spec for spec in (specs or []) if str(spec.get("name", "")) not in PLANNING_TOOLS]
 
 
-def settlement_specs(
-    specs: list[dict], agent: str = "worker", family: str = wrapup.PER_RUN
-) -> list[dict]:
+def settlement_specs(specs: list[dict], agent: str = "worker", family: str = wrapup.PER_RUN) -> list[dict]:
     """Remove settlement-disabled tools from tool specs.
 
     Args:

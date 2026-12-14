@@ -128,9 +128,7 @@ def _serve_via_http(shell, binary_name: str, sessions_path: str, lport: int) -> 
         from modules.listener_manager import find_staging_port
 
         requested = find_staging_port(requested + 1, avoid={c2_port})
-        print_warn(
-            f"Payload staging port {lport} is the C2 web UI port; serving on {requested} instead."
-        )
+        print_warn(f"Payload staging port {lport} is the C2 web UI port; serving on {requested} instead.")
     subprocess.Popen(
         ["python3", "-m", "http.server", str(requested), "--directory", sessions_path],
         stdout=subprocess.DEVNULL,

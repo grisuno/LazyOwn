@@ -445,7 +445,7 @@ def test_ledger_scrubs_secrets_from_output_and_command(tmp_path):
 
 
 def test_sink_failure_counted_and_logged_as_warning(tmp_path, caplog):
-    from modules.outcome_bus import OutcomeBus, OutcomeEvent, _SINK_FAILURES
+    from modules.outcome_bus import _SINK_FAILURES, OutcomeBus, OutcomeEvent
 
     def broken(_event):
         raise RuntimeError("boom")

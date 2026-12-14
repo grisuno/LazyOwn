@@ -148,6 +148,8 @@ def _ad_high_value(kind: str, label: str, properties: dict) -> bool:
     if kind == "ad-computer" and (plain.startswith("dc") or "domain controller" in plain):
         return True
     return False
+
+
 AD_OBJECT_KIND = "ad-object"
 AD_VECTOR_LIMIT = 50
 
@@ -319,7 +321,9 @@ def _fuse_bloodhound(world: dict, nodes: dict, add_node, add_edge, tag_source, c
     vectors: dict[str, list] = {key: [] for key in vector_keys}
     seen_vectors: dict[str, set[str]] = {key: set() for key in vector_keys}
     edge_keys: set[tuple[str, str, str]] = set()
-    type_ids: dict[str, set[str]] = {key: set() for key in ("users", "groups", "computers", "ous", "gpos", "containers")}
+    type_ids: dict[str, set[str]] = {
+        key: set() for key in ("users", "groups", "computers", "ous", "gpos", "containers")
+    }
     raw_node_count = 0
     raw_edge_count = 0
 
@@ -701,8 +705,7 @@ def build_intel_graph(
     owned = {
         str(ip)
         for ip, host in hosts.items()
-        if isinstance(host, dict)
-        and str(host.get("state", "")).lower() in ("owned", "exploited", "root", "system")
+        if isinstance(host, dict) and str(host.get("state", "")).lower() in ("owned", "exploited", "root", "system")
     }
     if campaign:
         try:
@@ -947,7 +950,9 @@ def build_intel_graph(
             "edges": len(edges),
             "hosts": sum(1 for n in nodes.values() if n["kind"] in ("host", "host-owned")),
             "findings": sum(1 for n in nodes.values() if n["kind"].startswith("finding")),
-            "ad_nodes": sum(1 for n in nodes.values() if n["kind"].startswith("ad-") or n["kind"] == AD_COLLECTION_KIND),
+            "ad_nodes": sum(
+                1 for n in nodes.values() if n["kind"].startswith("ad-") or n["kind"] == AD_COLLECTION_KIND
+            ),
             "ad_edges": sum(1 for e in edges if str(e["type"]).startswith("bloodhound:")),
             "bloodhound_collections": bloodhound_stats.get("collections", 0),
             "communities": communities,
@@ -1402,10 +1407,7 @@ def build_bundle_payload(graph: dict) -> dict:
         {
             (index[e["source"]], index[e["target"]])
             for e in graph.get("edges", [])
-            if (
-                e.get("type") in BUNDLE_RELATIONS
-                or str(e.get("type", "")).startswith("bloodhound:")
-            )
+            if (e.get("type") in BUNDLE_RELATIONS or str(e.get("type", "")).startswith("bloodhound:"))
             and e.get("source") in index
             and e.get("target") in index
             and e["source"] != e["target"]

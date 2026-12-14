@@ -67,12 +67,13 @@ def all_selectors() -> list[Selector]:
 
     configured = environment()
     falsey = ("0", "false", "no", "off")
-    allow_lab = os.environ.get(
-        "AUTO_CHAIN_SELECTOR_LAB", configured.get("AUTO_CHAIN_SELECTOR_LAB", "1")
-    ).strip().lower() not in falsey
-    chain_enabled = os.environ.get(
-        "AUTO_CHAIN_SELECTOR", configured.get("AUTO_CHAIN_SELECTOR", "1")
-    ).strip().lower() not in falsey
+    allow_lab = (
+        os.environ.get("AUTO_CHAIN_SELECTOR_LAB", configured.get("AUTO_CHAIN_SELECTOR_LAB", "1")).strip().lower()
+        not in falsey
+    )
+    chain_enabled = (
+        os.environ.get("AUTO_CHAIN_SELECTOR", configured.get("AUTO_CHAIN_SELECTOR", "1")).strip().lower() not in falsey
+    )
     cascade: list[Selector] = [
         BloodhoundSelector(),
         HorusEyeSelector(),

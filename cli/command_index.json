@@ -115,7 +115,7 @@
     "cli/commands/winbox_gym.py"
   ],
   "source_sha256": {
-    "lazyown.py": "e1cf0b9e089e4e650c2dbc2685901197a528c225f301e870d2e5d00f1dddd3d3",
+    "lazyown.py": "cbfdf931279cabe2a985fe0b44a8199bc4e35a5eec4a6f4c66c0b155a29d9864",
     "cli/commands/active_directory.py": "ce9005f612864c2cd2968611928317b8ac175a221d5b61cf8f4495a70dc440fd",
     "cli/commands/ai.py": "d6b33baaad5541bc6b608e2ed0e5c58689ff170eb6cfe4f7881b186962f4cc12",
     "cli/commands/anti_forensics.py": "8aa4e0ceaa3c58c24f884dc828edd4557288108825331c600f1143074591b791",
@@ -123,12 +123,12 @@
     "cli/commands/audit.py": "14c827d8cedb5d8993f7c02f2dc85fb62161a511bfdc926e15a5ab500f79b0aa",
     "cli/commands/automation.py": "5b973734c0da676a6b21ac6d5367816dc1c2a19aa7da4275f121d543cde89988",
     "cli/commands/bitm.py": "254d77ee1ff099769a0639f90c25e2e9329b74624341cb52849c64fde65880cc",
-    "cli/commands/bof_registry.py": "fe98bab6f52e9bc199ed88004b646ad7c22a353b77c1c9c7d6f286a7a10db372",
+    "cli/commands/bof_registry.py": "d050959126251f598f5f348c62cf893fb978fd82bf59e3b23231bc9ea71af1a4",
     "cli/commands/browser_sync.py": "a59cff19b90903bc764edc1dff1d97c6c700170b2f573169f2e580e87b0e9cd2",
     "cli/commands/c2_profile.py": "7dabe5e299e81deaf6ceab5930e7c5ca22302f7edfe07906bc9d059c72294b07",
     "cli/commands/c2_session.py": "a8e65edf029b91b0555b9f80f8489301e02360b2f3396f57e6309488d24823b4",
     "cli/commands/caldera.py": "a87ddd1ab46a4fc0c0b074cf1fe72f217773ad0afdd2fd9bbe7eb09ba1827b9b",
-    "cli/commands/campaign.py": "40b0515c49b558cc1d65cff07838c4070a6860f41944ab06d303b6d23df5a4a1",
+    "cli/commands/campaign.py": "af881f3da098ffbb50181380abb4f8e9a93043910586e8bc14c1862c9a343cd1",
     "cli/commands/capabilities.py": "d3629afbcfbeeb7591a6045a0572684a97dcbc0f008a2efe22e1fdbd9b12fb26",
     "cli/commands/catalog.py": "4ceddffc526e753495dfa1fc25e3bb858cb2579121630c6ef6c6bde5f7571ce6",
     "cli/commands/cicd.py": "475cfb7f35fabc9a8768ae69bc52ee266f463902fb75b56e4b1ea3287ef874dd",
@@ -136,7 +136,7 @@
     "cli/commands/cloud.py": "55253fa9ba05b457327c7b5ae1e081ba4bfcae68890a7464f3c6d2aef24ec2ed",
     "cli/commands/cloud_attacks.py": "5c3ab1d2b36d1ef3c3ee0f801d67553b03d09f26e965ad9000036b18877271f4",
     "cli/commands/collaboration.py": "c6d6290b255cc64d22f5d6b6586567db0babf2ad1d14b359d98675a3a0a2fdb5",
-    "cli/commands/command_and_control.py": "9856f0b6439ca9a73f6dc3f97e1de86ed40f6cf8a93e14694a62ca79e8e55662",
+    "cli/commands/command_and_control.py": "7cf385faa3aa9a60acc6dfc5d1faf3742624a17354994019feff374a94982793",
     "cli/commands/containers.py": "568632938ed52ae040b94c031bb5d653ddc103f42221e9e3da5023e08765d2b0",
     "cli/commands/cred.py": "94208e7b48c91428f56f4c51b4c3a52b15135d97a6948e9b99ecd6c64933388e",
     "cli/commands/crystal_ball.py": "2a8849f7155c42704d1fe3ae777f109b1e4dc1d1fb2fd0d99e459c008231fe35",
@@ -179,7 +179,7 @@
     "cli/commands/lazy_poc.py": "9fc77b9b85cc310675a9e61a50f761b78487482a0a7fcae50ccf335ae5b4c40b",
     "cli/commands/lazyloop.py": "661aafd0c89b4580f05b378dbdc04ee5521009e21634bac7480a7bf2bf141f86",
     "cli/commands/lazymode.py": "04bae970fadef06c94f5969a443ab1d1c094208db64679d9893502f3f43d2b0f",
-    "cli/commands/lazyops.py": "0fcf6c06244a0162190f3a4ca73833638e102bf858f2590d0777d0a75c66cfd6",
+    "cli/commands/lazyops.py": "ce8192c7bcd6d43af1282556bcceceb44c9200e67f3f5e3e085f750b46a04a20",
     "cli/commands/loop_audit.py": "23573e02ef4c2e8e24ccffd4781bcb856cc79a49b49f2033b1ac8bdd085120b5",
     "cli/commands/marketplace.py": "368573cd71b61825ecbae968f2000bad5e75055ac2f72bcaa611b685ed8b0d51",
     "cli/commands/masquerade.py": "fff936a04e7bd6f4cb2bca38cd2a240b2c63252eb90a1b497552942df3ece5b4",
@@ -199,15 +199,15 @@
     "cli/commands/phishing_wizard.py": "d539316ca741fb88ade8fb1b1bb166ce90d80ec71eb342a1143a62923bdd870b",
     "cli/commands/pivoting.py": "789837b8c80cade38b5ab27ee32e012cff8008a25a716f461792906aba113e89",
     "cli/commands/postexp.py": "87d829806b6c7774c1a297b7444f9b6774f5bf8517bc7df3233533542a8323fc",
-    "cli/commands/privilege_escalation.py": "5f7bcad0636b88bd841c5810af5be5cb00d17cd70c5f346f2227fda495f05655",
+    "cli/commands/privilege_escalation.py": "a2cc45b1472f174ded0266d492bf4892bba05955481343708c4f1e8f805532ca",
     "cli/commands/prompt_packs.py": "0840ddd1313256cfb56c0cc18d375078c977d405772166f92d300d582c29ee52",
     "cli/commands/purple_team.py": "1b50ccf334dd6e7afb87a606a80437f14abb9013bd3518a80eb4d05fb4670af1",
     "cli/commands/pwn.py": "a8b2a9da16f51acf753cc5bfdbb821abdc38ca09ef38717ad73c6eed2d8ba49b",
-    "cli/commands/recon.py": "39017794d45daa7fb0ee36476942333f3febc8189d080fae399dc0c7ecc0d6f1",
+    "cli/commands/recon.py": "0cc2ab0cd53f67959c6d1bcd506c303ecee712eac21bdb3606fedb8d791fbb82",
     "cli/commands/redteam_gym.py": "a6abe6390418049b0240233bab85faa4ad9e440aebe54c926180d3c582db6791",
-    "cli/commands/reference_corpus.py": "dd0ef9dfb48559e123dbad003fe3bcde211b8bc0e4fe6e3b6eb98c4b4f1bafeb",
-    "cli/commands/reference_corpus_bench.py": "1ea50e3b1b008960bbbd9a077565d3618a2a456532fd101ceb23f8e096f58a97",
-    "cli/commands/reference_corpus_import.py": "38b85e30c5c8fe4455e27c6a68548867d48d2a398b85812932d3e61526411d6d",
+    "cli/commands/reference_corpus.py": "bba7cb4af513e78da2fe406c568320036dc8a477218659b94ce62efc03549685",
+    "cli/commands/reference_corpus_bench.py": "78d82e176de1c8da30f283cb32556a4622ae9ea65f8519ad1e7671f0183f2752",
+    "cli/commands/reference_corpus_import.py": "c8f98f50fd18b83b2c2a513e209565fe82251a1cb2cd6e573b2b9eb2b57579fa",
     "cli/commands/reference_corpus_query.py": "eda2a51c96c5f61a200f78d0cdf0c5ff9643aafd4f66ad1dd2ba88c1ea52ef79",
     "cli/commands/report.py": "b87664e803495a748447c22093a5de81e4aec74be76247df06820b0be7871817",
     "cli/commands/report_enhanced.py": "505f7687faf1a821dcd9a285e240833ed0f22f578dbe46c0aa4578c4df8a48d3",
@@ -3543,7 +3543,7 @@
     },
     {
       "name": "do_lazy_cortex",
-      "line": 459,
+      "line": 461,
       "summary": "Catalogue and fuse the campaign evidence into memory.",
       "category": "12. Miscellaneous",
       "phase": "misc",
@@ -7778,7 +7778,7 @@
     },
     {
       "name": "do_lazy_compact",
-      "line": 2550,
+      "line": 2552,
       "summary": "Compaction: minor|major [--threshold N]|unfolded [--limit N]|overview|noa|expand <digest>. Usage: lazy_compact ... [--task T]",
       "category": null,
       "phase": "uncategorized",
@@ -7789,7 +7789,7 @@
     },
     {
       "name": "do_lazy_status",
-      "line": 2622,
+      "line": 2624,
       "summary": "Full task status. Usage: lazy_status [--task T]",
       "category": null,
       "phase": "uncategorized",
@@ -7800,7 +7800,7 @@
     },
     {
       "name": "do_lazy_overview",
-      "line": 2646,
+      "line": 2648,
       "summary": "Alias of lazy_graph. Usage: lazy_overview [--task T]",
       "category": null,
       "phase": "uncategorized",
@@ -7811,7 +7811,7 @@
     },
     {
       "name": "do_lazy_archive",
-      "line": 2651,
+      "line": 2653,
       "summary": "Task snapshots: save [--task T]|list|stats|restore <path>. Usage: lazy_archive ...",
       "category": null,
       "phase": "uncategorized",
@@ -7822,7 +7822,7 @@
     },
     {
       "name": "do_lazy_template",
-      "line": 2682,
+      "line": 2684,
       "summary": "Goal templates: list|add <name> <goal>|use <name>|remove <name>. Usage: lazy_template ...",
       "category": null,
       "phase": "uncategorized",
@@ -7833,7 +7833,7 @@
     },
     {
       "name": "do_lazy_category",
-      "line": 2713,
+      "line": 2715,
       "summary": "Task labels: set <name> [--task T]|list [name]. Usage: lazy_category ...",
       "category": null,
       "phase": "uncategorized",
@@ -7844,7 +7844,7 @@
     },
     {
       "name": "do_lazy_chat",
-      "line": 2734,
+      "line": 2736,
       "summary": "Task conversation: say <text>|log|clear|sessions. Usage: lazy_chat ... [--task T] [--session S]",
       "category": null,
       "phase": "uncategorized",
@@ -7855,7 +7855,7 @@
     },
     {
       "name": "do_lazy_scheduler",
-      "line": 2767,
+      "line": 2769,
       "summary": "Scheduler state: show|run. Usage: lazy_scheduler ... [--task T]",
       "category": null,
       "phase": "uncategorized",
@@ -7866,7 +7866,7 @@
     },
     {
       "name": "do_lazy_gate",
-      "line": 2794,
+      "line": 2796,
       "summary": "Asset gate: list|check <target>|block-add <kind> <pattern> [note]|block-del <id>|allow-add <kind> <pattern> [note]|allow-del <id>. Usage: lazy_gate ... [--task…",
       "category": null,
       "phase": "uncategorized",
@@ -7877,7 +7877,7 @@
     },
     {
       "name": "do_lazy_loop",
-      "line": 2839,
+      "line": 2841,
       "summary": "Run the single orchestrator: auto-invokes scope/asset/enrich/planner/frontier/worker/guard/traffic/finding/retest/compact/trace. Usage: lazy_loop [--target T] …",
       "category": null,
       "phase": "uncategorized",
@@ -7888,7 +7888,7 @@
     },
     {
       "name": "do_lazy_sandbox",
-      "line": 2846,
+      "line": 2848,
       "summary": "Per-task Docker sandbox: status [--task T]|up --task T [--image I]|down --task T|build|exec --task T <verb...>. Usage: lazy_sandbox ...",
       "category": null,
       "phase": "uncategorized",
@@ -7899,7 +7899,7 @@
     },
     {
       "name": "do_lazy_install",
-      "line": 2909,
+      "line": 2911,
       "summary": "Capability installer: <tool> [--dry-run]|on|off|list. Usage: lazy_install ...",
       "category": null,
       "phase": "uncategorized",
@@ -7910,7 +7910,7 @@
     },
     {
       "name": "do_lazy_pacing",
-      "line": 2947,
+      "line": 2949,
       "summary": "Show or set loop pacing knobs. Usage: lazy_pacing [list|set <key> <value>]",
       "category": null,
       "phase": "uncategorized",
@@ -7921,7 +7921,7 @@
     },
     {
       "name": "do_loop_trace",
-      "line": 2994,
+      "line": 2996,
       "summary": "Standalone interactive HTML trace of one autonomous run.",
       "category": null,
       "phase": "uncategorized",
@@ -9780,7 +9780,7 @@
     },
     {
       "name": "do_smbserver",
-      "line": 149,
+      "line": 147,
       "summary": "Stand up an Impacket SMB server with three relay variants.",
       "category": "06. Privilege Escalation",
       "phase": "privesc",
@@ -9791,7 +9791,7 @@
     },
     {
       "name": "do_responder",
-      "line": 207,
+      "line": 205,
       "summary": "Run Responder on the configured ``device`` with elevated privileges.",
       "category": "06. Privilege Escalation",
       "phase": "privesc",
@@ -9802,7 +9802,7 @@
     },
     {
       "name": "do_sudo",
-      "line": 232,
+      "line": 230,
       "summary": "Re-launch the framework with root privileges when missing.",
       "category": "06. Privilege Escalation",
       "phase": "privesc",
@@ -9813,7 +9813,7 @@
     },
     {
       "name": "do_linpeas",
-      "line": 245,
+      "line": 243,
       "summary": "Serve ``linpeas.sh`` over HTTP and print the target one-liner.",
       "category": "06. Privilege Escalation",
       "phase": "privesc",
@@ -9824,7 +9824,7 @@
     },
     {
       "name": "do_winpeas",
-      "line": 281,
+      "line": 279,
       "summary": "Serve a winPEAS variant over HTTP and print the target one-liner.",
       "category": "06. Privilege Escalation",
       "phase": "privesc",
@@ -9835,7 +9835,7 @@
     },
     {
       "name": "do_les",
-      "line": 320,
+      "line": 318,
       "summary": "Run Linux Exploit Suggester against a kernel version.",
       "category": "06. Privilege Escalation",
       "phase": "privesc",
@@ -9846,7 +9846,7 @@
     },
     {
       "name": "do_suid_check",
-      "line": 362,
+      "line": 360,
       "summary": "Print SUID/SGID enumeration commands ready to paste on the target.",
       "category": "06. Privilege Escalation",
       "phase": "privesc",
@@ -9857,7 +9857,7 @@
     },
     {
       "name": "do_pspy",
-      "line": 381,
+      "line": 379,
       "summary": "Serve the ``pspy`` process monitor over HTTP.",
       "category": "06. Privilege Escalation",
       "phase": "privesc",
@@ -9868,7 +9868,7 @@
     },
     {
       "name": "do_gtfo",
-      "line": 415,
+      "line": 413,
       "summary": "Look up a binary in GTFOBins and LOLBas parquet knowledge bases.",
       "category": "06. Privilege Escalation",
       "phase": "privesc",
@@ -9879,7 +9879,7 @@
     },
     {
       "name": "do_whoami_priv",
-      "line": 462,
+      "line": 460,
       "summary": "Print privilege enumeration commands for the target OS.",
       "category": "06. Privilege Escalation",
       "phase": "privesc",
@@ -9890,7 +9890,7 @@
     },
     {
       "name": "do_sudo_privesc",
-      "line": 524,
+      "line": 522,
       "summary": "Analyse sudo -l output and cross-reference with GTFOBins.",
       "category": "06. Privilege Escalation",
       "phase": "privesc",
@@ -9901,7 +9901,7 @@
     },
     {
       "name": "do_printspoofer",
-      "line": 622,
+      "line": 620,
       "summary": "Serve PrintSpoofer over HTTP for Windows privilege escalation.",
       "category": "06. Privilege Escalation",
       "phase": "privesc",
@@ -9912,7 +9912,7 @@
     },
     {
       "name": "do_juicypotato",
-      "line": 644,
+      "line": 642,
       "summary": "Serve JuicyPotato over HTTP for Windows privilege escalation.",
       "category": "06. Privilege Escalation",
       "phase": "privesc",
@@ -9923,7 +9923,7 @@
     },
     {
       "name": "do_privesc_cmd_by_os",
-      "line": 767,
+      "line": 765,
       "summary": "Prepare and send a linpeas/winpeas command to a C2 client.",
       "category": "06. Privilege Escalation",
       "phase": "privesc",
@@ -10308,7 +10308,7 @@
     },
     {
       "name": "do_gospider",
-      "line": 1077,
+      "line": 1073,
       "summary": "Try gospider for web spidering.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10319,7 +10319,7 @@
     },
     {
       "name": "do_proxy",
-      "line": 1159,
+      "line": 1155,
       "summary": "Runs a small proxy server to modify HTTP requests on the fly.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10330,7 +10330,7 @@
     },
     {
       "name": "do_ports",
-      "line": 1194,
+      "line": 1190,
       "summary": "Lists all open TCP and UDP ports on the local system.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10341,7 +10341,7 @@
     },
     {
       "name": "do_tcpdump_icmp",
-      "line": 1236,
+      "line": 1232,
       "summary": "Starts `tcpdump` to capture ICMP traffic on the specified interface.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10352,7 +10352,7 @@
     },
     {
       "name": "do_tcpdump_capture",
-      "line": 1267,
+      "line": 1263,
       "summary": "Starts packet capture using `tcpdump` on the specified interface.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10363,7 +10363,7 @@
     },
     {
       "name": "do_tshark_analyze",
-      "line": 1308,
+      "line": 1304,
       "summary": "Analyzes a packet capture file using `tshark` based on the provided remote host IP.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10374,7 +10374,7 @@
     },
     {
       "name": "do_waybackmachine",
-      "line": 1373,
+      "line": 1369,
       "summary": "Fetch URLs from the Wayback Machine for a given website.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10385,7 +10385,7 @@
     },
     {
       "name": "do_sslscan",
-      "line": 1407,
+      "line": 1403,
       "summary": "Run an SSL scan on the specified remote host.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10396,7 +10396,7 @@
     },
     {
       "name": "do_graudit",
-      "line": 1448,
+      "line": 1444,
       "summary": "Executes the graudit command to perform a static code analysis with the specified options.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10407,7 +10407,7 @@
     },
     {
       "name": "do_sherlock",
-      "line": 1479,
+      "line": 1475,
       "summary": "Executes the Sherlock tool to find usernames across social networks.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10418,7 +10418,7 @@
     },
     {
       "name": "do_trufflehog",
-      "line": 1520,
+      "line": 1516,
       "summary": "Executes trufflehog to search for secrets in a given Git repository URL.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10429,7 +10429,7 @@
     },
     {
       "name": "do_apache_users",
-      "line": 1558,
+      "line": 1554,
       "summary": "Performs enumeration of users from a target system using `apache-users`.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10440,7 +10440,7 @@
     },
     {
       "name": "do_trace",
-      "line": 1607,
+      "line": 1603,
       "summary": "Traces the DNS information for a given self.params['domain'] using the FreeDNS service. (using freedns IP Not your IP)",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10451,7 +10451,7 @@
     },
     {
       "name": "do_alterx",
-      "line": 1650,
+      "line": 1646,
       "summary": "Executes the 'alterx' command for subdomain enumeration on the provided self.params['domain']. If 'alterx'",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10462,7 +10462,7 @@
     },
     {
       "name": "do_windapsearchscrapeusers",
-      "line": 1731,
+      "line": 1727,
       "summary": "Extracts usernames from a JSON output generated by go-windapsearch and appends them",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10473,7 +10473,7 @@
     },
     {
       "name": "do_cve",
-      "line": 1767,
+      "line": 1763,
       "summary": "Search for a CVE using the CIRCL API.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10484,7 +10484,7 @@
     },
     {
       "name": "do_serveralive2",
-      "line": 1816,
+      "line": 1812,
       "summary": "Command serveralive2: Uses Impacket to connect to a remote MSRPC interface and retrieves the server bindings.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10495,7 +10495,7 @@
     },
     {
       "name": "do_binarycheck",
-      "line": 1854,
+      "line": 1850,
       "summary": "Performs various checks on a selected binary to gather information and protections.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10506,7 +10506,7 @@
     },
     {
       "name": "do_dnstool_py",
-      "line": 1898,
+      "line": 1894,
       "summary": "Executes the dnstool.py tool to modify Active Directory-integrated DNS records.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10517,7 +10517,7 @@
     },
     {
       "name": "do_metabigor",
-      "line": 1943,
+      "line": 1939,
       "summary": "Executes Metabigor commands for OSINT and scanning tasks with guided input or predefined arguments.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10528,7 +10528,7 @@
     },
     {
       "name": "do_httprobe",
-      "line": 2022,
+      "line": 2018,
       "summary": "Executes the httprobe tool to probe domains for working HTTP and HTTPS servers.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10539,7 +10539,7 @@
     },
     {
       "name": "do_recon",
-      "line": 2065,
+      "line": 2061,
       "summary": "Performs reconnaissance on a specified self.params['domain'] using crt.sh (the target must be visible on internet), pup, httprobe, and EyeWitness.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10550,7 +10550,7 @@
     },
     {
       "name": "do_dnschef",
-      "line": 2125,
+      "line": 2121,
       "summary": "Executes the DNSChef tool to monitor DNS queries and intercept responses.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10561,7 +10561,7 @@
     },
     {
       "name": "do_ipinfo",
-      "line": 2160,
+      "line": 2156,
       "summary": "Retrieves detailed information about an IP address using the ARIN API.",
       "category": "01. Reconnaissance",
       "phase": "recon",

@@ -1,0 +1,30 @@
+name: cve_kev
+description: |
+  CISA Known Exploited Vulnerabilities (KEV) catalog: every vulnerability with
+  confirmed in-the-wild exploitation, its ransomware use, due date and required
+  action. Syncs into sessions/feeds/kev.json and feeds `lazyfeed intel <cve>`,
+  the `ss` CVE context and the autonomous loop's exploit stock.
+
+  Usage: cve_kev            (same as `lazyfeed sync kev`)
+author: LazyOwn RedTeam
+version: "1.0"
+enabled: true
+update: true
+os: any
+trigger: []
+params: []
+category: "00. Feeds"
+module_type: feed
+tool:
+  name: CISA KEV
+  execute_command: python3 -m modules.lazy_feeds sync kev
+feed:
+  parser: kev
+  ttl_sec: 86400
+  max_bytes: 268435456
+  endpoints:
+    - https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json
+  contributes:
+    - vuln_intel
+  stock: false
+  licence: Public domain (CISA)

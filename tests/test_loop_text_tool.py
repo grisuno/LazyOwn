@@ -276,3 +276,24 @@ def test_text_tool_loop_records_fact_and_finding(monkeypatch):
     assert outcome["facts"] >= 2
     assert outcome["findings"] == 1
     assert any(node["kind"] == "finding" for node in worker.graph.nodes)
+
+
+def test_text_tool_prompt_is_structured_with_verb_summaries(monkeypatch):
+    monkeypatch.setattr("core.config.load_payload", lambda: {})
+    worker = _Worker([])
+    prompt = worker._text_tool_prompt(_Intent(), "10.0.0.5", [], 1, 4, context="ctx")
+    for section in ("# Tools", "# Example", "# Rules", "# Available commands", "# Environment"):
+        assert section in prompt
+    assert "Turn 1/4. Next decision JSON:" in prompt
+    catalog = prompt.split("# Available commands", 1)[1].split("# Environment", 1)[0]
+    assert any(line.startswith("- ") and ": " in line for line in catalog.splitlines())
+
+
+def test_payload_int_knobs_are_bounded(monkeypatch):
+    worker = _Worker([])
+    monkeypatch.setattr("core.config.load_payload", lambda: {"loop_text_tool_tokens": 999999})
+    assert worker._payload_int("loop_text_tool_tokens", 1200, 256, 4096) == 4096
+    monkeypatch.setattr("core.config.load_payload", lambda: {"loop_text_tool_tokens": 1})
+    assert worker._payload_int("loop_text_tool_tokens", 1200, 256, 4096) == 256
+    monkeypatch.setattr("core.config.load_payload", lambda: {})
+    assert worker._payload_int("loop_text_tool_tokens", 1200, 256, 4096) == 1200

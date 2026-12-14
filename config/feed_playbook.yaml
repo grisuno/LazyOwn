@@ -1,0 +1,176 @@
+version: 1
+classes:
+  sqli:
+    title: SQL injection
+    cwes: [89, 564]
+    keywords: [sql injection, sqli]
+    commands:
+      - sqlmap
+      - lazy_poc list
+  xss:
+    title: Cross-site scripting
+    cwes: [79, 80, 83]
+    keywords: [xss, cross-site scripting]
+    commands:
+      - xss
+      - xsstrike
+  csrf:
+    title: Cross-site request forgery
+    cwes: [352]
+    keywords: [csrf]
+    commands:
+      - gobuster
+  ssrf:
+    title: Server-side request forgery
+    cwes: [918]
+    keywords: [ssrf]
+    commands:
+      - lazyoob start
+      - gobuster
+  xxe:
+    title: XML external entity
+    cwes: [611, 776]
+    keywords: [xxe, xml entity]
+    commands:
+      - lazyoob start
+  ssti:
+    title: Server-side template injection
+    cwes: [1336, 94, 95]
+    keywords: [ssti, template injection]
+    commands:
+      - commix
+      - lazy_poc list
+  deserialization:
+    title: Insecure deserialization
+    cwes: [502]
+    keywords: [deserialization, deserialize]
+    commands:
+      - lazy_poc list
+  command-injection:
+    title: OS command injection
+    cwes: [78, 77]
+    keywords: [command injection, os command]
+    commands:
+      - commix
+  code-injection:
+    title: Code injection
+    cwes: [94, 95, 96]
+    keywords: [code injection, eval injection]
+    commands:
+      - commix
+  path-traversal:
+    title: Path traversal / LFI
+    cwes: [22, 23, 36, 98]
+    keywords: [path traversal, directory traversal, lfi]
+    commands:
+      - gobuster
+      - lazy_poc list
+  file-upload:
+    title: Unrestricted file upload
+    cwes: [434]
+    keywords: [file upload]
+    commands:
+      - gobuster
+  idor:
+    title: Broken object-level authorization
+    cwes: [639, 284, 862]
+    keywords: [idor, access control, authorization]
+    commands:
+      - gobuster
+  auth-bypass:
+    title: Authentication bypass
+    cwes: [287, 288, 306]
+    keywords: [auth bypass, authentication]
+    commands:
+      - hydra
+  prototype-pollution:
+    title: Prototype pollution
+    cwes: [1321]
+    keywords: [prototype pollution]
+    commands:
+      - lazy_poc list
+  weak-crypto:
+    title: Weak cryptography
+    cwes: [327, 328, 330, 326]
+    keywords: [weak crypto, weak cipher]
+    commands:
+      - hashcat
+  cert-validation:
+    title: Improper certificate validation
+    cwes: [295]
+    keywords: [certificate validation, tls]
+    commands:
+      - whatweb
+  hardcoded-creds:
+    title: Hardcoded credentials
+    cwes: [798, 259, 321]
+    keywords: [hardcoded, default credentials, credentials]
+    commands:
+      - hydra
+      - hashcat
+  memory-corruption:
+    title: Memory corruption
+    cwes: [119, 120, 121, 122, 125, 190, 416, 415, 787, 134, 362]
+    keywords: [buffer overflow, use-after-free, out-of-bounds, format string]
+    commands:
+      - search pwn
+      - lazy_poc list
+  active-directory:
+    title: Active Directory
+    cwes: []
+    keywords: [active directory, domain controller, kerberos, ldap]
+    commands:
+      - bloodhound
+      - kerbrute
+      - netexec
+      - certipy
+  windows-privesc:
+    title: Windows privilege escalation
+    cwes: []
+    keywords: [windows privesc, token, seimpersonate]
+    commands:
+      - winpeas
+      - netexec
+  linux-privesc:
+    title: Linux privilege escalation
+    cwes: []
+    keywords: [linux privesc, sudo, setuid]
+    commands:
+      - linpeas
+      - sudo
+  web:
+    title: Web application
+    cwes: []
+    keywords: [http, web server, web application]
+    commands:
+      - whatweb
+      - nikto
+      - gobuster
+      - nuclei
+  network:
+    title: Network service
+    cwes: []
+    keywords: [network, service, daemon]
+    commands:
+      - lazynmap
+      - search exploit
+  databases:
+    title: Database service
+    cwes: []
+    keywords: [database, mysql, postgresql, mssql]
+    commands:
+      - hydra
+      - search database
+  email:
+    title: Mail service
+    cwes: []
+    keywords: [email, smtp, imap, exchange]
+    commands:
+      - hydra
+  vpn-edge:
+    title: VPN / edge appliance
+    cwes: []
+    keywords: [vpn, firewall, gateway, appliance]
+    commands:
+      - lazynmap
+      - nuclei

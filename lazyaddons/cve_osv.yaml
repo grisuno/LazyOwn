@@ -1,0 +1,40 @@
+name: cve_osv
+description: |
+  OSV.dev bulk exports per ecosystem: GitHub Security Advisories and each
+  language ecosystem database, adding affected packages with their fixed
+  versions and advisories that never got a CVE id. Syncs into
+  sessions/feeds/osv.json.
+
+  Only the ecosystems listed in `ecosystems` sync (comma separated). Full set:
+  PyPI, npm, Maven, Go, crates.io, NuGet, Packagist, RubyGems, Pub, Hex,
+  Hackage, CRAN, SwiftURL, GitHub Actions, Julia, opam, VSCode.
+
+    cve_osv                                    (default ecosystems)
+    lazyfeed sync osv --ecosystems PyPI,npm
+
+  Usage: cve_osv
+author: LazyOwn RedTeam
+version: "1.0"
+enabled: true
+update: true
+os: any
+trigger: []
+params: []
+category: "00. Feeds"
+module_type: feed
+tool:
+  name: OSV.dev
+  execute_command: python3 -m modules.lazy_feeds sync osv
+feed:
+  parser: osv
+  ttl_sec: 604800
+  max_bytes: 2147483648
+  endpoints:
+    - https://osv-vulnerabilities.storage.googleapis.com/{ecosystems}/all.zip
+  params:
+    ecosystems: PyPI,npm,Go
+  contributes:
+    - vuln_intel
+    - package_versions
+  stock: false
+  licence: CC-BY 4.0 (OSV / GitHub Advisory Database)

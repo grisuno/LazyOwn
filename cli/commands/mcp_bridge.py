@@ -62,6 +62,12 @@ def _build_auto_populate_parser() -> Cmd2ArgumentParser:
         help="target IP or hostname (default: rhost from payload.json)",
     )
     parser.add_argument(
+        "--target",
+        dest="target_flag",
+        default="",
+        help="target IP or hostname (alias for the positional argument)",
+    )
+    parser.add_argument(
         "--force",
         action="store_true",
         help="overwrite payload fields even if already set",
@@ -158,7 +164,7 @@ class McpBridgeCommandSet(LazyOwnCommandSet):
         tool.
         """
         params = self.params
-        target = (args.target or "").strip() or str(params.get("rhost", "") or "")
+        target = (args.target or args.target_flag or "").strip() or str(params.get("rhost", "") or "")
         if not target:
             print_error("No target specified and rhost not set. Example: assign rhost 10.10.10.10")
             return

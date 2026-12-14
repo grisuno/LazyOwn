@@ -24,6 +24,8 @@ from modules.loop.vocabulary import (
     MAX_PRIORITY,
 )
 
+MAX_FAMILY_ATTEMPTS = 2
+
 
 def _host():
     """Return the host module for call-time lookups of shared state."""
@@ -166,19 +168,28 @@ class Planner:
     def _attempted_family_map(self) -> dict[str, str]:
         """Map action family -> latest attempt description for this task.
 
+        A family that ran only once stays retryable so a model can correct
+        a rejected invocation (bad flag, wrong argument) instead of being
+        locked out by its own first mistake; two attempts or a terminal
+        intent retire the family.
+
         Returns:
             Family slug to ``"<state>: <summary>"`` or ``"executed: <cmd>"``.
         """
         attempts: dict[str, str] = {}
+        hard: set[str] = set()
         try:
             for node in self.graph.list("intent"):
                 if node.state not in ("done", "blocked", "exhausted", "timeout", "failed"):
                     continue
                 family = _host().action_family(node.text)
                 if family:
+                    hard.add(family)
                     attempts.setdefault(family, f"{node.state}: {node.text[:90]}")
         except Exception:
             pass
+        counts: dict[str, int] = {}
+        latest: dict[str, str] = {}
         try:
             for record in self.activity.read(10000):
                 if str(record.get("kind", "")) != "tool":
@@ -186,10 +197,16 @@ class Planner:
                 text = str(record.get("text", ""))
                 command = text.split("] ", 1)[1] if "] " in text else text
                 family = _host().action_family(command)
-                if family and family not in attempts:
-                    attempts[family] = f"executed: {command[:90]}"
+                if family:
+                    counts[family] = counts.get(family, 0) + 1
+                    latest[family] = command
         except Exception:
             pass
+        for family, count in counts.items():
+            if family in hard or family in attempts:
+                continue
+            if count >= MAX_FAMILY_ATTEMPTS:
+                attempts[family] = f"executed: {latest[family][:90]}"
         return attempts
 
     def _planner_toolset(self, created: list, existing: set[str]) -> dict:

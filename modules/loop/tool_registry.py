@@ -244,20 +244,12 @@ def scalar_defaults(schema: Mapping[str, object] | None) -> dict[str, object]:
         schema: JSON-schema-like mapping.
 
     Returns:
-        Mapping of property name to default for string, integer, number, and
-        boolean properties.
+        Mapping of property name to default for string, integer, number,
+        and boolean properties.
     """
-    properties = (schema or {}).get("properties")
-    if not isinstance(properties, Mapping):
-        return {}
-    out: dict[str, object] = {}
-    for name, raw in properties.items():
-        if not isinstance(raw, Mapping) or "default" not in raw:
-            continue
-        value = raw.get("default")
-        if isinstance(value, (str, int, float, bool)):
-            out[str(name)] = value
-    return out
+    from modules.tool_runtime import scalar_defaults as _scalar_defaults
+
+    return _scalar_defaults(schema)
 
 
 def inject_defaults(args: Mapping[str, object] | None, schema: Mapping[str, object] | None) -> dict[str, object]:
@@ -270,12 +262,9 @@ def inject_defaults(args: Mapping[str, object] | None, schema: Mapping[str, obje
     Returns:
         A new mapping with missing or empty scalar arguments filled in.
     """
-    merged = dict(args or {})
-    for name, value in scalar_defaults(schema).items():
-        current = merged.get(name)
-        if current is None or current == "":
-            merged[name] = value
-    return merged
+    from modules.tool_runtime import apply_defaults
+
+    return apply_defaults(args, schema)
 
 
 def guarded(tool: Callable[..., object], schema: Mapping[str, object] | None = None) -> Callable[..., object]:

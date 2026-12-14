@@ -24,7 +24,26 @@ from typing import Any
 try:
     from .logging_config import configure, get_logger  # noqa: F401
 except ImportError:
-    from logging_config import configure
+    from logging_config import configure  # type: ignore[no-redef]
+
+try:
+    from modules.tool_runtime import (
+        ModelCapabilities,
+        ToolCall,
+        ToolRegistry,
+        ToolSpec,
+        execute_spec,
+        model_tools,
+    )
+except ImportError:
+    from tool_runtime import (  # type: ignore[no-redef]
+        ModelCapabilities,
+        ToolCall,
+        ToolRegistry,
+        ToolSpec,
+        execute_spec,
+        model_tools,
+    )
 
 # ===== MODEL IMPORTS =====
 # Ensure ai_model.py is in the same directory or on PYTHONPATH
@@ -33,8 +52,8 @@ try:
     from modules.llm_factory import BACKEND_GROQ, BACKEND_OLLAMA, get_llm_backend
 except ImportError:
     try:
-        from ai_model import AIModel
-        from llm_factory import BACKEND_GROQ, BACKEND_OLLAMA, get_llm_backend
+        from ai_model import AIModel  # type: ignore[no-redef]
+        from llm_factory import BACKEND_GROQ, BACKEND_OLLAMA, get_llm_backend  # type: ignore[no-redef]
     except ImportError:
         print("Error: Could not import ai_model or llm_factory. Ensure modules/ are on PYTHONPATH.")
         sys.exit(1)
@@ -68,62 +87,64 @@ def configure_logging(debug: bool = False):
 
 # ===== ROBUST AGENT TOOL =====
 class AgentTool:
-    """Executable tool with validation and truncation."""
+    """Executable tool with validation and truncation.
+
+    A thin adapter over :class:`modules.tool_runtime.ToolSpec` so the
+    native function-calling loop shares the same registry and execution
+    boundary as every other model transport.
+    """
 
     def __init__(
-        self, name: str, description: str, func: Callable, parameters: dict[str, Any], required: list[str] = None
+        self,
+        name: str,
+        description: str,
+        func: Callable,
+        parameters: dict[str, Any],
+        required: list[str] | None = None,
     ):
-        self.name = name
-        self.description = description
-        self.func = func
-        self.parameters = {"type": "object", "properties": parameters, "required": required or list(parameters.keys())}
+        self.spec = ToolSpec(
+            name=name,
+            description=description,
+            parameters=dict(parameters),
+            required=tuple(required) if required is not None else tuple(parameters.keys()),
+            executor=func,
+        )
+
+    @property
+    def name(self) -> str:
+        """Return the advertised tool name."""
+        return self.spec.effective_name
+
+    @property
+    def description(self) -> str:
+        """Return the model-facing description."""
+        return self.spec.description
+
+    @property
+    def func(self) -> Callable | None:
+        """Return the underlying executor."""
+        return self.spec.executor
+
+    @property
+    def parameters(self) -> dict[str, Any]:
+        """Return the full JSON schema for the tool's arguments."""
+        return self.spec.input_schema()
 
     def to_api_format(self) -> dict[str, Any]:
-        return {
-            "type": "function",
-            "function": {"name": self.name, "description": self.description, "parameters": self.parameters},
-        }
+        """Return the OpenAI-compatible function definition."""
+        return self.spec.openai_definition()
 
     def execute(self, **kwargs) -> str:
-        """Execute with argument validation and clear formatting."""
-        # 1. Argument validation
-        try:
-            sig = inspect.signature(self.func)
-            # Only validate when the function accepts specific kwargs
-            # (Wrapper functions usually accept generic **kwargs, but this helps when direct)
-            bound = sig.bind_partial(**kwargs)
-            bound.apply_defaults()
-        except TypeError as e:
-            msg = f"Parameter error invoking {self.name}: {e}"
-            logging.error(msg)
-            return msg
+        """Execute through the shared boundary and return settled content.
 
-        # 2. Execution
-        try:
-            result = self.func(**kwargs)
-            result_str = str(result)
+        Args:
+            **kwargs: Model-supplied arguments.
 
-            # 3. Output truncation (context management)
-            if len(result_str) > MAX_OUTPUT_LENGTH:
-                cut_len = len(result_str) - MAX_OUTPUT_LENGTH
-                result_str = (
-                    result_str[:MAX_OUTPUT_LENGTH]
-                    + f"\n\n[... OUTPUT TRUNCATED: {cut_len} chars omitted to save memory ...]"
-                )
-
-            output = f"""[*] COMMAND EXECUTED: {self.name}
-RESULT:
-{result_str}
-
-[END OF RESULT]"""
-
-            logging.debug(f"[*] {self.name} executed successfully")
-            return output
-
-        except Exception as e:
-            error_msg = f"[!] EXECUTION ERROR in {self.name}: {str(e)}"
-            logging.error(error_msg)
-            return error_msg
+        Returns:
+            Normalized, bounded tool content; failures become content.
+        """
+        outcome = execute_spec(self.spec, ToolCall(name=self.name, arguments=kwargs), MAX_OUTPUT_LENGTH)
+        return outcome.content
 
 
 # ===== AST EXTRACTOR (no major changes) =====
@@ -194,16 +215,16 @@ def _tool_call_snapshot(tool_call) -> dict:
 class AgentRunner:
     """Agent engine with per-tool usage limit (anti-spam)."""
 
-    def __init__(self, model: Any, system_prompt: str = None, max_iterations: int = 10):
+    def __init__(self, model: Any, system_prompt: str | None = None, max_iterations: int = 10):
         self.model = model
         self.max_iterations = max_iterations
         self.tools: dict[str, AgentTool] = {}
         self.conversation_history: list[dict[str, Any]] = []
-        self.last_tool_calls = []
+        self.last_tool_calls: list[Any] = []
 
         # --- NEW: per-tool usage control ---
         self.tool_usage_count: dict[str, int] = {}
-        self.executed_commands = set()
+        self.executed_commands: set[str] = set()
 
         self.system_prompt = system_prompt or "You are a helpful assistant."
         self._reset_history()
@@ -267,10 +288,18 @@ class AgentRunner:
             )
             self.register_tool(tool)
 
+    def _tool_snapshot(self):
+        """Capture this request's tool view with the model policy applied."""
+        registry = ToolRegistry(tool.spec for tool in self.tools.values())
+        return registry.snapshot(
+            policy=model_tools(ModelCapabilities(native_tools=True), available=registry.names()),
+            max_output=MAX_OUTPUT_LENGTH,
+        )
+
     def get_tools_for_api(self) -> list[dict[str, Any]] | None:
-        if not self.tools:
-            return None
-        return [tool.to_api_format() for tool in self.tools.values()]
+        """Return the advertised definitions in OpenAI function format."""
+        tools = self._tool_snapshot().openai_tools()
+        return tools or None
 
     def run(self, user_input: str) -> str:
         # Reset counters on every new main instruction
@@ -437,6 +466,7 @@ class AgentRunner:
 
     def _process_tool_call(self, tool_call):
         tool_name = tool_call.function.name
+        call = ToolCall.from_openai(tool_call)
 
         # --- IMPROVED ANTI-LOOP LOGIC ---
         # 1. Increment the global counter for that tool
@@ -453,24 +483,14 @@ You have already used this tool {usage - 1} times.
 You must move forward. Use a different tool or finish the analysis.
 If you already have the information, answer the user."""
         else:
-            # Normal execution
-            try:
-                args = json.loads(tool_call.function.arguments)
-            except (json.JSONDecodeError, TypeError) as exc:
-                logging.warning("Failed to parse tool call arguments for %s: %s", tool_name, exc)
-                args = {}
-
             # Check for an exact duplicate
-            cmd_key = f"{tool_name}:{json.dumps(args, sort_keys=True)}"
+            cmd_key = f"{tool_name}:{call.raw_arguments or json.dumps(dict(call.arguments), sort_keys=True)}"
             if cmd_key in self.executed_commands:
                 result = "[!] ERROR: Command already executed exactly. Do not repeat."
             else:
                 self.executed_commands.add(cmd_key)
-                if tool_name in self.tools:
-                    logging.info(f"Running {tool_name} (attempt {usage})")
-                    result = self.tools[tool_name].execute(**args)
-                else:
-                    result = "Tool not found."
+                logging.info(f"Running {tool_name} (attempt {usage})")
+                result = self._tool_snapshot().execute(call).content
 
         # Store in history (flat snapshot: the raw SDK object is not
         # JSON-serializable and would break ConversationStore persistence).
@@ -512,6 +532,8 @@ class LazyOwnShellWrapper:
         try:
             sys.path.insert(0, self.script_dir)
             spec = importlib.util.spec_from_file_location("lazyown", self.script_path)
+            if spec is None or spec.loader is None:
+                raise ImportError(f"cannot load {self.script_path}")
             module = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(module)
 
@@ -585,7 +607,7 @@ class VulnBotCLI:
 
         self.model = self._load_model()
         self.shell_wrapper = LazyOwnShellWrapper(script_path)
-        self.agent = None
+        self.agent: AgentRunner | None = None
         self._setup_agent()
 
     def _load_model(self) -> AIModel:
@@ -632,6 +654,8 @@ If the result is very long, focus on open ports or critical vulnerabilities.
             logging.warning("No commands detected in provided file.")
 
     def process_request(self, user_input: str) -> str:
+        if self.agent is None:
+            return "Agent unavailable"
         return self.agent.run(user_input)
 
 

@@ -1,0 +1,30 @@
+name: cve_vulhub
+description: |
+  Vulhub: ready-made docker-compose labs reproducing one CVE each, with a
+  README write-up of the exploitation. Syncs into sessions/feeds/vulhub.json and
+  registers practice labs (`lazyfeed lab <cve>`) chainable from apt_chain.
+
+  Usage: cve_vulhub         (same as `lazyfeed sync vulhub`)
+author: LazyOwn RedTeam
+version: "1.0"
+enabled: true
+update: true
+os: any
+trigger: []
+params: []
+category: "00. Feeds"
+module_type: feed
+tool:
+  name: Vulhub
+  execute_command: python3 -m modules.lazy_feeds sync vulhub
+feed:
+  parser: vulhub
+  ttl_sec: 604800
+  max_bytes: 268435456
+  endpoints:
+    - https://api.github.com/repos/vulhub/vulhub/git/trees/master?recursive=1
+  contributes:
+    - exploit_stock
+    - labs
+  stock: true
+  licence: MIT (Vulhub)

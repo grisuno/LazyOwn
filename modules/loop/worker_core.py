@@ -228,6 +228,10 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
                     intent, outcome, transcripts, executor, budget, intercept, retry_state, deadline=intent_deadline
                 ):
                     return self._finish(intent, outcome, transcripts, worker_tools)
+                if self._agentic_try(
+                    intent, outcome, transcripts, executor, budget, intercept, retry_state, deadline=intent_deadline
+                ):
+                    return self._finish(intent, outcome, transcripts, worker_tools)
             elif agentic_allowed and self._agentic_try(
                 intent, outcome, transcripts, executor, budget, intercept, retry_state, deadline=intent_deadline
             ):

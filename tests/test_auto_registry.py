@@ -137,6 +137,8 @@ def test_missing_binary_skips_builtins_paths_and_scripts(monkeypatch) -> None:
     assert missing_binary("./setup.sh") == ""
     assert missing_binary("/opt/tool/run") == ""
     assert missing_binary("python3 -c 'print(1)'") == ""
+    assert missing_binary("for p in 80 443; do curl -s http://x:$p/; done") == ""
+    assert missing_binary("if true; then echo ok; fi") == ""
     assert missing_binary("nmap -sV 10.0.0.5") == "nmap"
 
 

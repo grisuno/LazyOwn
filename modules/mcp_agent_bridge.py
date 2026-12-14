@@ -25,6 +25,8 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 
+from modules.tool_runtime import ModelCapabilities, ToolCall, ToolRegistry, ToolSpec, model_tools
+
 BASE_DIR = Path(__file__).parent.parent
 SESSIONS = BASE_DIR / "sessions"
 AGENTS_DIR = SESSIONS / "agents"
@@ -231,6 +233,31 @@ Rules:
 """
 
 
+def _command_registry(run_cmd) -> ToolRegistry:
+    """Return the one-tool registry shared by every bridge transport.
+
+    Args:
+        run_cmd: Callable executing one LazyOwn shell command.
+
+    Returns:
+        A registry holding ``run_lazyown_command``.
+    """
+    def execute(command: str = "") -> object:
+        return run_cmd(command)
+
+    return ToolRegistry(
+        [
+            ToolSpec(
+                name="run_lazyown_command",
+                description="Execute a LazyOwn shell command and return its output.",
+                parameters={"command": {"type": "string", "description": "LazyOwn command with arguments"}},
+                required=("command",),
+                executor=execute,
+            )
+        ]
+    )
+
+
 class GroqAgentWorker:
     def __init__(self, agent_id, goal, client, model, run_cmd, max_iter):
         self.agent_id = agent_id
@@ -240,34 +267,28 @@ class GroqAgentWorker:
         self.run_cmd = run_cmd
         self.max_iter = max_iter
         self.executed = set()
+        self.registry = _command_registry(run_cmd)
         self.history = [
             {"role": "system", "content": GROQ_SYSTEM},
             {"role": "user", "content": f"GOAL: {goal}"},
         ]
 
+    def _snapshot(self, max_output: int = 2000):
+        """Capture this request's tool view for the native transport."""
+        policy = model_tools(ModelCapabilities(native_tools=True), available=self.registry.names())
+        return self.registry.snapshot(policy=policy, max_output=max_output)
+
     def _tools(self):
-        return [
-            {
-                "type": "function",
-                "function": {
-                    "name": "run_lazyown_command",
-                    "description": "Execute a LazyOwn shell command and return its output.",
-                    "parameters": {
-                        "type": "object",
-                        "properties": {"command": {"type": "string"}},
-                        "required": ["command"],
-                    },
-                },
-            }
-        ]
+        return self._snapshot().openai_tools()
 
     def run(self):
+        snapshot = self._snapshot()
         for step in range(1, self.max_iter + 1):
             try:
                 resp = self.client.chat.completions.create(
                     model=self.model,
                     messages=self.history,
-                    tools=self._tools(),
+                    tools=snapshot.openai_tools(),
                     tool_choice="auto",
                     temperature=0.1,
                     max_tokens=1024,
@@ -312,11 +333,13 @@ class GroqAgentWorker:
             for tc in tool_calls:
                 args = json.loads(tc.function.arguments) if tc.function.arguments else {}
                 cmd = args.get("command", "")
-                out = "⚠️ Duplicate." if cmd in self.executed else self.run_cmd(cmd)
+                out = (
+                    "⚠️ Duplicate."
+                    if cmd in self.executed
+                    else snapshot.execute(ToolCall.from_openai(tc)).content
+                )
                 if cmd:
                     self.executed.add(cmd)
-                if len(out) > 2000:
-                    out = out[:2000] + "\n...[truncated]"
                 _write_log(
                     self.agent_id,
                     {
@@ -373,6 +396,7 @@ class OllamaReActWorker:
         self.run_cmd = run_cmd
         self.max_iter = max_iter
         self.executed = set()
+        self.registry = _command_registry(run_cmd)
         self.history = [
             {"role": "system", "content": REACT_SYSTEM},
             {"role": "user", "content": f"GOAL: {goal}"},
@@ -431,11 +455,17 @@ class OllamaReActWorker:
                 )
                 return
 
-            out = "⚠️ Duplicate." if action in self.executed else self.run_cmd(action)
+            snapshot = self.registry.snapshot(
+                policy=model_tools(ModelCapabilities(native_tools=False), available=self.registry.names()),
+                max_output=1500,
+            )
+            out = (
+                "⚠️ Duplicate."
+                if action in self.executed
+                else snapshot.execute(ToolCall(name="run_lazyown_command", arguments={"command": action})).content
+            )
             if action:
                 self.executed.add(action)
-            if len(out) > 1500:
-                out = out[:1500] + "\n...[truncated]"
 
             _write_log(
                 self.agent_id,

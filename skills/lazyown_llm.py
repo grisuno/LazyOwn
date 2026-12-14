@@ -62,6 +62,17 @@ HTTP_TIMEOUT = int(os.environ.get("LLM_HTTP_TIMEOUT", "90"))
 BASE_DIR = Path(__file__).parent.parent
 SESSIONS_DIR = BASE_DIR / "sessions"
 
+if str(BASE_DIR) not in sys.path:
+    sys.path.insert(0, str(BASE_DIR))
+
+from modules.tool_runtime import (  # noqa: E402 - path guard above
+    ModelCapabilities,
+    ToolCall,
+    ToolRegistry,
+    ToolSpec,
+    model_tools,
+)
+
 log = logging.getLogger("lazyown_llm")
 
 # ─── Tool definition ──────────────────────────────────────────────────────────
@@ -76,19 +87,26 @@ class LLMTool:
     parameters: dict[str, Any]
     func: Callable
 
+    def to_spec(self, namespace: str = "") -> ToolSpec:
+        """Return the runtime spec for this tool.
+
+        Args:
+            namespace: Optional tool namespace.
+
+        Returns:
+            A fully described :class:`ToolSpec`.
+        """
+        return ToolSpec(
+            name=self.name,
+            description=self.description,
+            parameters=self.parameters,
+            required=tuple(self.parameters.keys()),
+            executor=self.func,
+            namespace=namespace,
+        )
+
     def openai_schema(self) -> dict:
-        return {
-            "type": "function",
-            "function": {
-                "name": self.name,
-                "description": self.description,
-                "parameters": {
-                    "type": "object",
-                    "properties": self.parameters,
-                    "required": list(self.parameters.keys()),
-                },
-            },
-        }
+        return self.to_spec().openai_definition()
 
 
 # ─── LLMBridge ───────────────────────────────────────────────────────────────
@@ -113,7 +131,7 @@ class LLMBridge:
             self._model = model or GROQ_DEFAULT_MODEL
         else:
             self._model = model or OLLAMA_DEFAULT_MODEL
-        self._tools: dict[str, LLMTool] = {}
+        self._registry = ToolRegistry()
 
     def register_tool(
         self,
@@ -122,7 +140,23 @@ class LLMBridge:
         parameters: dict[str, Any],
         func: Callable,
     ) -> None:
-        self._tools[name] = LLMTool(name=name, description=description, parameters=parameters, func=func)
+        self._registry.add(LLMTool(name=name, description=description, parameters=parameters, func=func).to_spec())
+
+    def _snapshot(self, native: bool | None = None):
+        """Capture this request's tool view for one transport.
+
+        Args:
+            native: Override the backend-derived transport capability.
+
+        Returns:
+            An immutable :class:`modules.tool_runtime.ToolSnapshot`.
+        """
+        supports_native = self._backend == "groq" if native is None else bool(native)
+        policy = model_tools(
+            ModelCapabilities(native_tools=supports_native),
+            available=self._registry.names(),
+        )
+        return self._registry.snapshot(policy=policy, max_output=MAX_TOOL_OUTPUT)
 
     def ask(
         self,
@@ -131,9 +165,10 @@ class LLMBridge:
         max_iterations: int = MAX_ITERATIONS,
         system_prompt: str = "",
     ) -> str:
-        if self._backend == "groq":
-            return self._ask_groq(goal, context, max_iterations, system_prompt)
-        return self._ask_ollama_react(goal, context, max_iterations, system_prompt)
+        snapshot = self._snapshot()
+        if snapshot.policy.transport == "native":
+            return self._ask_groq(goal, context, max_iterations, system_prompt, snapshot)
+        return self._ask_ollama_react(goal, context, max_iterations, system_prompt, snapshot)
 
     # ── Groq path (native tool calling) ──────────────────────────────────────
 
@@ -143,11 +178,13 @@ class LLMBridge:
         context: str,
         max_iterations: int,
         system_prompt: str,
+        snapshot=None,
     ) -> str:
         if not self._api_key:
             return "[groq] No API key — set GROQ_API_KEY or api_key in payload.json"
+        snapshot = snapshot or self._snapshot(native=True)
 
-        sys_content = system_prompt or _default_system_prompt(list(self._tools.keys()))
+        sys_content = system_prompt or _default_system_prompt(list(snapshot.names()))
         messages: list[dict] = [
             {"role": "system", "content": sys_content},
         ]
@@ -155,7 +192,7 @@ class LLMBridge:
             messages.append({"role": "user", "content": f"Context:\n{context}"})
         messages.append({"role": "user", "content": goal})
 
-        tools = [t.openai_schema() for t in self._tools.values()] or None
+        tools = snapshot.openai_tools() or None
 
         for _iteration in range(max_iterations):
             response = self._groq_request(messages, tools)
@@ -173,18 +210,13 @@ class LLMBridge:
                 return msg.get("content") or "(no response)"
 
             for tc in tool_calls:
-                fn = tc.get("function", {})
-                name = fn.get("name", "")
-                try:
-                    args = json.loads(fn.get("arguments", "{}"))
-                except json.JSONDecodeError:
-                    args = {}
-                result = self._call_tool(name, args)
+                call = ToolCall.from_openai(tc)
+                result = snapshot.execute(call).content
                 messages.append(
                     {
                         "role": "tool",
                         "tool_call_id": tc.get("id", ""),
-                        "name": name,
+                        "name": call.name,
                         "content": result,
                     }
                 )
@@ -241,10 +273,10 @@ class LLMBridge:
         context: str,
         max_iterations: int,
         system_prompt: str,
+        snapshot=None,
     ) -> str:
-        tool_descriptions = "\n".join(
-            f"  {t.name}: {t.description}\n    Parameters: {json.dumps(t.parameters)}" for t in self._tools.values()
-        )
+        snapshot = snapshot or self._snapshot(native=False)
+        tool_descriptions = snapshot.prompt_catalogue()
         sys_block = system_prompt or (
             "You are LazyOwn, an expert penetration testing AI assistant.\n"
             "Answer concisely and always support conclusions with executed tool results."
@@ -316,16 +348,16 @@ Rules:
     # ── Tool executor ─────────────────────────────────────────────────────────
 
     def _call_tool(self, name: str, args: dict) -> str:
-        if name not in self._tools:
-            return f"[tool error] unknown tool '{name}'. Available: {list(self._tools.keys())}"
-        try:
-            result = str(self._tools[name].func(**args))
-        except Exception as exc:
-            result = f"[tool error] {exc}"
-        if len(result) > MAX_TOOL_OUTPUT:
-            cut = len(result) - MAX_TOOL_OUTPUT
-            result = result[:MAX_TOOL_OUTPUT] + f"\n[...{cut} chars truncated...]"
-        return result
+        """Execute one tool through the shared boundary.
+
+        Args:
+            name: Tool name requested by the model.
+            args: Decoded arguments.
+
+        Returns:
+            Settled content, bounded to ``MAX_TOOL_OUTPUT``.
+        """
+        return self._snapshot().execute(ToolCall(name=name, arguments=args)).content
 
 
 # ─── Default tools (LazyOwn-aware) ───────────────────────────────────────────
@@ -473,7 +505,7 @@ def llm_ask(
     api_key: str | None = None,
     max_iterations: int = MAX_ITERATIONS,
     system_prompt: str = "",
-    extra_tools: dict[str, Callable] | None = None,
+    extra_tools: dict[str, tuple[str, dict[str, Any], Callable]] | None = None,
 ) -> str:
     """
     Single-call entry point for lazyown_mcp.py.

@@ -1,0 +1,31 @@
+name: cve_nuclei
+description: |
+  ProjectDiscovery nuclei-templates CVE index: one detection template per CVE
+  with severity, CVSS and description. Syncs into sessions/feeds/nuclei.json
+  and adds safe detection stock (`nuclei -u {rhost} -id <cve>`) to auto_pwn,
+  apt_chain and auto_loop.
+
+  Usage: cve_nuclei          (same as `lazyfeed sync nuclei`)
+author: LazyOwn RedTeam
+version: "1.0"
+enabled: true
+update: true
+os: any
+trigger: []
+params: []
+category: "00. Feeds"
+module_type: feed
+tool:
+  name: nuclei-templates
+  execute_command: python3 -m modules.lazy_feeds sync nuclei
+feed:
+  parser: nuclei
+  ttl_sec: 86400
+  max_bytes: 536870912
+  endpoints:
+    - https://raw.githubusercontent.com/projectdiscovery/nuclei-templates/main/cves.json
+  contributes:
+    - exploit_stock
+    - vuln_intel
+  stock: true
+  licence: MIT (ProjectDiscovery)

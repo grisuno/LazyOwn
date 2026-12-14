@@ -128,3 +128,27 @@ def test_bloodhound_zip_credits_the_goal(tmp_path, monkeypatch):
         intent, "bloodhound 192.168.56.10", "Compressing output into 20261206232038_bloodhound.zip", fact.node_id
     )
     assert graph.get(goal.node_id).state == "done"
+
+
+def test_family_retryable_after_one_rejected_attempt(tmp_path, monkeypatch):
+    """One attempt leaves the family retryable; two attempts retire it."""
+    loop, engine = _engine(tmp_path, monkeypatch)
+    task_id = engine.create_task("family retry")["task_id"]
+    graph = loop.ExplorationGraph(task_id)
+    activity = loop.ActivityLog(task_id)
+    planner = loop.Planner(task_id, engine.assets, graph, activity, engine.store)
+    activity.emit("worker-1", "tool", "[allow] automsf -h 192.168.56.10")
+    assert "automsf" not in planner._attempted_family_map()
+    activity.emit("worker-1", "tool", "[allow] automsf -host 192.168.56.10")
+    assert "automsf" in planner._attempted_family_map()
+
+
+def test_family_retired_by_terminal_intent(tmp_path, monkeypatch):
+    """A terminal intent retires its family after a single attempt."""
+    loop, engine = _engine(tmp_path, monkeypatch)
+    task_id = engine.create_task("family intent")["task_id"]
+    graph = loop.ExplorationGraph(task_id)
+    activity = loop.ActivityLog(task_id)
+    planner = loop.Planner(task_id, engine.assets, graph, activity, engine.store)
+    graph.add_node("intent", "bloodhound 192.168.56.10", state="done")
+    assert "bloodhound" in planner._attempted_family_map()

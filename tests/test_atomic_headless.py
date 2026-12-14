@@ -120,3 +120,42 @@ def test_tty_without_autonomous_still_prompts(three_tests, monkeypatch):
     result = atomic_cli.run_atomic_tests({"rhost": "172.17.0.2"}, "T1105", shell=None)
     assert result == 0
     assert prompted and "number of the test" in prompted[0]
+
+
+def test_host_like_query_gets_a_usage_hint():
+    """An IP positional is a target, not a test ID."""
+    from modules.atomic_cli import target_like_hint
+
+    hint = target_like_hint("192.168.56.10")
+    assert "looks like a target" in hint
+    assert "rhost" in hint
+    assert target_like_hint("T1105") == ""
+    assert target_like_hint("not-a-host") == ""
+
+
+def test_parse_target_flag_is_not_a_query():
+    """-u/--target override the target instead of becoming the test query."""
+    from modules.atomic_cli import parse_atomic_line
+
+    request = parse_atomic_line("-u 192.168.56.10 T1105")
+    assert request["target"] == "192.168.56.10"
+    assert request["query"] == "T1105"
+    assert parse_atomic_line("--target 10.0.0.5 --platform linux")["target"] == "10.0.0.5"
+    assert parse_atomic_line("T1105")["target"] == ""
+
+
+def test_unknown_flags_are_reported_not_treated_as_query():
+    """Hallucinated flags become usage errors instead of bogus test IDs."""
+    from modules.atomic_cli import parse_atomic_line
+
+    request = parse_atomic_line("T1105 --surface web -silent")
+    assert request["query"] == "T1105"
+    assert request["errors"] == ["unknown option: --surface", "unknown option: -silent"]
+
+
+def test_no_technique_is_a_usage_error_headless(three_tests):
+    """A bare atomic_tests never runs an arbitrary first test in the loop."""
+    atomic_cli, queued = three_tests
+    result = atomic_cli.run_atomic_tests({"rhost": "172.17.0.2"}, "", shell=None)
+    assert result == 2
+    assert queued == []

@@ -1,0 +1,30 @@
+name: cve_epss
+description: |
+  FIRST EPSS: the daily probability (0..1) and percentile that a CVE is
+  exploited in the next 30 days. Syncs into sessions/feeds/epss.json and
+  feeds `lazyfeed intel <cve>` heat grading, the `ss` CVE context and loop
+  prioritisation.
+
+  Usage: cve_epss            (same as `lazyfeed sync epss`)
+author: LazyOwn RedTeam
+version: "1.0"
+enabled: true
+update: true
+os: any
+trigger: []
+params: []
+category: "00. Feeds"
+module_type: feed
+tool:
+  name: FIRST EPSS
+  execute_command: python3 -m modules.lazy_feeds sync epss
+feed:
+  parser: epss
+  ttl_sec: 43200
+  max_bytes: 536870912
+  endpoints:
+    - https://epss.empiricalsecurity.com/epss_scores-current.csv.gz
+  contributes:
+    - vuln_intel
+  stock: false
+  licence: FIRST EPSS terms of use

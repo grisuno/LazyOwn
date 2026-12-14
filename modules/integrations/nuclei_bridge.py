@@ -45,6 +45,51 @@ log = logging.getLogger("nuclei_bridge")
 _BASE_DIR = Path(__file__).parent.parent.parent
 _NUCLEI_TEMPLATES_DIR = _BASE_DIR / "external" / ".exploit" / "nuclei-templates"
 
+
+def template_dir_candidates(base_dir: str | Path | None = None) -> tuple[Path, ...]:
+    """Return the known nuclei-templates locations, most local first.
+
+    The marketplace, the sync addon and manual clones all place templates
+    in different directories; every consumer resolves through this one
+    list instead of hardcoding a single path.
+
+    Args:
+        base_dir: Repository root override (tests).
+
+    Returns:
+        Candidate directories in priority order.
+    """
+    base = Path(base_dir) if base_dir else _BASE_DIR
+    candidates = (
+        base.parent / "nuclei-templates",
+        Path.home() / "nuclei-templates",
+        Path.home() / ".local" / "nuclei-templates",
+        base / "external" / ".exploit" / "nuclei-templates",
+    )
+    return tuple(dict.fromkeys(candidates))
+
+
+def resolve_template_dir(
+    base_dir: str | Path | None = None,
+    candidates: tuple[Path, ...] | list[Path] | None = None,
+) -> Path | None:
+    """Return the first populated nuclei-templates directory, if any.
+
+    Args:
+        base_dir: Repository root override (tests).
+        candidates: Explicit candidate list overriding the defaults.
+
+    Returns:
+        The first directory holding at least one YAML template, else None.
+    """
+    for candidate in candidates if candidates is not None else template_dir_candidates(base_dir):
+        try:
+            if Path(candidate).is_dir() and any(Path(candidate).glob("**/*.yaml")):
+                return Path(candidate)
+        except OSError:
+            continue
+    return None
+
 _SEVERITY_ORDER: dict[str, int] = {
     "critical": 0,
     "high": 1,
@@ -105,14 +150,14 @@ class LocalTemplateIndex(TemplateSelector):
     """
     Scans the local nuclei-templates directory and builds an in-memory index.
 
-    Template metadata is parsed from YAML files under
-    ``external/.exploit/nuclei-templates/``.  Falls back gracefully when the
-    directory does not exist or when PyYAML is not installed (uses regex
-    parsing instead).
+    Template metadata is parsed from the first populated directory among
+    :func:`template_dir_candidates`.  Falls back gracefully when no
+    directory exists or when PyYAML is not installed (uses regex parsing
+    instead).
     """
 
-    def __init__(self, templates_dir: str | Path = _NUCLEI_TEMPLATES_DIR) -> None:
-        self._dir = Path(templates_dir)
+    def __init__(self, templates_dir: str | Path | None = None) -> None:
+        self._dir = Path(templates_dir) if templates_dir else (resolve_template_dir() or _NUCLEI_TEMPLATES_DIR)
         self._index: list[NucleiTemplate] = []
         self._built = False
 

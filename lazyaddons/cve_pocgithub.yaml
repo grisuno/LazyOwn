@@ -1,0 +1,31 @@
+name: cve_pocgithub
+description: |
+  nomi-sec PoC-in-GitHub index: public proof-of-concept repositories per CVE,
+  parsed from the upstream README. Syncs into sessions/feeds/pocgithub.json and
+  stages PoC repositories as reviewable exploit stock for auto_pwn, apt_chain
+  and auto_loop (`lazyfeed stage <id>` clones/prints the next command).
+
+  Usage: cve_pocgithub       (same as `lazyfeed sync pocgithub`)
+author: LazyOwn RedTeam
+version: "1.0"
+enabled: true
+update: true
+os: any
+trigger: []
+params: []
+category: "00. Feeds"
+module_type: feed
+tool:
+  name: PoC-in-GitHub
+  execute_command: python3 -m modules.lazy_feeds sync pocgithub
+feed:
+  parser: pocgithub
+  ttl_sec: 86400
+  max_bytes: 536870912
+  endpoints:
+    - https://raw.githubusercontent.com/nomi-sec/PoC-in-GitHub/master/README.md
+  contributes:
+    - exploit_stock
+    - vuln_intel
+  stock: true
+  licence: nomi-sec/PoC-in-GitHub

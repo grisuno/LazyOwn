@@ -1,0 +1,33 @@
+name: cve_mitre
+description: |
+  MITRE CWE (weaknesses) and CAPEC (attack patterns) catalogs. Turns a bare
+  "CWE-89" into the explanation layer: root cause, consequences, detection,
+  mitigations and the step-by-step attack flow. Syncs into
+  sessions/feeds/mitre.json and powers `lazyfeed explain <cwe>` plus the
+  `lazyfeed intel <cve>` CWE/CAPEC section.
+
+  Usage: cve_mitre           (same as `lazyfeed sync mitre`)
+author: LazyOwn RedTeam
+version: "1.0"
+enabled: true
+update: true
+os: any
+trigger: []
+params: []
+category: "00. Feeds"
+module_type: feed
+tool:
+  name: MITRE CWE / CAPEC
+  execute_command: python3 -m modules.lazy_feeds sync mitre
+feed:
+  parser: mitre
+  ttl_sec: 604800
+  max_bytes: 536870912
+  endpoints:
+    - https://cwe.mitre.org/data/csv/1000.csv.zip
+    - https://capec.mitre.org/data/csv/1000.csv.zip
+  contributes:
+    - weakness_explanations
+    - attack_patterns
+  stock: false
+  licence: MITRE CWE/CAPEC terms of use

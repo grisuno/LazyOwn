@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import json
 import re
+import shlex
 import shutil
 import subprocess
 import time
@@ -30,7 +31,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from modules.integrations.nuclei_bridge import LocalTemplateIndex, NucleiTemplate
+from modules.integrations.nuclei_bridge import (
+    LocalTemplateIndex,
+    NucleiTemplate,
+    resolve_template_dir,
+    template_dir_candidates,
+)
 from modules.nmap_fingerprint import find_nmap_xml, parse_nmap_xml
 from modules.outcome_bus import record_event
 from modules.world_model import read_state_dict
@@ -72,6 +78,222 @@ CVE_RE = re.compile(r"CVE-\d{4}-\d{4,7}", re.IGNORECASE)
 SAFE_HOST_RE = re.compile(r"[^A-Za-z0-9_.-]+")
 URL_SCHEME_HTTP = "http"
 URL_SCHEME_HTTPS = "https"
+AUTO_NUCLEI_USAGE = (
+    "Usage: auto_nuclei [target] [-u <target>] [-ports <list|top-1000|all>] "
+    "[-tags <csv>] [-severity <csv>] [-max-templates N] [-timeout SEC] "
+    "[-rate-limit N] [--allow-generic] [--dry-run]"
+)
+TARGET_FLAGS = frozenset({"-u", "--target", "-host", "--host"})
+TAG_FLAGS = frozenset({"-t", "-tags", "-templates", "--tags"})
+SEVERITY_FLAGS = frozenset({"-s", "-severity", "--severity"})
+PORT_FLAGS = frozenset({"-p", "-ports", "--ports"})
+IGNORED_FLAGS = frozenset({"-cpe", "--cpe", "-silent", "--silent"})
+PORT_SPEC_RE = re.compile(r"(\d+)(?:-(\d+))?")
+PORT_SHORTCUTS = frozenset({"top-1000", "top1000", "all", "default"})
+
+
+@dataclass(frozen=True)
+class AutoNucleiRequest:
+    """Parsed auto_nuclei command line."""
+
+    target: str
+    ports: tuple[int, ...] = ()
+    include_tags: frozenset[str] = frozenset()
+    severities: tuple[str, ...] = DEFAULT_SEVERITIES
+    max_templates: int = DEFAULT_MAX_TEMPLATES
+    timeout_sec: int = DEFAULT_TIMEOUT_SEC
+    rate_limit: int = DEFAULT_RATE_LIMIT
+    retries: int = DEFAULT_RETRIES
+    templates_dir: str = ""
+    allow_generic: bool = False
+    dry_run: bool = False
+
+
+def _flag_value(tokens: list[str], index: int, flag: str) -> str:
+    if index >= len(tokens):
+        raise ValueError(f"{flag} needs a value. {AUTO_NUCLEI_USAGE}")
+    return tokens[index]
+
+
+def _int_flag(tokens: list[str], index: int, flag: str, minimum: int = 1) -> int:
+    raw = _flag_value(tokens, index, flag)
+    try:
+        value = int(raw)
+    except ValueError as exc:
+        raise ValueError(f"{flag} expects an integer, got {raw!r}") from exc
+    if value < minimum:
+        raise ValueError(f"{flag} expects an integer >= {minimum}, got {value}")
+    return value
+
+
+def parse_ports(value: str) -> tuple[int, ...]:
+    """Expand a port specification into unique port numbers.
+
+    Accepts comma lists and ranges (``80,443,8000-8010``); the nmap
+    shortcuts ``top-1000``/``all``/``default`` contribute nothing because
+    the nmap scan already covers them.
+
+    Args:
+        value: Port specification text.
+
+    Returns:
+        Ordered unique port numbers.
+
+    Raises:
+        ValueError: When a token is malformed or out of range.
+    """
+    ports: list[int] = []
+    for part in str(value or "").split(","):
+        token = part.strip().lower()
+        if not token or token in PORT_SHORTCUTS:
+            continue
+        match = PORT_SPEC_RE.fullmatch(token)
+        if not match:
+            raise ValueError(f"invalid port spec {part!r} (use 80,443,8000-8010, top-1000 or all)")
+        start = int(match.group(1))
+        end = int(match.group(2) or start)
+        if not (0 < start <= end <= 65535):
+            raise ValueError(f"port out of range: {part!r}")
+        ports.extend(range(start, end + 1))
+    return tuple(dict.fromkeys(ports))
+
+
+def normalize_target(value: str) -> tuple[str, tuple[int, ...]]:
+    """Reduce a URL-ish target to its host and explicit port.
+
+    Models routinely pass ``https://host:8443/path`` to ``-u``; the engine
+    scans hosts, so the scheme and path are dropped and the port is kept as
+    an extra web target.
+
+    Args:
+        value: Raw target text.
+
+    Returns:
+        ``(host, ports)``; ports is empty unless the input carried one.
+    """
+    text = str(value or "").strip()
+    text = re.sub(r"^[A-Za-z][A-Za-z0-9+.-]*://", "", text)
+    text = text.split("/", 1)[0].split("?", 1)[0].split("#", 1)[0]
+    if text.startswith("["):
+        end = text.find("]")
+        if end != -1:
+            host = text[: end + 1]
+            remainder = text[end + 1 :]
+            if remainder.startswith(":") and remainder[1:].isdigit():
+                return host, (int(remainder[1:]),)
+            return host, ()
+    host, sep, port = text.partition(":")
+    if sep and port.isdigit() and 0 < int(port) <= 65535:
+        return host, (int(port),)
+    return text, ()
+
+
+def parse_request(line: str, default_target: str = "") -> AutoNucleiRequest:
+    """Parse an auto_nuclei command line into a run request.
+
+    Compatible flags map onto engine options (``-u`` target, ``-ports``,
+    ``-tags``, ``-severity``, ``-max-templates``, ``-timeout``,
+    ``-rate-limit``, ``--allow-generic``, ``--dry-run``); ``-cpe`` and
+    ``-silent`` are accepted no-ops because CPE context and quiet output
+    are already the engine defaults.
+
+    Args:
+        line: Raw text after the command name.
+        default_target: Target used when the line names none.
+
+    Returns:
+        Parsed request.
+
+    Raises:
+        ValueError: On an unknown option, malformed value or missing target.
+    """
+    try:
+        tokens = shlex.split(line or "")
+    except ValueError as exc:
+        raise ValueError(f"cannot parse command line: {exc}") from exc
+    target = default_target
+    explicit_target: str | None = None
+    ports: tuple[int, ...] = ()
+    tags: set[str] = set()
+    severities: tuple[str, ...] = DEFAULT_SEVERITIES
+    max_templates = DEFAULT_MAX_TEMPLATES
+    timeout_sec = DEFAULT_TIMEOUT_SEC
+    rate_limit = DEFAULT_RATE_LIMIT
+    retries = DEFAULT_RETRIES
+    templates_dir = ""
+    allow_generic = False
+    dry_run = False
+    positionals: list[str] = []
+    index = 0
+    while index < len(tokens):
+        token = tokens[index]
+        if token in TARGET_FLAGS:
+            index += 1
+            explicit_target = _flag_value(tokens, index, token)
+        elif token in PORT_FLAGS:
+            index += 1
+            ports = parse_ports(_flag_value(tokens, index, token))
+        elif token in TAG_FLAGS:
+            index += 1
+            tags.update(
+                part.strip().lower() for part in _flag_value(tokens, index, token).split(",") if part.strip()
+            )
+        elif token in SEVERITY_FLAGS:
+            index += 1
+            severities = tuple(
+                part.strip().lower()
+                for part in _flag_value(tokens, index, token).split(",")
+                if part.strip()
+            )
+        elif token in ("-max-templates", "--max-templates"):
+            index += 1
+            max_templates = _int_flag(tokens, index, token)
+        elif token in ("-timeout", "--timeout"):
+            index += 1
+            timeout_sec = _int_flag(tokens, index, token)
+        elif token in ("-rate-limit", "--rate-limit"):
+            index += 1
+            rate_limit = _int_flag(tokens, index, token)
+        elif token in ("-retries", "--retries"):
+            index += 1
+            retries = _int_flag(tokens, index, token, minimum=0)
+        elif token in ("-w", "--templates-dir", "--templates"):
+            index += 1
+            templates_dir = _flag_value(tokens, index, token)
+        elif token in ("--allow-generic", "-g"):
+            allow_generic = True
+        elif token in ("--dry-run", "-n"):
+            dry_run = True
+        elif token in IGNORED_FLAGS:
+            pass
+        elif token.startswith("-"):
+            raise ValueError(f"unknown option {token!r}. {AUTO_NUCLEI_USAGE}")
+        else:
+            positionals.append(token)
+        index += 1
+    for positional in positionals:
+        if explicit_target:
+            raise ValueError(f"unexpected argument {positional!r}. {AUTO_NUCLEI_USAGE}")
+        explicit_target = positional
+    if explicit_target:
+        target = explicit_target
+    if not target:
+        raise ValueError(AUTO_NUCLEI_USAGE)
+    target, url_ports = normalize_target(target)
+    ports = tuple(dict.fromkeys(ports + url_ports))
+    return AutoNucleiRequest(
+        target=target,
+        ports=ports,
+        include_tags=frozenset(tags),
+        severities=severities or DEFAULT_SEVERITIES,
+        max_templates=max_templates,
+        timeout_sec=timeout_sec,
+        rate_limit=rate_limit,
+        retries=retries,
+        templates_dir=templates_dir,
+        allow_generic=allow_generic,
+        dry_run=dry_run,
+    )
 
 
 @dataclass(frozen=True)
@@ -183,7 +405,7 @@ class AutoNucleiEngine:
                 :func:`subprocess.run` in text mode.
             clock: Monotonic clock used for duration reporting.
         """
-        self.template_dir = Path(template_dir) if template_dir else TEMPLATE_DIR
+        self.template_dir = Path(template_dir) if template_dir else (resolve_template_dir() or TEMPLATE_DIR)
         self.sessions_dir = Path(sessions_dir) if sessions_dir else SESSIONS_DIR
         self.binary = binary
         self._runner = runner
@@ -205,11 +427,12 @@ class AutoNucleiEngine:
             self._index = LocalTemplateIndex(self.template_dir)
         return self._index
 
-    def build_context(self, target: str) -> NucleiContext:
+    def build_context(self, target: str, extra_ports: tuple[int, ...] = ()) -> NucleiContext:
         """Collect services, CVEs and web targets for one host.
 
         Args:
             target: IP address or hostname.
+            extra_ports: Ports the operator asked to probe as web targets.
 
         Returns:
             Context with deduplicated services, CVE ids and web URLs.
@@ -231,7 +454,7 @@ class AutoNucleiEngine:
                 }
         ordered = tuple(services[port] for port in sorted(services))
         cves = tuple(sorted(self._collect_cves(target)))
-        web_targets = self._web_targets(target, ordered)
+        web_targets = self._web_targets(target, ordered, extra_ports)
         return NucleiContext(host=target, services=ordered, cves=cves, web_targets=web_targets)
 
     def _world_model_services(self, target: str) -> list[dict[str, Any]]:
@@ -295,7 +518,11 @@ class AutoNucleiEngine:
         return found
 
     @staticmethod
-    def _web_targets(target: str, services: tuple[dict[str, Any], ...]) -> tuple[str, ...]:
+    def _web_targets(
+        target: str,
+        services: tuple[dict[str, Any], ...],
+        extra_ports: tuple[int, ...] = (),
+    ) -> tuple[str, ...]:
         targets: list[str] = []
         for service in services:
             name = str(service.get("name", "") or "").lower()
@@ -304,6 +531,10 @@ class AutoNucleiEngine:
                 continue
             scheme = URL_SCHEME_HTTPS if port in TLS_PORTS or "https" in name or "ssl" in name else URL_SCHEME_HTTP
             url = f"{scheme}://{target}:{port}" if port not in (80, 443) else f"{scheme}://{target}"
+            if url not in targets:
+                targets.append(url)
+        for port in extra_ports:
+            url = f"{URL_SCHEME_HTTP}://{target}:{port}"
             if url not in targets:
                 targets.append(url)
         if not targets:
@@ -318,6 +549,7 @@ class AutoNucleiEngine:
         exclude_tags: frozenset[str] = DEFAULT_EXCLUDED_TAGS,
         allow_generic: bool = False,
         max_templates: int = DEFAULT_MAX_TEMPLATES,
+        include_tags: frozenset[str] = frozenset(),
     ) -> list[SelectedTemplate]:
         """Rank installed templates by likelihood of applying to the target.
 
@@ -328,6 +560,8 @@ class AutoNucleiEngine:
             allow_generic: When True, uncontextualised CVE templates are
                 eligible; when False only service/CVE-matched templates run.
             max_templates: Hard cap on the returned set.
+            include_tags: When non-empty, keep only templates carrying at
+                least one of these tags.
 
         Returns:
             Selected templates sorted by descending score.
@@ -342,6 +576,8 @@ class AutoNucleiEngine:
                 continue
             tags = {tag.lower() for tag in template.tags}
             if tags & exclude_tags:
+                continue
+            if include_tags and not (tags & include_tags):
                 continue
             score, reasons = self._score_template(template, services, cves, severity, allow_generic)
             if score <= 0:
@@ -438,6 +674,9 @@ class AutoNucleiEngine:
         rate_limit: int = DEFAULT_RATE_LIMIT,
         no_interactsh: bool = True,
         dry_run: bool = False,
+        include_tags: frozenset[str] = frozenset(),
+        extra_ports: tuple[int, ...] = (),
+        retries: int = DEFAULT_RETRIES,
     ) -> AutoNucleiResult:
         """Rank templates and execute the bounded nuclei sweep.
 
@@ -452,12 +691,15 @@ class AutoNucleiEngine:
             rate_limit: Nuclei requests per second.
             no_interactsh: Disable out-of-band interactsh callbacks.
             dry_run: Only build the command and return the ranked templates.
+            include_tags: When non-empty, only templates with these tags.
+            extra_ports: Extra ports probed as HTTP web targets.
+            retries: Nuclei per-request retries.
 
         Returns:
             Result with selected templates, parsed findings and artifact path.
         """
         started = self._clock()
-        context = self.build_context(target)
+        context = self.build_context(target, extra_ports=extra_ports) if extra_ports else self.build_context(target)
         result = AutoNucleiResult(target=target, context=context, dry_run=dry_run)
         if not self.available():
             result.error = (
@@ -467,8 +709,9 @@ class AutoNucleiEngine:
             result.duration_sec = self._clock() - started
             return result
         if not self.templates_ready():
+            searched = ", ".join(str(path) for path in template_dir_candidates())
             result.error = (
-                f"nuclei templates not found in {self.template_dir}; "
+                f"nuclei templates not found (checked: {searched}); "
                 "run: download_nuclei_templates (or nuclei_marketplace install)"
             )
             result.duration_sec = self._clock() - started
@@ -479,6 +722,7 @@ class AutoNucleiEngine:
             exclude_tags=exclude_tags,
             allow_generic=allow_generic,
             max_templates=max_templates,
+            include_tags=include_tags,
         )
         if not result.templates:
             result.error = (
@@ -492,6 +736,7 @@ class AutoNucleiEngine:
             result.templates,
             request_timeout=request_timeout,
             rate_limit=rate_limit,
+            retries=retries,
             no_interactsh=no_interactsh,
         )
         if dry_run:

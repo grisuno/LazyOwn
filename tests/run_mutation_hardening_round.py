@@ -28,7 +28,7 @@ _SANDBOX_COPY_FILES = ("pyproject.toml", "setup.cfg", "pytest.ini")
 MUTATIONS = {
     "quoting_destroyed_again": (
         TARGET,
-        ("    return shlex.join(kept), reason", '    return " ".join(kept), reason'),
+        ("    return _join_shell_tokens(kept), reason", '    return " ".join(kept), reason'),
     ),
     "rw_downgraded_to_write_only": (
         PATHS_TARGET,

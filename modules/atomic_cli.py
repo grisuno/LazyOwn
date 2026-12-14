@@ -82,10 +82,12 @@ def parse_atomic_line(line: str) -> dict[str, Any]:
     out: dict[str, Any] = {
         "query": "",
         "platform": "",
+        "target": "",
         "non_interactive": False,
         "as_json": False,
         "limit": 20,
         "test_index": 0,
+        "errors": [],
     }
     positionals: list[str] = []
     for token in tokens:
@@ -112,6 +114,10 @@ def parse_atomic_line(line: str) -> dict[str, Any]:
                 pass
         elif low in ("--test", "--index"):
             out["test_index"] = "__next__"  # type: ignore
+        elif low in ("-u", "--target", "-H", "--host", "-host"):
+            out["target"] = "__next__"
+        elif out["target"] == "__next__":
+            out["target"] = token
         elif out["platform"] == "__next__":
             out["platform"] = token
         elif out["limit"] == "__next__":
@@ -124,6 +130,8 @@ def parse_atomic_line(line: str) -> dict[str, Any]:
                 out["test_index"] = max(1, int(token))
             except ValueError:
                 out["test_index"] = 0
+        elif token.startswith("-"):
+            out["errors"].append(f"unknown option: {token}")
         else:
             positionals.append(token)
     if out["platform"] == "__next__":
@@ -132,6 +140,8 @@ def parse_atomic_line(line: str) -> dict[str, Any]:
         out["limit"] = 20
     if out["test_index"] == "__next__":
         out["test_index"] = 0
+    if out["target"] == "__next__":
+        out["target"] = ""
     if positionals:
         out["query"] = positionals[0]
         for extra in positionals[1:]:
@@ -254,6 +264,28 @@ def _prompt_choice(count: int, prompt: str, non_interactive: bool) -> int:
     return -1
 
 
+def target_like_hint(query: str) -> str:
+    """Return a usage hint when a query looks like a host, not a test ID.
+
+    Args:
+        query: Positional atomic query from the command line.
+
+    Returns:
+        Hint text for host-like queries, otherwise an empty string.
+    """
+    try:
+        from core.host_policy import is_world_host
+    except Exception:
+        return ""
+    if is_world_host(query):
+        return (
+            f"{query} looks like a target, not a test ID. "
+            "Usage: atomic_tests <TID|guid> [--platform linux] [--non-interactive]; "
+            "the target is read from payload.json (rhost)."
+        )
+    return ""
+
+
 def run_atomic_tests(params: dict[str, Any], line: str, shell: Any = None) -> int:
     """Execute the atomic_tests workflow (secure + agent-safe).
 
@@ -268,6 +300,11 @@ def run_atomic_tests(params: dict[str, Any], line: str, shell: Any = None) -> in
     from atomic_resolver import build_variables, is_guid, is_mitre_id, render_command
 
     request = parse_atomic_line(line)
+    if request["errors"]:
+        for error in request["errors"]:
+            _warn(error)
+        _warn("Usage: atomic_tests <TID|guid> [--platform linux] [--non-interactive] [--test N] [-u <target>]")
+        return 2
     resolver = _resolver()
     if not resolver.available:
         _warn("Atomic Red Team repo not found. Syncing (git clone, no shell)...")
@@ -279,10 +316,18 @@ def run_atomic_tests(params: dict[str, Any], line: str, shell: Any = None) -> in
 
     query = request["query"]
     platform = request["platform"]
+    if request.get("target"):
+        params = {**params, "rhost": request["target"]}
     non_interactive = request["non_interactive"]
     limit = int(request["limit"])
     test_index = int(request.get("test_index", 0) or 0)
 
+    if not query and not _wants_interactive(non_interactive):
+        _warn(
+            "atomic_tests needs a technique in headless mode: "
+            "atomic_tests <TID|guid> [--platform linux] [--test N] [-u <target>]"
+        )
+        return 2
     if not platform and not _wants_interactive(non_interactive):
         platform = default_platform_for_target(params)
         if platform:
@@ -319,6 +364,10 @@ def run_atomic_tests(params: dict[str, Any], line: str, shell: Any = None) -> in
             _warn(f"No tests for {query.upper()} on platform {platform or 'any'}.")
             return 1
         if not candidates and not is_guid(query) and not is_mitre_id(query.upper()):
+            hint = target_like_hint(query)
+            if hint:
+                _warn(hint)
+                return 2
             _warn(f"Test ID {query} not found (expected T####[.###] or GUID).")
             return 1
     else:
@@ -481,6 +530,11 @@ def run_atomic_gen(params: dict[str, Any], line: str, shell: Any = None) -> int:
     from atomic_resolver import build_variables, render_command
 
     request = parse_atomic_line(line)
+    if request["errors"]:
+        for error in request["errors"]:
+            _warn(error)
+        _warn("Usage: atomic_gen <TID|guid> [--platform linux] [--non-interactive]")
+        return 2
     query = request["query"]
     if not query:
         _warn("Usage: atomic_gen <TID|guid> [--platform linux] [--non-interactive]")
@@ -493,6 +547,10 @@ def run_atomic_gen(params: dict[str, Any], line: str, shell: Any = None) -> int:
         return 2
     candidates = resolver.resolve(query, platform=request["platform"])
     if not candidates:
+        hint = target_like_hint(query)
+        if hint:
+            _warn(hint)
+            return 2
         _warn(f"No Atomic Red Team tests found for {query}.")
         return 1
     selected = candidates[0]

@@ -444,6 +444,60 @@ BINARY_EXEMPT = frozenset(
     }
 )
 
+SHELL_KEYWORDS = frozenset(
+    {
+        "for",
+        "while",
+        "until",
+        "if",
+        "then",
+        "else",
+        "elif",
+        "fi",
+        "do",
+        "done",
+        "case",
+        "esac",
+        "in",
+        "select",
+        "function",
+        "time",
+        "[[",
+        "]]",
+        "[",
+        "]",
+        "(",
+        ")",
+        "{",
+        "}",
+        "!",
+        ":",
+        "read",
+        "local",
+        "shift",
+        "return",
+        "break",
+        "continue",
+        "source",
+        "eval",
+        "exec",
+        "unset",
+        "exit",
+        "trap",
+        "wait",
+        "umask",
+        "alias",
+        "unalias",
+        "type",
+        "command",
+        "builtin",
+        "let",
+        "declare",
+        "typeset",
+        "readonly",
+    }
+)
+
 SCRIPT_SUFFIXES = (".py", ".sh", ".rb", ".pl", ".js")
 
 SHELL_TIMEOUT_MESSAGE = "TIMEOUT"
@@ -503,7 +557,7 @@ def binary_available(name: str) -> bool:
     token = (name or "").strip()
     if not token:
         return True
-    if token in BINARY_EXEMPT or token.endswith(SCRIPT_SUFFIXES):
+    if token in BINARY_EXEMPT or token in SHELL_KEYWORDS or token.endswith(SCRIPT_SUFFIXES):
         return True
     if "/" in token or "=" in token or token.startswith("-"):
         return True

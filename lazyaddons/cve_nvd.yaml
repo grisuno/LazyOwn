@@ -1,0 +1,36 @@
+name: cve_nvd
+description: |
+  NIST NVD 2.0 JSON feeds: the CVE corpus with CVSS vectors, CWE ids, CPE
+  product/version ranges and references. Syncs into sessions/feeds/nvd.json.
+  Only the `modified` and `recent` feeds sync by default; pass `--years` for
+  history:
+
+    cve_nvd                                       (modified + recent)
+    lazyfeed sync nvd --years modified,2024,2025   (explicit set)
+
+  Usage: cve_nvd
+author: LazyOwn RedTeam
+version: "1.0"
+enabled: true
+update: true
+os: any
+trigger: []
+params: []
+category: "00. Feeds"
+module_type: feed
+tool:
+  name: NIST NVD
+  execute_command: python3 -m modules.lazy_feeds sync nvd
+feed:
+  parser: nvd
+  ttl_sec: 86400
+  max_bytes: 2147483648
+  endpoints:
+    - https://nvd.nist.gov/feeds/json/cve/2.0/nvdcve-2.0-{years}.json.gz
+  params:
+    years: modified,recent
+  contributes:
+    - vuln_intel
+    - product_versions
+  stock: false
+  licence: Public domain (NIST)

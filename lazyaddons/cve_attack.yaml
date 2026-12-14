@@ -1,0 +1,36 @@
+name: cve_attack
+description: |
+  MITRE ATT&CK (Enterprise, Mobile, ICS) techniques and mitigations plus the
+  Center for Threat-Informed Defense KEV -> ATT&CK mappings. Syncs into
+  sessions/feeds/attack.json and answers "what does an attacker do with this
+  bug, and how is it detected?" through `lazyfeed technique <Txxxx>` and
+  `lazyfeed intel <cve>`.
+
+  Usage: cve_attack          (same as `lazyfeed sync attack`)
+author: LazyOwn RedTeam
+version: "1.0"
+enabled: true
+update: true
+os: any
+trigger: []
+params: []
+category: "00. Feeds"
+module_type: feed
+tool:
+  name: MITRE ATT&CK
+  execute_command: python3 -m modules.lazy_feeds sync attack
+feed:
+  parser: attack
+  ttl_sec: 604800
+  max_bytes: 1073741824
+  endpoints:
+    - https://raw.githubusercontent.com/mitre-attack/attack-stix-data/master/enterprise-attack/enterprise-attack.json
+    - https://raw.githubusercontent.com/mitre-attack/attack-stix-data/master/mobile-attack/mobile-attack.json
+    - https://raw.githubusercontent.com/mitre-attack/attack-stix-data/master/ics-attack/ics-attack.json
+    - https://raw.githubusercontent.com/center-for-threat-informed-defense/mappings-explorer/main/mappings/kev/attack-16.1/kev-07.28.2025/enterprise/kev-07.28.2025_attack-16.1-enterprise.json
+    - https://raw.githubusercontent.com/center-for-threat-informed-defense/mappings-explorer/main/mappings/kev/attack-16.1/kev-07.28.2025/mobile/kev-07.28.2025_attack-16.1-mobile.json
+  contributes:
+    - techniques
+    - kev_techniques
+  stock: false
+  licence: MITRE ATT&CK terms of use / Apache-2.0 (CTID)

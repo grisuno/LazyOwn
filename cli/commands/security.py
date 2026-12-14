@@ -15,6 +15,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from cli.commands._base import LazyOwnCommandSet
+from utils import print_error, print_msg
 
 
 class SecurityCommandSet(LazyOwnCommandSet):
@@ -292,16 +293,32 @@ class SecurityCommandSet(LazyOwnCommandSet):
             crack_facts 10.0.0.55
             crack_facts 10.0.0.55 --wordlist /usr/share/wordlists/rockyou.txt
         """
-        args = line.strip().split()
-        if not args:
-            self._cmd.perror("Usage: crack_facts <host> [--wordlist <path>]")
+        import shlex
+
+        try:
+            args = shlex.split(line or "")
+        except ValueError as exc:
+            print_error(f"cannot parse command line: {exc}")
+            return
+        usage = "Usage: crack_facts <host> [--wordlist <path>]"
+        if not args or args[0] in ("-h", "--help"):
+            print_msg(usage)
             return
         host = args[0]
+        if host.startswith("-"):
+            print_error(f"expected a host, got {host!r}. {usage}")
+            return
         wordlist = None
+        unknown = [arg for arg in args[1:] if arg.startswith("-") and arg != "--wordlist"]
+        if unknown:
+            print_error(f"unknown option(s): {', '.join(unknown)}. {usage}")
+            return
         if "--wordlist" in args:
             idx = args.index("--wordlist")
-            if idx + 1 < len(args):
-                wordlist = args[idx + 1]
+            if idx + 1 >= len(args):
+                print_error(f"--wordlist needs a path. {usage}")
+                return
+            wordlist = args[idx + 1]
         try:
             from rich.console import Console
 
@@ -314,7 +331,7 @@ class SecurityCommandSet(LazyOwnCommandSet):
             if summary.get("cracked"):
                 console.print("[green]cracked passwords are now unbound spray candidates in the world model[/green]")
         except Exception as exc:
-            self._cmd.perror(f"crack_facts failed: {exc}")
+            print_error(f"crack_facts failed: {exc}")
 
     def complete_crack_facts(self, text: str, line: str, begidx: int, endidx: int) -> list[str]:
         try:

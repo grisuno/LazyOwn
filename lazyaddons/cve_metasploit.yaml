@@ -1,0 +1,31 @@
+name: cve_metasploit
+description: |
+  Rapid7 Metasploit Framework module metadata: every module with its CVE
+  references, platform, rank, default remote port and target list. Syncs into
+  sessions/feeds/metasploit.json and turns weaponised modules into runnable
+  exploit stock (`msfconsole -q -x ...`) for auto_pwn, apt_chain and auto_loop.
+
+  Usage: cve_metasploit      (same as `lazyfeed sync metasploit`)
+author: LazyOwn RedTeam
+version: "1.0"
+enabled: true
+update: true
+os: any
+trigger: []
+params: []
+category: "00. Feeds"
+module_type: feed
+tool:
+  name: Metasploit Framework
+  execute_command: python3 -m modules.lazy_feeds sync metasploit
+feed:
+  parser: metasploit
+  ttl_sec: 86400
+  max_bytes: 536870912
+  endpoints:
+    - https://raw.githubusercontent.com/rapid7/metasploit-framework/master/db/modules_metadata_base.json
+  contributes:
+    - exploit_stock
+    - vuln_intel
+  stock: true
+  licence: BSD (Rapid7)

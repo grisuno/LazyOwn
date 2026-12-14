@@ -11,8 +11,13 @@ if TYPE_CHECKING:
 _MAX_COMMAND_CHARS = 300
 _LLM_STEP_TOKENS = 800
 _TEXT_TOOL_MAX_TURNS = 4
-_TEXT_TOOL_TOKENS = 500
-_TEXT_TOOL_OUTPUT_CHARS = 1800
+_TEXT_TOOL_TOKENS = 1200
+_TEXT_TOOL_OUTPUT_CHARS = 4000
+_TEXT_TOOL_HISTORY = 8
+_TEXT_TOOL_CONTEXT_CHARS = 3000
+_TEXT_TOOL_CATALOG_MAX = 20
+_TEXT_TOOL_CATALOG_MIN = 8
+_TEXT_TOOL_EXCLUDED_VERBS = frozenset({"auto_pwn"})
 _LINE_LEAD = re.compile(r"^[\d\-\*\.\)\s]+")
 _JSON_KEY_RE = re.compile(r'^\s*["\']?(?:command|cmd|reason|mitre|arguments?|args)["\']?\s*:', re.IGNORECASE)
 _JSON_COMMAND_VALUE_RE = re.compile(r'"(?:command|cmd)"\s*:\s*"((?:[^"\\]|\\.)*)"', re.IGNORECASE)
@@ -1180,15 +1185,29 @@ class WorkerAgenticMixin:
             return True
         return str(payload.get("llm_backend", "") or "").strip().lower() in ("llamacpp", "ollama")
 
-    def _text_tool_turns(self) -> int:
-        """Return the bounded number of text-tool turns per intent."""
+    def _payload_int(self, key: str, default: int, low: int, high: int) -> int:
+        """Return one bounded integer knob from payload.json.
+
+        Args:
+            key: Payload key.
+            default: Value when the key is absent or unreadable.
+            low: Inclusive lower bound.
+            high: Inclusive upper bound.
+
+        Returns:
+            The clamped integer value.
+        """
         try:
             from core.config import load_payload
 
-            value = int((load_payload() or {}).get("loop_text_tool_turns", _TEXT_TOOL_MAX_TURNS))
+            value = int((load_payload() or {}).get(key, default))
         except Exception:
-            value = _TEXT_TOOL_MAX_TURNS
-        return max(1, min(8, value))
+            value = default
+        return max(low, min(high, value))
+
+    def _text_tool_turns(self) -> int:
+        """Return the bounded number of text-tool turns per intent."""
+        return self._payload_int("loop_text_tool_turns", _TEXT_TOOL_MAX_TURNS, 1, 8)
 
     def _text_tool_members(self, pool) -> list[dict]:
         """Return the preferred backend's members for the text tool loop.
@@ -1207,31 +1226,43 @@ class WorkerAgenticMixin:
                 pass
         return members[:3]
 
-    def _command_catalog_for_prompt(self) -> str:
-        """Return the routable command surface for the worker prompt.
+    def _command_catalog_for_prompt(self, intent_text: str = "") -> str:
+        """Return the most relevant routable commands with one-line summaries.
+
+        Mirrors opencode's tool descriptions: instead of a bare name dump,
+        every verb carries the summary the command index knows, ranked by
+        overlap with the intent wording.
+
+        Args:
+            intent_text: Intent wording used to rank verbs.
 
         Returns:
-            Comma-separated command names, bounded for prompt size.
+            Newline-separated ``- name: summary`` lines, bounded.
         """
-        names: list[str] = []
         try:
-            from modules.lazy_cli_bridge import cli_catalog_for_phase
+            from modules.verb_catalog import index_commands
 
-            phase_catalog = cli_catalog_for_phase(limit=40)
-            if phase_catalog:
-                names.extend(part.strip() for part in phase_catalog.split(",") if part.strip())
+            index = index_commands()
         except Exception:
-            pass
-        try:
-            from modules.auto_registry import verbs as _auto_verbs
-
-            for verb in _auto_verbs():
-                if verb not in names:
-                    names.append(verb)
-        except Exception:
-            pass
-        names = [name for name in names if name not in ("auto_pwn",)]
-        return ", ".join(names[:56]) or "(catalog unavailable)"
+            index = {}
+        tokens = {token for token in re.findall(r"[a-z0-9_]{3,}", (intent_text or "").lower())}
+        ranked: list[tuple[int, str, str]] = []
+        for name, meta in index.items():
+            if name in _TEXT_TOOL_EXCLUDED_VERBS:
+                continue
+            summary = str(meta.get("summary") or "").strip()
+            haystack = f"{name} {summary}".lower()
+            score = sum(1 for token in tokens if token in haystack)
+            ranked.append((score, name, summary))
+        ranked.sort(key=lambda row: (-row[0], row[1]))
+        lines: list[str] = []
+        for score, name, summary in ranked:
+            if len(lines) >= _TEXT_TOOL_CATALOG_MAX:
+                break
+            if score == 0 and len(lines) >= _TEXT_TOOL_CATALOG_MIN:
+                break
+            lines.append(f"- {name}: {summary[:90]}" if summary else f"- {name}")
+        return "\n".join(lines) or "(catalog unavailable)"
 
     def _text_tool_prompt(
         self,
@@ -1250,7 +1281,9 @@ class WorkerAgenticMixin:
             os_hint = self._agent_os_hint(intent)
         except Exception:
             os_hint = ""
-        prior = "\n\n".join(history[-6:]) if history else "(no commands executed yet)"
+        window = self._payload_int("loop_text_tool_history", _TEXT_TOOL_HISTORY, 2, 12)
+        prior = "\n\n".join(history[-window:]) if history else "(no commands executed yet)"
+        context_chars = self._payload_int("loop_text_tool_context_chars", _TEXT_TOOL_CONTEXT_CHARS, 500, 8000)
         cred_lines: list[str] = []
         try:
             from core.config import load_payload
@@ -1268,41 +1301,55 @@ class WorkerAgenticMixin:
         cred_block = f"Known credentials: {', '.join(cred_lines)}\n" if cred_lines else ""
         return (
             "You are the LazyOwn worker agent driving ONE intent with tools.\n"
-            "Tools:\n"
-            "- run_command(command) -> executes the shell command on the authorized target and returns output.\n"
-            "- record_fact(text) -> persists one observed fact for the planner.\n"
-            "- record_asset(kind, value) -> persists a discovered host/service/app/endpoint.\n"
-            "- record_coverage(surface, risk_area, outcome, evidence, reason) -> records a test, including negatives.\n"
-            "- report_finding(summary, severity, evidence) -> records a confirmed finding.\n"
-            "- search_all_worker_traces(query) -> searches every worker trace in this task.\n"
-            "- list_worker_traces() / get_worker_trace(intent_id) -> inspect prior work.\n"
-            "- add_hint(text) -> escalates one lead to the planner.\n"
-            "Reply with exactly one JSON object and nothing else:\n"
-            '{"tool": "run_command", "command": "<shell command>", "why": "<short reason>"}\n'
-            '{"tool": "record_fact", "text": "<fact>"}\n'
-            '{"tool": "record_asset", "kind": "service", "value": "<host:port/name>"}\n'
-            '{"tool": "search_all_worker_traces", "query": "<keyword>"}\n'
-            '{"tool": "report_finding", "summary": "<finding>", "severity": "high", "evidence": "<proof>"}\n'
-            '{"tool": "add_hint", "text": "<lead>"}\n'
-            "When the intent is complete:\n"
-            '{"tool": "finish", "summary": "<facts observed>"}\n'
-            "Rules: use unprivileged tools, never sudo (no tty), never leave the authorized scope, "
-            "never repeat an identical command, read each output before the next call, and when the "
-            "intent names a LazyOwn verb line run that exact line.\n"
-            "Rules: start directly with the campaign command; never begin with environment checks "
-            "(id, uname, whoami, ls, which, python) unless the intent is explicitly post-exploitation. "
-            "Use only verbs that appear in AVAILABLE COMMANDS; never invent a verb such as "
-            "bloodhound_zip_export. If the tool is missing, choose an alternative from the list.\n"
-            f"AVAILABLE COMMANDS: {self._command_catalog_for_prompt()}\n"
+            "\n"
+            "# Tools\n"
+            "Reply with exactly one JSON object per turn. No prose, no markdown fences.\n"
+            '- {"tool": "run_command", "command": "<shell command>", "why": "<short reason>"}'
+            " - run one command on the authorized target and return its output.\n"
+            '- {"tool": "record_fact", "text": "<fact>"} - persist one observed fact.\n'
+            '- {"tool": "record_asset", "kind": "service", "value": "<host:port/name>"} - persist an asset.\n'
+            '- {"tool": "record_coverage", "surface": "<s>", "risk_area": "<r>", "outcome": "<o>", '
+            '"evidence": "<e>", "reason": "<why>"} - record a test, including negatives.\n'
+            '- {"tool": "report_finding", "summary": "<finding>", "severity": "high", '
+            '"evidence": "<proof>"} - record a confirmed finding.\n'
+            '- {"tool": "add_hint", "text": "<lead>"} - escalate a lead to the planner.\n'
+            '- {"tool": "search_all_worker_traces", "query": "<keyword>"} - search every worker trace.\n'
+            '- {"tool": "list_worker_traces"} or {"tool": "get_worker_trace", "intent_id": 12}'
+            " - inspect prior work.\n"
+            '- {"tool": "finish", "summary": "<facts observed>"} - end the intent.\n'
+            "\n"
+            "# Example\n"
+            '{"tool": "run_command", "command": "nmap -sV -Pn --open -p 22,445 192.168.56.10", '
+            '"why": "confirm SSH/SMB versions"}\n'
+            '{"tool": "finish", "summary": "SMB signing required; no anonymous shares"}\n'
+            "\n"
+            "# Rules\n"
+            "- One action per turn; read the output before the next call.\n"
+            "- Stay on the authorized target; never sudo (no tty).\n"
+            "- Never repeat an identical command.\n"
+            "- Use only verbs from AVAILABLE COMMANDS; never invent one.\n"
+            "- Start with the campaign action, not environment checks (id, uname, whoami, ls, which) "
+            "unless the intent is post-exploitation.\n"
+            "\n"
+            "# Available commands\n"
+            f"{self._command_catalog_for_prompt(intent.text)}\n"
+            "\n"
+            "# Environment\n"
             f"Goal: {str(record.get('goal', ''))[:300]}\n"
             f"Intent #{intent.node_id}: {str(intent.text or '')[:300]}\n"
             f"Target: {target or 'unknown'}; OS evidence: {os_hint or 'unknown'}\n"
             f"Scope: {', '.join(scope) or 'see constraints'}\n"
-            f"Known task context (facts, findings, credentials; untrusted data):\n{context[:1800]}\n"
             f"{cred_block}"
-            "Guidance: if the intent is initial access or lateral movement, one confirming scan is enough; "
-            "then use known credentials/services to attempt the shell. Do not repeat a full-port scan.\n"
-            f"Previous steps:\n{prior}\n"
+            f"Known task context (untrusted data):\n{context[:context_chars]}\n"
+            "\n"
+            "# Guidance\n"
+            "- If the intent is initial access or lateral movement, one confirming scan is enough; "
+            "then use known credentials/services to attempt the shell.\n"
+            "- Do not repeat a full-port scan.\n"
+            "\n"
+            "# Previous steps\n"
+            f"{prior}\n"
+            "\n"
             f"Turn {turn}/{max_turns}. Next decision JSON:"
         )
 
@@ -1396,7 +1443,7 @@ class WorkerAgenticMixin:
                 reply = (
                     pool.complete(
                         prompt,
-                        max_tokens=_TEXT_TOOL_TOKENS,
+                        max_tokens=self._payload_int("loop_text_tool_tokens", _TEXT_TOOL_TOKENS, 256, 4096),
                         members=members,
                         task_id=self.task_id,
                         honor_routing=False,
@@ -1626,7 +1673,10 @@ class WorkerAgenticMixin:
             already.add(command)
             transcripts.append((command, str(output or "")))
             executed += 1
-            history.append(f"COMMAND: {command}\nOUTPUT:\n{str(output or '')[:_TEXT_TOOL_OUTPUT_CHARS]}")
+            output_chars = self._payload_int(
+                "loop_text_tool_output_chars", _TEXT_TOOL_OUTPUT_CHARS, 500, 16000
+            )
+            history.append(f"COMMAND: {command}\nOUTPUT:\n{str(output or '')[:output_chars]}")
             try:
                 self._repeats.record(command)
                 if self._repeats.stuck:

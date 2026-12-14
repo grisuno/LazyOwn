@@ -199,3 +199,118 @@ def test_build_context_merges_world_model_and_ss_cve(tmp_path: Path) -> None:
     assert [service["port"] for service in context.services] == [22, 8080]
     assert context.cves == ("CVE-2021-23017",)
     assert "http://10.0.0.5:8080" in context.web_targets
+
+
+def test_parse_request_extracts_target_and_accepts_compat_flags() -> None:
+    from modules.auto_nuclei import parse_request
+
+    request = parse_request("-u 192.168.56.10 -ports top-1000 -cpe -silent")
+    assert request.target == "192.168.56.10"
+    assert request.ports == ()
+    assert request.include_tags == frozenset()
+
+
+def test_parse_request_expands_ports_ranges_and_tags() -> None:
+    from modules.auto_nuclei import parse_request
+
+    request = parse_request("192.168.56.10 -p 80,443,8000-8002 -tags cve,smb -severity high,critical")
+    assert request.target == "192.168.56.10"
+    assert request.ports == (80, 443, 8000, 8001, 8002)
+    assert request.include_tags == frozenset({"cve", "smb"})
+    assert request.severities == ("high", "critical")
+
+
+def test_parse_request_rejects_unknown_option() -> None:
+    import pytest
+
+    from modules.auto_nuclei import parse_request
+
+    with pytest.raises(ValueError, match="unknown option"):
+        parse_request("192.168.56.10 --bogus")
+
+
+def test_parse_request_requires_a_target() -> None:
+    import pytest
+
+    from modules.auto_nuclei import parse_request
+
+    with pytest.raises(ValueError, match="Usage"):
+        parse_request("")
+
+
+def test_include_tags_filters_templates(tmp_path: Path) -> None:
+    engine = _engine(tmp_path)
+    context = NucleiContext(
+        host="10.0.0.5",
+        services=(
+            {"port": 80, "name": "http", "product": "apache httpd"},
+            {"port": 443, "name": "https", "product": "nginx"},
+        ),
+        web_targets=("http://10.0.0.5",),
+    )
+    selected = engine.select_templates(context, include_tags=frozenset({"nginx"}))
+    assert [item.template.id for item in selected] == ["CVE-2022-0001"]
+
+
+def test_extra_ports_extend_web_targets() -> None:
+    targets = AutoNucleiEngine._web_targets("10.0.0.5", (), extra_ports=(8081, 9443))
+    assert "http://10.0.0.5:8081" in targets
+    assert "http://10.0.0.5:9443" in targets
+
+
+def test_parse_request_normalizes_url_target_and_keeps_port() -> None:
+    from modules.auto_nuclei import parse_request
+
+    request = parse_request("-u https://192.168.56.10:8443/login?x=1 -cpe")
+    assert request.target == "192.168.56.10"
+    assert request.ports == (8443,)
+
+
+def test_positional_target_overrides_default() -> None:
+    from modules.auto_nuclei import parse_request
+
+    request = parse_request("192.168.56.10", default_target="10.0.0.5")
+    assert request.target == "192.168.56.10"
+
+
+def test_positional_target_plus_flag_is_rejected() -> None:
+    import pytest
+
+    from modules.auto_nuclei import parse_request
+
+    with pytest.raises(ValueError, match="unexpected argument"):
+        parse_request("192.168.56.10 -u 10.0.0.5")
+
+
+def test_template_dir_resolution_prefers_populated_candidate(tmp_path: Path) -> None:
+    from modules.integrations.nuclei_bridge import resolve_template_dir
+
+    empty = tmp_path / "empty"
+    populated = tmp_path / "populated"
+    empty.mkdir()
+    populated.mkdir()
+    (populated / "http").mkdir()
+    (populated / "http" / "x.yaml").write_text("id: x\n", encoding="utf-8")
+    assert resolve_template_dir(candidates=(empty, populated)) == populated
+    assert resolve_template_dir(candidates=(empty,)) is None
+
+
+def test_engine_defaults_to_resolved_template_dir(tmp_path: Path, monkeypatch) -> None:
+    import modules.auto_nuclei as module
+
+    populated = tmp_path / "nuclei-templates"
+    populated.mkdir()
+    (populated / "x.yaml").write_text("id: x\n", encoding="utf-8")
+    monkeypatch.setattr(module, "resolve_template_dir", lambda: populated)
+    engine = AutoNucleiEngine(sessions_dir=tmp_path / "sessions", binary="nuclei-test")
+    assert engine.template_dir == populated
+
+
+def test_parse_request_accepts_templates_dir_and_retries() -> None:
+    from modules.auto_nuclei import parse_request
+
+    request = parse_request("-u 192.168.56.10 -w /tmp/templates -retries 0 -timeout 8 -rate-limit 50")
+    assert request.templates_dir == "/tmp/templates"
+    assert request.retries == 0
+    assert request.timeout_sec == 8
+    assert request.rate_limit == 50

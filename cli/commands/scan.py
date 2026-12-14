@@ -149,14 +149,29 @@ class ScanCommandSet(LazyOwnCommandSet):
         deadline; no prompts and no template updates.
 
         Usage:
-            auto_nuclei [target]
+            auto_nuclei [target] [-u <target>] [-ports <list|top-1000|all>]
+                         [-tags <csv>] [-severity <csv>] [-max-templates N]
+                         [-timeout SEC] [-rate-limit N] [-retries N]
+                         [-w <templates-dir>] [--allow-generic] [--dry-run]
 
-        :param line: Optional explicit target; falls back to ``rhost``.
+        Compatible nuclei-style flags are parsed; unknown flags are rejected
+        instead of being mistaken for the target. ``-cpe`` and ``-silent``
+        are accepted as no-ops because CPE context and quiet output are the
+        engine defaults.
+
+        :param line: Optional target and flags; target falls back to ``rhost``.
         :returns: None
         """
-        from modules.auto_nuclei import AutoNucleiEngine
+        from pathlib import Path
 
-        target = line.strip() if line else self.params["rhost"]
+        from modules.auto_nuclei import AutoNucleiEngine, parse_request
+
+        try:
+            request = parse_request(line, self.params["rhost"])
+        except ValueError as exc:
+            print_error(str(exc))
+            return
+        target = request.target
         if not check_rhost(target):
             return
         if not is_binary_present("nuclei"):
@@ -164,8 +179,23 @@ class ScanCommandSet(LazyOwnCommandSet):
                 "nuclei not found in PATH. Install: go install -v github.com/projectdiscovery/nuclei/v3/cmd/nuclei@latest"
             )
             return
+        if request.templates_dir and not Path(request.templates_dir).is_dir():
+            print_error(f"templates directory not found: {request.templates_dir}")
+            return
         print_msg(f"[*] auto_nuclei: ranking templates for {target}...")
-        result = AutoNucleiEngine().run(target)
+        engine = AutoNucleiEngine(template_dir=request.templates_dir or None)
+        result = engine.run(
+            target,
+            severities=request.severities,
+            max_templates=request.max_templates,
+            timeout_sec=request.timeout_sec,
+            rate_limit=request.rate_limit,
+            retries=request.retries,
+            allow_generic=request.allow_generic,
+            dry_run=request.dry_run,
+            include_tags=request.include_tags,
+            extra_ports=request.ports,
+        )
         if result.error:
             print_error(f"auto_nuclei failed: {result.error}")
             return

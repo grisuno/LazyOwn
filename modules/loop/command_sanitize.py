@@ -278,6 +278,40 @@ def strip_framework_prefix(command: str) -> str:
     return match.group(1).strip()
 
 
+SHELL_OPERATORS = frozenset({"|", "||", "&&", ";", "&", "|&"})
+_OPERATOR_TOKEN_RE = re.compile(r"\A(?:\d*[<>]{1,2}\S*|[|&;()<>]+)\Z")
+
+
+def _quote_token(token: str) -> str:
+    """Quote one token unless it is a shell operator or redirection.
+
+    Args:
+        token: One token from :func:`shlex.split`.
+
+    Returns:
+        The token unchanged when it is shell syntax, else shell-quoted.
+    """
+    if token in SHELL_OPERATORS or _OPERATOR_TOKEN_RE.match(token):
+        return token
+    return shlex.quote(token)
+
+
+def _join_shell_tokens(tokens: list[str]) -> str:
+    """Join tokens keeping pipelines and redirections executable.
+
+    ``shlex.join`` quotes ``|``/``>`` into literal arguments, which turned
+    pipelines into ``curl ... '|' head``. Operators stay live; ordinary
+    arguments keep their quoting.
+
+    Args:
+        tokens: Parsed argv tokens.
+
+    Returns:
+        A shell command line that splits back to the same tokens.
+    """
+    return " ".join(_quote_token(token) for token in tokens)
+
+
 def repair_worker_command(command: str, target: str) -> tuple[str, str]:
     """Normalize one LLM-proposed worker command.
 
@@ -357,7 +391,7 @@ def repair_worker_command(command: str, target: str) -> tuple[str, str]:
         kept.append(token)
     if not any(_host_from_token(token) == target for token in kept[1:]):
         kept.append(target)
-    return shlex.join(kept), reason
+    return _join_shell_tokens(kept), reason
 
 
 def _host_from_token(token: str) -> str:

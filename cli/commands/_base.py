@@ -84,6 +84,20 @@ class LazyOwnCommandSet(CommandSet):
             return None
         return shell if shell is not self else None
 
+    @property
+    def headless(self) -> bool:
+        """Return True when no operator can answer a prompt.
+
+        Autonomous loop runs and non-TTY sessions (piped input, ``-c``)
+        are headless: commands must take every parameter from their
+        command line or defaults instead of blocking on a prompt.
+        """
+        import sys as _sys
+
+        from core.autonomous import is_autonomous
+
+        return is_autonomous() or not _sys.stdin.isatty()
+
     def ask(self, label: str, default: str = "") -> str:
         """Prompt the operator once, honouring headless execution.
 

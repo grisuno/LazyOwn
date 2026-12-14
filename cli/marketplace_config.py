@@ -48,6 +48,7 @@ from textual.widgets import (
 )
 
 from cli.tui_forms import ConfirmModal, FormModal, TextEditorModal
+from modules.integrations.nuclei_bridge import resolve_template_dir, template_dir_candidates
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 LAZYADDONS_DIR = BASE_DIR / "lazyaddons"
@@ -55,12 +56,7 @@ PLUGINS_DIR = BASE_DIR / "plugins"
 TOOLS_DIR = BASE_DIR / "tools"
 YARA_DIR = BASE_DIR / "yara_rules"
 
-_NUCLEI_CANDIDATES = [
-    BASE_DIR.parent / "nuclei-templates",
-    Path.home() / "nuclei-templates",
-    Path.home() / ".local" / "nuclei-templates",
-    BASE_DIR / "external" / ".exploit" / "nuclei-templates",
-]
+_NUCLEI_CANDIDATES = list(template_dir_candidates(BASE_DIR))
 _SEVERITY_RANK = {
     "critical": 0,
     "high": 1,
@@ -334,10 +330,7 @@ class AddonRegistry:
 
     def _nuclei_dir(self) -> Path | None:
         """Return the first populated nuclei-templates directory, if any."""
-        for candidate in _NUCLEI_CANDIDATES:
-            if candidate.is_dir() and any(candidate.glob("**/*.yaml")):
-                return candidate
-        return None
+        return resolve_template_dir(candidates=_NUCLEI_CANDIDATES)
 
     def scan(self, tab: str) -> list[AddonInfo]:
         """Return the cached (or freshly scanned) rows for one tab."""

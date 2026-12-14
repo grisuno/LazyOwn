@@ -77,3 +77,21 @@ def test_scan_commands_are_not_replayed(tmp_path, monkeypatch):
     assert stored.meta["status"] == "inconclusive"
     assert stored.meta["retest_terminal"] is True
     assert graph.list("finding", "pending") == []
+
+
+def test_repair_keeps_pipelines_live():
+    """A quoted pipe is restored to a real pipeline, not a literal argument."""
+    command, _reason = loop.repair_worker_command(
+        "curl -sS -m 10 -i http://172.17.0.2/ '|' head -60", "172.17.0.2"
+    )
+    assert " '|' " not in command
+    assert " | head -60" in command
+
+
+def test_repair_keeps_redirections_live():
+    """Output redirection survives the repair join."""
+    command, _reason = loop.repair_worker_command(
+        "curl -s http://172.17.0.2/ > /tmp/out.txt 2>/dev/null", "172.17.0.2"
+    )
+    assert "> /tmp/out.txt" in command
+    assert "2>/dev/null" in command

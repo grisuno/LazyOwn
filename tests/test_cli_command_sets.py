@@ -491,3 +491,21 @@ def test_alias_with_trailing_args_keeps_operator_parameters():
     )
     assert alias_with_trailing_args(expanded, "rm_wm_host") == expanded
     assert alias_with_trailing_args(expanded, "rm_wm_host --force 10.0.0.5") == f"{expanded} --force 10.0.0.5"
+
+
+def test_command_set_headless_tracks_autonomy_and_tty(monkeypatch) -> None:
+    """Commands can branch on one headless contract instead of raw input()."""
+    from types import SimpleNamespace
+
+    import core.autonomous as autonomous
+    from cli.commands._base import LazyOwnCommandSet
+
+    class _Set(LazyOwnCommandSet):
+        pass
+
+    command_set = _Set()
+    monkeypatch.setattr(sys, "stdin", SimpleNamespace(isatty=lambda: True))
+    monkeypatch.setattr(autonomous, "is_autonomous", lambda: False)
+    assert command_set.headless is False
+    monkeypatch.setattr(autonomous, "is_autonomous", lambda: True)
+    assert command_set.headless is True

@@ -188,7 +188,7 @@ def synth_chain_data(
         {
             "id": "exp_sweep",
             "phase": "exploit",
-            "description": "Atomic sweep driven by the scan XML triggers.",
+            "description": "Atomic + feed stock sweep driven by the scan XML triggers.",
             "run": f"python3 modules/atomic_exploit_bridge.py auto --target {host} --max-attempts 8",
             "timeout": 1800,
         }

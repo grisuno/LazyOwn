@@ -27,6 +27,7 @@ import json
 import os
 import shlex
 import subprocess
+import tempfile
 import time
 
 import cmd2
@@ -1185,49 +1186,70 @@ class CommandAndControlMigratedCommandSet(LazyOwnCommandSet):
 
     @cmd2.with_category("10. Command & Control")
     def do_automsf(self, line):
-        """
-        Try to check if Vulnerable using the module passed by argument of lazyown example automsf exploit/windows/iis/iis_webdav_upload_asp to use in metasploit
-        :param line: Command line input that provides the LHOST and RHOST.
-        :type line: str
+        """Run one or more Metasploit modules against the target.
+
+        Usage:
+            automsf <module> [<module> ...]
+            automsf -modules <csv> [-host <rhost>] [-lhost <ip>] [-lport <port>] [-anonymous]
+
+        RHOSTS defaults to ``rhost``, LHOST/LPORT to the payload listener.
+        The resource script is rendered per module (``use``/``set``/``run``)
+        and the outcome is classified from msfconsole output: a failed
+        module load or option is reported as an error, never as success.
+
+        Examples:
+            automsf auxiliary/scanner/smb/smb_version
+            automsf -modules auxiliary/scanner/smb/smb_version,auxiliary/scanner/nfs/nfsmount
+
+        :param line: Module path(s) and optional overrides.
         :returns: None
         """
+        from modules.msf_resource import parse_automsf_line, summarize
 
-        rhost = self.params["rhost"]
-        lhost = self.params["lhost"]
-        lport = self.params["lport"]
-        ultimo_elemento = line.split("/")[-1]
-
-        if not self.params["rhost"] or not self.params["lhost"]:
-            print_warn("RHOST and LHOST must be specified.")
+        invocation, errors = parse_automsf_line(
+            line or "",
+            rhosts=self.params["rhost"],
+            lhost=self.params["lhost"],
+            lport=str(self.params["lport"]),
+        )
+        if errors:
+            for error in errors:
+                if error.startswith("Usage:"):
+                    print_warn(error)
+                else:
+                    print_error(error)
+            return
+        if not invocation.rhosts:
+            print_warn("RHOST is required: set rhost in payload.json or pass -host <target>.")
+            return
+        if not check_rhost(invocation.rhosts):
             return
 
-        if not (line or "").strip() or "/" not in line:
-            print_error(
-                "automsf needs a Metasploit module path (e.g. automsf exploit/windows/iis/iis_webdav_upload_asp)"
-            )
-            return
-
-        rc_file_path = f"/tmp/{ultimo_elemento}.rc"
-        with open(rc_file_path, "w") as file:
-            file.write(f"""
-            use {line}
-            set RHOSTS {self.params["rhost"]}
-            set LHOST {self.params["lhost"]}
-            set LPORT {lport}
-            run
-            """)
+        fd, rc_file_path = tempfile.mkstemp(prefix=f"{invocation.rc_name().removesuffix('.rc')}_", suffix=".rc")
+        with os.fdopen(fd, "w", encoding="utf-8") as file:
+            file.write(invocation.resource_script())
 
         try:
-            subprocess.run(["msfconsole", "-r", rc_file_path], check=True, stdin=subprocess.DEVNULL)
+            completed = subprocess.run(
+                ["msfconsole", "-q", "-r", rc_file_path],
+                capture_output=True,
+                text=True,
+                stdin=subprocess.DEVNULL,
+                check=False,
+            )
         except Exception as exc:
             print_error(f"msfconsole failed: {exc}")
+            return
+        finally:
+            if os.path.exists(rc_file_path):
+                os.remove(rc_file_path)
 
-        if os.path.exists(rc_file_path):
-            os.remove(rc_file_path)
-
-        print_msg(
-            f"Executed {ultimo_elemento} exploitation on {self.params['rhost']} with listener {self.params['lhost']}."
-        )
+        output = f"{completed.stdout or ''}\n{completed.stderr or ''}"
+        ok, message = summarize(output, completed.returncode)
+        if ok:
+            print_msg(f"{message}\n[*] modules: {', '.join(invocation.modules)} on {invocation.rhosts}")
+        else:
+            print_error(message)
         return
 
     @cmd2.with_category("10. Command & Control")
@@ -1624,6 +1646,15 @@ class CommandAndControlMigratedCommandSet(LazyOwnCommandSet):
 
         parts = (line or "").strip().split()
         interactive = "--interactive" in parts
+        allowed = {"--interactive", "--list", "--resume", "--target"}
+        unknown = [part for part in parts if part.startswith("-") and part not in allowed]
+        if unknown:
+            print_warn(
+                f"unknown option(s): {', '.join(unknown)}. "
+                "Usage: atomic_shell [target] [--interactive] | --resume <id> | --list "
+                "(credentials come from payload.json or createcredentials)"
+            )
+            return
 
         if "--list" in parts:
             rows = list_sessions(self.params.get("rhost", "") or "")
@@ -1656,10 +1687,17 @@ class CommandAndControlMigratedCommandSet(LazyOwnCommandSet):
                 interactive_shell(out["target"], interactive=True)
             return
 
-        target = next((p for p in parts if not p.startswith("-")), "")
+        if "--target" in parts:
+            idx = parts.index("--target")
+            target = parts[idx + 1] if idx + 1 < len(parts) else ""
+        else:
+            target = next((p for p in parts if not p.startswith("-")), "")
         target = target or (self.params.get("rhost", "") or "")
         if not target:
-            print_warn("Usage: atomic_shell [target] [--interactive] | --resume <id> | --list")
+            print_warn(
+                "Usage: atomic_shell [target] [--interactive] | --resume <id> | --list "
+                "(credentials come from payload.json or createcredentials)"
+            )
             return
         result = interactive_shell(target, interactive=interactive)
         if result.get("live"):

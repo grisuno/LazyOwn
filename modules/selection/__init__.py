@@ -13,6 +13,7 @@ from modules.selection.bloodhound import BloodhoundSelector
 from modules.selection.bridge import BridgeSelector
 from modules.selection.chain import ChainSelector
 from modules.selection.cred_spray import CredentialSpraySelector
+from modules.selection.feed import FeedSelector
 from modules.selection.parquet import ParquetSelector
 from modules.selection.playbook import PlaybookSelector
 from modules.selection.poc import PoCSelector
@@ -26,6 +27,7 @@ __all__ = [
     "BridgeSelector",
     "ChainSelector",
     "CredentialSpraySelector",
+    "FeedSelector",
     "ParquetSelector",
     "PlaybookSelector",
     "PoCSelector",

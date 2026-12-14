@@ -21,6 +21,7 @@ from modules.selection.chain import ChainSelector
 from modules.selection.cred_spray import CredentialSpraySelector
 from modules.selection.edb import EDBSelector
 from modules.selection.emulation import EmulationSelector
+from modules.selection.feed import FeedSelector
 from modules.selection.horuseye import HorusEyeSelector
 from modules.selection.intel import IntelSelector
 from modules.selection.lazyscript import LazyscriptSelector
@@ -83,6 +84,7 @@ def all_selectors() -> list[Selector]:
         IntelSelector(),
         PoCSelector(),
         EDBSelector(),
+        FeedSelector(),
         AtomicSelector(),
         EmulationSelector(),
         TechniqueChainSelector(),

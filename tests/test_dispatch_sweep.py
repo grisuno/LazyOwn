@@ -85,13 +85,15 @@ def test_segment_no_new_crashes(start: int) -> None:
 def test_baseline_covers_known_crashes() -> None:
     """Every baseline entry must still be a real crash (no stale entries)."""
     latest = {}
+    reports_seen = 0
     for start in _SEGMENTS:
         report_path = REPO_ROOT / "sessions" / f"dispatch_sweep_seg{start}.json"
         if report_path.exists():
+            reports_seen += 1
             report = json.loads(report_path.read_text(encoding="utf-8"))
             for c in report["crashed"]:
                 latest[c["name"]] = c["error"][:160]
-    if not latest:
+    if not reports_seen:
         pytest.skip("no dispatch sweep reports yet; run with -m smoke first")
     baseline: dict[str, str] = json.loads(BASELINE_PATH.read_text(encoding="utf-8"))
     stale = sorted(set(baseline) - set(latest))

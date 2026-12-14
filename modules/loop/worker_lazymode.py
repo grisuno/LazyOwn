@@ -463,10 +463,11 @@ class WorkerLazymodeMixin:
         if not codegen_members:
             too_small = True
         if too_small:
+            size_label = f"~{size:g}B" if size is not None else "unknown size"
             self.activity.emit(
                 self.name,
                 "lazymode",
-                f"code mode: active model ~{size:g}B < codegen floor {threshold:g}B; "
+                f"code mode: active model {size_label} < codegen floor {threshold:g}B; "
                 "skipping codegen (agent and auto_pwn follow)",
                 intent_id=intent.node_id,
             )

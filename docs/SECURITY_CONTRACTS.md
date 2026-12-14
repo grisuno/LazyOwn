@@ -406,3 +406,30 @@ Test suites: `tests/test_security_codeql_batch.py`,
    budget.
 4. Sockets are never bound to wildcard addresses for probing.
 5. Untrusted or exception text reaches the DOM as text, never as HTML.
+
+## Contract 13: LazyTaint + secret environment isolation
+
+Test suites: `tests/test_lazy_taint.py`, `tests/test_secret_env.py`.
+
+Two controls adapted from the ARTEX Ultra security-evolution layer
+(AGPL-3.0), reimplemented LazyOwn-native under lazy branding:
+
+| Module | Contract |
+|--------|----------|
+| `modules/lazy_taint.py` | Narrow, bounded scan of untrusted tool output for agent-directed text (instruction override, role spoof, credential lure, exfil request, execute-downloaded-content, hidden instructions). `modules.loop.boundary.fence_result` prepends a code-owned `[lazytaint]` warning line when a signal fires; the UNTRUSTED_DATA fence itself is unchanged and stays balanced. |
+| `core/secret_env.py` | `is_secret_env_name` (known provider keys plus `_KEY`/`_TOKEN`/`_SECRET`/`_PASSWORD`/`_PASSWD`/`_CREDENTIALS`/`_DSN` suffixes), `secret_env_names_in` for auditing, and `scrubbed_environment` for child processes. `modules.loop.worker_execution._open_shell_session` hands the persistent agent shell a scrubbed environment so a target-induced `env`/`printenv` cannot dump operator LLM keys or cloud credentials. Operators keep specific names with payload `loop_env_passthrough` or disable the scrub with `loop_scrub_secret_env: false`. |
+
+**Invariants:**
+
+1. The taint scanner never mutates its input and is bounded by
+   `MAX_SCAN_CHARS`; a signal is advisory for the model and the operator,
+   never an automatic block on its own.
+2. Secret-bearing environment names never reach an agent shell subprocess
+   unless the operator explicitly opts in by name.
+3. The application process keeps its own environment: only the child shell
+   copy is scrubbed, so LazyOwn's own LLM and vault clients still resolve
+   their keys.
+
+**Companion addon:** `lazyaddons/lazyartex.yaml` registers the ARTEX Ultra
+platform itself (cloned, built with Go, served on loopback) as the
+`lazyartex` command.

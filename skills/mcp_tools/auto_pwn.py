@@ -61,7 +61,7 @@ async def handle(arguments: dict[str, Any], tool_name: str, ctx: MCPContext) -> 
             Same policy as ScopeGuard: with no scope configured nothing
             is filtered, otherwise deny wins over allow.
             """
-            from cli.scope_guard import (
+            from core.scope_guard import (
                 ScopeMode,
                 normalize_scope,
                 target_in_deny,

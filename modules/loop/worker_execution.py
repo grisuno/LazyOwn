@@ -104,7 +104,14 @@ class WorkerExecutionMixin:
         )
 
     def _open_shell_session(self, intent: ExplorationNode) -> str:
-        """Start a persistent bash session for the agentic loop."""
+        """Start a persistent bash session for the agentic loop.
+
+        The child shell never inherits secret-bearing variables (LLM keys,
+        cloud credentials, vault passwords): a target-induced ``env`` would
+        otherwise dump them into untrusted output. Operators can keep
+        specific names with ``loop_env_passthrough`` or disable the scrub
+        with ``loop_scrub_secret_env``.
+        """
         import os
         import queue as _queue
         import subprocess
@@ -113,6 +120,16 @@ class WorkerExecutionMixin:
         if process is not None and process.poll() is None:
             return "shell session already open"
         environment = {**os.environ, "PS1": "", "TERM": "dumb", "LAZYOWN_AUTONOMOUS": "1"}
+        try:
+            from core.config import load_payload
+            from core.secret_env import scrubbed_environment
+
+            payload = load_payload() or {}
+            if payload.get("loop_scrub_secret_env", True):
+                keep = payload.get("loop_env_passthrough") or ()
+                environment = scrubbed_environment(environment, keep=keep)
+        except Exception:
+            pass
         self._shell_session = subprocess.Popen(  # noqa: S603 - fixed argv
             ["bash"],
             stdin=subprocess.PIPE,

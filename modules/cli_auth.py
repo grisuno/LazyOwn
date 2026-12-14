@@ -20,11 +20,13 @@ import time
 from pathlib import Path
 from typing import Any
 
+from core import cli_session as _cli_session
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 USERS_PATH = BASE_DIR / "users.json"
 PAYLOAD_PATH = BASE_DIR / "payload.json"
-SESSIONS_DIR = BASE_DIR / "sessions"
-CLI_SESSION_PATH = SESSIONS_DIR / "cli_session.json"
+SESSIONS_DIR = _cli_session.SESSIONS_DIR
+CLI_SESSION_PATH = _cli_session.CLI_SESSION_PATH
 
 _TOKEN_BYTES = 48
 _TOKEN_KEY = "cli_remember_token"
@@ -399,10 +401,7 @@ def get_current_operator() -> str | None:
     Returns:
         Username string or None.
     """
-    session = _read_cli_session()
-    if not session:
-        return None
-    return session.get("username")
+    return _cli_session.current_operator()
 
 
 def sync_elo_from_session(elo: int) -> None:
@@ -432,13 +431,7 @@ def _read_cli_session() -> dict | None:
     Returns:
         Session dict or None.
     """
-    if not CLI_SESSION_PATH.exists():
-        return None
-    try:
-        with open(CLI_SESSION_PATH) as f:
-            return json.load(f)
-    except Exception:
-        return None
+    return _cli_session.read_cli_session()
 
 
 def _write_cli_session(username: str, elo: int, role: str) -> None:
@@ -465,23 +458,12 @@ def _write_cli_session_raw(data: dict) -> None:
     Args:
         data: Session data dict.
     """
-    SESSIONS_DIR.mkdir(parents=True, exist_ok=True)
-    try:
-        tmp = CLI_SESSION_PATH.with_suffix(".tmp")
-        with open(tmp, "w") as f:
-            json.dump(data, f, indent=2)
-        os.replace(tmp, CLI_SESSION_PATH)
-    except Exception:
-        pass
+    _cli_session.write_cli_session_raw(data)
 
 
 def _clear_cli_session() -> None:
     """Remove the CLI session file."""
-    try:
-        if CLI_SESSION_PATH.exists():
-            CLI_SESSION_PATH.unlink()
-    except Exception:
-        pass
+    _cli_session.clear_cli_session()
 
 
 def needs_login() -> bool:

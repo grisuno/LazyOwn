@@ -24,6 +24,8 @@ jobs:
       - name: Run tests
         run: bash scripts/ci_docker.sh "pytest -q --tb=short -x -k 'not slow and not integration and not smoke' --cov=lazyown --cov=cli --cov=core --cov=lazyc2 --cov=modules --cov=skills --cov-report=term --cov-report=json:coverage.json --cov-fail-under=$(python3 scripts/cov_ratchet.py)"
       - name: Ratchet coverage floor (raise only)
-        run: python3 scripts/cov_ratchet.py --update && git diff --exit-code -- .coverage-floor || (echo "coverage floor can be raised: commit .coverage-floor" && exit 0)
+        run: >-
+          python3 scripts/cov_ratchet.py --update && git diff --exit-code -- .coverage-floor ||
+          (echo "coverage floor can be raised: commit .coverage-floor" && exit 0)
       - name: Real-process smoke (spawns lazyc2.py)
         run: bash scripts/ci_docker.sh 'pytest -m smoke tests/test_c2_process_smoke.py -v --tb=short --timeout=180 -p no:cacheprovider'

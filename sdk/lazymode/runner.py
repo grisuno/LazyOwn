@@ -29,7 +29,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
-from cli.scope_guard import ScopeGuard
+from core.scope_guard import ScopeGuard
 from core.dependencies import optional_attr
 from sdk.errors import ScopeBlocked
 from sdk.lazymode._bootstrap import ENVELOPE_SENTINEL
@@ -94,7 +94,7 @@ class LazymodeResult:
 def build_scope_check(payload: dict[str, Any]):
     """Return a scope check callback built from the operator payload.
 
-    The callback reuses :class:`cli.scope_guard.ScopeGuard` so lazymode
+    The callback reuses :class:`core.scope_guard.ScopeGuard` so lazymode
     honours the exact same posture as the interactive shell. Every SDK
     offensive helper is treated as offensive; the guard still allows a
     command with no resolvable target, keeping the posture fail-open.

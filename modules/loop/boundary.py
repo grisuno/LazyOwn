@@ -31,11 +31,21 @@ _MAX_FENCED_CHARS = 60000
 
 
 def fence_result(content: str) -> str:
-    """Fence one tool result and append the short code-owned tail."""
+    """Fence one tool result and append the short code-owned tail.
+
+    When the scanner flags agent-directed text inside the result, a
+    code-owned ``[lazytaint]`` warning line precedes the fence so both the
+    model and the operator see the content is actively hostile; the fence
+    itself is unchanged.
+    """
     fenced = fence("tool_result", content)
     if not fenced:
         return str(content or "")
-    return f"{fenced}\n{SHORT_TAIL}"
+    from modules.lazy_taint import taint_note
+
+    note = taint_note(str(content or ""))
+    prefix = f"{note}\n" if note else ""
+    return f"{prefix}{fenced}\n{SHORT_TAIL}"
 
 
 def nonce() -> str:

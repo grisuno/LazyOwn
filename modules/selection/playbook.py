@@ -44,10 +44,22 @@ def _summary_words(summary: dict) -> set[str]:
     Returns:
         Lowercase word set without fragments.
     """
-    words = set(_WORD_RE.findall(str(summary.get("apt_name") or "").lower()))
+    words = _name_words(summary)
     for alias in summary.get("aliases") or []:
         words |= set(_WORD_RE.findall(str(alias).lower()))
     return {word for word in words if word}
+
+
+def _name_words(summary: dict) -> set[str]:
+    """Whole words of the actor's canonical name only.
+
+    Args:
+        summary: ``AptPlaybook.to_summary()`` dict.
+
+    Returns:
+        Lowercase word set of the actor name without fragments.
+    """
+    return {word for word in _WORD_RE.findall(str(summary.get("apt_name") or "").lower()) if word}
 
 
 def _matches(tokens: set[str], words: set[str]) -> str | None:
@@ -141,20 +153,26 @@ class PlaybookSelector:
         tokens = _goal_tokens(goal)
         if not tokens:
             return None
+        best: tuple[int, str, dict, str] | None = None
         for summary, chain_name in self._summaries_with_binding():
-            token = _matches(tokens, _summary_words(summary))
-            if not token:
-                continue
             command = f"apt_chain {chain_name} {ctx.target}"
             if command in ctx.exclude:
                 continue
-            return ActionDecision(
-                command=command,
-                source=self.name,
-                reason=f"goal names APT actor {str(summary.get('apt_name'))} via '{token}'",
-                priority=4,
-            )
-        return None
+            alias_token = _matches(tokens, _summary_words(summary))
+            if not alias_token:
+                continue
+            rank = 2 if _matches(tokens, _name_words(summary)) else 1
+            if best is None or rank > best[0]:
+                best = (rank, alias_token, summary, chain_name)
+        if best is None:
+            return None
+        _rank, token, summary, chain_name = best
+        return ActionDecision(
+            command=f"apt_chain {chain_name} {ctx.target}",
+            source=self.name,
+            reason=f"goal names APT actor {str(summary.get('apt_name'))} via '{token}'",
+            priority=4,
+        )
 
 
 __all__ = ["PlaybookSelector"]

@@ -70,6 +70,8 @@ See the LICENSE file for details about using this software.
 
  # LazyOwn RedTeam Framework v0.5.4
 
+<img width="1916" height="1014" alt="image" src="https://github.com/user-attachments/assets/77540796-197b-4bc5-9217-52d764dc345f" />
+
 <img width="1565" height="912" alt="image" src="https://github.com/user-attachments/assets/ada73e75-aa8c-450c-a276-6b680afc88e5" />
 
 <img width="1565" height="912" alt="image" src="https://github.com/user-attachments/assets/6f566651-5d0c-4be2-955d-516aab48a1f2" />

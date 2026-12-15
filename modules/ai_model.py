@@ -27,6 +27,8 @@ from typing import Union
 
 import requests
 
+from modules.session_affinity import affinity_headers, affinity_kwargs
+
 logger = logging.getLogger(__name__)
 
 DEFAULT_GROQ_MODEL = "openai/gpt-oss-120b"
@@ -255,6 +257,7 @@ class GroqModel(AIModel):
                 model=self.model,
                 max_tokens=max_tokens,
                 temperature=temperature,
+                **affinity_kwargs(),
             )
             return response.choices[0].message.content.strip()
         except Exception as exc:
@@ -377,6 +380,7 @@ class LlamaCppModel(AIModel):
             },
             timeout=(REQUEST_CONNECT_TIMEOUT_SEC, REQUEST_READ_TIMEOUT_SEC),
             stream=stream,
+            headers=affinity_headers() or None,
         )
 
     def generate(self, prompt: str) -> str:
@@ -507,6 +511,7 @@ class OpenAIModel(AIModel):
                 model=self.model,
                 max_tokens=max_tokens,
                 temperature=temperature,
+                **affinity_kwargs(),
             )
             return response.choices[0].message.content.strip()
         except Exception as exc:
@@ -563,6 +568,7 @@ class AnthropicModel(AIModel):
                 max_tokens=max_tokens,
                 system=system,
                 messages=[{"role": "user", "content": user}],
+                **affinity_kwargs(),
             )
             return response.content[0].text.strip()
         except Exception as exc:
@@ -626,6 +632,7 @@ class DeepSeekModel(AIModel):
                 model=self.model,
                 max_tokens=max_tokens,
                 temperature=temperature,
+                **affinity_kwargs(),
             )
             return response.choices[0].message.content.strip()
         except Exception as exc:
@@ -698,6 +705,7 @@ class OpenCodeModel(AIModel):
                 model=self.model,
                 max_tokens=max_tokens,
                 temperature=temperature,
+                **affinity_kwargs(),
             )
             return response.choices[0].message.content.strip()
         except Exception as exc:

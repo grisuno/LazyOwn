@@ -65,6 +65,12 @@ CONFIG_FIELDS = (
     ConfigField("orchestrator.masquerade.enabled", "Masquerade shield (fake stack)", "true", kind="bool"),
     ConfigField("orchestrator.masquerade.profile", "Masquerade profile", "tomcat9"),
     ConfigField("orchestrator.masquerade.proxy.enabled", "Machine-wide masquerade proxy", "false", kind="bool"),
+    ConfigField("orchestrator.affinity.enabled", "Provider session affinity", "false", kind="bool"),
+    ConfigField("orchestrator.affinity.header_mode", "Affinity header mode (off|auto|custom)", "off", kind="enum"),
+    ConfigField("orchestrator.affinity.header", "Affinity header name (custom)", ""),
+    ConfigField(
+        "orchestrator.affinity.prompt_cache_key", "Affinity prompt cache key (off|auto|session)", "off", kind="enum"
+    ),
     ConfigField("orchestrator.behavior_check.enabled", "Banner behavior double-check", "true", kind="bool"),
     ConfigField("orchestrator.emulation.enabled", "Adversarial emulation enabled", "true", kind="bool"),
     ConfigField("orchestrator.emulation.auto_queue", "Emulation auto-queue from loop", "true", kind="bool"),

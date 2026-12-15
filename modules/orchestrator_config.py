@@ -282,6 +282,15 @@ FALLBACK_BOUNDARY: dict[str, Any] = {
     "enabled": True,
 }
 
+FALLBACK_AFFINITY: dict[str, Any] = {
+    "enabled": False,
+    "header": "",
+    "header_mode": "off",
+    "recovery_mode": "off",
+    "prompt_cache_key": "off",
+    "ttl_sec": 24 * 3600.0,
+}
+
 FALLBACK_EVIDENCE: dict[str, Any] = {
     "citation_enabled": True,
     "citation_max_age_sec": 24 * 3600.0,
@@ -927,6 +936,32 @@ def boundary_config() -> dict[str, Any]:
     merged.update(profile_config().get("boundary") or {})
     merged.update(_section().get("boundary") or {})
     merged["enabled"] = bool(merged.get("enabled", True))
+    return merged
+
+
+def affinity_config() -> dict[str, Any]:
+    """Return resolved provider session-affinity settings.
+
+    Returns:
+        Mapping with ``enabled``, ``header``, ``header_mode``
+        (off/auto/custom), ``recovery_mode`` (off/auto),
+        ``prompt_cache_key`` (off/auto/session) and ``ttl_sec``.
+    """
+    merged = dict(FALLBACK_AFFINITY)
+    merged.update(profile_config().get("affinity") or {})
+    merged.update(_section().get("affinity") or {})
+    merged["enabled"] = bool(merged.get("enabled", False))
+    for key, allowed in (
+        ("header_mode", ("off", "auto", "custom")),
+        ("recovery_mode", ("off", "auto")),
+        ("prompt_cache_key", ("off", "auto", "session")),
+    ):
+        value = str(merged.get(key, "off") or "off").strip().lower()
+        merged[key] = value if value in allowed else "off"
+    try:
+        merged["ttl_sec"] = max(0.0, float(merged.get("ttl_sec", FALLBACK_AFFINITY["ttl_sec"])))
+    except (TypeError, ValueError):
+        merged["ttl_sec"] = FALLBACK_AFFINITY["ttl_sec"]
     return merged
 
 
@@ -2218,6 +2253,7 @@ def validate_config(data: Any) -> list[str]:
 __all__ = [
     "DEFAULT_STAGES",
     "ENGAGEMENT_MODES",
+    "FALLBACK_AFFINITY",
     "FALLBACK_BOUNDARY",
     "FALLBACK_BUDGET",
     "FALLBACK_EVIDENCE",

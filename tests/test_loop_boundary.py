@@ -4,9 +4,13 @@ from __future__ import annotations
 
 from modules.loop.boundary import (
     CODE_TAIL,
+    CONTENT_RULES,
+    DATA_RULES,
     TAG,
     check_leakage,
     code_tail,
+    content_rules_tail,
+    data_rules_tail,
     fence,
     tail_sections,
 )
@@ -57,3 +61,15 @@ def test_tail_sections_appends_tail_once():
     assert prompt.count(CODE_TAIL) == 1
     assert prompt.splitlines()[0] == "line one"
     assert prompt.splitlines()[-1] == CODE_TAIL
+
+
+def test_content_rules_tail_appends_once():
+    tail = content_rules_tail("body")
+    assert CONTENT_RULES in tail
+    assert content_rules_tail("body" + CONTENT_RULES) == ""
+
+
+def test_data_rules_tail_appends_once():
+    tail = data_rules_tail("body")
+    assert DATA_RULES.strip() in tail
+    assert data_rules_tail("body" + DATA_RULES) == ""

@@ -1416,6 +1416,7 @@ class WorkerAgenticMixin:
             blocks that change per intent.
         """
         from modules.lazy_loop import constraint_block
+        from modules.loop.boundary import CONTENT_RULES
 
         record = self.store.get(self.task_id) or {}
         constraints = constraint_block(record.get("constraints", []), scope="worker")[:400]
@@ -1462,6 +1463,7 @@ class WorkerAgenticMixin:
             "Persist positive and negative observations with record_fact; report only "
             "actually-triggered vulnerabilities with report_finding (evidence required). "
             "Finish with a concise factual summary.",
+            CONTENT_RULES,
         ]
         if noise_block:
             stable.append(noise_block)

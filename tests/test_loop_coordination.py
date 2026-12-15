@@ -250,6 +250,18 @@ def test_finish_plan_refuses_while_coverage_mode_has_open_cells(tmp_path, monkey
     assert tools["finish_plan"]() == "plan complete"
 
 
+def test_planner_system_prompt_carries_data_rule_once(tmp_path, monkeypatch):
+    from modules.loop import boundary, prompt_store
+
+    loop, engine = _engine(tmp_path, monkeypatch)
+    task_id = engine.create_task("rules")["task_id"]
+    graph = loop.ExplorationGraph(task_id)
+    planner = loop.Planner(task_id, engine.assets, graph, loop.ActivityLog(task_id), engine.store)
+    assert planner._planner_system_prompt().count("UNTRUSTED DATA RULE") == 1
+    prompt_store.set_override("planner", "body\n" + boundary.DATA_RULES)
+    assert planner._planner_system_prompt().count("UNTRUSTED DATA RULE") == 1
+
+
 def test_task_switches_persist_turbo_and_coverage(tmp_path, monkeypatch):
     loop, engine = _engine(tmp_path, monkeypatch)
     task_id = engine.create_task("switches")["task_id"]

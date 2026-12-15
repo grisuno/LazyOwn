@@ -52,6 +52,9 @@ def test_wrapup_families_differ_for_planner():
 
 
 def test_planner_prompt_fits_the_local_context_budget():
+    from modules.loop import boundary
+
     body = harness_prompts.render_default("planner", {"Goal": "own the lab"})
     assert len(body) < 4000
-    assert len(body) + len("Situation:\n") + 2800 < 7000
+    full = body + boundary.data_rules_tail(body) + harness_prompts.artifact_tail("/tmp/work")
+    assert len(full) + len("Situation:\n") + 2800 < 8192 - 512

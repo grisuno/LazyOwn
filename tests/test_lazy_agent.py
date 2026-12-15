@@ -61,6 +61,23 @@ def _worker(loop, engine, task_id, graph):
     )
 
 
+def test_worker_system_prompt_carries_untrusted_content_rules(tmp_path, monkeypatch):
+    _sandbox(tmp_path, monkeypatch)
+    import modules.lazy_loop as loop
+    from modules.lazy_engine import LazyEngine
+    from modules.loop import boundary
+
+    engine = LazyEngine()
+    task_id = engine.create_task("rules on 127.0.0.1")["task_id"]
+    graph = loop.ExplorationGraph(task_id)
+    intent = graph.add_node("intent", "probe ssh", state="running")
+    worker = _worker(loop, engine, task_id, graph)
+    stable, _dynamic = worker._agent_system_segments(intent)
+    joined = "\n".join(stable)
+    assert boundary.CONTENT_RULES in joined
+    assert joined.count("Untrusted content handling") == 1
+
+
 def test_worker_agentic_tool_calling(tmp_path, monkeypatch):
     """BDD: the worker calls tools through the guard and persists facts."""
     _sandbox(tmp_path, monkeypatch)

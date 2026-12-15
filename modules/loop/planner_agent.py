@@ -835,12 +835,15 @@ def one_shot_plan(planner, pool, members, tools, coverage_block: str, todo_block
             f"Open/running intents: {overview.get('intents', [])}\n"
             f"Facts: {overview.get('facts', 0)} Findings: {overview.get('findings', 0)}\n"
         )
+        from modules.loop.boundary import data_rules_tail
+
         prompt = (
             f"{_prompts.PLANNER_ONESHOT}\n\n"
             f"Task goal: {str(record.get('goal', ''))[:300]}\n"
             f"{situation}\n{coverage_block}\n"
             f"Shared todolist:\n{todo_block}"
         )
+        prompt += data_rules_tail(prompt)
         reply = pool.complete(prompt, max_tokens=2400, members=members, task_id=planner.task_id)
         action = parse_tool_call(
             reply or "",

@@ -1359,7 +1359,35 @@ class WorkerAgenticMixin:
                 )
         except Exception:
             pass
-        return specs
+        return self._guard_reset_specs(specs)
+
+    def _guard_reset_specs(self, specs: list[dict]) -> list[dict]:
+        """Wrap platform write tools so a call resets the loop detectors.
+
+        Args:
+            specs: Tool specs with ``name`` and ``func``.
+
+        Returns:
+            The specs with write-tool functions wrapped.
+        """
+        from modules.loop.execution_guards import POLL_RESET_TOOLS
+
+        out: list[dict] = []
+        for spec in specs:
+            name = str(spec.get("name", ""))
+            func = spec.get("func")
+            if name not in POLL_RESET_TOOLS or not callable(func):
+                out.append(spec)
+                continue
+
+            def wrapped(*args, __func=func, __name=name, **kwargs):
+                guards = getattr(self, "_execution_guards", None)
+                if guards is not None:
+                    guards.note_tool_call(__name)
+                return __func(*args, **kwargs)
+
+            out.append({**spec, "func": wrapped})
+        return out
 
     def _agent_verb_catalog(self) -> str:
         """Return the LazyOwn verb surface the agent may run verbatim.

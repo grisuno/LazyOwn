@@ -92,3 +92,23 @@ def test_sweep_can_be_disabled_by_config(monkeypatch):
 
     monkeypatch.setattr(oc, "loop_intel_config", lambda name: {"enabled": True, "sweep_repeat": 0})
     assert ExecutionGuards.from_config().sweep is None
+
+
+def test_write_tool_call_resets_the_detectors():
+    guards = ExecutionGuards()
+    assert guards.observe_command("curl -s http://10.0.0.5/", "same") is None
+    assert guards.observe_command("sleep 1", "") is None
+    assert guards.observe_command("curl -s http://10.0.0.5/", "same") is None
+    assert guards.note_tool_call("record_fact") is True
+    assert guards.observe_command("sleep 1", "") is None
+    assert guards.observe_command("curl -s http://10.0.0.5/", "same") is None
+    assert guards.note_tool_call("get_worker_trace") is False
+
+
+def test_execution_guards_shadow_from_config(monkeypatch):
+    import modules.orchestrator_config as oc
+
+    monkeypatch.setattr(oc, "loop_intel_config", lambda name: {"shadow": True})
+    assert ExecutionGuards.from_config().shadow is True
+    monkeypatch.setattr(oc, "loop_intel_config", lambda name: {})
+    assert ExecutionGuards.from_config().shadow is False

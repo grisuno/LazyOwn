@@ -25,6 +25,26 @@ MIN_SWEEP_REPEAT = 3
 MAX_SWEEP_REPEAT = 20
 _MAX_SWEEP_ROUTES = 64
 _MAX_SWEEP_INPUTS = 50
+POLL_RESET_TOOLS = frozenset(
+    {
+        "add_intent",
+        "add_task_scope",
+        "ask_operator",
+        "insert_assets",
+        "kill_work",
+        "knowledge_lookup",
+        "prove_goal",
+        "record_capability",
+        "record_coverage",
+        "record_discovery_coverage",
+        "record_fact",
+        "report_finding",
+        "report_planning_wait",
+        "steer_work",
+        "todo_write",
+        "upsert_hypothesis",
+    }
+)
 _READ_TOOL_HINTS = (
     "get",
     "list",
@@ -383,11 +403,13 @@ class ExecutionGuards:
         fail_repeat: int = DEFAULT_REPEAT,
         response_hash: bool = True,
         sweep_repeat: int = DEFAULT_SWEEP_REPEAT,
+        shadow: bool = False,
     ):
         """Build every detector with the resolved thresholds."""
         self.poll = PollLoopDetector(poll_repeat, response_hash)
         self.fail = FailLoopDetector(fail_repeat)
         self.sweep = SweepLoopDetector(sweep_repeat) if int(sweep_repeat or 0) > 0 else None
+        self.shadow = bool(shadow)
 
     @classmethod
     def from_config(cls) -> ExecutionGuards:
@@ -405,6 +427,7 @@ class ExecutionGuards:
             fail_repeat=_env_int(cfg.get("fail_repeat", DEFAULT_REPEAT)),
             response_hash=bool(cfg.get("response_hash", True)),
             sweep_repeat=_sweep_repeat(cfg.get("sweep_repeat", DEFAULT_SWEEP_REPEAT)),
+            shadow=bool(cfg.get("shadow", False)),
         )
 
     def observe_command(self, command: str, output: str, failed: bool = False) -> dict | None:
@@ -424,6 +447,20 @@ class ExecutionGuards:
             or self.fail.observe(tool, payload, output, failed)
             or (self.sweep.observe(tool, payload, output, failed) if self.sweep else None)
         )
+
+    def note_tool_call(self, tool: str) -> bool:
+        """Reset every detector after a platform write tool.
+
+        Args:
+            tool: Tool name the model just called.
+
+        Returns:
+            True when the call was a platform write and the detectors reset.
+        """
+        if str(tool or "") not in POLL_RESET_TOOLS:
+            return False
+        self.reset()
+        return True
 
     def reset(self) -> None:
         """Reset every detector."""

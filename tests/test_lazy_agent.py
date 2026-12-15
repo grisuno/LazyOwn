@@ -61,6 +61,62 @@ def _worker(loop, engine, task_id, graph):
     )
 
 
+def test_worker_guard_trip_records_fact_and_shadow_mode(tmp_path, monkeypatch):
+    _sandbox(tmp_path, monkeypatch)
+    import modules.lazy_loop as loop
+    from modules.lazy_engine import LazyEngine
+    from modules.loop.execution_guards import ExecutionGuards
+
+    engine = LazyEngine()
+    task_id = engine.create_task("guards on 127.0.0.1")["task_id"]
+    graph = loop.ExplorationGraph(task_id)
+    intent = graph.add_node("intent", "probe status", state="running")
+    worker = _worker(loop, engine, task_id, graph)
+    worker._execution_guards = ExecutionGuards(poll_repeat=2)
+    worker._observe_execution_guards(intent, "curl -s http://10.0.0.5/", "same")
+    worker._observe_execution_guards(intent, "sleep 1", "")
+    worker._observe_execution_guards(intent, "curl -s http://10.0.0.5/", "same")
+    assert worker._execution_trip
+    facts = [n for n in graph.list("fact") if (n.meta or {}).get("source") == "execution_guard"]
+    assert len(facts) == 1
+
+    worker._execution_trip = ""
+    worker._execution_guards = ExecutionGuards(poll_repeat=2, shadow=True)
+    worker._observe_execution_guards(intent, "curl -s http://10.0.0.5/", "same")
+    worker._observe_execution_guards(intent, "sleep 1", "")
+    worker._observe_execution_guards(intent, "curl -s http://10.0.0.5/", "same")
+    assert worker._execution_trip == ""
+
+    engine.store.set_turbo(task_id, True)
+    worker._execution_guards = ExecutionGuards(poll_repeat=2)
+    worker._observe_execution_guards(intent, "curl -s http://10.0.0.5/", "same")
+    worker._observe_execution_guards(intent, "sleep 1", "")
+    worker._observe_execution_guards(intent, "curl -s http://10.0.0.5/", "same")
+    assert worker._execution_trip == ""
+
+
+def test_worker_guard_reset_specs_wrap_only_write_tools(tmp_path, monkeypatch):
+    _sandbox(tmp_path, monkeypatch)
+    import modules.lazy_loop as loop
+    from modules.lazy_engine import LazyEngine
+
+    engine = LazyEngine()
+    task_id = engine.create_task("specs on 127.0.0.1")["task_id"]
+    graph = loop.ExplorationGraph(task_id)
+    worker = _worker(loop, engine, task_id, graph)
+    calls: list[str] = []
+    worker._execution_guards = SimpleNamespace(note_tool_call=lambda name: calls.append(name))
+    specs = worker._guard_reset_specs(
+        [
+            {"name": "record_fact", "func": lambda: "fact"},
+            {"name": "get_worker_trace", "func": lambda: "trace"},
+        ]
+    )
+    assert specs[0]["func"]() == "fact"
+    assert specs[1]["func"]() == "trace"
+    assert calls == ["record_fact"]
+
+
 def test_worker_system_prompt_carries_untrusted_content_rules(tmp_path, monkeypatch):
     _sandbox(tmp_path, monkeypatch)
     import modules.lazy_loop as loop

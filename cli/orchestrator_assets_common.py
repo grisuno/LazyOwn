@@ -90,6 +90,9 @@ CONFIG_FIELDS = (
     ConfigField("orchestrator.loop_intel.execution_guards.enabled", "Loop poll/fail guards", "true", kind="bool"),
     ConfigField("orchestrator.loop_intel.execution_guards.poll_repeat", "Poll guard repeats", "3", kind="number"),
     ConfigField("orchestrator.loop_intel.execution_guards.fail_repeat", "Fail guard repeats", "3", kind="number"),
+    ConfigField(
+        "orchestrator.loop_intel.execution_guards.shadow", "Guard shadow mode (detect only)", "false", kind="bool"
+    ),
     ConfigField("orchestrator.loop_intel.tool_rag.enabled", "Tool RAG projection", "false", kind="bool"),
     ConfigField("orchestrator.loop_intel.tool_rag.top_k", "Tool RAG top-k", "12", kind="number"),
     ConfigField("orchestrator.loop_intel.context_telemetry.enabled", "Context telemetry", "false", kind="bool"),

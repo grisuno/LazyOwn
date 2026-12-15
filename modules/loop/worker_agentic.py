@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 import json
+import math
 import re
+import shlex
+import shutil
 from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
@@ -11,6 +14,7 @@ if TYPE_CHECKING:
 _MAX_COMMAND_CHARS = 300
 _LLM_STEP_TOKENS = 800
 _TEXT_TOOL_MAX_TURNS = 4
+_TEXT_TOOL_MAX_REPAIRS = 2
 _TEXT_TOOL_TOKENS = 1200
 _TEXT_TOOL_OUTPUT_CHARS = 4000
 _TEXT_TOOL_HISTORY = 8
@@ -18,7 +22,26 @@ _TEXT_TOOL_CONTEXT_CHARS = 3000
 _TEXT_TOOL_CATALOG_MAX = 20
 _TEXT_TOOL_CATALOG_MIN = 8
 _TEXT_TOOL_EXCLUDED_VERBS = frozenset({"auto_pwn"})
+_SHELL_BUILTINS = frozenset(
+    {"cd", "echo", "export", "pwd", "printf", "set", "source", "test", "true", "false", "unset", "."}
+)
+_CATALOG_STOPWORDS = frozenset(
+    {
+        "about", "all", "also", "an", "and", "any", "are", "be", "been", "being", "both", "but",
+        "can", "command", "commands", "could", "did", "do", "does", "down", "each", "either",
+        "every", "find", "finds", "first", "for", "from", "get", "gets", "give", "gives", "had",
+        "has", "have", "here", "host", "hosts", "how", "into", "is", "it", "its", "just", "last",
+        "make", "makes", "may", "might", "more", "most", "must", "need", "needs", "new", "next",
+        "not", "now", "old", "one", "only", "or", "other", "our", "out", "over", "own", "per",
+        "please", "run", "running", "runs", "same", "show", "shows", "some", "such", "target",
+        "targets", "than", "that", "the", "their", "then", "there", "these", "they", "this",
+        "those", "through", "to", "too", "two", "under", "up", "use", "used", "using", "very",
+        "via", "want", "wants", "was", "we", "were", "what", "when", "where", "which", "who",
+        "why", "will", "with", "without", "would", "you", "your",
+    }
+)
 _LINE_LEAD = re.compile(r"^[\d\-\*\.\)\s]+")
+_FENCE_RE = re.compile(r"```[a-zA-Z0-9_-]*[ \t]*\n?(.*?)(?:```|\Z)", re.DOTALL)
 _JSON_KEY_RE = re.compile(r'^\s*["\']?(?:command|cmd|reason|mitre|arguments?|args)["\']?\s*:', re.IGNORECASE)
 _JSON_COMMAND_VALUE_RE = re.compile(r'"(?:command|cmd)"\s*:\s*"((?:[^"\\]|\\.)*)"', re.IGNORECASE)
 _DESTRUCTIVE_HEADS = frozenset(
@@ -145,9 +168,10 @@ def _parse_text_tool(reply: str) -> dict | None:
 
     Completion-only backends (a llama.cpp server without function calling)
     cannot answer the OpenAI tool protocol, so the worker speaks a tiny
-    JSON text protocol instead: ``run_command`` or ``finish``. This parser
-    is deliberately tolerant of a fenced block or a bare command line, but
-    never turns a JSON fragment into a command.
+    JSON text protocol instead: ``run_command`` or ``finish``. A whole
+    reply that is one JSON object is accepted, and so is the first fenced
+    block when the reply wraps it in prose; inline JSON fragments outside a
+    fence are never turned into a command.
 
     Args:
         reply: Raw model reply.
@@ -160,22 +184,23 @@ def _parse_text_tool(reply: str) -> dict | None:
     text = str(reply or "").strip()
     if not text:
         return None
-    if text.startswith("```"):
-        text = re.sub(r"^```[a-zA-Z0-9]*\n?", "", text)
-        text = re.sub(r"\n?```$", "", text).strip()
     data = None
     try:
         data = json.loads(text)
     except ValueError:
-        start = text.find("{")
-        end = text.rfind("}")
-        if start != -1 and end > start:
+        data = None
+    if data is None:
+        match = _FENCE_RE.search(text)
+        if match is not None:
+            text = match.group(1).strip()
             try:
-                data = json.loads(text[start : end + 1])
+                data = json.loads(text)
             except ValueError:
                 data = None
     if isinstance(data, dict):
         tool = str(data.get("tool") or data.get("action") or "").strip().lower()
+        if not tool and (data.get("command") or data.get("cmd")):
+            tool = "run_command"
         if tool in ("finish", "done", "complete", "goal_met"):
             return {"tool": "finish", "summary": str(data.get("summary") or data.get("reason") or "")[:1200]}
         if tool in ("record_fact", "fact"):
@@ -226,41 +251,24 @@ def _parse_text_tool(reply: str) -> dict | None:
             except (TypeError, ValueError):
                 intent_id = 0
             return {"tool": "get_worker_trace", "intent_id": intent_id}
-        command = data.get("command") or data.get("cmd")
-        if not command and isinstance(data.get("arguments"), dict):
-            command = data["arguments"].get("command")
-        if command and not _looks_like_command_fragment(str(command)):
-            return {
-                "tool": "run_command",
-                "command": str(command),
-                "why": str(data.get("why") or data.get("reason") or "")[:300],
-            }
-    for value in _json_command_values(text):
-        if not _looks_like_command_fragment(value):
-            return {"tool": "run_command", "command": value, "why": ""}
-    commands = _extract_llm_commands(text)
-    if commands:
-        return {"tool": "run_command", "command": commands[0], "why": ""}
+        if tool in ("run_command", "exec", "shell"):
+            command = data.get("command") or data.get("cmd")
+            if not command and isinstance(data.get("arguments"), dict):
+                command = data["arguments"].get("command")
+            if command and not _looks_like_command_fragment(str(command)):
+                return {
+                    "tool": "run_command",
+                    "command": str(command),
+                    "why": str(data.get("why") or data.get("reason") or "")[:300],
+                }
+            return None
+    for command in _extract_llm_commands(text):
+        if _looks_like_shell_command(command):
+            return {"tool": "run_command", "command": command, "why": ""}
     lowered = text.lower()
     if any(word in lowered for word in ("finish", "done", "complete", "goal met", "objective met")):
         return {"tool": "finish", "summary": text[:1200]}
     return None
-
-
-def _looks_jsonish(text: str) -> bool:
-    """Return True when a model reply claims to be JSON output.
-
-    Args:
-        text: Raw model reply.
-
-    Returns:
-        True for object/array starts or a JSON key the prompt asked for.
-    """
-    stripped = str(text or "").lstrip()
-    if stripped.startswith(("{", "[")):
-        return True
-    lowered = stripped.lower()
-    return any(marker in lowered for marker in ('"command"', '"cmd"', '"reason"', '"mitre"'))
 
 
 def _json_command_values(text: str) -> list[str]:
@@ -283,6 +291,43 @@ def _json_command_values(text: str) -> list[str]:
         if value:
             out.append(value)
     return out
+
+
+def _looks_like_shell_command(line: str) -> bool:
+    """Return whether a bare line starts with something the shell can run."""
+    try:
+        argv = shlex.split(str(line or ""))
+    except ValueError:
+        return False
+    if not argv:
+        return False
+    head = argv[0]
+    if head in _SHELL_BUILTINS:
+        return True
+    if shutil.which(head):
+        return True
+    try:
+        from modules.auto_registry import is_routable_command
+
+        return bool(is_routable_command(str(line)))
+    except Exception:
+        return False
+
+
+def _looks_jsonish(text: str) -> bool:
+    """Return True when a model reply claims to be JSON output.
+
+    Args:
+        text: Raw model reply.
+
+    Returns:
+        True for object/array starts or a JSON key the prompt asked for.
+    """
+    stripped = str(text or "").lstrip()
+    if stripped.startswith(("{", "[")):
+        return True
+    lowered = stripped.lower()
+    return any(marker in lowered for marker in ('"command"', '"cmd"', '"reason"', '"mitre"'))
 
 
 def _is_destructive_or_malformed(command: str) -> bool:
@@ -431,6 +476,14 @@ def _extract_llm_commands(reply: str) -> list[str]:
             _push(item)
         return commands
     if _looks_jsonish(text):
+        candidate = text
+        if not candidate.startswith(("{", "[")):
+            match = _FENCE_RE.search(candidate)
+            if match is not None:
+                candidate = match.group(1).strip()
+        if candidate.startswith(("{", "[")):
+            for item in _json_command_values(candidate):
+                _push(item)
         return commands
     for line in text.splitlines():
         _push(line)
@@ -448,11 +501,6 @@ def _try_json_commands(text: str) -> list[str] | None:
         objects (or strings), otherwise ``None`` so the caller can fall back to
         line parsing. A fenced ```json block is unwrapped first.
     """
-    candidate = text
-    if candidate.startswith("```"):
-        candidate = re.sub(r"^```[a-zA-Z0-9]*\n?", "", candidate)
-        candidate = re.sub(r"\n?```$", "", candidate).strip()
-
     def _from_data(data) -> list[str] | None:
         out: list[str] = []
         items = data if isinstance(data, list) else [data]
@@ -465,27 +513,21 @@ def _try_json_commands(text: str) -> list[str] | None:
                 out.append(item)
         return out if out else None
 
-    try:
-        data = json.loads(candidate)
-    except ValueError:
-        data = None
-    if data is not None:
+    candidates = [text]
+    if text.startswith("```"):
+        stripped = re.sub(r"^```[a-zA-Z0-9]*\n?", "", text)
+        candidates.append(re.sub(r"\n?```$", "", stripped).strip())
+    match = _FENCE_RE.search(text)
+    if match is not None:
+        candidates.append(match.group(1).strip())
+    for candidate in candidates:
+        try:
+            data = json.loads(candidate)
+        except ValueError:
+            continue
         values = _from_data(data)
         if values is not None:
             return values
-    start = candidate.find("[")
-    end = candidate.rfind("]")
-    if start != -1 and end > start:
-        try:
-            data = json.loads(candidate[start : end + 1])
-        except ValueError:
-            data = None
-        if data is not None:
-            values = _from_data(data)
-            if values is not None:
-                return values
-    if _looks_jsonish(candidate):
-        return _json_command_values(candidate)
     return None
 
 
@@ -1081,6 +1123,14 @@ class WorkerAgenticMixin:
         result = None
         tried: set[str] = set()
         policy = model_error_policy()
+        from modules.loop.model_stream import AgentEventRouter
+
+        agent_events = AgentEventRouter(
+            lambda kind, chunk: self.activity.emit(self.name, kind, chunk, intent_id=intent.node_id),
+            lambda kind, name, text: self.activity.emit(
+                self.name, f"agent-{kind}", f"{name}: {str(text)[:400]}", intent_id=intent.node_id
+            ),
+        )
         for _attempt in range(1, int(policy["retries"]) + 1):
             try:
                 model = lazy_agent.resolve_agentic_model(exclude=tried)
@@ -1099,9 +1149,7 @@ class WorkerAgenticMixin:
                     launch_prompt=launch_prompt,
                     tools=tools,
                     turn_timeout=remaining,
-                    on_event=lambda kind, name, text: self.activity.emit(
-                        self.name, f"agent-{kind}", f"{name}: {text[:400]}", intent_id=intent.node_id
-                    ),
+                    on_event=agent_events,
                 )
                 break
             except Exception as exc:
@@ -1128,6 +1176,7 @@ class WorkerAgenticMixin:
                 if _attempt < int(policy["retries"]):
                     _time.sleep(model_error_backoff(_attempt))
                 continue
+        agent_events.flush()
         if result is None:
             return False
         executed_tools = int(len((result or {}).get("tool_calls") or {}))
@@ -1231,7 +1280,11 @@ class WorkerAgenticMixin:
 
         Mirrors opencode's tool descriptions: instead of a bare name dump,
         every verb carries the summary the command index knows, ranked by
-        overlap with the intent wording.
+        overlap with the intent wording. Stopwords are dropped, exact name
+        tokens weigh most, compound fragments of a name (``dump`` in
+        ``secretsdump``) next, and summary hits least; every token is
+        weighted by inverse document frequency so a generic word shared by
+        hundreds of summaries cannot outrank a specific verb.
 
         Args:
             intent_text: Intent wording used to rank verbs.
@@ -1245,14 +1298,41 @@ class WorkerAgenticMixin:
             index = index_commands()
         except Exception:
             index = {}
-        tokens = {token for token in re.findall(r"[a-z0-9_]{3,}", (intent_text or "").lower())}
-        ranked: list[tuple[int, str, str]] = []
+        tokens = {
+            token
+            for token in re.findall(r"[a-z0-9_]{3,}", (intent_text or "").lower())
+            if token not in _CATALOG_STOPWORDS
+        }
+        name_tokens_by_verb: dict[str, set[str]] = {}
+        summary_tokens_by_verb: dict[str, set[str]] = {}
+        document_frequency: dict[str, int] = {}
+        for name, meta in index.items():
+            name_tokens = set(re.findall(r"[a-z0-9_]{3,}", name.replace("_", " ").lower()))
+            summary_tokens = set(re.findall(r"[a-z0-9_]{3,}", str(meta.get("summary") or "").lower()))
+            name_tokens_by_verb[name] = name_tokens
+            summary_tokens_by_verb[name] = summary_tokens
+            for token in name_tokens | summary_tokens:
+                document_frequency[token] = document_frequency.get(token, 0) + 1
+        total_verbs = max(1, len(index))
+
+        def _idf(token: str) -> float:
+            return math.log(1 + total_verbs / max(1, document_frequency.get(token, 0)))
+
+        ranked: list[tuple[float, str, str]] = []
         for name, meta in index.items():
             if name in _TEXT_TOOL_EXCLUDED_VERBS:
                 continue
             summary = str(meta.get("summary") or "").strip()
-            haystack = f"{name} {summary}".lower()
-            score = sum(1 for token in tokens if token in haystack)
+            verb_tokens = name_tokens_by_verb[name]
+            summary_tokens = summary_tokens_by_verb[name]
+            score = 0.0
+            for token in tokens:
+                if token in verb_tokens:
+                    score += 3 * _idf(token)
+                elif any(token in candidate and len(token) >= 4 and len(candidate) > len(token) for candidate in verb_tokens):
+                    score += 2 * _idf(token)
+                elif token in summary_tokens:
+                    score += _idf(token)
             ranked.append((score, name, summary))
         ranked.sort(key=lambda row: (-row[0], row[1]))
         lines: list[str] = []
@@ -1425,6 +1505,7 @@ class WorkerAgenticMixin:
         executed = 0
         finished = False
         summary = ""
+        repairs = 0
         for turn in range(1, max_turns + 1):
             if deadline and _time.time() >= deadline:
                 break
@@ -1439,11 +1520,14 @@ class WorkerAgenticMixin:
             except Exception:
                 pass
             prompt = self._text_tool_prompt(intent, target, history, turn, max_turns, context)
+            token_cap = self._payload_int("loop_text_tool_tokens", _TEXT_TOOL_TOKENS, 256, 4096)
+            if repairs:
+                token_cap = min(4096, token_cap * (repairs + 1))
             try:
                 reply = (
                     pool.complete(
                         prompt,
-                        max_tokens=self._payload_int("loop_text_tool_tokens", _TEXT_TOOL_TOKENS, 256, 4096),
+                        max_tokens=token_cap,
                         members=members,
                         task_id=self.task_id,
                         honor_routing=False,
@@ -1458,10 +1542,27 @@ class WorkerAgenticMixin:
                 break
             action = _parse_text_tool(reply)
             if action is None:
+                excerpt = " ".join(str(reply or "").split())[:200]
+                if repairs < _TEXT_TOOL_MAX_REPAIRS:
+                    repairs += 1
+                    history.append(
+                        "FORMAT ERROR: the previous reply was not one JSON object. "
+                        'Reply with exactly one JSON object now, e.g. {"tool": "run_command", '
+                        '"command": "<shell command>", "why": "<reason>"} or '
+                        '{"tool": "finish", "summary": "<what was proven>"}.'
+                    )
+                    self.activity.emit(
+                        self.name,
+                        "agent",
+                        f"text-tool turn {turn}: unparseable decision; requesting a corrected reply "
+                        f"({excerpt!r})",
+                        intent_id=intent.node_id,
+                    )
+                    continue
                 self.activity.emit(
                     self.name,
                     "agent",
-                    f"text-tool turn {turn}: unparseable decision; stopping",
+                    f"text-tool turn {turn}: unparseable decision; stopping ({excerpt!r})",
                     intent_id=intent.node_id,
                 )
                 break

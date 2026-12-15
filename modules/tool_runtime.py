@@ -61,11 +61,25 @@ class ToolSpec:
 
     def input_schema(self) -> dict[str, object]:
         """Return the JSON schema advertised for the tool's arguments."""
-        return {
+        schema: dict[str, object] = {
             "type": "object",
             "properties": {str(key): dict(value) for key, value in self.parameters.items()},
             "required": list(self.required),
         }
+        if not _accepts_arbitrary_arguments(self.executor):
+            signature = _executor_signature(self.executor)
+            declared = {str(key) for key in self.parameters}
+            named: set[str] = set()
+            if signature is not None:
+                named = {
+                    name
+                    for name, parameter in signature.parameters.items()
+                    if parameter.kind
+                    in (inspect.Parameter.POSITIONAL_OR_KEYWORD, inspect.Parameter.KEYWORD_ONLY)
+                }
+            if named <= declared:
+                schema["additionalProperties"] = False
+        return schema
 
     def openai_definition(self) -> dict[str, object]:
         """Return the OpenAI-compatible function definition for this tool."""
@@ -176,7 +190,8 @@ class ModelCapabilities:
         native_tools: The backend speaks OpenAI-style function calling.
         code_mode: The request runs programmatic tool calling.
         websearch: A web search tool is available.
-        disabled: Tool names turned off by configuration.
+        disabled: Tool names turned off by configuration: hidden from the
+            catalogue and refused at execution.
     """
 
     native_tools: bool = True
@@ -193,11 +208,13 @@ class ToolPolicy:
         transport: ``native`` for function calling, ``text`` otherwise.
         hidden: Tools removed from the advertised catalogue.
         direct: Tools that stay on the native list even in Code Mode.
+        denied: Tools the model must not execute even when it names them.
     """
 
     transport: str = "native"
     hidden: frozenset[str] = frozenset()
     direct: frozenset[str] = frozenset()
+    denied: frozenset[str] = frozenset()
 
 
 def model_tools(capabilities: ModelCapabilities | None = None, available: Iterable[str] = ()) -> ToolPolicy:
@@ -224,6 +241,7 @@ def model_tools(capabilities: ModelCapabilities | None = None, available: Iterab
     return ToolPolicy(
         transport="native" if caps.native_tools else "text",
         hidden=frozenset(hidden),
+        denied=frozenset(str(name) for name in caps.disabled),
     )
 
 
@@ -433,6 +451,13 @@ class ToolSnapshot:
                     f"Available tools: {', '.join(self.names()) or 'none'}."
                 ),
             )
+        if spec.effective_name in self.policy.denied:
+            return ToolOutcome(
+                name=spec.effective_name,
+                call_id=call.call_id,
+                ok=False,
+                content=f"Tool {spec.effective_name!r} is disabled for this request.",
+            )
         arguments, problem = _decode_arguments(spec, call)
         if problem:
             return ToolOutcome(name=spec.effective_name, call_id=call.call_id, ok=False, content=problem)
@@ -604,9 +629,31 @@ def _decode_arguments(spec: ToolSpec, call: ToolCall) -> tuple[dict[str, object]
     issues: list[tuple[str, str]] = []
     defaulted = _defaulted_parameters(spec.executor)
     for key in spec.required:
-        if key in raw or key in defaulted:
+        if key not in raw:
+            if key in defaulted:
+                continue
+            issues.append((key, "missing required argument"))
             continue
-        issues.append((key, "missing required argument"))
+        value = raw[key]
+        schema = spec.parameters.get(key)
+        declared = str(schema.get("type", "") or "") if isinstance(schema, Mapping) else ""
+        if value is None:
+            issues.append((key, "required argument is null"))
+        elif declared == "string" and isinstance(value, str) and not value.strip():
+            issues.append((key, "required argument is empty"))
+    if not _accepts_arbitrary_arguments(spec.executor):
+        signature = _executor_signature(spec.executor)
+        known = {str(key) for key in spec.parameters}
+        if signature is not None:
+            known |= {
+                name
+                for name, parameter in signature.parameters.items()
+                if parameter.kind
+                in (inspect.Parameter.POSITIONAL_OR_KEYWORD, inspect.Parameter.KEYWORD_ONLY)
+            }
+        for key in raw:
+            if key not in known:
+                issues.append((key, "unknown argument"))
     for key, value in list(raw.items()):
         schema = spec.parameters.get(key)
         if not isinstance(schema, Mapping):
@@ -622,13 +669,30 @@ def _decode_arguments(spec: ToolSpec, call: ToolCall) -> tuple[dict[str, object]
     return raw, ""
 
 
+def _executor_signature(executor: Callable[..., object] | None) -> inspect.Signature | None:
+    """Return an executor's signature, or None when it cannot be inspected."""
+    if executor is None:
+        return None
+    try:
+        return inspect.signature(executor)
+    except (TypeError, ValueError):
+        return None
+
+
+def _accepts_arbitrary_arguments(executor: Callable[..., object] | None) -> bool:
+    """Return whether an executor declares ``**kwargs``."""
+    signature = _executor_signature(executor)
+    if signature is None:
+        return False
+    return any(
+        parameter.kind is inspect.Parameter.VAR_KEYWORD for parameter in signature.parameters.values()
+    )
+
+
 def _defaulted_parameters(executor: Callable[..., object] | None) -> set[str]:
     """Return the executor's parameters that carry a default value."""
-    if executor is None:
-        return set()
-    try:
-        signature = inspect.signature(executor)
-    except (TypeError, ValueError):
+    signature = _executor_signature(executor)
+    if signature is None:
         return set()
     return {
         name
@@ -652,7 +716,11 @@ def _coerce_scalar(value: object, schema: Mapping[str, object]) -> tuple[object,
     if declared not in _SCALAR_TYPES or value is None:
         return value, ""
     if declared == "string":
-        return (value if isinstance(value, str) else str(value)), ""
+        if isinstance(value, str):
+            return value, ""
+        if isinstance(value, (list, tuple, Mapping)):
+            return value, f"expected string, got {type(value).__name__}"
+        return str(value), ""
     if declared == "integer":
         if isinstance(value, bool):
             return value, "expected integer, got boolean"

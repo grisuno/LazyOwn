@@ -10,9 +10,11 @@ is the durable source of truth so loops survive dashboard restarts.
 Invariants:
 
 1. Every user-supplied field is strictly validated before it can reach
-   a subprocess: the target must parse as an IP address, the goal must
-   match a fixed safe charset, and numeric knobs are clamped to the
-   ranges supported by :mod:`modules.lazy_runner`.
+   a subprocess: the target must parse as an IP address, the goal is
+   flattened (control characters rejected) and ``shlex``-quoted when
+   rendered, the optional auto_loop flags are allowlisted and clamped to
+   the ranges supported by :mod:`modules.lazy_runner`, and a targets file
+   must resolve inside the repository.
 2. Subprocesses are never started through a shell. ``argv`` lists only,
    ``shell=False``, ``stdin=DEVNULL`` and ``start_new_session=True`` so
    a loop can be stopped as a whole process group.
@@ -40,7 +42,7 @@ import sys
 import threading
 import time
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -61,6 +63,9 @@ LOOP_KINDS = frozenset({KIND_AUTO_LOOP, KIND_LAZY_NMAP, KIND_BEACON_LOOP})
 _BEACON_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 
 MAX_TIMEOUT_SECONDS = 86400.0
+MAX_STEP_DELAY_SECONDS = 3600.0
+MAX_TARGET_CONCURRENCY = 32
+MAX_PROMPT_LENGTH = 4000
 
 MAX_CONCURRENT_LOOPS = 5
 MAX_REGISTRY_ENTRIES = 200
@@ -73,6 +78,30 @@ DEFAULT_GOAL = "gain initial access"
 
 GOAL_PATTERN = re.compile(r"^[A-Za-z0-9 .,_()\-]+$")
 LOOP_ID_PATTERN = re.compile(r"^[0-9a-f]{32}$")
+TASK_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+PROFILE_PATTERN = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
+SANDBOX_PATTERN = re.compile(r"^[A-Za-z0-9_.:/@-]{1,128}$")
+
+ENGAGEMENT_MODES = ("pentest", "redteam", "ctf")
+BUDGET_KEYS = ("rounds", "toolcalls", "findings", "timeout_sec")
+
+LOOP_OPTION_KEYS = frozenset(
+    {
+        "task_id",
+        "profile",
+        "mode",
+        "budget",
+        "budget_confirm",
+        "no_bootstrap",
+        "no_preflight",
+        "fallback_phish",
+        "sandbox",
+        "step_delay",
+        "max_concurrent",
+        "targets_file",
+        "progress",
+    }
+)
 
 STATUS_RUNNING = "running"
 STATUS_FINISHED = "finished"
@@ -170,6 +199,162 @@ def sanitize_goal(raw: object) -> str:
     if not GOAL_PATTERN.match(candidate):
         raise LoopValidationError("goal", "goal contains forbidden characters")
     return candidate
+
+
+def sanitize_prompt(raw: object) -> str:
+    """Return a free-form goal prompt safe to embed in the loop command.
+
+    Unlike :func:`sanitize_goal` this accepts the operator's full prompt
+    (punctuation, quotes, URLs, paths). Whitespace collapses to single
+    spaces, control characters are rejected and the value is
+    ``shlex``-quoted when rendered into the command line.
+
+    Args:
+        raw: Candidate prompt from an HTTP request.
+
+    Returns:
+        The flattened prompt. Empty input yields :data:`DEFAULT_GOAL`.
+
+    Raises:
+        LoopValidationError: The prompt exceeds the length cap or carries
+            control characters.
+    """
+    if raw is None:
+        return DEFAULT_GOAL
+    if not isinstance(raw, str):
+        raise LoopValidationError("goal", "goal must be a string")
+    candidate = re.sub(r"\s+", " ", raw.replace("\x00", " ")).strip()
+    if not candidate:
+        return DEFAULT_GOAL
+    if len(candidate) > MAX_PROMPT_LENGTH:
+        raise LoopValidationError("goal", f"goal must be at most {MAX_PROMPT_LENGTH} characters")
+    if any(ord(char) < 32 or ord(char) == 127 for char in candidate):
+        raise LoopValidationError("goal", "goal contains control characters")
+    if candidate.startswith("-"):
+        raise LoopValidationError("goal", "goal must not start with '-'")
+    return candidate
+
+
+def _parse_budget(raw: object) -> str:
+    """Validate a budget mapping or ``key=N,key=N`` string.
+
+    Args:
+        raw: Mapping or comma-separated budget specification.
+
+    Returns:
+        Normalized ``key=value`` pairs joined by commas (empty when unset).
+
+    Raises:
+        LoopValidationError: Unknown key or non-numeric value.
+    """
+    pairs: dict[str, float] = {}
+    if isinstance(raw, dict):
+        items = raw.items()
+    elif isinstance(raw, str) and raw.strip():
+        items = []
+        for chunk in raw.split(","):
+            key, _, value = chunk.strip().partition("=")
+            items.append((key, value))
+    else:
+        return ""
+    for key, value in items:
+        name = str(key or "").strip()
+        if name not in BUDGET_KEYS:
+            raise LoopValidationError("budget", f"unknown budget key: {name}")
+        try:
+            number = float(str(value).strip())
+        except (TypeError, ValueError) as exc:
+            raise LoopValidationError("budget", f"budget {name} must be a number") from exc
+        if number < 0:
+            raise LoopValidationError("budget", f"budget {name} must be positive")
+        pairs[name] = number
+    return ",".join(f"{key}={pairs[key]:g}" for key in BUDGET_KEYS if key in pairs)
+
+
+def validate_loop_options(raw: object, repo_root: Path | str) -> dict[str, Any]:
+    """Validate the optional auto_loop flags accepted by the web surface.
+
+    Args:
+        raw: Mapping of option names to untrusted request values.
+        repo_root: Repository root used to confine ``targets_file``.
+
+    Returns:
+        Normalized options carrying only the keys actually supplied.
+
+    Raises:
+        LoopValidationError: Any option failed validation.
+    """
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict):
+        raise LoopValidationError("options", "options must be an object")
+    out: dict[str, Any] = {}
+    task_id = str(raw.get("task_id") or "").strip()
+    if task_id:
+        if not TASK_ID_PATTERN.match(task_id):
+            raise LoopValidationError("task_id", "task_id has an invalid shape")
+        out["task_id"] = task_id
+    profile = str(raw.get("profile") or "").strip()
+    if profile:
+        if not PROFILE_PATTERN.match(profile):
+            raise LoopValidationError("profile", "profile has an invalid shape")
+        out["profile"] = profile
+    mode = str(raw.get("mode") or "").strip().lower()
+    if mode:
+        if mode not in ENGAGEMENT_MODES:
+            raise LoopValidationError("mode", f"mode must be one of {', '.join(ENGAGEMENT_MODES)}")
+        out["mode"] = mode
+    budget = _parse_budget(raw.get("budget"))
+    if budget:
+        out["budget"] = budget
+    sandbox = str(raw.get("sandbox") or "").strip()
+    if sandbox:
+        if not SANDBOX_PATTERN.match(sandbox):
+            raise LoopValidationError("sandbox", "sandbox image has an invalid shape")
+        out["sandbox"] = sandbox
+    step_delay = clamp_float(raw.get("step_delay"), "step_delay", 0.0, 0.0, MAX_STEP_DELAY_SECONDS)
+    if step_delay > 0:
+        out["step_delay"] = step_delay
+    max_concurrent = clamp_int(raw.get("max_concurrent"), "max_concurrent", 0, 0, MAX_TARGET_CONCURRENCY)
+    if max_concurrent > 0:
+        out["max_concurrent"] = max_concurrent
+    targets_file = str(raw.get("targets_file") or "").strip()
+    if targets_file:
+        from core.errors import SecurityViolation
+        from core.paths import realpath_contained
+
+        root = Path(repo_root).resolve()
+        candidate = targets_file if os.path.isabs(targets_file) else str(root / targets_file)
+        try:
+            resolved = realpath_contained(candidate, str(root))
+        except SecurityViolation as exc:
+            raise LoopValidationError("targets_file", "targets_file escapes the repository") from exc
+        if not Path(resolved).is_file():
+            raise LoopValidationError("targets_file", "targets_file does not exist")
+        out["targets_file"] = resolved
+    for flag in ("budget_confirm", "no_bootstrap", "no_preflight", "fallback_phish", "progress"):
+        if _as_bool(raw.get(flag, False)):
+            out[flag] = True
+    return out
+
+
+def _as_bool(raw: object) -> bool:
+    """Interpret an untrusted option as a boolean flag.
+
+    Args:
+        raw: JSON boolean, number, or string such as ``"true"``/``"1"``.
+
+    Returns:
+        True for truthy values; strings ``"false"``/``"0"``/``"no"``/``"off"``
+        and empty values are False.
+    """
+    if isinstance(raw, bool):
+        return raw
+    if isinstance(raw, (int, float)):
+        return raw != 0
+    if isinstance(raw, str):
+        return raw.strip().lower() in ("1", "true", "yes", "on")
+    return False
 
 
 def clamp_int(raw: object, field: str, default: int, minimum: int, maximum: int) -> int:
@@ -293,10 +478,13 @@ class LoopSpec:
         kind: ``auto_loop``, ``lazynmap`` or ``beacon_loop``.
         target: Validated IP address string (``beacon_loop`` accepts a
             sanitized beacon client id instead).
-        goal: Sanitized natural-language goal (auto_loop/beacon_loop).
+        goal: Natural-language goal (auto_loop/beacon_loop); sanitized
+            by :meth:`LoopManager.start`.
         rounds: Maximum orchestrator rounds (auto_loop/beacon_loop).
         workers: Worker pool size (auto_loop/beacon_loop).
         timeout: Optional wall-clock timeout in seconds (0 = none).
+        options: Optional auto_loop flags validated by
+            :func:`validate_loop_options` before they reach the command.
     """
 
     kind: str
@@ -305,6 +493,7 @@ class LoopSpec:
     rounds: int = DEFAULT_ROUNDS
     workers: int = DEFAULT_WORKERS
     timeout: float = 0.0
+    options: dict[str, Any] = field(default_factory=dict)
 
 
 def _loop_command(spec: LoopSpec) -> str:
@@ -320,19 +509,33 @@ def _loop_command(spec: LoopSpec) -> str:
         LoopValidationError: The loop kind is unknown.
     """
     if spec.kind == KIND_AUTO_LOOP:
-        parts = [
-            KIND_AUTO_LOOP,
-            "--no-progress",
-            "--target",
-            spec.target,
-            "--rounds",
-            str(spec.rounds),
-            "--workers",
-            str(spec.workers),
-        ]
+        options = dict(spec.options or {})
+        parts = [KIND_AUTO_LOOP]
+        if not options.get("progress"):
+            parts.append("--no-progress")
+        parts.extend(["--target", spec.target, "--rounds", str(spec.rounds), "--workers", str(spec.workers)])
         if spec.timeout > 0:
             parts.extend(["--timeout", str(int(spec.timeout))])
-        parts.append(spec.goal)
+        if options.get("task_id"):
+            parts.extend(["--task", shlex.quote(str(options["task_id"]))])
+        if options.get("profile"):
+            parts.extend(["--profile", shlex.quote(str(options["profile"]))])
+        if options.get("mode"):
+            parts.extend(["--mode", shlex.quote(str(options["mode"]))])
+        if options.get("budget"):
+            parts.extend(["--budget", shlex.quote(str(options["budget"]))])
+        for flag in ("budget_confirm", "no_bootstrap", "no_preflight", "fallback_phish"):
+            if options.get(flag):
+                parts.append(f"--{flag.replace('_', '-')}")
+        if options.get("sandbox"):
+            parts.extend(["--sandbox", shlex.quote(str(options["sandbox"]))])
+        if options.get("step_delay"):
+            parts.extend(["--step-delay", f"{float(options['step_delay']):g}"])
+        if options.get("max_concurrent"):
+            parts.extend(["--max-concurrent", str(int(options["max_concurrent"]))])
+        if options.get("targets_file"):
+            parts.extend(["--targets-from-file", shlex.quote(str(options["targets_file"]))])
+        parts.append(shlex.quote(spec.goal))
         return " ".join(parts)
     if spec.kind == KIND_LAZY_NMAP:
         return KIND_LAZY_NMAP
@@ -411,10 +614,11 @@ class LoopManager:
             goal = sanitize_goal(spec.goal)
         else:
             target = validate_target(spec.target)
-            goal = sanitize_goal(spec.goal) if spec.kind == KIND_AUTO_LOOP else ""
+            goal = sanitize_prompt(spec.goal) if spec.kind == KIND_AUTO_LOOP else ""
         rounds = clamp_int(spec.rounds, "rounds", DEFAULT_ROUNDS, 1, MAX_ROUNDS)
         workers = clamp_int(spec.workers, "workers", DEFAULT_WORKERS, 1, MAX_WORKERS)
         timeout = clamp_float(spec.timeout, "timeout", 0.0, 0.0, MAX_TIMEOUT_SECONDS)
+        options = validate_loop_options(spec.options, self._repo_root) if spec.kind == KIND_AUTO_LOOP else {}
         with self._lock:
             self._prune_locked()
             records = self._load_registry_locked()
@@ -427,7 +631,7 @@ class LoopManager:
             if len(records) >= MAX_REGISTRY_ENTRIES:
                 raise LoopValidationError("registry", "loop registry is full")
             record = self._spawn_locked(
-                LoopSpec(spec.kind, target, goal, rounds, workers, timeout),
+                LoopSpec(spec.kind, target, goal, rounds, workers, timeout, options),
                 operator=operator,
             )
             records.append(record)
@@ -476,6 +680,7 @@ class LoopManager:
             "rounds": spec.rounds,
             "workers": spec.workers,
             "timeout": spec.timeout,
+            "options": dict(spec.options or {}),
             "command": command,
             "argv": argv,
             "pid": 0,
@@ -911,21 +1116,26 @@ __all__ = [
     "DEFAULT_GOAL",
     "DEFAULT_ROUNDS",
     "DEFAULT_WORKERS",
+    "ENGAGEMENT_MODES",
     "KIND_AUTO_LOOP",
     "KIND_LAZY_NMAP",
     "KIND_BEACON_LOOP",
     "LOOP_KINDS",
+    "LOOP_OPTION_KEYS",
     "LoopManager",
     "LoopNotFoundError",
     "LoopSpec",
     "LoopValidationError",
     "MAX_CONCURRENT_LOOPS",
+    "MAX_PROMPT_LENGTH",
     "MAX_ROUNDS",
     "MAX_WORKERS",
     "clamp_float",
     "clamp_int",
     "default_manager",
     "sanitize_goal",
+    "sanitize_prompt",
     "validate_beacon_target",
+    "validate_loop_options",
     "validate_target",
 ]

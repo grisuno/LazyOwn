@@ -331,6 +331,23 @@ class LlmPool:
         if self._local_only():
             chain = [member for member in chain if self._is_local_member(member)]
         attempted = ""
+        delta_seen = {"chars": 0}
+
+        def _forward_delta(fragment: str) -> None:
+            delta_seen["chars"] += len(fragment or "")
+            try:
+                on_delta(fragment)
+            except Exception:
+                pass
+
+        def _flush_delta() -> None:
+            flush = getattr(on_delta, "flush", None)
+            if callable(flush):
+                try:
+                    flush()
+                except Exception:
+                    pass
+
         for member in chain:
             name = str(member.get("name", "?"))
             attempted = name
@@ -346,6 +363,7 @@ class LlmPool:
             text = ""
             attempts = 0
             last_error = ""
+            streamed_text = False
             max_attempts = max(tries + 1, _host().LLM_CONNECT_RETRIES, _host().LLM_MEMBER_RETRIES)
             call_started = time.monotonic()
             if live_log is not None:
@@ -356,6 +374,8 @@ class LlmPool:
                 )
             for attempt in range(max_attempts):
                 attempts = attempt + 1
+                _flush_delta()
+                delta_seen["chars"] = 0
                 try:
                     use_stream = False
                     if on_delta is not None:
@@ -381,10 +401,11 @@ class LlmPool:
                                     model_spec,
                                     prompt_text,
                                     max_tokens=max_tokens,
-                                    on_delta=on_delta,
+                                    on_delta=_forward_delta,
                                 )
                                 or ""
                             )
+                            streamed_text = delta_seen["chars"] > 0
                         else:
                             from modules.llm_factory import complete as _complete
 
@@ -439,7 +460,10 @@ class LlmPool:
                         self._health.report_success(name)
                     except Exception:
                         pass
+                _flush_delta()
                 if live_log is not None:
+                    if not streamed_text:
+                        live_log.emit("llm", "model", text[:4000])
                     live_log.emit(
                         "llm",
                         "reply",
@@ -487,6 +511,7 @@ class LlmPool:
                     break
             except Exception:
                 pass
+        _flush_delta()
         self._record_ai_outcome(attempted, False, live_log)
         return ""
 

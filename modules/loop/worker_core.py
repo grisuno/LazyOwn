@@ -1092,28 +1092,23 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
             return
 
     def _delta_sink(self, intent_id: int = 0):
-        """Return a throttled callback that reports model deltas.
+        """Return a throttled callback that forwards model text to the trace.
 
-        Deltas arrive per token; the activity log gets at most one line
-        per second with the cumulative character count so a long reply
-        stays visible without flooding the trace.
+        Deltas arrive per token; the shared sink batches them so the
+        activity log shows the real streamed text without flooding the
+        trace, and the operator can read the model as it answers.
+
+        Args:
+            intent_id: Intent charged with the model call.
+
+        Returns:
+            Callable ``on_delta`` sink with a ``flush`` method.
         """
-        state = {"chars": 0, "last": 0.0}
+        from modules.loop.model_stream import ModelDeltaSink
 
-        def sink(text: str) -> None:
-            state["chars"] += len(text or "")
-            now = time.monotonic()
-            if now - state["last"] < 1.0:
-                return
-            state["last"] = now
-            self.activity.emit(
-                self.name,
-                "stream",
-                f"model streaming... {state['chars']} chars",
-                intent_id=intent_id,
-            )
-
-        return sink
+        return ModelDeltaSink(
+            lambda text: self.activity.emit(self.name, "stream", text, intent_id=intent_id)
+        )
 
     def _attempted_families(self, exclude_intent: int = 0) -> set[str]:
         """Return action families already attempted anywhere in this task.

@@ -9,6 +9,11 @@ buckets used by the ``do_* -> lazyaddons`` migration:
     via ``self.cmd``/``run_command`` with no interactive prompts, no
     ``subprocess``/``open`` calls, and no loops. Eligible for full
     conversion to a ``lazyaddons/<name>.yaml`` that replaces the method.
+    "Short" means at most ``THIN_WRAPPER_MAX_LOGICAL_LINES`` (15) logical
+    lines: one shell-out plus the few guards that locate the binary and
+    shape its arguments. Past that budget the method usually carries its
+    own control flow, so it is classified ``complex`` for a human review
+    instead of an automatic conversion.
 
 ``interactive_shellout``
     A command that reads operator input through ``input``/``getpass`` and

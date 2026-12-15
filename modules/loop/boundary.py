@@ -55,7 +55,7 @@ def nonce() -> str:
 
 def _fingerprint(content: str) -> str:
     """Return a stable short digest of fenced content."""
-    return hashlib.sha256(str(content or "").encode()).hexdigest()[:8]
+    return hashlib.sha256(str(content or "").encode()).hexdigest()[:16]
 
 
 def fence(label: str, content: str, value: str = "") -> str:

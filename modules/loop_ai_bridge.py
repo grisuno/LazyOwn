@@ -16,7 +16,9 @@ import threading
 
 _log = logging.getLogger(__name__)
 
-STREAM_KINDS = frozenset({"tool", "result", "llm", "agent-turn", "agent-tool", "hb"})
+STREAM_KINDS = frozenset(
+    {"tool", "result", "llm", "stream", "think", "model", "reply", "agent-turn", "agent-tool", "hb"}
+)
 HIVE_KINDS = frozenset({"finding", "verdict", "round", "finish", "task", "sync", "settle", "block"})
 
 _CATEGORY = {

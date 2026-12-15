@@ -17,6 +17,7 @@
 
 <div class="lz-tabs" id="lz-tabs">
   <button class="lz-tab is-active" data-pane="overview">Overview</button>
+  <button class="lz-tab" data-pane="live">Live</button>
   <button class="lz-tab" data-pane="graph">Graph</button>
   <button class="lz-tab" data-pane="coverage">Coverage</button>
   <button class="lz-tab" data-pane="findings">Findings</button>
@@ -26,6 +27,7 @@
 </div>
 
 <div class="lz-pane is-active" id="pane-overview"><div class="muted">Loading...</div></div>
+<div class="lz-pane" id="pane-live"><div id="lz-live"></div></div>
 <div class="lz-pane" id="pane-graph"><div class="lz-graph" id="lz-graph"></div></div>
 <div class="lz-pane" id="pane-coverage"><div class="muted">Loading...</div></div>
 <div class="lz-pane" id="pane-findings"><div class="muted">Loading...</div></div>
@@ -35,6 +37,7 @@
 </div>
 
 <script src="/static/js/loop_console/common.js"></script>
+<script src="/static/js/loop_console/live.js"></script>
 <script src="/static/js/vis-network-9.1.2.min.js"></script>
 <script>
 (function () {
@@ -43,6 +46,7 @@
   var loaded = {};
   var base = "/api/loop/task/" + encodeURIComponent(task);
   var network = null;
+  var liveFeed = null;
 
   function control(action) {
     LZ.post("/api/loop/tasks/" + encodeURIComponent(task) + "/control", { action: action })
@@ -186,6 +190,17 @@
     }).catch(function (e) { LZ.error("pane-intercept", e); });
   }
 
+  function loadLive() {
+    if (liveFeed) { return; }
+    liveFeed = LZLive.createFeed(document.getElementById("lz-live"), {
+      title: "Activity stream",
+      status: "attached",
+      empty: "Waiting for planner and worker activity..."
+    });
+    liveFeed.attachActivity(task);
+    loaded.live = true;
+  }
+
   function loadSessions() {
     LZ.get(base + "/traces?limit=100").then(function (d) {
       var rows = (d.traces || []).slice().reverse().map(function (t) {
@@ -213,7 +228,7 @@
     }).catch(function (e) { LZ.error("pane-report", e); });
   }
 
-  var loaders = { overview: loadOverview, graph: loadGraph, coverage: loadCoverage, findings: loadFindings, intercept: loadIntercept, sessions: loadSessions, report: loadReport };
+  var loaders = { overview: loadOverview, live: loadLive, graph: loadGraph, coverage: loadCoverage, findings: loadFindings, intercept: loadIntercept, sessions: loadSessions, report: loadReport };
 
   document.getElementById("lz-tabs").addEventListener("click", function (ev) {
     var tab = ev.target.closest(".lz-tab");

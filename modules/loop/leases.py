@@ -154,6 +154,41 @@ class LeaseStore:
             return False
         return cur.rowcount > 0
 
+    def list_active(self, task_id: str) -> list[dict]:
+        """Return every unexpired, unsettled lease of one task.
+
+        Args:
+            task_id: Task whose live claims are listed.
+
+        Returns:
+            Rows with ``node_id``, ``worker``, ``created``, ``expires_at`` and
+            ``age_seconds``, ordered by node id. Store errors return an empty
+            list so a display caller never blocks the loop.
+        """
+        try:
+            rows = (
+                self._conn()
+                .execute(
+                    "SELECT node_id, worker, created, expires_at FROM loop_leases "
+                    "WHERE task_id = ? AND settled = 0 AND expires_at > ? ORDER BY node_id",
+                    (str(task_id), self._now()),
+                )
+                .fetchall()
+            )
+        except Exception:
+            return []
+        now = self._now()
+        return [
+            {
+                "node_id": int(row["node_id"]),
+                "worker": str(row["worker"]),
+                "created": float(row["created"]),
+                "expires_at": float(row["expires_at"]),
+                "age_seconds": max(0, int(now - float(row["created"]))),
+            }
+            for row in rows
+        ]
+
     def active(self, task_id: str, node_id: int) -> bool:
         """Return True when an unexpired, unsettled lease exists."""
         conn = self._conn()

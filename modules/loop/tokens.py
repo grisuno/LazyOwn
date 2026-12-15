@@ -165,6 +165,26 @@ class TokenLedger:
         completion = int(row["c"] or 0)
         return {"prompt": prompt, "completion": completion, "total": prompt + completion}
 
+    def intent_totals(self, task_id: str) -> dict[int, int]:
+        """Return total tokens spent per intent of one task.
+
+        Args:
+            task_id: Task identifier.
+
+        Returns:
+            ``{intent_id: prompt + completion}`` for intents with spend.
+        """
+        conn = self._conn()
+        try:
+            rows = conn.execute(
+                "SELECT intent_id, COALESCE(SUM(prompt_tokens + completion_tokens), 0) AS total "
+                "FROM token_usage WHERE task_id = ? AND intent_id > 0 GROUP BY intent_id",
+                (task_id,),
+            ).fetchall()
+        except Exception:
+            return {}
+        return {int(row["intent_id"]): int(row["total"] or 0) for row in rows if int(row["total"] or 0) > 0}
+
     def reset(self, task_id: str) -> int:
         """Delete usage rows for one task; returns removed count."""
         conn = self._conn()
@@ -295,3 +315,58 @@ class TerminationPolicy:
             "used": usage,
             "limits": {"max_tokens_per_task": limit, "wrapup_reserve": reserve},
         }
+
+
+DEFAULT_WORKER_ESTIMATE_TOKENS = 50_000
+
+
+def estimate_worker_tokens(ledger: TokenLedger, task_id: str) -> int:
+    """Estimate one worker run from finished intents of this task.
+
+    Args:
+        ledger: Token ledger.
+        task_id: Task identifier.
+
+    Returns:
+        The mean spend of finished intents, or the default estimate when the
+        task has no finished worker yet.
+    """
+    totals = [value for value in ledger.intent_totals(task_id).values() if value > 0]
+    if not totals:
+        return DEFAULT_WORKER_ESTIMATE_TOKENS
+    return max(1, int(sum(totals) / len(totals)))
+
+
+def worker_affordable(task_id: str, ledger: TokenLedger, policy: TerminationPolicy, intent_id: int = 0) -> dict:
+    """Return whether the remaining budget can cover one worker run.
+
+    Args:
+        task_id: Task identifier.
+        ledger: Token ledger.
+        policy: Termination policy carrying the caps and reserve.
+        intent_id: Optional intent under evaluation.
+
+    Returns:
+        The :meth:`TerminationPolicy.guard` verdict, downgraded to ``wrapup``
+        when the remaining spendable budget cannot cover the estimate.
+    """
+    verdict = policy.guard(task_id, ledger, intent_id=intent_id)
+    if verdict.get("action") != "continue":
+        return verdict
+    limit = max(0, int(policy.max_tokens_per_task))
+    if limit <= 0:
+        return verdict
+    reserve = policy.wrapup_reserve(limit)
+    used = int((verdict.get("used") or {}).get("total", 0) or 0)
+    estimate = estimate_worker_tokens(ledger, task_id)
+    if used + estimate <= max(0, limit - reserve):
+        return verdict
+    return {
+        "ok": False,
+        "reason": (
+            f"remaining token budget {max(0, limit - reserve - used)} cannot cover a worker estimate {estimate}"
+        ),
+        "action": "wrapup",
+        "used": verdict.get("used", {}),
+        "limits": {**verdict.get("limits", {}), "worker_estimate": estimate},
+    }

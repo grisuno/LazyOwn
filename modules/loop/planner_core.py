@@ -460,8 +460,9 @@ class Planner:
         summary = {"dupe": 0, "covered": 0, "denied": 0, "capped": 0}
 
         def _signature(text: str) -> str:
-            norm = re.sub(r"[^a-z0-9]+", " ", (text or "").lower())
-            return re.sub(r"\s+", " ", norm).strip()
+            from modules.loop.intent_text import normalize_intent
+
+            return normalize_intent(text)
 
         pending = [n for n in self.graph.list("intent") if n.state in INTENT_OPEN_STATES]
         seen: dict[str, _host().ExplorationNode] = {}

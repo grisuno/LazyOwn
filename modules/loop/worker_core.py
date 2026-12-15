@@ -176,6 +176,8 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
             "state": "done",
         }
         self._jobs = {}
+        self._execution_guards = None
+        self._execution_trip = ""
         self.activity.emit(
             self.name,
             "start",
@@ -500,6 +502,16 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
                 self._settle_partial(intent, transcripts, reason="stalled")
                 outcome["state"] = "exhausted"
                 break
+            if self._execution_trip:
+                self.activity.emit(
+                    self.name,
+                    "settle",
+                    _host().settlement_prompt("worker", "stalled"),
+                    intent_id=intent.node_id,
+                )
+                self._settle_partial(intent, transcripts, reason="execution-guard")
+                outcome["state"] = "exhausted"
+                break
             delay = self._pacer.inter_step_delay()
             if delay > 0:
                 self.activity.emit(
@@ -622,7 +634,81 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
                 return value
         return _host().resolve_target(self.task_id, self.store, self.graph)
 
+    def _turbo_enabled(self) -> bool:
+        """Return whether this task auto-approves pending intercepts.
+
+        Returns:
+            True only when the task record carries ``turbo: true``.
+        """
+        try:
+            return bool((self.store.get(self.task_id) or {}).get("turbo"))
+        except Exception:
+            return False
+
     def _guard_step(
+        self,
+        intent: _host().ExplorationNode,
+        command: str,
+        executor,
+        budget: _host().Budget,
+        intercept: _host().InterceptQueue,
+        retry_state: dict,
+    ) -> tuple[str, str, str]:
+        """Run one guarded step and feed its result to the execution guards.
+
+        Args:
+            intent: Intent being executed.
+            command: Command line.
+            executor: Command executor.
+            budget: Task budget.
+            intercept: Approval queue.
+            retry_state: Per-run retry counters.
+
+        Returns:
+            ``(output, status, detail)`` from the guarded step.
+        """
+        output, status, detail = self._guard_step_inner(intent, command, executor, budget, intercept, retry_state)
+        self._observe_execution_guards(
+            intent,
+            command,
+            output if str(output or "").strip() else str(detail or ""),
+            failed=status in ("blocked", "error")
+            or (status == "skipped" and str(detail or "") not in ("os-mismatch", "sudo")),
+        )
+        return output, status, detail
+
+    def _observe_execution_guards(
+        self, intent: _host().ExplorationNode, command: str, output: str, failed: bool = False
+    ) -> None:
+        """Feed one execution into the poll/fail detectors and record a trip.
+
+        Args:
+            intent: Intent being executed.
+            command: Executed command line.
+            output: Captured output or refusal reason.
+            failed: Whether the execution failed.
+        """
+        if getattr(self, "_execution_trip", ""):
+            return
+        guards = getattr(self, "_execution_guards", None)
+        if guards is None:
+            from modules.loop.execution_guards import ExecutionGuards
+
+            guards = ExecutionGuards.from_config()
+            self._execution_guards = guards
+        event = guards.observe_command(command, output, failed)
+        if not event:
+            return
+        reason = f"{event['reason']} ({event['tool']} x{event['count']})"
+        self._execution_trip = reason
+        self.activity.emit(
+            self.name,
+            str(event["reason"]),
+            f"execution guard tripped: {reason}; stopping instead of repeating {command[:160]}",
+            intent_id=intent.node_id,
+        )
+
+    def _guard_step_inner(
         self,
         intent: _host().ExplorationNode,
         command: str,
@@ -642,6 +728,7 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
             with the missing binary name.
         """
         command = _host().strip_framework_prefix(command)
+        command = self._sanitize_step(intent, command)
         if _host().looks_like_prose(command):
             self.activity.emit(
                 self.name,
@@ -808,30 +895,39 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
             decision.get("reason", "ask") if decision["action"] == "ask" else opsec.get("explanation", "opsec noise")
         )
         if needs_confirm and not self._auto_approve(command):
-            pending = intercept.request(
-                "Bash",
-                command,
-                confirm_reason,
-                tool_use_id=str(decision.get("tool_use_id", "")),
-            )
-            self.activity.emit(
-                self.name,
-                "intercept",
-                f"ask #{pending['id']}: {command[:160]} (decide via lazy_guard approve|deny)",
-                intent_id=intent.node_id,
-                tool_use_id=str(decision.get("tool_use_id", "")),
-            )
-            verdict = intercept.wait(pending["id"], timeout_sec=_host().INTERCEPT_TIMEOUT_SEC)
-            if verdict != "approved":
+            if self._turbo_enabled():
                 self.activity.emit(
                     self.name,
-                    "block",
-                    f"needs approval: {confirm_reason}",
+                    "intercept",
+                    f"turbo approved: {command[:160]} ({confirm_reason[:120]})",
                     intent_id=intent.node_id,
                     tool_use_id=str(decision.get("tool_use_id", "")),
                 )
-                self._audit_blocked("approval", f"needs approval: {confirm_reason}", command, intent)
-                return "", "blocked", f"needs approval: {confirm_reason}"
+            else:
+                pending = intercept.request(
+                    "Bash",
+                    command,
+                    confirm_reason,
+                    tool_use_id=str(decision.get("tool_use_id", "")),
+                )
+                self.activity.emit(
+                    self.name,
+                    "intercept",
+                    f"ask #{pending['id']}: {command[:160]} (decide via lazy_guard approve|deny)",
+                    intent_id=intent.node_id,
+                    tool_use_id=str(decision.get("tool_use_id", "")),
+                )
+                verdict = intercept.wait(pending["id"], timeout_sec=_host().INTERCEPT_TIMEOUT_SEC)
+                if verdict != "approved":
+                    self.activity.emit(
+                        self.name,
+                        "block",
+                        f"needs approval: {confirm_reason}",
+                        intent_id=intent.node_id,
+                        tool_use_id=str(decision.get("tool_use_id", "")),
+                    )
+                    self._audit_blocked("approval", f"needs approval: {confirm_reason}", command, intent)
+                    return "", "blocked", f"needs approval: {confirm_reason}"
         from modules import loop_audit as _loop_audit
 
         with _loop_audit.step_context(
@@ -1106,9 +1202,7 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
         """
         from modules.loop.model_stream import ModelDeltaSink
 
-        return ModelDeltaSink(
-            lambda text: self.activity.emit(self.name, "stream", text, intent_id=intent_id)
-        )
+        return ModelDeltaSink(lambda text: self.activity.emit(self.name, "stream", text, intent_id=intent_id))
 
     def _attempted_families(self, exclude_intent: int = 0) -> set[str]:
         """Return action families already attempted anywhere in this task.

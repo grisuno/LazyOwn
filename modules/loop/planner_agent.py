@@ -22,7 +22,9 @@ def normalize_intent(text: str) -> str:
     Returns:
         Lowercase, alphanumeric-only text.
     """
-    return re.sub(r"[^a-z0-9]+", " ", str(text or "").lower()).strip()
+    from modules.loop.intent_text import normalize_intent as _normalize
+
+    return _normalize(text)
 
 
 def intent_signature(text: str, asset_ids: Iterable[int] = (), parent_ids: Iterable[int] = ()) -> tuple:
@@ -210,7 +212,15 @@ def build_toolset(planner, created: list, existing: set[str]) -> dict:
     def _intent_signature(text: str, asset_ids, parent_ids) -> tuple:
         return intent_signature(text, asset_ids, parent_ids)
 
-    def _queue_intent(summary: str, priority: int = 6, asset_ids=None, parent_ids=None) -> tuple[int, str]:
+    def _queue_intent(
+        summary: str,
+        priority: int = 6,
+        asset_ids=None,
+        parent_ids=None,
+        hypothesis_id: int = 0,
+        new_evidence: str = "",
+        reopen_reason: str = "",
+    ) -> tuple[int, str]:
         text = str(summary or "").strip()[:300]
         if not text:
             return 0, "rejected: empty intent"
@@ -222,10 +232,37 @@ def build_toolset(planner, created: list, existing: set[str]) -> dict:
         aids = _valid_assets(asset_ids)
         pids = _valid_parents(parent_ids)
         signature = _intent_signature(text, aids, pids)
-        for node in planner.graph.list("intent"):
+        intents = planner.graph.list("intent")
+        for node in intents:
             meta = node.meta or {}
             if _intent_signature(node.text, meta.get("asset_ids", []), meta.get("parent_ids", [])) == signature:
                 return 0, "rejected: duplicate intent (same summary, assets and lineage)"
+        from modules.loop.duplicate_intent import find_duplicate
+
+        duplicate = find_duplicate(text, aids, pids, intents)
+        if duplicate is not None:
+            planner.activity.emit(
+                "planner",
+                "dedupe",
+                f"rejected near-duplicate of in-flight intent #{duplicate.node_id}: {text[:120]}",
+                intent_id=duplicate.node_id,
+            )
+            return (
+                0,
+                f"rejected: duplicates in-flight intent #{duplicate.node_id} ({duplicate.text[:120]}); "
+                f"extend intent #{duplicate.node_id} with steer_work instead of dispatching a near-duplicate",
+            )
+        from modules.loop import hypotheses
+
+        hypothesis_error = hypotheses.guard_intent(
+            planner.graph,
+            text,
+            hypothesis_id=int(hypothesis_id or 0),
+            new_evidence=str(new_evidence or ""),
+            reopen_reason=str(reopen_reason or ""),
+        )
+        if hypothesis_error:
+            return 0, hypothesis_error
         denied = planner._denied(text)
         if denied:
             return 0, f"blocked by constraint: {denied}"
@@ -257,7 +294,16 @@ def build_toolset(planner, created: list, existing: set[str]) -> dict:
         planner.activity.emit("planner", "intent", f"#{node.node_id} {text}", intent_id=node.node_id)
         return node.node_id, ""
 
-    def add_intent(summary: str = "", priority: int = 6, asset_ids=None, intents=None, parent_ids=None) -> str:
+    def add_intent(
+        summary: str = "",
+        priority: int = 6,
+        asset_ids=None,
+        intents=None,
+        parent_ids=None,
+        hypothesis_id: int = 0,
+        new_evidence: str = "",
+        reopen_reason: str = "",
+    ) -> str:
         """Queue one or more exploration directions, at most four per batch."""
         import json as _json
 
@@ -281,6 +327,9 @@ def build_toolset(planner, created: list, existing: set[str]) -> dict:
                 int(item.get("priority", priority) or 6),
                 item.get("asset_ids", asset_ids),
                 item.get("parent_ids", parent_ids),
+                int(item.get("hypothesis_id", hypothesis_id) or 0),
+                str(item.get("new_evidence", new_evidence) or ""),
+                str(item.get("reopen_reason", reopen_reason) or ""),
             )
             ids.append(node_id)
             if error:
@@ -441,35 +490,99 @@ def build_toolset(planner, created: list, existing: set[str]) -> dict:
         )
         return "intent killed"
 
-    def upsert_hypothesis(text: str = "", status: str = "open") -> str:
-        """Create or update a hypothesis node for a planned test."""
-        import json as _json
+    def upsert_hypothesis(
+        text: str = "",
+        status: str = "open",
+        id: int = 0,
+        direction: str = "",
+        close_reason: str = "",
+        new_evidence: str = "",
+        reopen_reason: str = "",
+    ) -> str:
+        """Create, close or reopen a planner hypothesis with explicit evidence."""
+        from modules.loop import hypotheses
 
-        body = str(text or "").strip()
-        if not body:
-            return "rejected: empty hypothesis"
-        state = (
-            "open" if str(status or "open").lower() not in ("closed", "rejected", "confirmed") else str(status).lower()
-        )
-        for node in planner.graph.list("hypothesis"):
-            if node.text == body[:300]:
-                planner.graph.set_state(node.node_id, state)
-                return _json.dumps({"id": node.node_id, "state": state})
-        node = planner.graph.add_node("hypothesis", body[:300], state=state, meta={"source": "planner"})
-        planner.activity.emit(
-            "planner", "hypothesis", f"#{node.node_id} [{state}] {body[:160]}", intent_id=node.node_id
-        )
-        return _json.dumps({"id": node.node_id, "state": state})
+        try:
+            payload = hypotheses.upsert(
+                planner.graph,
+                text,
+                status,
+                node_id=int(id or 0),
+                direction=direction,
+                close_reason=close_reason,
+                new_evidence=new_evidence,
+                reopen_reason=reopen_reason,
+                activity=planner.activity,
+            )
+        except ValueError as exc:
+            return f"rejected: {exc}"
+        return hypotheses.as_json(payload)
 
     def list_hypotheses() -> str:
-        """List hypothesis nodes with state."""
+        """List open and closed hypotheses with their lifecycle fields."""
+        from modules.loop import hypotheses
+
+        open_rows, closed_rows = hypotheses.overview(planner.graph)
+        return hypotheses.as_json({"open": open_rows, "closed": closed_rows})
+
+    def record_capability(
+        status: str = "held",
+        holder: str = "",
+        verb: str = "",
+        object: str = "",
+        evidence: str = "",
+        confidence: str = "",
+        proving_ids=None,
+        asset_ids=None,
+        traffic_refs=None,
+        close_reason: str = "",
+        precondition: str = "",
+    ) -> str:
+        """Record one exploitation capability as held, required or closed."""
+        from modules.loop import capabilities
+
+        try:
+            payload = capabilities.record(
+                planner.graph,
+                status=status,
+                holder=holder,
+                verb=verb,
+                obj=object,
+                evidence=evidence,
+                confidence=confidence,
+                proving_ids=proving_ids,
+                asset_ids=asset_ids,
+                traffic_refs=traffic_refs,
+                close_reason=close_reason,
+                precondition=precondition,
+                activity=planner.activity,
+            )
+        except ValueError as exc:
+            return f"rejected: {exc}"
+        return capabilities.as_json(payload)
+
+    def list_capabilities() -> str:
+        """List held, required and closed capabilities."""
+        from modules.loop import capabilities
+
+        return capabilities.as_json(capabilities.overview(planner.graph))
+
+    def task_brief() -> str:
+        """Return the live coordination snapshot for this task."""
+        from modules.loop import task_brief as _brief
+
+        return _brief.as_json(_brief.build(planner.task_id, planner.graph, planner.assets, planner.store))
+
+    def list_planning_continuations(before: int = 0, limit: int = 10, q: str = "") -> str:
+        """List older incomplete checkpoints and blockers across the graph."""
         import json as _json
 
-        rows = [
-            {"id": node.node_id, "state": node.state, "text": node.text[:200]}
-            for node in planner.graph.list("hypothesis")
-        ]
-        return _json.dumps(rows)[:3000] or "[]"
+        from modules.loop import planning_continuations
+
+        return _json.dumps(
+            planning_continuations.candidates(planner.graph, before=int(before or 0), limit=limit, query=q),
+            default=str,
+        )[:4000]
 
     def report_finding(name: str = "", evidence: str = "", severity: str = "medium") -> str:
         """Record a finding the planner itself confirmed during assessment."""
@@ -546,7 +659,7 @@ def build_toolset(planner, created: list, existing: set[str]) -> dict:
         """End this planning turn."""
         return "plan complete"
 
-    return {
+    tools = {
         "graph_overview": graph_overview,
         "get_situation": graph_overview,
         "read_situation": graph_overview,
@@ -569,12 +682,40 @@ def build_toolset(planner, created: list, existing: set[str]) -> dict:
         "report_planning_wait": report_planning_wait,
         "upsert_hypothesis": upsert_hypothesis,
         "list_hypotheses": list_hypotheses,
+        "record_capability": record_capability,
+        "list_capabilities": list_capabilities,
+        "task_brief": task_brief,
+        "list_planning_continuations": list_planning_continuations,
         "report_finding": report_finding,
         "get_worker_output": get_worker_output,
         "add_hint": add_hint,
         "prove_goal": prove_goal,
         "finish_plan": finish_plan,
     }
+    try:
+        from modules.loop import tool_rag
+        from modules.loop.tool_registry import default_seeds
+
+        if tool_rag.enabled():
+            record = planner.store.get(planner.task_id) or {}
+            query = " ".join(
+                [str(record.get("goal", ""))]
+                + [node.text[:100] for node in planner.graph.list("intent")[-4:]]
+                + [node.text[:100] for node in planner.graph.list("fact")[-4:]]
+            )
+            descriptions = {seed.key: seed.desc for seed in default_seeds()}
+            before = len(tools)
+            kept = tool_rag.project_names(
+                list(tools),
+                query,
+                descriptions=descriptions,
+                top_k=tool_rag.configured_top_k(),
+            )
+            tools = {name: tools[name] for name in kept}
+            planner.activity.emit("planner", "tool-rag", f"kept {len(tools)}/{before} planner tools")
+    except Exception:
+        pass
+    return tools
 
 
 def one_shot_plan(planner, pool, members, tools, coverage_block: str, todo_block: str) -> str:
@@ -652,9 +793,15 @@ def agentic_plan(planner, goals, existing: set[str], triggers) -> list:
     trigger_text = ", ".join(str(item.get("kind", "")) for item in (triggers or [])) or "heartbeat"
     goals_block = "\n".join(f"#{g.node_id} [{g.state}] {g.text[:160]}" for g in (goals or [])[:8]) or "(none)"
     try:
-        from modules.loop import coverage_ledger
+        from modules.loop import coverage_frontier, coverage_ledger
 
-        coverage_block = coverage_ledger.render(planner.task_id)
+        coverage_block = coverage_ledger.render(planner.task_id) + coverage_frontier.render(
+            planner.task_id,
+            planner.graph,
+            planner.assets,
+            planner.store,
+            top_n=int(coverage_frontier.DEFAULT_TOP_N),
+        )
     except Exception:
         coverage_block = ""
     todo_block = (

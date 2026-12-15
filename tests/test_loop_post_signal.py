@@ -36,7 +36,7 @@ def test_classify_still_flags_real_block_and_error():
 
 def test_guard_step_uses_calibrated_classifier_and_post_signal():
     """The loop step wires the calibrated classifier and a non-enforcing kind."""
-    src = inspect.getsource(loop.Worker._guard_step)
+    src = inspect.getsource(loop.Worker._guard_step_inner)
     assert "from modules.outcome_attribution import classify" in src
     assert "observe_post_tool" not in src
     assert '"post-signal"' in src
@@ -49,7 +49,7 @@ def test_post_signal_block_does_not_short_circuit_return():
     A block signal must not become a loop enforcement decision: the method's
     terminal success return (``"ok"``) is reached after the post-signal emit.
     """
-    src = inspect.getsource(loop.Worker._guard_step)
+    src = inspect.getsource(loop.Worker._guard_step_inner)
     signal_at = src.index('"post-signal"')
     ok_return_at = src.rindex('return output, "ok", ""')
     assert ok_return_at > signal_at

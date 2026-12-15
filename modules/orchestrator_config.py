@@ -712,6 +712,80 @@ _PACING_SIGNED_KEYS = ("jitter_pct_min", "jitter_pct_max")
 _PACING_NUMERIC_KEYS = _PACING_NONNEGATIVE_KEYS + _PACING_SIGNED_KEYS
 
 
+FALLBACK_LOOP_INTEL: dict[str, dict[str, Any]] = {
+    "task_brief": {"enabled": True, "max_chars": 2200},
+    "capability_ledger": {"enabled": True},
+    "hypotheses": {"enabled": True},
+    "duplicate_intents": {"enabled": True},
+    "planning_continuations": {"enabled": True},
+    "execution_guards": {"enabled": True, "poll_repeat": 3, "fail_repeat": 3, "response_hash": True},
+    "tool_rag": {"enabled": False, "top_k": 12},
+    "context_telemetry": {"enabled": False},
+    "cache_prefix": {"enabled": True},
+    "coverage_frontier": {"enabled": True, "top_n": 10},
+    "dreamer": {"enabled": False, "min_records": 6, "max_candidates": 8, "cooldown_sec": 300},
+    "triage_model": {"enabled": False, "min_confidence": 0.5},
+    "turbo": {"enabled": False},
+    "noise_governor": {"enabled": False, "rps": 2.0, "burst": 4, "max_in_flight": 1},
+}
+
+
+def loop_intel_config(name: str) -> dict[str, Any]:
+    """Return one resolved loop-intelligence feature section.
+
+    Precedence is module fallback < YAML profile ``loop_intel.<name>`` <
+    payload ``orchestrator.loop_intel.<name>``. Unknown names return an empty
+    mapping so a caller can gate a new feature without editing this module.
+
+    Args:
+        name: Feature key, for example ``task_brief`` or ``tool_rag``.
+
+    Returns:
+        The merged mapping for that feature.
+    """
+    key = str(name or "")
+    merged = copy.deepcopy(FALLBACK_LOOP_INTEL.get(key, {}))
+    for source in (
+        (profile_config().get("loop_intel") or {}).get(key) or {},
+        (_section().get("loop_intel") or {}).get(key) or {},
+    ):
+        if isinstance(source, dict):
+            merged.update(copy.deepcopy(source))
+    if "enabled" in merged:
+        raw = merged["enabled"]
+        merged["enabled"] = (
+            str(raw).strip().lower() not in ("0", "false", "no", "off", "") if isinstance(raw, str) else bool(raw)
+        )
+    for numeric in (
+        "top_k",
+        "poll_repeat",
+        "fail_repeat",
+        "top_n",
+        "max_chars",
+        "max_records",
+        "max_candidates",
+        "cooldown_sec",
+        "rps",
+        "burst",
+        "max_in_flight",
+        "cache_ttl_sec",
+        "min_confidence",
+    ):
+        if numeric not in merged:
+            continue
+        try:
+            value = float(merged[numeric])
+            if numeric == "min_confidence":
+                merged[numeric] = min(1.0, max(0.0, value))
+            elif numeric == "rps":
+                merged[numeric] = max(0.1, value)
+            else:
+                merged[numeric] = max(0, int(value))
+        except (TypeError, ValueError):
+            merged[numeric] = FALLBACK_LOOP_INTEL.get(key, {}).get(numeric, 0)
+    return merged
+
+
 def pacing() -> dict[str, Any]:
     """Return resolved pacing settings for the active profile.
 
@@ -1927,7 +2001,7 @@ def validate_config(data: Any) -> list[str]:
         parent = str(profile.get("extends", "") or "")
         if parent and parent not in profiles:
             errors.append(f"profile {name} extends unknown profile {parent!r}")
-        for key in ("limits", "budget", "sinks", "findings", "progress", "pacing", "environment"):
+        for key in ("limits", "budget", "sinks", "findings", "progress", "pacing", "environment", "loop_intel"):
             if key in profile and not isinstance(profile[key], dict):
                 errors.append(f"profile {name} {key} must be a mapping")
         for key in (
@@ -2023,6 +2097,19 @@ def validate_config(data: Any) -> list[str]:
                 continue
             if isinstance(value, bool) or not isinstance(value, (int, float)) or value < 0:
                 errors.append(f"profile {name} findings {key} must be a non-negative number")
+        loop_intel = profile.get("loop_intel") or {}
+        if isinstance(loop_intel, dict):
+            for section, values in loop_intel.items():
+                if not isinstance(values, dict):
+                    errors.append(f"profile {name} loop_intel {section} must be a mapping")
+                    continue
+                if "enabled" in values and not isinstance(values["enabled"], bool):
+                    errors.append(f"profile {name} loop_intel {section} enabled must be a boolean")
+                for key in ("top_k", "poll_repeat", "fail_repeat", "top_n", "max_chars"):
+                    if key in values and (
+                        isinstance(values[key], bool) or not isinstance(values[key], (int, float)) or values[key] < 0
+                    ):
+                        errors.append(f"profile {name} loop_intel {section} {key} must be a non-negative number")
         progress = profile.get("progress") or {}
         if progress and not isinstance(progress, dict):
             errors.append(f"profile {name} progress must be a mapping")
@@ -2152,6 +2239,7 @@ __all__ = [
     "leases_config",
     "limits",
     "local_llm_config",
+    "loop_intel_config",
     "overlay_config",
     "pacing",
     "planner_config",

@@ -27,17 +27,123 @@ _SHELL_BUILTINS = frozenset(
 )
 _CATALOG_STOPWORDS = frozenset(
     {
-        "about", "all", "also", "an", "and", "any", "are", "be", "been", "being", "both", "but",
-        "can", "command", "commands", "could", "did", "do", "does", "down", "each", "either",
-        "every", "find", "finds", "first", "for", "from", "get", "gets", "give", "gives", "had",
-        "has", "have", "here", "host", "hosts", "how", "into", "is", "it", "its", "just", "last",
-        "make", "makes", "may", "might", "more", "most", "must", "need", "needs", "new", "next",
-        "not", "now", "old", "one", "only", "or", "other", "our", "out", "over", "own", "per",
-        "please", "run", "running", "runs", "same", "show", "shows", "some", "such", "target",
-        "targets", "than", "that", "the", "their", "then", "there", "these", "they", "this",
-        "those", "through", "to", "too", "two", "under", "up", "use", "used", "using", "very",
-        "via", "want", "wants", "was", "we", "were", "what", "when", "where", "which", "who",
-        "why", "will", "with", "without", "would", "you", "your",
+        "about",
+        "all",
+        "also",
+        "an",
+        "and",
+        "any",
+        "are",
+        "be",
+        "been",
+        "being",
+        "both",
+        "but",
+        "can",
+        "command",
+        "commands",
+        "could",
+        "did",
+        "do",
+        "does",
+        "down",
+        "each",
+        "either",
+        "every",
+        "find",
+        "finds",
+        "first",
+        "for",
+        "from",
+        "get",
+        "gets",
+        "give",
+        "gives",
+        "had",
+        "has",
+        "have",
+        "here",
+        "host",
+        "hosts",
+        "how",
+        "into",
+        "is",
+        "it",
+        "its",
+        "just",
+        "last",
+        "make",
+        "makes",
+        "may",
+        "might",
+        "more",
+        "most",
+        "must",
+        "need",
+        "needs",
+        "new",
+        "next",
+        "not",
+        "now",
+        "old",
+        "one",
+        "only",
+        "or",
+        "other",
+        "our",
+        "out",
+        "over",
+        "own",
+        "per",
+        "please",
+        "run",
+        "running",
+        "runs",
+        "same",
+        "show",
+        "shows",
+        "some",
+        "such",
+        "target",
+        "targets",
+        "than",
+        "that",
+        "the",
+        "their",
+        "then",
+        "there",
+        "these",
+        "they",
+        "this",
+        "those",
+        "through",
+        "to",
+        "too",
+        "two",
+        "under",
+        "up",
+        "use",
+        "used",
+        "using",
+        "very",
+        "via",
+        "want",
+        "wants",
+        "was",
+        "we",
+        "were",
+        "what",
+        "when",
+        "where",
+        "which",
+        "who",
+        "why",
+        "will",
+        "with",
+        "without",
+        "would",
+        "you",
+        "your",
     }
 )
 _LINE_LEAD = re.compile(r"^[\d\-\*\.\)\s]+")
@@ -501,6 +607,7 @@ def _try_json_commands(text: str) -> list[str] | None:
         objects (or strings), otherwise ``None`` so the caller can fall back to
         line parsing. A fenced ```json block is unwrapped first.
     """
+
     def _from_data(data) -> list[str] | None:
         out: list[str] = []
         items = data if isinstance(data, list) else [data]
@@ -545,6 +652,8 @@ class WorkerAgenticMixin:
         """Return the stop reason for the agent loop, or empty to continue."""
         from modules.lazy_loop import Budget
 
+        if getattr(self, "_execution_trip", ""):
+            return "execution-guard"
         if (self.store.get(self.task_id) or {}).get("status") == "paused":
             return "paused"
         if self.store.killed(self.task_id, intent.node_id):
@@ -598,7 +707,7 @@ class WorkerAgenticMixin:
         )
         if decision["action"] == "deny":
             return f"[SYSTEM] blocked by guard: {decision.get('reason', 'denied')}."
-        if decision["action"] == "ask" and not self._auto_approve(command):
+        if decision["action"] == "ask" and not self._auto_approve(command) and not self._turbo_enabled():
             return "[SYSTEM] held for approval; run it as a foreground command instead so the operator can decide."
         return ""
 
@@ -629,6 +738,11 @@ class WorkerAgenticMixin:
                     return refusal
                 return self._start_background_job(command, intent, transcripts)
             output, status, detail = self._guard_step(intent, command, executor, budget, intercept, retry_state)
+            if getattr(self, "_execution_trip", ""):
+                return (
+                    f"[SYSTEM] execution guard tripped: {self._execution_trip}. "
+                    "Stop repeating that call and reply with your final summary now."
+                )
             if status == "blocked":
                 return f"[SYSTEM] blocked by policy: {detail}. Do not retry that exact command."
             if status == "skipped":
@@ -787,13 +901,26 @@ class WorkerAgenticMixin:
                 pass
             return json.dumps(compact, ensure_ascii=False)[:1500]
 
+        def task_brief() -> str:
+            """Return the live coordination snapshot for this task."""
+            from modules.loop import task_brief as _brief
+
+            return _brief.as_json(_brief.build(self.task_id, self.graph, self.assets, self.store))
+
         def shell_open() -> str:
             """Open a persistent bash session for multi-step shell work."""
             return self._open_shell_session(intent)
 
         def shell_send(command: str = "") -> str:
             """Run one guarded command in the persistent shell session."""
-            return self._send_shell(command, intent)
+            result = self._send_shell(command, intent)
+            self._observe_execution_guards(intent, command, str(result or ""))
+            if getattr(self, "_execution_trip", ""):
+                return (
+                    f"{result}\n[SYSTEM] execution guard tripped: {self._execution_trip}. "
+                    "Stop repeating and reply with your final summary now."
+                )
+            return result
 
         def job_status(job_id: str = "") -> str:
             """Report whether one background job is still running."""
@@ -901,6 +1028,13 @@ class WorkerAgenticMixin:
                 "required": [],
             },
             {
+                "name": "task_brief",
+                "func": task_brief,
+                "description": "Read active goals, in-flight intents, leases, hypotheses and capabilities.",
+                "parameters": {},
+                "required": [],
+            },
+            {
                 "name": "shell_open",
                 "func": shell_open,
                 "description": "Open a persistent bash session for multi-step work "
@@ -937,6 +1071,25 @@ class WorkerAgenticMixin:
             if self.store.expired(self.task_id) or not budget.check(self.task_id).get("ok", True):
                 specs = settlement_specs(
                     specs, family="task_timeout" if self.store.expired(self.task_id) else "per_run"
+                )
+        except Exception:
+            pass
+        try:
+            from modules.loop import tool_rag
+
+            if tool_rag.enabled():
+                record = self.store.get(self.task_id) or {}
+                before = len(specs)
+                specs = tool_rag.project_specs(
+                    specs,
+                    f"{record.get('goal', '')} {intent.text}",
+                    top_k=tool_rag.configured_top_k(),
+                )
+                self.activity.emit(
+                    self.name,
+                    "tool-rag",
+                    f"kept {len(specs)}/{before} tools for intent #{intent.node_id}",
+                    intent_id=intent.node_id,
                 )
         except Exception:
             pass
@@ -986,8 +1139,16 @@ class WorkerAgenticMixin:
         except Exception:
             return ""
 
-    def _agent_system_prompt(self, intent: ExplorationNode) -> str:
-        """Invariant agent contract: goal, intent, scope, constraints, rules."""
+    def _agent_system_segments(self, intent: ExplorationNode) -> tuple[list[str], list[str]]:
+        """Return the ``(stable, per-intent)`` system-prompt blocks.
+
+        Args:
+            intent: Intent being driven.
+
+        Returns:
+            Two ordered lists: blocks shared by sibling workers of the task and
+            blocks that change per intent.
+        """
         from modules.lazy_loop import constraint_block
 
         record = self.store.get(self.task_id) or {}
@@ -1006,18 +1167,14 @@ class WorkerAgenticMixin:
         except Exception:
             skills_block = ""
         os_hint = self._agent_os_hint(intent)
-        os_line = f"Target OS (inferred evidence): {os_hint}. Choose verbs compatible with it.\n" if os_hint else ""
+        os_line = f"Target OS (inferred evidence): {os_hint}. Choose verbs compatible with it." if os_hint else ""
         verb_catalog = self._agent_verb_catalog()
-        verb_block = f"{verb_catalog}\n" if verb_catalog else ""
-        system_prompt = (
-            "You are the LazyOwn worker agent of an authorized penetration test.\n"
-            f"Task goal: {str(record.get('goal', ''))[:300]}\n"
-            f"Intent #{intent.node_id}: {intent.text[:300]}\n"
-            f"Authorized scope: {', '.join(scope) or 'see constraints'}\n"
-            f"Constraints: {constraints or 'none'}\n"
-            f"{os_line if os_line else ''}"
-            f"{verb_block + chr(10) if verb_block else ''}"
-            f"{skills_block + chr(10) if skills_block else ''}"
+        stable = [
+            "You are the LazyOwn worker agent of an authorized penetration test.",
+            f"Task goal: {str(record.get('goal', ''))[:300]}",
+            f"Authorized scope: {', '.join(scope) or 'see constraints'}",
+            f"Constraints: {constraints or 'none'}",
+            verb_catalog,
             "Rules: use run_command for every probe (it enforces scope/guard/audit); use "
             "search_all_worker_traces/list_worker_traces/get_worker_trace before repeating work another "
             "worker already did; use record_asset for every new host/service/endpoint. "
@@ -1031,17 +1188,50 @@ class WorkerAgenticMixin:
             "Read each result before the next call, never repeat an identical command. "
             "Persist positive and negative observations with record_fact; report only "
             "actually-triggered vulnerabilities with report_finding (evidence required). "
-            "Finish with a concise factual summary."
-        )
+            "Finish with a concise factual summary.",
+        ]
+        dynamic = [f"Intent #{intent.node_id}: {intent.text[:300]}", os_line, skills_block]
+        return stable, dynamic
+
+    def _agent_system_prompt(self, intent: ExplorationNode) -> str:
+        """Invariant agent contract: goal, intent, scope, constraints, rules."""
+        from modules.loop.prompt_cache import order_segments
+
+        stable, dynamic = self._agent_system_segments(intent)
+        cache_settings: dict = {}
+        try:
+            from modules import orchestrator_config as _oc
+
+            cache_settings = _oc.loop_intel_config("cache_prefix")
+        except Exception:
+            cache_settings = {}
+        code_tail = ""
         try:
             from modules import orchestrator_config as _oc
             from modules.lazy_loop import code_tail as _code_tail
 
             if _oc.boundary_config().get("enabled", True):
-                return system_prompt + "\n" + _code_tail()
+                code_tail = _code_tail()
         except Exception:
-            return system_prompt
-        return system_prompt
+            code_tail = ""
+        if cache_settings.get("enabled", True):
+            static_text, dynamic_text, _joined = order_segments(stable, dynamic)
+            prefix = "\n".join(part for part in (static_text, code_tail) if part)
+            return "\n".join(part for part in (prefix, dynamic_text) if part)
+        legacy = "\n".join(
+            [
+                stable[0],
+                stable[1],
+                dynamic[0],
+                stable[2],
+                stable[3],
+                dynamic[1],
+                stable[4],
+                dynamic[2],
+                stable[5],
+            ]
+        )
+        return "\n".join(part for part in (legacy, code_tail) if part)
 
     def _agentic_try(
         self,
@@ -1329,7 +1519,9 @@ class WorkerAgenticMixin:
             for token in tokens:
                 if token in verb_tokens:
                     score += 3 * _idf(token)
-                elif any(token in candidate and len(token) >= 4 and len(candidate) > len(token) for candidate in verb_tokens):
+                elif any(
+                    token in candidate and len(token) >= 4 and len(candidate) > len(token) for candidate in verb_tokens
+                ):
                     score += 2 * _idf(token)
                 elif token in summary_tokens:
                     score += _idf(token)
@@ -1520,6 +1712,21 @@ class WorkerAgenticMixin:
             except Exception:
                 pass
             prompt = self._text_tool_prompt(intent, target, history, turn, max_turns, context)
+            try:
+                from modules import lazy_loop as _loop_host
+                from modules.loop import context_telemetry as _ctx
+
+                stable, dynamic = self._agent_system_segments(intent)
+                _ctx.record(
+                    task_id=self.task_id,
+                    lane="worker_text_tool",
+                    system_static="\n".join(stable),
+                    system_dynamic="\n".join(dynamic),
+                    tools=list(_loop_host.ToolCatalog().bindings("worker").get("worker", [])),
+                    prompt=prompt,
+                )
+            except Exception:
+                pass
             token_cap = self._payload_int("loop_text_tool_tokens", _TEXT_TOOL_TOKENS, 256, 4096)
             if repairs:
                 token_cap = min(4096, token_cap * (repairs + 1))
@@ -1554,8 +1761,7 @@ class WorkerAgenticMixin:
                     self.activity.emit(
                         self.name,
                         "agent",
-                        f"text-tool turn {turn}: unparseable decision; requesting a corrected reply "
-                        f"({excerpt!r})",
+                        f"text-tool turn {turn}: unparseable decision; requesting a corrected reply ({excerpt!r})",
                         intent_id=intent.node_id,
                     )
                     continue
@@ -1771,12 +1977,15 @@ class WorkerAgenticMixin:
                 intent_id=intent.node_id,
             )
             output, status, _detail = self._guard_step(intent, command, executor, budget, intercept, retry_state)
+            if getattr(self, "_execution_trip", ""):
+                history.append(
+                    f"SYSTEM: execution guard tripped ({self._execution_trip}); stop repeating and call finish."
+                )
+                break
             already.add(command)
             transcripts.append((command, str(output or "")))
             executed += 1
-            output_chars = self._payload_int(
-                "loop_text_tool_output_chars", _TEXT_TOOL_OUTPUT_CHARS, 500, 16000
-            )
+            output_chars = self._payload_int("loop_text_tool_output_chars", _TEXT_TOOL_OUTPUT_CHARS, 500, 16000)
             history.append(f"COMMAND: {command}\nOUTPUT:\n{str(output or '')[:output_chars]}")
             try:
                 self._repeats.record(command)

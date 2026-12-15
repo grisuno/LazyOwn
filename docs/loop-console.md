@@ -10,7 +10,7 @@ existing engine and stores.
 | Page | Route | Purpose |
 |------|-------|---------|
 | Board | `/loop` | Task fleet counters, engine mode, full-flag launch form, live run console, process list |
-| Task detail | `/loop/task/<task_id>` | Tabs: Overview, Live, Graph, Coverage, Findings, Intercept, Sessions, Report |
+| Task detail | `/loop/task/<task_id>` | Tabs: Overview, Live, Graph, Coverage, Coordination, Context, Dreamer, Findings, Intercept, Sessions, Report |
 | Findings | `/loop/findings` | Findings table, evidence viewer, one-click retest |
 | Traffic | `/loop/traffic` | Captured traffic search and record detail |
 | Assets | `/loop/assets` | Asset graph search by kind/value |
@@ -34,6 +34,9 @@ policy. The JSON routes reuse the loop engine and stores:
 - `GET /api/loop/intercept`, `POST /api/loop/intercept/rules`,
   `POST /api/loop/intercept/decide`
 - `GET /api/loop/llm/health`, `POST /api/loop/llm/retry`
+- `GET /api/llm/context/summary`
+- `GET /api/tasks/<task_id>/{brief,hypotheses,capabilities,frontier,dreamer,turbo}`
+- `POST /api/tasks/<task_id>/{turbo,dreamer/run,dreamer/approve,dreamer/reject}`
 - `GET|POST /api/loop/{templates,categories,companies,catalog}`
 - `GET|POST /api/loop/archives`, `POST /api/loop/archives/restore`
 - `GET|POST /api/loop/triggers`
@@ -44,12 +47,33 @@ policy. The JSON routes reuse the loop engine and stores:
 flag of `parse_loop_line`: target, prompt/goal, rounds, workers, timeout,
 mode, profile, resume task, targets file, sandbox, step delay, max
 concurrency, the four budget knobs and the budget-confirm, no-bootstrap,
-no-preflight, phishing-fallback and progress toggles. The Flask route
+no-preflight, phishing-fallback, turbo, coverage and progress toggles. The Flask route
 `POST /api/loops` forwards them through `LoopSpec.options`;
 `modules.loop_manager.validate_loop_options` validates each value (allowlists
 for mode/profile/sandbox/task ids, numeric clamps, containment of the
 targets file inside the repository) before `_loop_command` renders the argv
 with `shlex.quote`.
+
+## Coordination, context and dreamer
+
+The task detail page adds three operator tabs backed by read-only JSON routes:
+
+- **Coordination** joins the task brief (active goals, in-flight intents and
+  lease holders, latest facts/findings), the hypothesis ledger and the
+  exploitation capability ledger. A closed hypothesis is never re-tested by a
+  variant intent unless the planner supplies fresh evidence and a reopen reason.
+- **Context** renders size-only LLM context telemetry from
+  `modules.loop.context_telemetry`: system static/dynamic bytes, tool schema
+  bytes, message-role bytes, tool-result bytes, token usage and the cache-read
+  ratio. No prompt or tool content is stored.
+- **Dreamer** lists consolidation candidate batches. A pass is opt-in and
+  tool-free; approving a batch writes ordinary graph nodes marked
+  `origin: dreamer`, `confidence: inferred` and `verification: unverified`.
+
+The header `turbo` switch sets the per-task approval mode. Turbo only accepts
+pending intercepts, records the decision in activity, and never overrides a
+deny rule. The Coverage tab and `/api/tasks/<id>/frontier` expose the ranked
+coverage frontier in coverage mode.
 
 ## Live console
 

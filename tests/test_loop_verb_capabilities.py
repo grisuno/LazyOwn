@@ -103,7 +103,7 @@ def test_worker_downgrade_depends_on_sudo_availability(monkeypatch):
 
 def test_guard_step_wires_the_capability_downgrade():
     """The shared execution path invokes the capability downgrade."""
-    src = inspect.getsource(loop.Worker._guard_step)
+    src = inspect.getsource(loop.Worker._guard_step_inner)
     assert "_downgrade_privileged" in src
 
 

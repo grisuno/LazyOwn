@@ -312,6 +312,42 @@ def _join_shell_tokens(tokens: list[str]) -> str:
     return " ".join(_quote_token(token) for token in tokens)
 
 
+def _normalize_tool_flags(head: str, tokens: list[str]) -> tuple[list[str], str]:
+    """Normalize recurring invalid flag forms for web scanners.
+
+    Args:
+        head: Binary name.
+        tokens: Parsed argv tokens.
+
+    Returns:
+        ``(tokens, reason)`` with ``reason`` empty when nothing changed.
+    """
+    reason = ""
+    if head == "gobuster":
+        out: list[str] = []
+        index = 0
+        while index < len(tokens):
+            token = tokens[index]
+            if (
+                token in ("--timeout", "-to")
+                and index + 1 < len(tokens)
+                and re.fullmatch(r"\d+(?:\.\d+)?", tokens[index + 1] or "")
+            ):
+                out.extend([token, tokens[index + 1] + "s"])
+                reason = "gobuster timeout needs a duration unit (added 's')"
+                index += 2
+                continue
+            out.append(token)
+            index += 1
+        tokens = out
+    if head == "feroxbuster":
+        has_silent = any(token == "--silent" for token in tokens)
+        if has_silent and any(token in ("-q", "--quiet") for token in tokens):
+            tokens = [token for token in tokens if token not in ("-q", "--quiet")]
+            reason = "dropped feroxbuster quiet flag conflicting with --silent"
+    return tokens, reason
+
+
 def repair_worker_command(command: str, target: str) -> tuple[str, str]:
     """Normalize one LLM-proposed worker command.
 
@@ -391,6 +427,9 @@ def repair_worker_command(command: str, target: str) -> tuple[str, str]:
         kept.append(token)
     if not any(_host_from_token(token) == target for token in kept[1:]):
         kept.append(target)
+    kept, flag_reason = _normalize_tool_flags(head, kept)
+    if flag_reason:
+        reason = f"{reason}; {flag_reason}" if reason else flag_reason
     return _join_shell_tokens(kept), reason
 
 

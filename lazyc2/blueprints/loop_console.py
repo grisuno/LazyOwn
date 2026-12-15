@@ -836,9 +836,11 @@ def api_intercept_rules():
             str(data.get("verdict", data.get("action_name", "ask")) or "ask"),
             str(data.get("reason", "") or ""),
             int(data.get("priority", 0) or 0),
+            kind=str(data.get("kind", "regex") or "regex"),
         )
         return jsonify({"rule": rule}), 201
-    except (ValueError, re.error):
+    except (ValueError, re.error) as exc:
+        _log.warning("intercept rule rejected: %s: %s", type(exc).__name__, exc)
         return jsonify({"error": "invalid rule"}), 400
 
 
@@ -915,6 +917,146 @@ def api_llm_retry():
     member_id = str(_body().get("member_id", "") or "").strip()
     cleared = shared_registry().reset(member_id)
     return jsonify({"cleared": cleared, "member_id": member_id}), 200
+
+
+@loop_console_bp.route("/api/llm/context/summary", methods=["GET"])
+def api_llm_context_summary():
+    """Return size-only LLM context telemetry grouped by lane and model."""
+    from modules.loop import context_telemetry
+
+    try:
+        days = max(1, int(request.args.get("days", "30")))
+    except ValueError:
+        days = 30
+    return jsonify(context_telemetry.summary(days=days, task_id=str(request.args.get("task", "") or ""))), 200
+
+
+@loop_console_bp.route("/api/tasks/<task_id>/turbo", methods=["GET"])
+def api_task_turbo_get(task_id: str):
+    """Return the per-task turbo approval switch."""
+    record = _engine().store.get(str(task_id)) or {}
+    return jsonify({"task": str(task_id), "turbo": bool(record.get("turbo"))}), 200
+
+
+@loop_console_bp.route("/api/tasks/<task_id>/turbo", methods=["POST"])
+@csrf_guard
+def api_task_turbo_set(task_id: str):
+    """Set the per-task turbo approval switch. Body: ``{"enabled": bool}``."""
+    enabled = bool(_body().get("enabled", False))
+    ok = _engine().store.set_turbo(str(task_id), enabled)
+    if not ok:
+        return jsonify({"error": "unknown task"}), 404
+    return jsonify({"task": str(task_id), "turbo": enabled}), 200
+
+
+@loop_console_bp.route("/api/tasks/<task_id>/brief", methods=["GET"])
+def api_task_brief(task_id: str):
+    """Return the live coordination snapshot of one task."""
+    from modules.lazy_engine import ExplorationGraph
+    from modules.loop import task_brief
+
+    engine = _engine()
+    graph = ExplorationGraph(str(task_id))
+    brief = task_brief.build(str(task_id), graph, engine.assets, engine.store)
+    return jsonify({"task": str(task_id), "brief": brief, "rendered": task_brief.render(brief)}), 200
+
+
+@loop_console_bp.route("/api/tasks/<task_id>/hypotheses", methods=["GET"])
+def api_task_hypotheses(task_id: str):
+    """Return open and closed hypotheses of one task."""
+    from modules.lazy_engine import ExplorationGraph
+    from modules.loop import hypotheses
+
+    open_rows, closed_rows = hypotheses.overview(ExplorationGraph(str(task_id)))
+    return jsonify({"open": open_rows, "closed": closed_rows}), 200
+
+
+@loop_console_bp.route("/api/tasks/<task_id>/capabilities", methods=["GET"])
+def api_task_capabilities(task_id: str):
+    """Return the exploitation capability ledger of one task."""
+    from modules.lazy_engine import ExplorationGraph
+    from modules.loop import capabilities
+
+    graph = ExplorationGraph(str(task_id))
+    return jsonify({"capabilities": capabilities.overview(graph), "rendered": capabilities.render_block(graph)}), 200
+
+
+@loop_console_bp.route("/api/tasks/<task_id>/frontier", methods=["GET"])
+def api_task_coverage_frontier(task_id: str):
+    """Return the ranked coverage frontier of one task."""
+    from modules.lazy_engine import ExplorationGraph
+    from modules.loop import coverage_frontier
+
+    engine = _engine()
+    graph = ExplorationGraph(str(task_id))
+    try:
+        top_n = max(1, int(request.args.get("top", str(coverage_frontier.DEFAULT_TOP_N))))
+    except ValueError:
+        top_n = coverage_frontier.DEFAULT_TOP_N
+    return jsonify(
+        {
+            "enabled": coverage_frontier.enabled(str(task_id), engine.store),
+            "total": coverage_frontier.open_count(str(task_id), graph, engine.assets, engine.store),
+            "rows": coverage_frontier.rows(str(task_id), graph, engine.assets, engine.store, top_n=top_n),
+        }
+    ), 200
+
+
+def _dreamer_context(task_id: str):
+    """Return ``(engine, graph, activity)`` for one Dreamer request."""
+    from modules.lazy_engine import ActivityLog, ExplorationGraph
+
+    engine = _engine()
+    return engine, ExplorationGraph(str(task_id)), ActivityLog(str(task_id))
+
+
+@loop_console_bp.route("/api/tasks/<task_id>/dreamer", methods=["GET"])
+def api_task_dreamer(task_id: str):
+    """Return Dreamer batches for one task."""
+    from modules.loop import dreamer
+
+    status = str(request.args.get("status", "") or "")
+    return jsonify({"task": str(task_id), "batches": dreamer.list_batches(str(task_id), status)}), 200
+
+
+@loop_console_bp.route("/api/tasks/<task_id>/dreamer/run", methods=["POST"])
+@csrf_guard
+def api_task_dreamer_run(task_id: str):
+    """Run one Dreamer pass and return its result."""
+    from modules.loop import dreamer
+
+    engine, graph, activity = _dreamer_context(task_id)
+    force = bool(_body().get("force", False))
+    return jsonify(dreamer.reflect(str(task_id), graph, activity, force=force, store=engine.store)), 200
+
+
+@loop_console_bp.route("/api/tasks/<task_id>/dreamer/approve", methods=["POST"])
+@csrf_guard
+def api_task_dreamer_approve(task_id: str):
+    """Approve one Dreamer batch. Body: ``{"batch", "candidates"}``."""
+    from modules.loop import dreamer
+
+    data = _body()
+    _engine_row, graph, activity = _dreamer_context(task_id)
+    candidates = data.get("candidates") or []
+    return jsonify(
+        dreamer.approve(
+            str(task_id),
+            str(data.get("batch", "")),
+            graph,
+            activity,
+            [int(item) for item in candidates if str(item).isdigit()],
+        )
+    ), 200
+
+
+@loop_console_bp.route("/api/tasks/<task_id>/dreamer/reject", methods=["POST"])
+@csrf_guard
+def api_task_dreamer_reject(task_id: str):
+    """Reject one Dreamer batch. Body: ``{"batch"}``."""
+    from modules.loop import dreamer
+
+    return jsonify(dreamer.reject(str(task_id), str(_body().get("batch", "")))), 200
 
 
 @loop_console_bp.route("/api/loop/triggers", methods=["POST"])

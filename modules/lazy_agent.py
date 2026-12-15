@@ -428,6 +428,8 @@ def run_worker_session(
     runner = ObservableAgentRunner(
         model, system_prompt, max_iterations=max_iterations(), on_event=on_event, turn_timeout=turn_timeout
     )
+    runner.telemetry_task_id = str(task_id or "")
+    runner.telemetry_lane = "worker_agent"
     _enable_streaming(runner, on_event)
     register_tools(runner, tools)
     store = ConversationStore(task_id)
@@ -453,6 +455,7 @@ def run_main_session(
 ) -> dict:
     """Run one main-agent turn, resuming the stored session conversation."""
     runner = ObservableAgentRunner(model, system_prompt, max_iterations=max_iterations() + 4, on_event=on_event)
+    runner.telemetry_lane = "main_agent"
     _enable_streaming(runner, on_event)
     register_tools(runner, tools)
     store = ConversationStore("")

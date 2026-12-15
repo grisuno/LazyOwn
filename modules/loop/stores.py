@@ -498,6 +498,69 @@ class TaskStore:
 
         return bool(self._mutate(_deadline))
 
+    def set_turbo(self, task_id: str, enabled: bool) -> bool:
+        """Set the per-task turbo approval switch.
+
+        Args:
+            task_id: Task identifier.
+            enabled: Whether pending intercepts are approved automatically.
+
+        Returns:
+            True when the task exists and the switch was written.
+        """
+
+        def _turbo(payload: dict) -> bool:
+            record = payload.get("tasks", {}).get(task_id)
+            if record is None:
+                return False
+            record["turbo"] = bool(enabled)
+            record["updated"] = _now()
+            return True
+
+        return bool(self._mutate(_turbo))
+
+    def set_coverage_mode(self, task_id: str, enabled: bool) -> bool:
+        """Set the per-task coverage-first exploration mode.
+
+        Args:
+            task_id: Task identifier.
+            enabled: Whether the planner receives the coverage frontier.
+
+        Returns:
+            True when the task exists and the switch was written.
+        """
+
+        def _coverage(payload: dict) -> bool:
+            record = payload.get("tasks", {}).get(task_id)
+            if record is None:
+                return False
+            record["coverage_mode"] = bool(enabled)
+            record["updated"] = _now()
+            return True
+
+        return bool(self._mutate(_coverage))
+
+    def set_dreamer(self, task_id: str, enabled: bool) -> bool:
+        """Set the per-task Dreamer consolidation switch.
+
+        Args:
+            task_id: Task identifier.
+            enabled: Whether a settlement-time Dreamer pass may run.
+
+        Returns:
+            True when the task exists and the switch was written.
+        """
+
+        def _dreamer(payload: dict) -> bool:
+            record = payload.get("tasks", {}).get(task_id)
+            if record is None:
+                return False
+            record["dreamer"] = bool(enabled)
+            record["updated"] = _now()
+            return True
+
+        return bool(self._mutate(_dreamer))
+
     def expired(self, task_id: str) -> bool:
         """Report whether task deadline passed."""
         record = self.get(task_id) or {}

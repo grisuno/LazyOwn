@@ -139,6 +139,9 @@ class LoopRunConfig:
     targets_file: str = ""
     max_concurrent: int = 0
     mode: str = ""
+    turbo: bool = False
+    coverage: bool = False
+    dreamer: bool = False
     replay: bool = False
     replay_index: str = ""
     replay_executor: object = field(default=None, compare=False, repr=False)
@@ -180,6 +183,9 @@ FLAG_TOGGLES = (
     "--budget-confirm",
     "--fallback-phish",
     "--no-preflight",
+    "--turbo",
+    "--coverage",
+    "--dreamer",
 )
 _BUDGET_KEYS = ("rounds", "toolcalls", "findings", "timeout_sec")
 _BUDGET_MINIMUMS = {"rounds": 1, "toolcalls": 1, "findings": 1, "timeout_sec": 60.0}
@@ -246,6 +252,9 @@ def parse_loop_line(line: str) -> LoopRunConfig:
     budget: dict[str, float] = {}
     budget_confirm = False
     phishing_fallback = False
+    turbo = False
+    coverage_mode = False
+    dreamer_mode = False
     mode = ""
     goal_parts: list[str] = []
     idx = 0
@@ -312,6 +321,12 @@ def parse_loop_line(line: str) -> LoopRunConfig:
                 budget_confirm = True
             elif token == "--fallback-phish":
                 phishing_fallback = True
+            elif token == "--turbo":
+                turbo = True
+            elif token == "--coverage":
+                coverage_mode = True
+            elif token == "--dreamer":
+                dreamer_mode = True
             else:
                 progress = False
             idx += 1
@@ -342,6 +357,9 @@ def parse_loop_line(line: str) -> LoopRunConfig:
         targets_file=targets_file,
         max_concurrent=max_concurrent,
         mode=mode,
+        turbo=turbo,
+        coverage=coverage_mode,
+        dreamer=dreamer_mode,
     )
 
 
@@ -1280,6 +1298,36 @@ def _apply_budget(engine, task_id: str, budget: dict) -> None:
         print_warn(f"[!] budget not applied: {exc}")
 
 
+def _apply_task_switches(engine, task_id: str, config: LoopRunConfig) -> None:
+    """Apply the per-task turbo and coverage switches before the loop starts.
+
+    Args:
+        engine: Running engine with a task store.
+        task_id: Task to switch.
+        config: Parsed run configuration.
+    """
+    if not task_id:
+        return
+    if config.turbo:
+        try:
+            engine.store.set_turbo(task_id, True)
+            print_msg("[*] turbo approvals enabled for this task (audit records decided_by=turbo)")
+        except Exception as exc:
+            print_warn(f"[!] turbo not applied: {exc}")
+    if config.coverage:
+        try:
+            engine.store.set_coverage_mode(task_id, True)
+            print_msg("[*] coverage-first mode enabled for this task")
+        except Exception as exc:
+            print_warn(f"[!] coverage mode not applied: {exc}")
+    if config.dreamer:
+        try:
+            engine.store.set_dreamer(task_id, True)
+            print_msg("[*] dreamer consolidation enabled for this task")
+        except Exception as exc:
+            print_warn(f"[!] dreamer not applied: {exc}")
+
+
 def _budget_declined(config: LoopRunConfig) -> bool:
     """Interactive confirm-gate for budget-constrained runs."""
     if not (config.budget and config.budget_confirm):
@@ -1918,6 +1966,7 @@ def _run_loop(shell, params: dict, config: LoopRunConfig) -> dict:
             print_warn(f"[!] pre-task budget failed: {exc}")
     if config.budget:
         _apply_budget(engine, config.task_id, config.budget)
+    _apply_task_switches(engine, config.task_id, config)
 
     import signal as _signal
 
@@ -1950,6 +1999,7 @@ def _run_loop(shell, params: dict, config: LoopRunConfig) -> dict:
                             lambda: engine.create_task(config.goal or f"engage {config.target or 'target'}"),
                         )
                         config.task_id = str(created.get("task_id", ""))
+                        _apply_task_switches(engine, config.task_id, config)
                         print_msg(f"[*] task {config.task_id} ready; starting the campaign")
                     else:
                         print_msg(f"[*] resuming task {config.task_id}")
@@ -2180,7 +2230,7 @@ _LOOP_USAGE = (
     "Usage: {verb} [--target T] [--task T] [--rounds N] [--workers N] "
     "[--timeout S] [--targets-from-file F] [--max-concurrent N] [--step-delay S] "
     "[--budget rounds=N,toolcalls=N,findings=N,timeout_sec=N] [--budget-confirm] "
-    "[--no-bootstrap] [--fallback-phish] [--sandbox [image]] [--profile P] "
+    "[--no-bootstrap] [--fallback-phish] [--turbo] [--coverage] [--dreamer] [--sandbox [image]] [--profile P] "
     "[--mode pentest|redteam|ctf] [--view|--plain] [<goal>]"
 )
 

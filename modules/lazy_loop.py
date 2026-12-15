@@ -129,6 +129,75 @@ from modules.loop.stores import (
 from modules.loop.task_records import TaskArchive, TaskChat
 from modules.loop.tokens import TerminationPolicy, TokenLedger
 from modules.loop.traffic import TrafficMixin
+from modules.loop.vocabulary import (
+    CONSTRAINT_SCOPES as CONSTRAINT_SCOPES,
+)
+from modules.loop.vocabulary import (
+    CONSTRAINT_TYPES as CONSTRAINT_TYPES,
+)
+from modules.loop.vocabulary import (
+    DEFAULT_COLD_DEBOUNCE_SEC as DEFAULT_COLD_DEBOUNCE_SEC,
+)
+from modules.loop.vocabulary import (
+    DEFAULT_COLD_THRESHOLD as DEFAULT_COLD_THRESHOLD,
+)
+from modules.loop.vocabulary import (
+    DEFAULT_PRIORITY as DEFAULT_PRIORITY,
+)
+from modules.loop.vocabulary import (
+    EDGE_KINDS as EDGE_KINDS,
+)
+from modules.loop.vocabulary import (
+    ENGINE_DEFAULT_MAX_ROUNDS as ENGINE_DEFAULT_MAX_ROUNDS,
+)
+from modules.loop.vocabulary import (
+    ENGINE_DEFAULT_WORKER_ROUND_TIMEOUT_SEC as ENGINE_DEFAULT_WORKER_ROUND_TIMEOUT_SEC,
+)
+from modules.loop.vocabulary import (
+    ENGINE_DEFAULT_WORKERS as ENGINE_DEFAULT_WORKERS,
+)
+from modules.loop.vocabulary import (
+    EVIDENCE_ROLES as EVIDENCE_ROLES,
+)
+from modules.loop.vocabulary import (
+    EXPLORATION_ACTIVE_STATES as EXPLORATION_ACTIVE_STATES,
+)
+from modules.loop.vocabulary import (
+    EXPLORATION_NODE_KINDS as EXPLORATION_NODE_KINDS,
+)
+from modules.loop.vocabulary import (
+    EXPLORATION_TERMINAL_STATES as EXPLORATION_TERMINAL_STATES,
+)
+from modules.loop.vocabulary import (
+    INTENT_OPEN_STATES as INTENT_OPEN_STATES,
+)
+from modules.loop.vocabulary import (
+    LLM_EMPTY_RETRIES as LLM_EMPTY_RETRIES,
+)
+from modules.loop.vocabulary import (
+    MAX_PRIORITY as MAX_PRIORITY,
+)
+from modules.loop.vocabulary import (
+    RAW_LOG_TASK_LIMIT as RAW_LOG_TASK_LIMIT,
+)
+from modules.loop.vocabulary import (
+    SEV_RANK as SEV_RANK,
+)
+from modules.loop.vocabulary import (
+    TASK_STATUSES as TASK_STATUSES,
+)
+from modules.loop.vocabulary import (
+    TRAFFIC_INLINE_CUTOFF as TRAFFIC_INLINE_CUTOFF,
+)
+from modules.loop.vocabulary import (
+    TRAFFIC_KINDS as TRAFFIC_KINDS,
+)
+from modules.loop.vocabulary import (
+    TRAFFIC_PREVIEW as TRAFFIC_PREVIEW,
+)
+from modules.loop.vocabulary import (
+    WIRE_CAPTURE_DEFAULT as WIRE_CAPTURE_DEFAULT,
+)
 from modules.loop.worker_core import Worker
 from modules.loop_guardrails import (
     TargetLimiter,
@@ -160,10 +229,6 @@ from modules.loop import paths as paths_leaf  # noqa: E402
 STORE_DIR = paths_leaf.STORE_DIR
 SESSIONS_DIR = BASE_DIR / "sessions"
 
-from modules.loop.vocabulary import (  # noqa: E402
-    EVIDENCE_ROLES,
-    WIRE_CAPTURE_DEFAULT,
-)
 
 RETEST_VERDICTS = ("reproduced", "fixed", "inconclusive")
 RETEST_LEGACY = {"reproducible": "reproduced", "unconfirmed": "inconclusive"}
@@ -532,7 +597,8 @@ def shutdown_loop_runtime(reason: str = "shell exit") -> dict:
             if str(record.get("status", "")) not in ("running", "queued"):
                 continue
             runtime = record.get("runtime") or {}
-            owned = record.get("owner_pid") == own_pid or runtime.get("pid") == own_pid
+            runtime_pid = runtime.get("pid")
+            owned = runtime_pid == own_pid if runtime_pid else record.get("owner_pid") == own_pid
             if not owned:
                 continue
             if store.pause(task_id):
@@ -2607,6 +2673,14 @@ def build_prompt_context(
     if not worker_view:
         coverage = assets.coverage_for(graph, record.get("scope", []))
         parts.append(f"Coverage: {coverage.get('pct', 0)}% tested={coverage.get('tested', 0)}")
+    try:
+        from modules.lazy_cli_bridge import catalog_cli_for_phase
+
+        allowed = catalog_cli_for_phase()
+        if allowed:
+            parts.append(f"Allowed commands: {allowed}")
+    except Exception:
+        pass
     digests = [n for n in graph.nodes.values() if n.meta.get("cold_digest")]
     if digests:
         digest_text = "Digests: " + " | ".join(n.text[:140] for n in digests[-4:])
@@ -2710,11 +2784,17 @@ def build_prompt_context(
         except Exception:
             pass
     try:
-        from modules.lazy_cli_bridge import catalog_cli_for_phase
+        from modules import orchestrator_config as _brief_config
+        from modules.loop import task_brief as _brief
 
-        allowed = catalog_cli_for_phase()
-        if allowed:
-            parts.append(f"Allowed commands: {allowed}")
+        settings = _brief_config.loop_intel_config("task_brief")
+        if settings.get("enabled", True):
+            block = _brief.render(
+                _brief.build(task_id, graph, assets, store),
+                max_chars=int(settings.get("max_chars", 2200) or 2200),
+            )
+            if block:
+                parts.append(block)
     except Exception:
         pass
     return _mask_prompt_context("\n".join(parts)[: max(200, int(budget))])

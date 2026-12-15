@@ -1086,6 +1086,32 @@ def _make_handler():
                     self.close_connection = True
 
         def _relay(self, scheme, host, port, path, url, headers, body):
+            """Send one request upstream through the noise governor."""
+            try:
+                from modules.loop.noise_governor import shared_governor
+
+                governor = shared_governor()
+            except Exception:
+                governor = None
+            if governor is None or not governor.enabled:
+                return self._relay_once(scheme, host, port, path, url, headers, body)
+            cached = governor.cached(self.command, url, headers)
+            if cached is not None:
+                return cached["status"], cached["reason"], cached["headers"], cached["body"], ""
+            leased = governor.wait(host)
+            status = 0
+            result = (0, "", [], b"", "no response")
+            try:
+                result = self._relay_once(scheme, host, port, path, url, headers, body)
+                status = int(result[0] or 0)
+            finally:
+                if leased:
+                    governor.release(host, status)
+            if self.command in ("GET", "HEAD") and status == 200 and not result[4]:
+                governor.store(self.command, url, result[0], result[1], result[2], result[3], headers)
+            return result
+
+        def _relay_once(self, scheme, host, port, path, url, headers, body):
             """Send one request upstream (direct or chained); return response."""
             try:
                 host, pinned = resolve_validated_target(host, port, scheme)

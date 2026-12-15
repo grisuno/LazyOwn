@@ -56,7 +56,9 @@ class FeedsCommandSet(LazyOwnCommandSet):
         }
         handler = handlers.get(action)
         if handler is None:
-            print_error("Unknown action; usage: lazyfeed list|show|sync|stock|stage|intel|explain|technique|lab|versions")
+            print_error(
+                "Unknown action; usage: lazyfeed list|show|sync|stock|stage|intel|explain|technique|lab|versions"
+            )
             return
         handler(rest)
 
@@ -97,8 +99,7 @@ class FeedsCommandSet(LazyOwnCommandSet):
         names = [
             token
             for index, token in enumerate(args)
-            if not token.startswith("--")
-            and (index == 0 or args[index - 1] not in ("--years", "--ecosystems"))
+            if not token.startswith("--") and (index == 0 or args[index - 1] not in ("--years", "--ecosystems"))
         ]
         overrides = {}
         if years:

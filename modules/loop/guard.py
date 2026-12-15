@@ -12,7 +12,6 @@ call time, so the historical seams keep working.
 from __future__ import annotations
 
 import hashlib
-import re
 import time
 
 
@@ -52,12 +51,37 @@ class Guard:
             payload["judge"] = self.judge
         _host()._save_json(self._rules_path, payload)
 
-    def add_rule(self, pattern: str, action: str, reason: str = "", priority: int = 0) -> dict:
-        """Register an intercept rule; higher priority evaluates first."""
+    def add_rule(self, pattern: str, action: str, reason: str = "", priority: int = 0, kind: str = "regex") -> dict:
+        """Register an intercept rule; higher priority evaluates first.
+
+        Args:
+            pattern: Regular expression, or JSON argv array for ``argv_prefix``.
+            action: ``allow``, ``ask`` or ``deny``.
+            reason: Operator-facing explanation.
+            priority: Higher wins.
+            kind: ``regex`` or ``argv_prefix``.
+
+        Returns:
+            The stored rule mapping.
+
+        Raises:
+            ValueError: Unknown action/kind or an invalid pattern.
+        """
         if action not in _host().GUARD_ACTIONS:
             raise ValueError(f"action must be one of {_host().GUARD_ACTIONS}")
-        re.compile(pattern)
-        rule = {"pattern": pattern, "action": action, "reason": reason or pattern, "priority": int(priority)}
+        from modules.loop.intercept_rules import Rule
+
+        candidate = Rule(pattern=pattern, verdict=action, priority=int(priority), reason=reason, kind=kind)
+        problem = candidate.compile_error()
+        if problem:
+            raise ValueError(problem)
+        rule = {
+            "pattern": pattern,
+            "action": action,
+            "reason": reason or pattern,
+            "priority": int(priority),
+            "kind": kind,
+        }
         self.rules.append(rule)
         self.rules.sort(key=lambda r: -int(r.get("priority", 0)))
         self._persist()
@@ -125,12 +149,13 @@ class Guard:
                     verdict=str(rule.get("action", "allow")),
                     priority=int(rule.get("priority", 0) or 0),
                     reason=str(rule.get("reason", "")),
+                    kind=str(rule.get("kind", "regex") or "regex"),
                 )
                 for rule in self.rules
             ]
             invalid = next((rule for rule in rules if rule.compile_error()), None)
             if invalid is not None:
-                raise ValueError(f"invalid rule regex {invalid.pattern[:80]!r}: {invalid.compile_error()}")
+                raise ValueError(f"invalid {invalid.kind} rule {invalid.pattern[:80]!r}: {invalid.compile_error()}")
             winner = first_match(rules, command or "")
         except Exception as exc:
             winner = None

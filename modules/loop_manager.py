@@ -100,6 +100,9 @@ LOOP_OPTION_KEYS = frozenset(
         "max_concurrent",
         "targets_file",
         "progress",
+        "turbo",
+        "coverage",
+        "dreamer",
     }
 )
 
@@ -332,7 +335,16 @@ def validate_loop_options(raw: object, repo_root: Path | str) -> dict[str, Any]:
         if not Path(resolved).is_file():
             raise LoopValidationError("targets_file", "targets_file does not exist")
         out["targets_file"] = resolved
-    for flag in ("budget_confirm", "no_bootstrap", "no_preflight", "fallback_phish", "progress"):
+    for flag in (
+        "budget_confirm",
+        "no_bootstrap",
+        "no_preflight",
+        "fallback_phish",
+        "progress",
+        "turbo",
+        "coverage",
+        "dreamer",
+    ):
         if _as_bool(raw.get(flag, False)):
             out[flag] = True
     return out
@@ -524,7 +536,15 @@ def _loop_command(spec: LoopSpec) -> str:
             parts.extend(["--mode", shlex.quote(str(options["mode"]))])
         if options.get("budget"):
             parts.extend(["--budget", shlex.quote(str(options["budget"]))])
-        for flag in ("budget_confirm", "no_bootstrap", "no_preflight", "fallback_phish"):
+        for flag in (
+            "budget_confirm",
+            "no_bootstrap",
+            "no_preflight",
+            "fallback_phish",
+            "turbo",
+            "coverage",
+            "dreamer",
+        ):
             if options.get(flag):
                 parts.append(f"--{flag.replace('_', '-')}")
         if options.get("sandbox"):

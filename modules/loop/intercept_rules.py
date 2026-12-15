@@ -10,9 +10,13 @@ from __future__ import annotations
 
 import json
 import re
+import shlex
 from dataclasses import dataclass
 
 VERDICTS = ("allow", "ask", "deny")
+RULE_KINDS = ("regex", "argv_prefix")
+MAX_ARGV_PREFIX = 8
+_SHELL_META = re.compile(r"[;&|<>$`(){}\[\]\n\r]")
 
 
 @dataclass(frozen=True)
@@ -20,23 +24,32 @@ class Rule:
     """One ordered intercept rule.
 
     Attributes:
-        pattern: Regular expression matched against the command.
+        pattern: Regular expression, or a JSON argv array for ``argv_prefix``.
         verdict: ``allow``, ``ask`` or ``deny``.
         priority: Higher wins; ties keep insertion order.
         reason: Operator-facing explanation.
+        kind: ``regex`` or ``argv_prefix``.
     """
 
     pattern: str
     verdict: str
     priority: int = 0
     reason: str = ""
+    kind: str = "regex"
 
     def compile_error(self) -> str:
-        """Return the regex compilation error, or ``""`` when the rule is valid.
+        """Return the rule validation error, or ``""`` when it is valid.
 
         Returns:
-            Empty string for a valid pattern, otherwise the ``re.error`` text.
+            Empty string for a valid rule, otherwise the parser error.
         """
+        if self.kind == "argv_prefix":
+            argv = argv_prefix(self.pattern)
+            if argv is None:
+                return "argv_prefix must be a JSON array of 1-8 non-empty strings"
+            return ""
+        if self.kind != "regex":
+            return f"unknown rule kind {self.kind!r}"
         try:
             re.compile(self.pattern)
         except re.error as exc:
@@ -50,12 +63,78 @@ class Rule:
             command: Command line.
 
         Returns:
-            True on a regex match; an invalid regex never matches.
+            True on a regex match or an exact argv-prefix match; an invalid
+            rule never matches.
         """
+        if self.kind == "argv_prefix":
+            return argv_prefix_matches(command, self.pattern)
         try:
             return re.search(self.pattern, command or "", re.IGNORECASE) is not None
         except re.error:
             return False
+
+
+def argv_prefix(pattern: str) -> list[str] | None:
+    """Parse an argv-prefix pattern.
+
+    Args:
+        pattern: JSON array text such as ``["git","push"]``.
+
+    Returns:
+        The validated token list, or ``None`` when malformed.
+    """
+    try:
+        data = json.loads(pattern) if isinstance(pattern, str) else pattern
+    except (TypeError, ValueError):
+        return None
+    if not isinstance(data, list) or not 1 <= len(data) <= MAX_ARGV_PREFIX:
+        return None
+    tokens = [str(item) for item in data]
+    if any(not token or "\x00" in token for token in tokens):
+        return None
+    return tokens
+
+
+def simple_argv(command: str) -> list[str] | None:
+    """Return the argv of one simple command, or ``None`` when it is compound.
+
+    A pipeline, list, redirection, substitution, subshell or background job
+    does not inherit an argv-prefix allow. Quotes are parsed with shlex.
+
+    Args:
+        command: Shell command line.
+
+    Returns:
+        The parsed argv, or ``None`` for compound input.
+    """
+    text = str(command or "").strip()
+    if not text or _SHELL_META.search(text):
+        return None
+    try:
+        argv = shlex.split(text)
+    except ValueError:
+        return None
+    return argv or None
+
+
+def argv_prefix_matches(command: str, pattern: str) -> bool:
+    """Return whether a simple command starts with the exact argv prefix.
+
+    Args:
+        command: Shell command line.
+        pattern: JSON argv array.
+
+    Returns:
+        True only when the command is simple and its leading tokens equal
+        the pattern exactly.
+    """
+    expected = argv_prefix(pattern)
+    if not expected:
+        return False
+    argv = simple_argv(command)
+    if argv is None:
+        return False
+    return argv[: len(expected)] == expected
 
 
 def first_match(rules: list[Rule], command: str) -> Rule | None:

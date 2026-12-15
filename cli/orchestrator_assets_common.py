@@ -86,6 +86,20 @@ CONFIG_FIELDS = (
         "Gym storage path (heavy exports on another disk)",
         "sessions/gym-storage",
     ),
+    ConfigField("orchestrator.loop_intel.task_brief.enabled", "Loop task brief in prompts", "true", kind="bool"),
+    ConfigField("orchestrator.loop_intel.execution_guards.enabled", "Loop poll/fail guards", "true", kind="bool"),
+    ConfigField("orchestrator.loop_intel.execution_guards.poll_repeat", "Poll guard repeats", "3", kind="number"),
+    ConfigField("orchestrator.loop_intel.execution_guards.fail_repeat", "Fail guard repeats", "3", kind="number"),
+    ConfigField("orchestrator.loop_intel.tool_rag.enabled", "Tool RAG projection", "false", kind="bool"),
+    ConfigField("orchestrator.loop_intel.tool_rag.top_k", "Tool RAG top-k", "12", kind="number"),
+    ConfigField("orchestrator.loop_intel.context_telemetry.enabled", "Context telemetry", "false", kind="bool"),
+    ConfigField("orchestrator.loop_intel.cache_prefix.enabled", "Cache-prefix prompt ordering", "true", kind="bool"),
+    ConfigField("orchestrator.loop_intel.coverage_frontier.enabled", "Coverage frontier block", "true", kind="bool"),
+    ConfigField("orchestrator.loop_intel.dreamer.enabled", "Dreamer consolidation", "false", kind="bool"),
+    ConfigField("orchestrator.loop_intel.triage_model.enabled", "Advisory finding triage", "false", kind="bool"),
+    ConfigField("orchestrator.loop_intel.triage_model.min_confidence", "Triage min confidence", "0.5", kind="number"),
+    ConfigField("orchestrator.loop_intel.noise_governor.enabled", "Target noise governor", "false", kind="bool"),
+    ConfigField("orchestrator.loop_intel.noise_governor.rps", "Noise governor req/s per host", "2", kind="number"),
 )
 
 

@@ -786,6 +786,15 @@ class LazyLoopEngine(
                 """Continuously claim and execute intents until the frontier drains."""
                 own: list[dict] = []
                 worker = _get_worker(index)
+                estimate_policy = None
+                try:
+                    from modules.loop.tokens import DEFAULT_WORKER_ESTIMATE_TOKENS, TerminationPolicy
+
+                    estimate_policy = TerminationPolicy.from_orchestrator()
+                    if int(estimate_policy.max_tokens_per_task) < DEFAULT_WORKER_ESTIMATE_TOKENS:
+                        estimate_policy = None
+                except Exception:
+                    estimate_policy = None
                 while not stop.is_set():
                     if _host().loop_exiting():
                         break
@@ -801,6 +810,28 @@ class LazyLoopEngine(
                             break
                         if str((self.store.get(task_id) or {}).get("status", "")) == "paused":
                             break
+                    except Exception:
+                        pass
+                    try:
+                        verdict = _host().token_guard(task_id)
+                        if verdict.get("action") != "continue":
+                            activity.emit(
+                                "engine",
+                                "budget",
+                                f"worker not started: {verdict.get('reason', 'token budget spent')}",
+                            )
+                            break
+                        if estimate_policy is not None:
+                            from modules.loop.tokens import shared_ledger, worker_affordable
+
+                            verdict = worker_affordable(task_id, shared_ledger(), estimate_policy)
+                            if verdict.get("action") != "continue":
+                                activity.emit(
+                                    "engine",
+                                    "budget",
+                                    f"worker not started: {verdict.get('reason', 'worker estimate over remaining budget')}",
+                                )
+                                break
                     except Exception:
                         pass
                     node = frontier.claim_next()
@@ -1249,6 +1280,35 @@ class LazyLoopEngine(
             except Exception:
                 continue
 
+    def _schedule_dreamer(self, task_id: str) -> None:
+        """Run one opt-in Dreamer pass in the background after settlement.
+
+        Args:
+            task_id: Settled task identifier.
+        """
+        try:
+            if not (self.store.get(task_id) or {}).get("dreamer"):
+                return
+            import threading
+
+            def _pass() -> None:
+                try:
+                    from modules.loop import dreamer
+
+                    dreamer.reflect(
+                        task_id,
+                        _host().ExplorationGraph(task_id),
+                        _host().ActivityLog(task_id),
+                        force=True,
+                        store=self.store,
+                    )
+                except Exception:
+                    pass
+
+            threading.Thread(target=_pass, name=f"dreamer-{task_id}", daemon=True).start()
+        except Exception:
+            pass
+
     def _write_continuation(self, task_id: str, status: str) -> None:
         """Persist the task settlement as the target's continuation record.
 
@@ -1572,6 +1632,7 @@ class LazyLoopEngine(
             self._settle_objectives(task_id)
             self._veto_blocked_from_audit(task_id)
             self._write_continuation(task_id, str(record.get("status", "")))
+            self._schedule_dreamer(task_id)
         verdict: dict = {}
         if record.get("status") in ("done", "exhausted", "timeout", "handoff") and _stage_enabled("wrapup"):
             try:

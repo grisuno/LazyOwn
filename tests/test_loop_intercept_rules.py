@@ -55,3 +55,28 @@ def test_guard_check_uses_priority_rules(tmp_path, monkeypatch):
 
     assert decision["action"] == "deny"
     assert decision["reason"] == "blocked scan"
+
+
+def test_argv_prefix_matches_only_simple_exact_prefix():
+    rule = intercept_rules.Rule('["git", "push"]', "ask", kind="argv_prefix")
+    assert rule.matches("git push --force origin main")
+    assert not rule.matches("git -C /repo push")
+    assert not rule.matches("git push | tee log")
+    assert not rule.matches("echo $(git push)")
+    assert not rule.matches("git pushx")
+
+
+def test_argv_prefix_validation_rejects_bad_patterns():
+    assert intercept_rules.Rule("git push", "ask", kind="argv_prefix").compile_error()
+    assert intercept_rules.Rule("[]", "ask", kind="argv_prefix").compile_error()
+    assert intercept_rules.Rule('["a","b"]', "ask", kind="argv_prefix").compile_error() == ""
+
+
+def test_guard_adds_argv_prefix_rule(tmp_path, monkeypatch):
+    import modules.lazy_loop as loop
+
+    monkeypatch.setattr(loop, "_store_path", lambda name: tmp_path / name)
+    guard = loop.Guard("task-argv")
+    guard.add_rule('["curl", "-X", "POST"]', "deny", reason="no posts", kind="argv_prefix")
+    assert guard.check("Bash", "curl -X POST http://10.0.0.5/")["action"] == "deny"
+    assert guard.check("Bash", "curl -s http://10.0.0.5/")["action"] == "allow"

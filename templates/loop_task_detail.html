@@ -11,6 +11,7 @@
     <button data-ctl="pause">pause</button>
     <button data-ctl="resume">resume</button>
     <button class="danger" data-ctl="stop">stop</button>
+    <button id="lz-turbo">turbo: ...</button>
     <button id="lz-refresh">refresh</button>
   </div>
 </div>
@@ -20,6 +21,9 @@
   <button class="lz-tab" data-pane="live">Live</button>
   <button class="lz-tab" data-pane="graph">Graph</button>
   <button class="lz-tab" data-pane="coverage">Coverage</button>
+  <button class="lz-tab" data-pane="coordination">Coordination</button>
+  <button class="lz-tab" data-pane="context">Context</button>
+  <button class="lz-tab" data-pane="dreamer">Dreamer</button>
   <button class="lz-tab" data-pane="findings">Findings</button>
   <button class="lz-tab" data-pane="intercept">Intercept</button>
   <button class="lz-tab" data-pane="sessions">Sessions</button>
@@ -30,6 +34,9 @@
 <div class="lz-pane" id="pane-live"><div id="lz-live"></div></div>
 <div class="lz-pane" id="pane-graph"><div class="lz-graph" id="lz-graph"></div></div>
 <div class="lz-pane" id="pane-coverage"><div class="muted">Loading...</div></div>
+<div class="lz-pane" id="pane-coordination"><div class="muted">Loading...</div></div>
+<div class="lz-pane" id="pane-context"><div class="muted">Loading...</div></div>
+<div class="lz-pane" id="pane-dreamer"><div class="muted">Loading...</div></div>
 <div class="lz-pane" id="pane-findings"><div class="muted">Loading...</div></div>
 <div class="lz-pane" id="pane-intercept"><div class="muted">Loading...</div></div>
 <div class="lz-pane" id="pane-sessions"><div class="muted">Loading...</div></div>
@@ -115,7 +122,7 @@
       network = new vis.Network(container, { nodes: nodes, edges: edges }, {
         nodes: { shape: "dot", font: { color: "#e2e8f0", size: 11 } },
         edges: { color: { inherit: true }, font: { color: "#94a3b8", size: 9 } },
-        groups: { goal: { color: "#22d3ee" }, intent: { color: "#f59e0b" }, fact: { color: "#a3e635" }, finding: { color: "#ef4444" }, hint: { color: "#c084fc" }, asset: { color: "#38bdf8" } },
+        groups: { goal: { color: "#22d3ee" }, intent: { color: "#f59e0b" }, fact: { color: "#a3e635" }, finding: { color: "#ef4444" }, hint: { color: "#c084fc" }, hypothesis: { color: "#f472b6" }, asset: { color: "#38bdf8" } },
         physics: { stabilization: true, barnesHut: { gravitationalConstant: -4000 } },
         interaction: { hover: true }
       });
@@ -181,13 +188,95 @@
           "<button class='danger' data-ask='" + LZ.esc(p.id) + "' data-verdict='denied'>deny</button></td></tr>";
       }).join("");
       var rules = (d.rules || []).map(function (r) {
-        return "<tr><td>" + LZ.esc(r.action) + "</td><td><code>" + LZ.esc(r.pattern) + "</code></td><td>" + LZ.esc(r.reason) + "</td></tr>";
+        return "<tr><td>" + LZ.esc(r.action) + "</td><td>" + LZ.esc(r.kind || "regex") + "</td><td><code>" + LZ.esc(r.pattern) + "</code></td><td>" + LZ.esc(r.reason) + "</td></tr>";
       }).join("");
       LZ.show("pane-intercept",
         "<div class='lz-panel'><h2>Pending approvals</h2><table><thead><tr><th>#</th><th>Tool</th><th>Command</th><th></th></tr></thead><tbody>" + (pending || "<tr><td colspan='4' class='muted'>No pending asks.</td></tr>") + "</tbody></table></div>" +
-        "<div class='lz-panel'><h2>Guard rules</h2><table><thead><tr><th>Action</th><th>Pattern</th><th>Reason</th></tr></thead><tbody>" + (rules || "<tr><td colspan='3' class='muted'>No rules.</td></tr>") + "</tbody></table></div>");
+        "<div class='lz-panel'><h2>Guard rules</h2><table><thead><tr><th>Action</th><th>Kind</th><th>Pattern</th><th>Reason</th></tr></thead><tbody>" + (rules || "<tr><td colspan='4' class='muted'>No rules.</td></tr>") + "</tbody></table></div>" +
+        "<div class='lz-panel'><h2>Add rule</h2><div class='lz-row'>" +
+        "<input id='lz-rule-pattern' placeholder='regex or [&quot;git&quot;,&quot;push&quot;]' style='min-width:320px'>" +
+        "<select id='lz-rule-kind'><option value='regex'>regex</option><option value='argv_prefix'>argv_prefix</option></select>" +
+        "<select id='lz-rule-action'><option value='ask'>ask</option><option value='allow'>allow</option><option value='deny'>deny</option></select>" +
+        "<button class='primary' id='lz-rule-add'>add rule</button></div></div>");
       loaded.intercept = true;
     }).catch(function (e) { LZ.error("pane-intercept", e); });
+  }
+
+  function tableHtml(headers, rows) {
+    return "<table><thead><tr>" + headers.map(function (h) { return "<th>" + h + "</th>"; }).join("") +
+      "</tr></thead><tbody>" + (rows.join("") || "<tr><td colspan='" + headers.length + "' class='muted'>No rows.</td></tr>") +
+      "</tbody></table>";
+  }
+
+  function loadCoordination() {
+    Promise.all([
+      LZ.get("/api/tasks/" + encodeURIComponent(task) + "/brief"),
+      LZ.get("/api/tasks/" + encodeURIComponent(task) + "/hypotheses"),
+      LZ.get("/api/tasks/" + encodeURIComponent(task) + "/capabilities")
+    ]).then(function (res) {
+      var brief = (res[0] || {}).brief || {};
+      var hyp = res[1] || {};
+      var caps = (res[2] || {}).capabilities || {};
+      var goals = tableHtml(["#", "State", "Goal"], (brief.active_goals || []).map(function (g) {
+        return "<tr><td>#" + LZ.esc(g.id) + "</td><td>" + LZ.esc(g.state) + "</td><td>" + LZ.esc(g.summary) + "</td></tr>";
+      }));
+      var intents = tableHtml(["#", "State", "Holder", "Direction"], (brief.open_and_running_intents || []).map(function (i) {
+        return "<tr><td>#" + LZ.esc(i.id) + "</td><td>" + LZ.esc(i.state) + "</td><td>" + LZ.esc(i.holder || "") + "</td><td>" + LZ.esc(i.summary) + "</td></tr>";
+      }));
+      var leases = tableHtml(["Intent", "Worker", "Age (s)"], (brief.lease_status || []).map(function (l) {
+        return "<tr><td>#" + LZ.esc(l.node_id) + "</td><td>" + LZ.esc(l.worker) + "</td><td>" + LZ.esc(l.age_seconds) + "</td></tr>";
+      }));
+      function ledger(rows, fields) {
+        return tableHtml(fields, (rows || []).map(function (row) {
+          return "<tr>" + fields.map(function (f) { return "<td>" + LZ.esc(row[f.toLowerCase()] || "") + "</td>"; }).join("") + "</tr>";
+        }));
+      }
+      LZ.show("pane-coordination",
+        "<div class='lz-panel'><h2>Active goals</h2>" + goals + "</div>" +
+        "<div class='lz-panel'><h2>In-flight intents</h2>" + intents + "</div>" +
+        "<div class='lz-panel'><h2>Leases</h2>" + leases + "</div>" +
+        "<div class='lz-panel'><h2>Hypotheses</h2><h3>Open</h3>" + ledger(hyp.open, ["Id", "Hypothesis"]) +
+        "<h3>Closed</h3>" + ledger(hyp.closed, ["Id", "Hypothesis"]) + "</div>" +
+        "<div class='lz-panel'><h2>Capabilities</h2><h3>Held</h3>" + ledger(caps.held, ["Id", "Holder", "Verb", "Object"]) +
+        "<h3>Required</h3>" + ledger(caps.required, ["Id", "Holder", "Verb", "Object"]) +
+        "<h3>Closed</h3>" + ledger(caps.closed, ["Id", "Holder", "Verb", "Object"]) + "</div>");
+    }).catch(function (e) { LZ.error("pane-coordination", e); });
+  }
+
+  function loadContext() {
+    LZ.get("/api/llm/context/summary?task=" + encodeURIComponent(task)).then(function (d) {
+      var rows = (d.by_lane_model || []).map(function (r) {
+        var cache = r.input_tokens ? Math.round(100 * r.cache_read_tokens / r.input_tokens) : 0;
+        return "<tr><td>" + LZ.esc(r.lane) + "</td><td>" + LZ.esc(r.model) + "</td><td>" + LZ.esc(r.calls) +
+          "</td><td>" + LZ.esc(r.system_static_bytes) + "</td><td>" + LZ.esc(r.system_dynamic_bytes) +
+          "</td><td>" + LZ.esc(r.tools_bytes) + "</td><td>" + LZ.esc(r.messages_user_bytes) +
+          "</td><td>" + LZ.esc(r.tool_result_bytes) + "</td><td>" + LZ.esc(r.input_tokens) +
+          "</td><td>" + cache + "%</td></tr>";
+      });
+      LZ.show("pane-context",
+        "<div class='lz-panel'><h2>LLM context telemetry</h2><div class='muted'>Size-only: no prompt, tool or message content is stored.</div>" +
+        tableHtml(["Lane", "Model", "Calls", "System", "Dynamic", "Tools", "User msgs", "Tool results", "Input tokens", "Cache"], rows) + "</div>");
+    }).catch(function (e) { LZ.error("pane-context", e); });
+  }
+
+  function loadDreamer() {
+    LZ.get("/api/tasks/" + encodeURIComponent(task) + "/dreamer").then(function (d) {
+      var batches = (d.batches || []).map(function (b) {
+        var candidates = (b.candidates || []).map(function (c) {
+          return "<li><b>" + LZ.esc(c.kind) + "</b> " + LZ.esc(c.text) +
+            " <span class='muted'>[" + LZ.esc((c.citations || []).join(", ")) + "]</span></li>";
+        }).join("");
+        var actions = b.status === "pending"
+          ? "<button class='primary' data-dreamer='approve' data-batch='" + LZ.esc(b.id) + "'>approve</button> " +
+            "<button class='danger' data-dreamer='reject' data-batch='" + LZ.esc(b.id) + "'>reject</button>"
+          : "";
+        return "<div class='lz-panel'><h2>" + LZ.esc(b.id) + " [" + LZ.esc(b.status) + "] " + actions + "</h2><ul>" +
+          (candidates || "<li class='muted'>No candidates.</li>") + "</ul></div>";
+      }).join("");
+      LZ.show("pane-dreamer",
+        "<div class='lz-panel'><h2>Dreamer</h2><div class='muted'>Candidates stay outside the planner context until approved.</div>" +
+        "<button id='lz-dreamer-run'>run pass</button></div>" + (batches || "<div class='lz-panel muted'>No batches.</div>"));
+    }).catch(function (e) { LZ.error("pane-dreamer", e); });
   }
 
   function loadLive() {
@@ -228,7 +317,7 @@
     }).catch(function (e) { LZ.error("pane-report", e); });
   }
 
-  var loaders = { overview: loadOverview, live: loadLive, graph: loadGraph, coverage: loadCoverage, findings: loadFindings, intercept: loadIntercept, sessions: loadSessions, report: loadReport };
+  var loaders = { overview: loadOverview, live: loadLive, graph: loadGraph, coverage: loadCoverage, coordination: loadCoordination, context: loadContext, dreamer: loadDreamer, findings: loadFindings, intercept: loadIntercept, sessions: loadSessions, report: loadReport };
 
   document.getElementById("lz-tabs").addEventListener("click", function (ev) {
     var tab = ev.target.closest(".lz-tab");
@@ -247,12 +336,48 @@
     if (ask) {
       LZ.post("/api/loop/intercept/decide", { task: task, item_id: Number(ask.getAttribute("data-ask")), verdict: ask.getAttribute("data-verdict") })
         .then(loadIntercept).catch(function (e) { alert(e.message); });
+      return;
     }
+    if (ev.target.closest("#lz-rule-add")) {
+      var pattern = (document.getElementById("lz-rule-pattern") || {}).value || "";
+      LZ.post("/api/loop/intercept/rules", {
+        task: task,
+        pattern: pattern,
+        kind: (document.getElementById("lz-rule-kind") || {}).value || "regex",
+        verdict: (document.getElementById("lz-rule-action") || {}).value || "ask",
+        reason: "operator"
+      }).then(loadIntercept).catch(function (e) { alert(e.message); });
+      return;
+    }
+    var dreamerButton = ev.target.closest("button[data-dreamer]");
+    if (dreamerButton) {
+      var action = dreamerButton.getAttribute("data-dreamer");
+      LZ.post("/api/tasks/" + encodeURIComponent(task) + "/dreamer/" + action, { batch: dreamerButton.getAttribute("data-batch") })
+        .then(loadDreamer).catch(function (e) { alert(e.message); });
+      return;
+    }
+    if (ev.target.closest("#lz-dreamer-run")) {
+      LZ.post("/api/tasks/" + encodeURIComponent(task) + "/dreamer/run", {})
+        .then(loadDreamer).catch(function (e) { alert(e.message); });
+    }
+  });
+  function refreshTurbo() {
+    LZ.get("/api/tasks/" + encodeURIComponent(task) + "/turbo").then(function (d) {
+      var button = document.getElementById("lz-turbo");
+      button.textContent = "turbo: " + (d.turbo ? "on" : "off");
+      button.classList.toggle("primary", !!d.turbo);
+    }).catch(function () {});
+  }
+  document.getElementById("lz-turbo").addEventListener("click", function () {
+    LZ.get("/api/tasks/" + encodeURIComponent(task) + "/turbo").then(function (d) {
+      return LZ.post("/api/tasks/" + encodeURIComponent(task) + "/turbo", { enabled: !d.turbo });
+    }).then(refreshTurbo).catch(function (e) { alert(e.message); });
   });
   document.getElementById("lz-refresh").addEventListener("click", function () {
     Object.keys(loaded).forEach(function (k) { if (loaders[k]) { loaders[k](); } });
   });
   loadOverview();
+  refreshTurbo();
 })();
 </script>
 {% endblock %}

@@ -338,6 +338,19 @@ class AgentRunner:
                 }
             )
 
+        try:
+            from modules.loop import context_telemetry as _ctx
+
+            _ctx.record(
+                task_id=str(getattr(self, "telemetry_task_id", "") or ""),
+                lane=str(getattr(self, "telemetry_lane", "agent_runner") or "agent_runner"),
+                model=str(getattr(self.model, "model", "") or ""),
+                messages=current_context,
+                tools=self.get_tools_for_api(),
+            )
+        except Exception:
+            pass
+
         candidates: list[str] = []
         try:
             from modules.llm_factory import groq_model_chain, is_model_missing_error

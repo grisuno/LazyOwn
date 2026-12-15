@@ -112,6 +112,9 @@
         <label><input type="checkbox" id="lz-no-bootstrap"> no bootstrap</label>
         <label><input type="checkbox" id="lz-no-preflight"> no preflight</label>
         <label><input type="checkbox" id="lz-fallback-phish"> phishing fallback</label>
+        <label><input type="checkbox" id="lz-turbo"> turbo approvals</label>
+        <label><input type="checkbox" id="lz-coverage"> coverage-first</label>
+        <label><input type="checkbox" id="lz-dreamer"> dreamer</label>
         <label><input type="checkbox" id="lz-progress"> progress panel</label>
       </div>
       <div class="muted" style="margin-top:8px">The interactive TUI monitor (<code>--view</code>) stays CLI-only; the live console below replaces it in the browser.</div>
@@ -341,7 +344,7 @@
     if (num("lz-budget-findings")) { budget.push("findings=" + num("lz-budget-findings")); }
     if (num("lz-budget-timeout")) { budget.push("timeout_sec=" + num("lz-budget-timeout")); }
     if (budget.length) { options.budget = budget.join(","); }
-    ["budget_confirm", "no_bootstrap", "no_preflight", "fallback_phish", "progress"].forEach(function (key) {
+    ["budget_confirm", "no_bootstrap", "no_preflight", "fallback_phish", "turbo", "coverage", "dreamer", "progress"].forEach(function (key) {
       var id = "lz-" + key.replace(/_/g, "-");
       if (flag(id)) { options[key] = true; }
     });
@@ -381,7 +384,7 @@
       if (options.profile) { parts.push("--profile", quoteCli(options.profile)); }
       if (options.mode) { parts.push("--mode", quoteCli(options.mode)); }
       if (options.budget) { parts.push("--budget", quoteCli(options.budget)); }
-      ["budget_confirm", "no_bootstrap", "no_preflight", "fallback_phish"].forEach(function (key) {
+      ["budget_confirm", "no_bootstrap", "no_preflight", "fallback_phish", "turbo", "coverage", "dreamer"].forEach(function (key) {
         if (options[key]) { parts.push("--" + key.replace(/_/g, "-")); }
       });
       if (options.sandbox) {
@@ -423,7 +426,7 @@
       var node = document.getElementById(id);
       if (node) { node.value = ""; }
     });
-    ["lz-budget-confirm", "lz-no-bootstrap", "lz-no-preflight", "lz-fallback-phish", "lz-progress"].forEach(function (id) {
+    ["lz-budget-confirm", "lz-no-bootstrap", "lz-no-preflight", "lz-fallback-phish", "lz-turbo", "lz-coverage", "lz-dreamer", "lz-progress"].forEach(function (id) {
       var node = document.getElementById(id);
       if (node) { node.checked = false; }
     });

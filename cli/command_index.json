@@ -181,7 +181,7 @@
     "cli/commands/lazy_poc.py": "9fc77b9b85cc310675a9e61a50f761b78487482a0a7fcae50ccf335ae5b4c40b",
     "cli/commands/lazyloop.py": "661aafd0c89b4580f05b378dbdc04ee5521009e21634bac7480a7bf2bf141f86",
     "cli/commands/lazymode.py": "04bae970fadef06c94f5969a443ab1d1c094208db64679d9893502f3f43d2b0f",
-    "cli/commands/lazyops.py": "ce8192c7bcd6d43af1282556bcceceb44c9200e67f3f5e3e085f750b46a04a20",
+    "cli/commands/lazyops.py": "8efdf6fa8af8349fc9e5e25b7bfddc8e9f3e64e76fdb2e519365bfbec00d49d2",
     "cli/commands/loop_audit.py": "23573e02ef4c2e8e24ccffd4781bcb856cc79a49b49f2033b1ac8bdd085120b5",
     "cli/commands/marketplace.py": "368573cd71b61825ecbae968f2000bad5e75055ac2f72bcaa611b685ed8b0d51",
     "cli/commands/masquerade.py": "fff936a04e7bd6f4cb2bca38cd2a240b2c63252eb90a1b497552942df3ece5b4",
@@ -231,8 +231,8 @@
     "cli/commands/winbox_gym.py": "9cf60c6a80526452f5e13880cc8d4b80a59d5be515cabc18f3f1e4e20f455910"
   },
   "totals": {
-    "method_definitions": 1149,
-    "unique_commands": 1140,
+    "method_definitions": 1151,
+    "unique_commands": 1142,
     "duplicates": 9,
     "phases": 15,
     "categories": 30
@@ -375,6 +375,7 @@
       "do_lazy_context",
       "do_lazy_deviations",
       "do_lazy_dispatch",
+      "do_lazy_dreamer",
       "do_lazy_enrich",
       "do_lazy_evidence",
       "do_lazy_fact",
@@ -1404,6 +1405,7 @@
       "do_lazy_llamacpp",
       "do_lazy_msf_lab",
       "do_lazyartex",
+      "do_lazyartex_mcp",
       "do_lazygraph",
       "do_pentagi",
       "do_pi_qwen",
@@ -2343,6 +2345,7 @@
       "do_lazy_llamacpp",
       "do_lazy_msf_lab",
       "do_lazyartex",
+      "do_lazyartex_mcp",
       "do_lazygraph",
       "do_pentagi",
       "do_pi_qwen",
@@ -7289,7 +7292,7 @@
     {
       "name": "do_lazy_task",
       "line": 154,
-      "summary": "Create/list/show/pause/resume/delete/spawn/queue/limit/drain tasks. Usage: lazy_task create <goal> | lazy_task list | lazy_task show|pause|resume|delete [--tas…",
+      "summary": "Create/list/show/brief/pause/resume/delete/spawn/queue/limit/drain tasks. Usage: lazy_task create <goal> | lazy_task list | lazy_task brief [--task T] | lazy_t…",
       "category": null,
       "phase": "uncategorized",
       "source_file": "cli/commands/lazyops.py",
@@ -7299,7 +7302,7 @@
     },
     {
       "name": "do_lazy_graph",
-      "line": 276,
+      "line": 287,
       "summary": "Show planner-facing graph overview. Usage: lazy_graph [--task T]",
       "category": null,
       "phase": "uncategorized",
@@ -7310,8 +7313,8 @@
     },
     {
       "name": "do_lazy_context",
-      "line": 305,
-      "summary": "Render the bounded prompt context the planner/worker LLMs receive. Usage: lazy_context [--task T] [--budget N]",
+      "line": 316,
+      "summary": "Render prompt context or size telemetry. Usage: lazy_context [--task T] [--budget N] | lazy_context --telemetry [--task T] [--days N]",
       "category": null,
       "phase": "uncategorized",
       "source_file": "cli/commands/lazyops.py",
@@ -7321,7 +7324,7 @@
     },
     {
       "name": "do_lazy_skill",
-      "line": 326,
+      "line": 353,
       "summary": "Skills: list|show <name>|preview|inject <name...>|clear|auto on|off|mirror [name]|register-hermes. Usage: lazy_skill ... [--task T]",
       "category": null,
       "phase": "uncategorized",
@@ -7332,7 +7335,7 @@
     },
     {
       "name": "do_lazy_workspace",
-      "line": 410,
+      "line": 437,
       "summary": "Confined workspace files: list [path]|read <path>|write <path> <text>|mkdir <path>|rm <path>|path. Usage: lazy_workspace ...",
       "category": null,
       "phase": "uncategorized",
@@ -7343,7 +7346,7 @@
     },
     {
       "name": "do_lazy_selfupdate",
-      "line": 463,
+      "line": 490,
       "summary": "Self-update: check [--branch B]|apply [--yes] [--branch B]. Usage: lazy_selfupdate ...",
       "category": null,
       "phase": "uncategorized",
@@ -7354,8 +7357,8 @@
     },
     {
       "name": "do_lazy_planner",
-      "line": 491,
-      "summary": "Run one planner wakeup (emits 0..N intents). Usage: lazy_planner [--task T]",
+      "line": 518,
+      "summary": "Planner: hypotheses|capabilities|continuations|brief or one wakeup. Usage: lazy_planner [subcommand] [--task T]",
       "category": null,
       "phase": "uncategorized",
       "source_file": "cli/commands/lazyops.py",
@@ -7365,8 +7368,8 @@
     },
     {
       "name": "do_lazy_frontier",
-      "line": 510,
-      "summary": "Show pending intent queue. Usage: lazy_frontier [--task T]",
+      "line": 570,
+      "summary": "Show the pending intent queue or the coverage frontier. Usage: lazy_frontier [coverage] [--task T] [--top N]",
       "category": null,
       "phase": "uncategorized",
       "source_file": "cli/commands/lazyops.py",
@@ -7376,7 +7379,7 @@
     },
     {
       "name": "do_lazy_worker",
-      "line": 522,
+      "line": 597,
       "summary": "Claim ONE intent and execute it with real tools. Usage: lazy_worker [--task T] [--intent N]",
       "category": null,
       "phase": "uncategorized",
@@ -7387,7 +7390,7 @@
     },
     {
       "name": "do_lazy_trace",
-      "line": 562,
+      "line": 637,
       "summary": "Worker trace exchange. Usage: lazy_trace list|search <q>|search-all <q>|get <intent>|steps <intent> [--q Q]|step <intent> <n> [--task T]",
       "category": null,
       "phase": "uncategorized",
@@ -7398,7 +7401,7 @@
     },
     {
       "name": "do_lazy_broadcast",
-      "line": 615,
+      "line": 690,
       "summary": "Exploration timeline. Usage: lazy_broadcast [--task T] [--kind K] [--q Q] [--asc] [--page N] [--limit N]",
       "category": null,
       "phase": "uncategorized",
@@ -7409,7 +7412,7 @@
     },
     {
       "name": "do_lazy_commander",
-      "line": 650,
+      "line": 725,
       "summary": "Allocate work slices across the task fleet. Usage: lazy_commander [--minutes N] [--slices N] [--workers N]",
       "category": null,
       "phase": "uncategorized",
@@ -7420,7 +7423,7 @@
     },
     {
       "name": "do_lazy_deviations",
-      "line": 698,
+      "line": 773,
       "summary": "List planned-versus-actual deviations. Usage: lazy_deviations [scope] [--limit N] [--md]",
       "category": null,
       "phase": "uncategorized",
@@ -7431,7 +7434,7 @@
     },
     {
       "name": "do_lazy_blindspot",
-      "line": 733,
+      "line": 808,
       "summary": "Review graph blindspots into hints. Usage: lazy_blindspot [--task T]",
       "category": null,
       "phase": "uncategorized",
@@ -7441,8 +7444,19 @@
       "duplicate_of": null
     },
     {
+      "name": "do_lazy_dreamer",
+      "line": 834,
+      "summary": "Dreamer memory consolidation: list|show <id>|run [--force]|approve <id> [--candidates N,N]|reject <id>. Usage: lazy_dreamer ... [--task T]",
+      "category": null,
+      "phase": "uncategorized",
+      "source_file": "cli/commands/lazyops.py",
+      "class_name": "LazyCommandSet",
+      "community": null,
+      "duplicate_of": null
+    },
+    {
       "name": "do_lazy_hint",
-      "line": 759,
+      "line": 870,
       "summary": "Inject steering hint. Usage: lazy_hint <text> [--task T]",
       "category": null,
       "phase": "uncategorized",
@@ -7453,7 +7467,7 @@
     },
     {
       "name": "do_lazy_intent",
-      "line": 771,
+      "line": 882,
       "summary": "Inject high-priority intent. Usage: lazy_intent <summary> [--task T] [--priority N]",
       "category": null,
       "phase": "uncategorized",
@@ -7464,7 +7478,7 @@
     },
     {
       "name": "do_lazy_intent_delete",
-      "line": 796,
+      "line": 907,
       "summary": "Delete an intent. Usage: lazy_intent_delete <id> --reason <text> [--hard] [--task T] [--yes]",
       "category": null,
       "phase": "uncategorized",
@@ -7475,7 +7489,7 @@
     },
     {
       "name": "do_lazy_goal",
-      "line": 839,
+      "line": 950,
       "summary": "Goals: list|set <t1;t2>|edit <id> <text>|delete <id>|prove <goal> <evidence> <reason>|met <reason>. Usage: lazy_goal ... [--task T]",
       "category": null,
       "phase": "uncategorized",
@@ -7486,7 +7500,7 @@
     },
     {
       "name": "do_lazy_constraint",
-      "line": 878,
+      "line": 989,
       "summary": "Constraints: add <allow|deny> <text> | list. Usage: lazy_constraint ... [--task T]",
       "category": null,
       "phase": "uncategorized",
@@ -7497,7 +7511,7 @@
     },
     {
       "name": "do_lazy_scope",
-      "line": 896,
+      "line": 1007,
       "summary": "Scope: add <kind> <value> [reason] | list. Usage: lazy_scope ... [--task T]",
       "category": null,
       "phase": "uncategorized",
@@ -7508,7 +7522,7 @@
     },
     {
       "name": "do_lazy_todo",
-      "line": 914,
+      "line": 1025,
       "summary": "Serial chain todos: add <text> | done <id> | list. Usage: lazy_todo ... [--task T]",
       "category": null,
       "phase": "uncategorized",
@@ -7519,7 +7533,7 @@
     },
     {
       "name": "do_lazy_asset",
-      "line": 936,
+      "line": 1047,
       "summary": "Assets: add <kind> <value> | list [kind] | scoped [--kind K] | coverage | untested. Usage: lazy_asset ...",
       "category": null,
       "phase": "uncategorized",
@@ -7530,7 +7544,7 @@
     },
     {
       "name": "do_lazy_enrich",
-      "line": 977,
+      "line": 1088,
       "summary": "Enrich asset with DNS/HTTP. Usage: lazy_enrich <host-or-url>",
       "category": null,
       "phase": "uncategorized",
@@ -7541,7 +7555,7 @@
     },
     {
       "name": "do_lazy_traffic",
-      "line": 989,
+      "line": 1100,
       "summary": "Traffic: list|search <q>|search-host <host> [--port P]|get <digest>|body <digest>|blob <digest> [--part req|resp] [--offset N] [--length N]|search-body <q>|tem…",
       "category": null,
       "phase": "uncategorized",
@@ -7552,8 +7566,8 @@
     },
     {
       "name": "do_lazy_guard",
-      "line": 1210,
-      "summary": "Guard gate: check <cmd> | rule-add <pattern> <allow|ask|deny> [reason] | rule-del <p> | judge on|off [--fail allow|deny] | judge fail <allow|deny> | judge | au…",
+      "line": 1321,
+      "summary": "Guard gate: check <cmd> | rule-add <pattern> <allow|ask|deny> [reason] [--kind regex|argv_prefix] | rule-del <p> | judge on|off [--fail allow|deny] | judge fai…",
       "category": null,
       "phase": "uncategorized",
       "source_file": "cli/commands/lazyops.py",
@@ -7563,7 +7577,7 @@
     },
     {
       "name": "do_lazy_finding",
-      "line": 1311,
+      "line": 1428,
       "summary": "Findings: list [--full] [--limit N]|report <name> :: <summary>|status <id> <st>|update <id> <text>|context <id>. Usage: lazy_finding ... [--task T] [--severity…",
       "category": null,
       "phase": "uncategorized",
@@ -7574,7 +7588,7 @@
     },
     {
       "name": "do_lazy_retest",
-      "line": 1376,
+      "line": 1493,
       "summary": "Retest finding to reproduced/fixed/inconclusive. Usage: lazy_retest <finding_id> [--task T] [--note TEXT]",
       "category": null,
       "phase": "uncategorized",
@@ -7585,7 +7599,7 @@
     },
     {
       "name": "do_lazy_steer",
-      "line": 1395,
+      "line": 1512,
       "summary": "Mid-run correction. Usage: lazy_steer <intent> <message> [--task T]",
       "category": null,
       "phase": "uncategorized",
@@ -7596,7 +7610,7 @@
     },
     {
       "name": "do_lazy_kill",
-      "line": 1407,
+      "line": 1524,
       "summary": "Terminate running intent. Usage: lazy_kill <intent> [--task T]",
       "category": null,
       "phase": "uncategorized",
@@ -7607,7 +7621,7 @@
     },
     {
       "name": "do_lazy_pause",
-      "line": 1419,
+      "line": 1536,
       "summary": "Pause task loops. Usage: lazy_pause [--task T]",
       "category": null,
       "phase": "uncategorized",
@@ -7618,7 +7632,7 @@
     },
     {
       "name": "do_lazy_resume",
-      "line": 1429,
+      "line": 1546,
       "summary": "Resume paused task. Usage: lazy_resume [--task T]",
       "category": null,
       "phase": "uncategorized",
@@ -7629,7 +7643,7 @@
     },
     {
       "name": "do_lazy_report",
-      "line": 1439,
+      "line": 1556,
       "summary": "Export severity-ranked report. Usage: lazy_report [--task T] [--format md|json|csv] [--out PATH]",
       "category": null,
       "phase": "uncategorized",
@@ -7640,7 +7654,7 @@
     },
     {
       "name": "do_lazy_runtime",
-      "line": 1456,
+      "line": 1573,
       "summary": "Show/set loop runtime: budgets, deadline, abort cause, heartbeat, settlement text. Usage: lazy_runtime show [--task T] | lazy_runtime budget <max_toolcalls> <m…",
       "category": null,
       "phase": "uncategorized",
@@ -7651,7 +7665,7 @@
     },
     {
       "name": "do_lazy_payload_keys",
-      "line": 1503,
+      "line": 1620,
       "summary": "Show worker tool defaults injected into every probe. Usage: lazy_payload_keys [tool]",
       "category": null,
       "phase": "uncategorized",
@@ -7662,7 +7676,7 @@
     },
     {
       "name": "do_lazy_fact",
-      "line": 1515,
+      "line": 1632,
       "summary": "Facts: list [query] [--hot|--cold]|add <text>. Usage: lazy_fact ... [--task T]",
       "category": null,
       "phase": "uncategorized",
@@ -7673,7 +7687,7 @@
     },
     {
       "name": "do_lazy_node",
-      "line": 1543,
+      "line": 1660,
       "summary": "Full node detail. Usage: lazy_node <id> [--task T]",
       "category": null,
       "phase": "uncategorized",
@@ -7684,7 +7698,7 @@
     },
     {
       "name": "do_lazy_evidence",
-      "line": 1563,
+      "line": 1680,
       "summary": "Evidence vault and frozen package.",
       "category": null,
       "phase": "uncategorized",
@@ -7695,7 +7709,7 @@
     },
     {
       "name": "do_lazy_ask",
-      "line": 1630,
+      "line": 1747,
       "summary": "Bounded side question over task context. Usage: lazy_ask <question> [--task T] [--session S] | lazy_ask history [--task T] [--session S]",
       "category": null,
       "phase": "uncategorized",
@@ -7706,7 +7720,7 @@
     },
     {
       "name": "do_lazy_agent",
-      "line": 1784,
+      "line": 1901,
       "summary": "Main agent with full tool calling (native backend or opencode). Usage: lazy_agent new [--title T]|list|show <sid>|say <prompt...> [--session S] [--continue] [-…",
       "category": null,
       "phase": "uncategorized",
@@ -7717,7 +7731,7 @@
     },
     {
       "name": "do_lazy_company",
-      "line": 1885,
+      "line": 2002,
       "summary": "Company scope: add <name> [scope]|list|match <value>. Usage: lazy_company ...",
       "category": null,
       "phase": "uncategorized",
@@ -7728,7 +7742,7 @@
     },
     {
       "name": "do_lazy_tool",
-      "line": 1907,
+      "line": 2024,
       "summary": "Tool catalog: list [agent]|bind|unbind <agent> <tool>|custom-add <name> <command|script|http> <target> [--desc D] [--method M] [--body B] [--timeout S] [--trig…",
       "category": null,
       "phase": "uncategorized",
@@ -7739,7 +7753,7 @@
     },
     {
       "name": "do_lazy_verb",
-      "line": 1979,
+      "line": 2096,
       "summary": "Loop verb admin: list [--phase P] [--q Q]|enable|disable <verb>|add <verb> --keywords K [--phase P] [--no-target] [--desc D]|remove <verb>|full-cli [on|off]. U…",
       "category": null,
       "phase": "uncategorized",
@@ -7750,7 +7764,7 @@
     },
     {
       "name": "do_lazy_stage",
-      "line": 2077,
+      "line": 2194,
       "summary": "Loop stage admin: list|enable|disable <stage>|reset. Usage: lazy_stage ...",
       "category": null,
       "phase": "uncategorized",
@@ -7761,7 +7775,7 @@
     },
     {
       "name": "do_lazy_mode",
-      "line": 2105,
+      "line": 2222,
       "summary": "Engagement mode + findings/progress admin. Usage: lazy_mode [<pentest|redteam|ctf>] [progress|findings]",
       "category": null,
       "phase": "uncategorized",
@@ -7772,7 +7786,7 @@
     },
     {
       "name": "do_lazy_addon",
-      "line": 2131,
+      "line": 2248,
       "summary": "Addon trigger runner: list [service]|run <name> [--target T]|update [name|--all] [--dry-run].",
       "category": null,
       "phase": "uncategorized",
@@ -7783,7 +7797,7 @@
     },
     {
       "name": "do_lazy_notify",
-      "line": 2262,
+      "line": 2379,
       "summary": "Notify channels: list|add <log|webhook|file|slack|email> <target> [--min S] [--to a] [--from f] [--user u] [--pass p] [--no-tls]|remove <n>|test [severity]. Us…",
       "category": null,
       "phase": "uncategorized",
@@ -7794,7 +7808,7 @@
     },
     {
       "name": "do_lazy_trigger",
-      "line": 2310,
+      "line": 2427,
       "summary": "Scheduler triggers: list|add <kind> [every_sec]|remove <id>|on <id>|off <id>|seed|policy|addons|sync. Usage: lazy_trigger add <kind> [every_sec] [--agent ROLE]…",
       "category": null,
       "phase": "uncategorized",
@@ -7805,7 +7819,7 @@
     },
     {
       "name": "do_lazy_llm",
-      "line": 2409,
+      "line": 2526,
       "summary": "LLM chain: list|add <name> [model] [--priority N]|priority <name> <N>|remove <name>|usage|health|reset [name]|context [N]|record [on|off]|raw [--limit N]|confo…",
       "category": null,
       "phase": "uncategorized",
@@ -7816,7 +7830,7 @@
     },
     {
       "name": "do_lazy_compact",
-      "line": 2552,
+      "line": 2669,
       "summary": "Compaction: minor|major [--threshold N]|unfolded [--limit N]|overview|noa|expand <digest>. Usage: lazy_compact ... [--task T]",
       "category": null,
       "phase": "uncategorized",
@@ -7827,7 +7841,7 @@
     },
     {
       "name": "do_lazy_status",
-      "line": 2624,
+      "line": 2741,
       "summary": "Full task status. Usage: lazy_status [--task T]",
       "category": null,
       "phase": "uncategorized",
@@ -7838,7 +7852,7 @@
     },
     {
       "name": "do_lazy_overview",
-      "line": 2648,
+      "line": 2765,
       "summary": "Alias of lazy_graph. Usage: lazy_overview [--task T]",
       "category": null,
       "phase": "uncategorized",
@@ -7849,7 +7863,7 @@
     },
     {
       "name": "do_lazy_archive",
-      "line": 2653,
+      "line": 2770,
       "summary": "Task snapshots: save [--task T]|list|stats|restore <path>. Usage: lazy_archive ...",
       "category": null,
       "phase": "uncategorized",
@@ -7860,7 +7874,7 @@
     },
     {
       "name": "do_lazy_template",
-      "line": 2684,
+      "line": 2801,
       "summary": "Goal templates: list|add <name> <goal>|use <name>|remove <name>. Usage: lazy_template ...",
       "category": null,
       "phase": "uncategorized",
@@ -7871,7 +7885,7 @@
     },
     {
       "name": "do_lazy_category",
-      "line": 2715,
+      "line": 2832,
       "summary": "Task labels: set <name> [--task T]|list [name]. Usage: lazy_category ...",
       "category": null,
       "phase": "uncategorized",
@@ -7882,7 +7896,7 @@
     },
     {
       "name": "do_lazy_chat",
-      "line": 2736,
+      "line": 2853,
       "summary": "Task conversation: say <text>|log|clear|sessions. Usage: lazy_chat ... [--task T] [--session S]",
       "category": null,
       "phase": "uncategorized",
@@ -7893,7 +7907,7 @@
     },
     {
       "name": "do_lazy_scheduler",
-      "line": 2769,
+      "line": 2886,
       "summary": "Scheduler state: show|run. Usage: lazy_scheduler ... [--task T]",
       "category": null,
       "phase": "uncategorized",
@@ -7904,7 +7918,7 @@
     },
     {
       "name": "do_lazy_gate",
-      "line": 2796,
+      "line": 2913,
       "summary": "Asset gate: list|check <target>|block-add <kind> <pattern> [note]|block-del <id>|allow-add <kind> <pattern> [note]|allow-del <id>. Usage: lazy_gate ... [--task…",
       "category": null,
       "phase": "uncategorized",
@@ -7915,7 +7929,7 @@
     },
     {
       "name": "do_lazy_loop",
-      "line": 2841,
+      "line": 2958,
       "summary": "Run the single orchestrator: auto-invokes scope/asset/enrich/planner/frontier/worker/guard/traffic/finding/retest/compact/trace. Usage: lazy_loop [--target T] …",
       "category": null,
       "phase": "uncategorized",
@@ -7926,7 +7940,7 @@
     },
     {
       "name": "do_lazy_sandbox",
-      "line": 2848,
+      "line": 2965,
       "summary": "Per-task Docker sandbox: status [--task T]|up --task T [--image I]|down --task T|build|exec --task T <verb...>. Usage: lazy_sandbox ...",
       "category": null,
       "phase": "uncategorized",
@@ -7937,7 +7951,7 @@
     },
     {
       "name": "do_lazy_install",
-      "line": 2911,
+      "line": 3028,
       "summary": "Capability installer: <tool> [--dry-run]|on|off|list. Usage: lazy_install ...",
       "category": null,
       "phase": "uncategorized",
@@ -7948,7 +7962,7 @@
     },
     {
       "name": "do_lazy_pacing",
-      "line": 2949,
+      "line": 3066,
       "summary": "Show or set loop pacing knobs. Usage: lazy_pacing [list|set <key> <value>]",
       "category": null,
       "phase": "uncategorized",
@@ -7959,7 +7973,7 @@
     },
     {
       "name": "do_loop_trace",
-      "line": 2996,
+      "line": 3113,
       "summary": "Standalone interactive HTML trace of one autonomous run.",
       "category": null,
       "phase": "uncategorized",
@@ -14102,6 +14116,17 @@
       "category": "16. Artificial Intelligence",
       "phase": "ai",
       "source_file": "lazyaddons/lazyartex.yaml",
+      "class_name": "YamlAddon",
+      "community": null,
+      "duplicate_of": null
+    },
+    {
+      "name": "do_lazyartex_mcp",
+      "line": 1,
+      "summary": "LazyArtex MCP bridge: builds and runs the MCP stdio server exposing a running ARTEX instance (tasks, coverage, findings, reports) to MCP clients. First run clon",
+      "category": "16. Artificial Intelligence",
+      "phase": "ai",
+      "source_file": "lazyaddons/lazyartex_mcp.yaml",
       "class_name": "YamlAddon",
       "community": null,
       "duplicate_of": null

@@ -1766,3 +1766,14 @@ def test_run_loop_applies_configured_environment(monkeypatch):
     assert summary == {"ok": True}
     assert seen == [("lab", configured)]
     assert all(key not in os.environ for key in configured)
+
+
+def test_parse_loop_line_accepts_task_switches():
+    """Turbo, coverage and dreamer are per-run switches on the shared parser."""
+    from modules.lazy_runner import parse_loop_line
+
+    cfg = parse_loop_line("--turbo --coverage --dreamer probe target")
+    assert cfg.turbo is True
+    assert cfg.coverage is True
+    assert cfg.dreamer is True
+    assert cfg.goal == "probe target"

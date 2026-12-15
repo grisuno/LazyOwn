@@ -89,6 +89,29 @@ class FindingService:
                 intent_id=int(intent_id),
             )
             return existing
+        try:
+            from modules.loop import triage_model
+
+            triage = triage_model.classify_text(
+                text,
+                self.graph.list("finding"),
+                severity=str(severity or ""),
+                vulnclass=str(vulnclass or ""),
+            )
+            if triage.get("reason"):
+                self.activity.emit(
+                    "reporter",
+                    "triage",
+                    f"advisory duplicate_id={triage.get('node_id', 0)} confidence={float(triage.get('confidence', 0.0)):.2f}: "
+                    f"{triage.get('reason', '')[:160]}",
+                    intent_id=int(intent_id),
+                )
+            if triage.get("duplicate"):
+                duplicate = self.graph.get(int(triage.get("node_id", 0) or 0))
+                if duplicate is not None:
+                    return duplicate
+        except Exception:
+            pass
         sev = (severity or "").lower() if severity in _host().SEVERITIES else _host().finding_severity(text, poc)
         technique = self._technique_for(vulnclass, text)
         declared_class = class_for_finding({"vulnclass": vulnclass, "technique_id": technique}, text)

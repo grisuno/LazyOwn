@@ -152,8 +152,19 @@ class LazyCommandSet(LazyOwnCommandSet):
 
     @cmd2.with_category(ai_category)
     def do_lazy_task(self, line):
-        """Create/list/show/pause/resume/delete/spawn/queue/limit/drain tasks. Usage: lazy_task create <goal> | lazy_task list | lazy_task show|pause|resume|delete [--task T] | lazy_task spawn <goal> --from t0001[,t0002] | lazy_task limit [N] | lazy_task queue | lazy_task drain"""
+        """Create/list/show/brief/pause/resume/delete/spawn/queue/limit/drain tasks. Usage: lazy_task create <goal> | lazy_task list | lazy_task brief [--task T] | lazy_task show|pause|resume|delete [--task T] | lazy_task spawn <goal> --from t0001[,t0002] | lazy_task limit [N] | lazy_task queue | lazy_task drain"""
         args = shlex.split(line) if line.strip() else []
+        if args and args[0] == "brief":
+            task_id = self._require_task(args)
+            if not task_id:
+                return
+            from modules.lazy_engine import ExplorationGraph
+            from modules.loop import task_brief
+
+            engine = _engine()
+            brief = task_brief.build(task_id, ExplorationGraph(task_id), engine.assets, engine.store)
+            print_msg(json.dumps(brief, indent=2, default=str)[:8000])
+            return
         if not args or args[0] == "list":
             for record in _engine().store.list():
                 print_msg(f"  [{record['task_id']}] {record['status']} :: {record['goal'][:100]}")
@@ -303,11 +314,27 @@ class LazyCommandSet(LazyOwnCommandSet):
 
     @cmd2.with_category(ai_category)
     def do_lazy_context(self, line):
-        """Render the bounded prompt context the planner/worker LLMs receive. Usage: lazy_context [--task T] [--budget N]"""
+        """Render prompt context or size telemetry. Usage: lazy_context [--task T] [--budget N] | lazy_context --telemetry [--task T] [--days N]"""
         args = shlex.split(line) if line.strip() else []
+        if "--telemetry" in args:
+            from modules.loop import context_telemetry
+
+            days = extract_flag(args, "--days") or "30"
+            try:
+                window = max(1, int(days))
+            except ValueError:
+                window = 30
+            print_msg(
+                json.dumps(
+                    context_telemetry.summary(days=window, task_id=self._task_id(args)),
+                    indent=2,
+                    default=str,
+                )
+            )
+            return
         task_id = self._require_task(args)
         if not task_id:
-            print_error("Usage: lazy_context [--task T] [--budget N]")
+            print_error("Usage: lazy_context [--task T] [--budget N] | lazy_context --telemetry [--task T] [--days N]")
             return
         budget = 2000
         raw = extract_flag(args, "--budget")
@@ -489,7 +516,7 @@ class LazyCommandSet(LazyOwnCommandSet):
 
     @cmd2.with_category(ai_category)
     def do_lazy_planner(self, line):
-        """Run one planner wakeup (emits 0..N intents). Usage: lazy_planner [--task T]"""
+        """Planner: hypotheses|capabilities|continuations|brief or one wakeup. Usage: lazy_planner [subcommand] [--task T]"""
         args = shlex.split(line) if line.strip() else []
         task_id = self._require_task(args)
         if not task_id:
@@ -498,6 +525,37 @@ class LazyCommandSet(LazyOwnCommandSet):
         from modules.lazy_engine import ActivityLog, ExplorationGraph, Planner
 
         graph = ExplorationGraph(task_id)
+        sub = args[0] if args and not args[0].startswith("--") else ""
+        if sub == "hypotheses":
+            from modules.loop import hypotheses
+
+            open_rows, closed_rows = hypotheses.overview(graph)
+            print_msg(json.dumps({"open": open_rows, "closed": closed_rows}, indent=2, default=str)[:8000])
+            return
+        if sub == "capabilities":
+            from modules.loop import capabilities
+
+            print_msg(json.dumps(capabilities.overview(graph), indent=2, default=str)[:8000])
+            return
+        if sub == "continuations":
+            from modules.loop import planning_continuations
+
+            before = extract_flag(args, "--before") or "0"
+            limit = extract_flag(args, "--limit") or "10"
+            query = extract_flag(args, "--q") or ""
+            try:
+                window = planning_continuations.candidates(graph, before=int(before), limit=int(limit), query=query)
+            except ValueError:
+                print_error("--before and --limit must be integers")
+                return
+            print_msg(json.dumps(window, indent=2, default=str)[:8000])
+            return
+        if sub == "brief":
+            from modules.loop import task_brief
+
+            brief = task_brief.build(task_id, graph, engine.assets, engine.store)
+            print_msg(json.dumps(brief, indent=2, default=str)[:8000])
+            return
         planner = Planner(task_id, engine.assets, graph, ActivityLog(task_id), engine.store)
         created = planner.plan()
         if not created:
@@ -508,14 +566,29 @@ class LazyCommandSet(LazyOwnCommandSet):
 
     @cmd2.with_category(ai_category)
     def do_lazy_frontier(self, line):
-        """Show pending intent queue. Usage: lazy_frontier [--task T]"""
+        """Show the pending intent queue or the coverage frontier. Usage: lazy_frontier [coverage] [--task T] [--top N]"""
         args = shlex.split(line) if line.strip() else []
         task_id = self._require_task(args)
         if not task_id:
             return
         from modules.lazy_engine import ExplorationGraph, Frontier
 
-        for node in Frontier(ExplorationGraph(task_id)).pending():
+        graph = ExplorationGraph(task_id)
+        if args and args[0] == "coverage":
+            from modules.loop import coverage_frontier
+
+            engine = _engine()
+            top_n = extract_flag(args, "--top") or str(coverage_frontier.DEFAULT_TOP_N)
+            try:
+                limit = max(1, int(top_n))
+            except ValueError:
+                limit = coverage_frontier.DEFAULT_TOP_N
+            total = coverage_frontier.open_count(task_id, graph, engine.assets, engine.store)
+            for row in coverage_frontier.rows(task_id, graph, engine.assets, engine.store, top_n=limit):
+                print_msg(f"  #{row['asset_id']} score={row['score']} {row['kind']}:{row['value']} :: {row['reason']}")
+            print_msg(f"[*] {total} untested scoped asset(s)")
+            return
+        for node in Frontier(graph).pending():
             print_msg(f"  #{node.node_id} p{node.priority}: {node.text[:120]}")
 
     @cmd2.with_category(ai_category)
@@ -754,6 +827,42 @@ class LazyCommandSet(LazyOwnCommandSet):
             print_msg(line_text)
         if not findings:
             print_msg("[blindspot] no findings surfaced (reviewer unavailable or nothing missing)")
+
+    @cmd2.with_category(ai_category)
+    def do_lazy_dreamer(self, line):
+        """Dreamer memory consolidation: list|show <id>|run [--force]|approve <id> [--candidates N,N]|reject <id>. Usage: lazy_dreamer ... [--task T]"""
+        args = shlex.split(line) if line.strip() else []
+        task_id = self._require_task(args)
+        if not task_id:
+            return
+        engine = _engine()
+        from modules.lazy_engine import ActivityLog, ExplorationGraph
+        from modules.loop import dreamer
+
+        graph = ExplorationGraph(task_id)
+        activity = ActivityLog(task_id)
+        action = args[0] if args else "list"
+        if action == "run":
+            result = dreamer.reflect(task_id, graph, activity, force="--force" in args, store=engine.store)
+            print_msg(f"[*] dreamer: {result}")
+        elif action == "show" and len(args) >= 2:
+            batch = next((row for row in dreamer.list_batches(task_id) if row.get("id") == args[1]), None)
+            print_msg(json.dumps(batch or {}, indent=2, default=str)[:8000])
+        elif action == "approve" and len(args) >= 2:
+            raw = extract_flag(args, "--candidates") or ""
+            indexes = [int(chunk) for chunk in raw.split(",") if chunk.strip().isdigit()]
+            print_msg(f"[*] dreamer: {dreamer.approve(task_id, args[1], graph, activity, indexes)}")
+        elif action == "reject" and len(args) >= 2:
+            print_msg(f"[*] dreamer: {dreamer.reject(task_id, args[1])}")
+        else:
+            rows = dreamer.list_batches(task_id)
+            if not rows:
+                print_msg("[*] no dreamer batches.")
+            for row in rows:
+                print_msg(
+                    f"  [{row.get('id')}] {row.get('status')} candidates={len(row.get('candidates', []))} "
+                    f"created={int(float(row.get('created', 0) or 0))}"
+                )
 
     @cmd2.with_category(ai_category)
     def do_lazy_hint(self, line):
@@ -1208,7 +1317,7 @@ class LazyCommandSet(LazyOwnCommandSet):
 
     @cmd2.with_category(ai_category)
     def do_lazy_guard(self, line):
-        """Guard gate: check <cmd> | rule-add <pattern> <allow|ask|deny> [reason] | rule-del <p> | judge on|off [--fail allow|deny] | judge fail <allow|deny> | judge | audit [--action A] [--source S] [--q Q] [--limit N] | lookup <tool_use_id> | stats | pending | approve <id> | deny <id>. Usage: lazy_guard ..."""
+        """Guard gate: check <cmd> | rule-add <pattern> <allow|ask|deny> [reason] [--kind regex|argv_prefix] | rule-del <p> | judge on|off [--fail allow|deny] | judge fail <allow|deny> | judge | audit [--action A] [--source S] [--q Q] [--limit N] | lookup <tool_use_id> | stats | pending | approve <id> | deny <id>. Usage: lazy_guard ..."""
         args = shlex.split(line) if line.strip() else []
         if not args:
             print_error(
@@ -1223,8 +1332,14 @@ class LazyCommandSet(LazyOwnCommandSet):
             decision = guard.check("Bash", " ".join(args[1:]))
             print_msg(f"[*] {decision['action']}: {decision.get('reason', '')}")
         elif args[0] == "rule-add" and len(args) >= 4:
-            rule = guard.add_rule(args[1], args[2], " ".join(args[3:]))
-            print_msg(f"[+] rule [{rule['action']}]: {rule['pattern']}")
+            kind = extract_flag(args, "--kind") or ("argv_prefix" if args[1].startswith("[") else "regex")
+            reason_tokens = [token for token in args[3:] if token not in ("--kind", kind)]
+            try:
+                rule = guard.add_rule(args[1], args[2], " ".join(reason_tokens), kind=kind)
+            except ValueError as exc:
+                print_error(f"rule rejected: {exc}")
+                return
+            print_msg(f"[+] rule [{rule['action']}/{rule.get('kind', 'regex')}]: {rule['pattern']}")
         elif args[0] == "rule-del" and len(args) >= 2:
             print_msg("[+] removed." if guard.remove_rule(args[1]) else "[-] no such rule.")
         elif args[0] == "judge":

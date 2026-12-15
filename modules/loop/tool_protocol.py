@@ -79,9 +79,7 @@ def run_tool_loop(
         and the final ``history`` list.
     """
     registry = ToolRegistry.from_mapping(tools)
-    snapshot = registry.snapshot(
-        policy=model_tools(ModelCapabilities(native_tools=False), available=registry.names())
-    )
+    snapshot = registry.snapshot(policy=model_tools(ModelCapabilities(native_tools=False), available=registry.names()))
     history: list[str] = []
     calls: list[str] = []
     finished = False
@@ -95,6 +93,18 @@ def run_tool_loop(
             + ("\n\n".join(history[-8:]) if history else "(none yet)")
             + f"\n\nTurn {turn}/{max_turns}. Reply with exactly one JSON tool call."
         )
+        try:
+            from modules.loop import context_telemetry as _ctx
+
+            _ctx.record(
+                task_id=task_id,
+                lane="tool_loop",
+                system_static=system_prompt,
+                tools=sorted(tools),
+                prompt=prompt,
+            )
+        except Exception:
+            pass
         try:
             reply = pool.complete(
                 prompt,
@@ -138,9 +148,7 @@ def run_tool_loop(
             continue
         outcome = snapshot.execute(call)
         text = outcome.content
-        history.append(
-            f"TOOL {name} {json.dumps(args, default=str)[:_CALL_CHARS]}\nRESULT: {text[:_RESULT_CHARS]}"
-        )
+        history.append(f"TOOL {name} {json.dumps(args, default=str)[:_CALL_CHARS]}\nRESULT: {text[:_RESULT_CHARS]}")
         if name.lower() in _INSPECT_TOOLS and turn < max_turns:
             history.append(
                 "SYSTEM: inspection result recorded above. Do not inspect the same thing again; "

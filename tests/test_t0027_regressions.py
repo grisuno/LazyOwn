@@ -179,8 +179,9 @@ def test_writeback_accepts_real_shell_output(tmp_path, monkeypatch):
     assert wrote["findings"] == 1
 
 
-def test_member_sizes_parse_model_tags():
+def test_member_sizes_parse_model_tags(monkeypatch):
     """Size tags parse per member; untagged entries never block."""
+    monkeypatch.setattr("modules.loop.worker_lazymode._llamacpp_loaded_size_b", lambda: None)
     members = [
         {"name": "a", "model": "ollama:deepseek-r1:1.5b"},
         {"name": "b", "model": "groq:openai/gpt-oss-120b"},

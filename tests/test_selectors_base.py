@@ -91,6 +91,9 @@ def test_cascade_abstains_when_all_abstain(monkeypatch, tmp_path):
 
     monkeypatch.setattr(lb, "get_dispatcher", lambda: _Empty(), raising=False)
     monkeypatch.setattr(parquet_mod, "_get_pdb", lambda: None)
+    import modules.lazy_feeds.stock as stock_mod
+
+    monkeypatch.setattr(stock_mod, "stock_specs", lambda *args, **kwargs: {})
     ctx = SelectionContext(target="10.0.0.9", phase="recon", os_hint="linux", services=("gopher",))
     assert propose_next(ctx) is None
 

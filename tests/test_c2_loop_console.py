@@ -60,6 +60,16 @@ def test_loop_console_api_routes_are_mounted():
         "/api/loop/templates",
         "/api/loop/categories",
         "/api/loop/companies",
+        "/api/llm/context/summary",
+        "/api/tasks/<task_id>/brief",
+        "/api/tasks/<task_id>/hypotheses",
+        "/api/tasks/<task_id>/capabilities",
+        "/api/tasks/<task_id>/frontier",
+        "/api/tasks/<task_id>/dreamer",
+        "/api/tasks/<task_id>/dreamer/run",
+        "/api/tasks/<task_id>/dreamer/approve",
+        "/api/tasks/<task_id>/dreamer/reject",
+        "/api/tasks/<task_id>/turbo",
     ):
         assert route in rules
 

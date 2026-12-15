@@ -309,3 +309,19 @@ def test_mutation_runner_anchors_present() -> None:
     for name, (relative, (old, _new)) in runner.MUTATIONS.items():
         source = (runner.BASE_DIR / relative).read_text(encoding="utf-8")
         assert old in source, f"mutation anchor for {name} drifted from {relative}"
+
+
+def test_repair_normalizes_gobuster_timeout_and_feroxbuster_quiet():
+    """Invalid scanner flag forms are repaired before execution."""
+    from modules.loop.command_sanitize import repair_worker_command
+
+    command, reason = repair_worker_command(
+        "gobuster dir -u http://10.0.0.5 -w /tmp/w.txt --timeout 10", "10.0.0.5"
+    )
+    assert "--timeout 10s" in command
+    assert "duration" in reason
+    command, reason = repair_worker_command(
+        "feroxbuster -u http://10.0.0.5 -w /tmp/w.txt --silent -q", "10.0.0.5"
+    )
+    assert "--silent" in command and " -q" not in command
+    assert "quiet" in reason

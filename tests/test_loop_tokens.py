@@ -109,3 +109,20 @@ def test_usage_sink_publishes(monkeypatch, tmp_path):
     member = _Member()
     pool_module._publish_usage(member.name, "abcd", "ef")
     assert events[-1] == ("mem", 4, 2)
+
+
+def test_worker_estimate_uses_finished_intents(ledger):
+    ledger.charge("t1", 80_000, 20_000, intent_id=1)
+    ledger.charge("t1", 40_000, 10_000, intent_id=2)
+    assert tok.estimate_worker_tokens(ledger, "t1") == 75_000
+    assert tok.estimate_worker_tokens(ledger, "other") == tok.DEFAULT_WORKER_ESTIMATE_TOKENS
+
+
+def test_worker_affordable_keeps_reserve(ledger):
+    ledger.charge("t1", 80_000, 20_000, intent_id=1)
+    policy = TerminationPolicy(mode="try_hard", max_tokens_per_task=200_000, wrapup_reserve_tokens=20_000)
+    ledger.charge("t1", 40_000, 10_000, intent_id=2)
+    verdict = tok.worker_affordable("t1", ledger, policy)
+    assert verdict["action"] == "wrapup"
+    generous = TerminationPolicy(mode="try_hard", max_tokens_per_task=1_000_000, wrapup_reserve_tokens=20_000)
+    assert tok.worker_affordable("t1", ledger, generous)["action"] == "continue"

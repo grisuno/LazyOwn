@@ -729,7 +729,19 @@ def build_toolset(planner, created: list, existing: set[str]) -> dict:
         return "goal met"
 
     def finish_plan(summary: str = "") -> str:
-        """End this planning turn."""
+        """End this planning turn, refusing while coverage mode has open cells."""
+        from modules.loop import coverage_frontier
+
+        if coverage_frontier.enabled(planner.task_id, planner.store):
+            total = coverage_frontier.open_count(planner.task_id, planner.graph, planner.assets, planner.store)
+            if total:
+                preview = coverage_frontier.rows(planner.task_id, planner.graph, planner.assets, planner.store, top_n=5)
+                detail = "; ".join(f"#{row['asset_id']} {row['kind']}:{row['value']}" for row in preview)
+                more = f" (+{total - len(preview)} more)" if total > len(preview) else ""
+                return (
+                    f"rejected: coverage mode requires 0 uncovered frontier cells ({total} remaining: "
+                    f"{detail}{more}); cover them via record_coverage or disable coverage mode"
+                )
         return "plan complete"
 
     tools = {

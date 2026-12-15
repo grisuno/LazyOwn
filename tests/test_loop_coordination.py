@@ -231,6 +231,25 @@ def test_coverage_frontier_ranks_untested_services_first(tmp_path, monkeypatch):
     assert "[Coverage frontier" in block
 
 
+def test_finish_plan_refuses_while_coverage_mode_has_open_cells(tmp_path, monkeypatch):
+    loop, engine = _engine(tmp_path, monkeypatch)
+    task_id = engine.create_task("frontier gate")["task_id"]
+    for index in range(6):
+        host = f"10.0.0.{index + 1}"
+        engine.store.add_scope(task_id, "ip", host, "test")
+        engine.assets.insert("ip", host, task_id=task_id)
+    graph = loop.ExplorationGraph(task_id)
+    planner = loop.Planner(task_id, engine.assets, graph, loop.ActivityLog(task_id), engine.store)
+    tools = planner._planner_toolset([], set())
+    assert tools["finish_plan"]() == "plan complete"
+    engine.store.set_coverage_mode(task_id, True)
+    refusal = tools["finish_plan"]()
+    assert refusal.startswith("rejected: coverage mode requires 0 uncovered frontier cells")
+    assert "(+1 more)" in refusal
+    engine.store.set_coverage_mode(task_id, False)
+    assert tools["finish_plan"]() == "plan complete"
+
+
 def test_task_switches_persist_turbo_and_coverage(tmp_path, monkeypatch):
     loop, engine = _engine(tmp_path, monkeypatch)
     task_id = engine.create_task("switches")["task_id"]

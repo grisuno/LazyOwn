@@ -57,6 +57,20 @@ MUTATIONS = {
         "new": "            if False:",
         "expected": "test_router_is_stable_bounded_and_rotatable must fail",
     },
+    "preview_error_swallowed": {
+        "file": "modules/session_affinity.py",
+        "description": "Hide a rejected header from the preview",
+        "old": "        except ValueError as exc:\n            error = str(exc)",
+        "new": '        except ValueError:\n            error = ""',
+        "expected": "test_preview_reports_policy_and_header_error must fail",
+    },
+    "preview_header_unvalidated": {
+        "file": "modules/session_affinity.py",
+        "description": "Preview a forbidden header as effective",
+        "old": "            header = validate_header(candidate)",
+        "new": "            header = candidate",
+        "expected": "test_preview_reports_policy_and_header_error must fail",
+    },
     "pool_scope_dropped": {
         "file": "modules/loop/llm_pool.py",
         "description": "Call members outside the affinity scope",

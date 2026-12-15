@@ -107,3 +107,17 @@ def test_enabled_reads_loop_intel_config(monkeypatch):
     assert discovery_gate.enabled() is False
     monkeypatch.setattr(oc, "loop_intel_config", lambda name: {"enabled": True})
     assert discovery_gate.enabled() is True
+
+
+def test_host_normalization_strips_scheme_path_and_port():
+    assert discovery_gate._clean_host("https://API.Test/v1/users?id=1") == "api.test"
+    assert discovery_gate._clean_host("api.test:8443/admin") == "api.test"
+    assert discovery_gate._clean_host("api.test/v1") == "api.test"
+    assert discovery_gate._clean_host("[2001:db8::1]:443") == "2001:db8::1"
+    assert discovery_gate._clean_host("API.TEST.") == "api.test"
+
+
+def test_record_derives_the_host_from_a_url_surface(tmp_path, monkeypatch):
+    graph = _graph(tmp_path, monkeypatch)
+    node = discovery_gate.record(graph, "", _complete(), surface="https://api.test/v1/users")
+    assert node.meta["host"] == "api.test"

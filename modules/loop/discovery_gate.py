@@ -140,13 +140,26 @@ def is_exhaustion_claim(text: str) -> bool:
 
 
 def _clean_host(value: str) -> str:
-    """Lowercase and strip one host token."""
-    host = str(value or "").strip().lower().rstrip(".")
+    """Lowercase and strip a scheme, path, port or brackets from one host token."""
+    host = str(value or "").strip().lower()
+    if not host:
+        return ""
+    if host.startswith(("http://", "https://")):
+        try:
+            parsed = urlparse(host)
+        except ValueError:
+            parsed = None
+        if parsed is not None and parsed.hostname:
+            return parsed.hostname.rstrip(".").lower()
+    for index, char in enumerate(host):
+        if char in "/?#":
+            host = host[:index]
+            break
     if host.startswith("[") and "]" in host:
         return host[1 : host.index("]")]
     if host.count(":") == 1:
         host = host.split(":", 1)[0]
-    return host
+    return host.rstrip(".")
 
 
 def extract_hosts(text: str) -> list[str]:
@@ -226,7 +239,7 @@ def record(graph, host: str, artifact: DiscoveryArtifact, activity=None, surface
     Raises:
         ValueError: The host is empty.
     """
-    clean = _clean_host(host)
+    clean = _clean_host(host) or _clean_host(surface)
     if not clean:
         raise ValueError("host is required")
     node = graph.add_node(

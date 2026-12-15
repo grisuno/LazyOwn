@@ -11,7 +11,17 @@ class TestIsSecretEnvName:
     """BDD: credential-shaped names are secret-bearing, ordinary ones are not."""
 
     def test_known_provider_keys_are_secret(self):
-        for name in ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "AWS_SECRET_ACCESS_KEY", "GITHUB_TOKEN"):
+        for name in (
+            "OPENAI_API_KEY",
+            "ANTHROPIC_API_KEY",
+            "AWS_SECRET_ACCESS_KEY",
+            "GITHUB_TOKEN",
+            "HF_TOKEN",
+            "REPLICATE_API_TOKEN",
+            "MISTRAL_API_KEY",
+            "DATABASE_URL",
+            "REDIS_URL",
+        ):
             assert is_secret_env_name(name), name
 
     def test_suffix_heuristic_catches_project_secrets(self):

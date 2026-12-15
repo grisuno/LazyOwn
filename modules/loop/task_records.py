@@ -224,9 +224,16 @@ class TaskChat:
                     f"{r.get('role')}: {str(r.get('text', ''))[:200]}" for r in self.log(task_id, 6, session=session)
                 )
                 view = _host().ExplorationGraph(task_id).overview()
+                from modules.loop.model_stream import ModelDeltaSink
+
+                sink = ModelDeltaSink(
+                    lambda chunk: _host().ActivityLog(task_id).emit("chat", "stream", chunk)
+                )
                 answer = pool.complete(
                     f"Task {task_id} context: {json.dumps(view)[:1500]}\n"
-                    f"History:\n{history}\nHuman: {question}\nAnswer briefly."
+                    f"History:\n{history}\nHuman: {question}\nAnswer briefly.",
+                    task_id=task_id,
+                    on_delta=sink,
                 )
             except Exception:
                 answer = ""

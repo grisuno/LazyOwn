@@ -782,43 +782,108 @@
     <div class="card bg-dark text-light mb-4">
         <div class="card-header">Launch new loop</div>
         <div class="card-body">
-            <form id="loopStartForm" class="form-row align-items-end" autocomplete="off">
-                <div class="form-group col-md-2">
-                    <label for="loopKind">Kind</label>
-                    <select id="loopKind" class="form-control form-control-sm">
-                        <option value="lazynmap">lazynmap scan</option>
-                        <option value="auto_loop">auto_loop (AI)</option>
-                        <option value="beacon_loop">beacon_loop (AI on implant)</option>
-                    </select>
+            <form id="loopStartForm" autocomplete="off">
+                <div class="form-row align-items-end">
+                    <div class="form-group col-md-2">
+                        <label for="loopKind">Kind</label>
+                        <select id="loopKind" class="form-control form-control-sm">
+                            <option value="lazynmap">lazynmap scan</option>
+                            <option value="auto_loop">auto_loop (AI)</option>
+                            <option value="beacon_loop">beacon_loop (AI on implant)</option>
+                        </select>
+                    </div>
+                    <div class="form-group col-md-3">
+                        <label for="loopTarget">Target IP / implant id</label>
+                        <input type="text" id="loopTarget" class="form-control form-control-sm"
+                               placeholder="192.168.1.10 | linux_beacon" required>
+                    </div>
+                    <div class="form-group col-md-1">
+                        <label for="loopRounds">Rounds</label>
+                        <input type="number" id="loopRounds" class="form-control form-control-sm"
+                               min="1" max="50" value="6">
+                    </div>
+                    <div class="form-group col-md-1">
+                        <label for="loopWorkers">Workers</label>
+                        <input type="number" id="loopWorkers" class="form-control form-control-sm"
+                               min="1" max="5" value="2">
+                    </div>
+                    <div class="form-group col-md-1">
+                        <label for="loopTimeout">Timeout</label>
+                        <input type="number" id="loopTimeout" class="form-control form-control-sm"
+                               min="0" max="86400" value="0" title="Seconds, 0 = none">
+                    </div>
+                    <div class="form-group col-md-1">
+                        <label for="loopMode">Mode</label>
+                        <select id="loopMode" class="form-control form-control-sm">
+                            <option value="">inherit</option>
+                            <option value="pentest">pentest</option>
+                            <option value="redteam">redteam</option>
+                            <option value="ctf">ctf</option>
+                        </select>
+                    </div>
+                    <div class="form-group col-md-2">
+                        <label for="loopProfile">Profile</label>
+                        <input type="text" id="loopProfile" class="form-control form-control-sm" placeholder="default">
+                    </div>
+                    <div class="form-group col-md-1">
+                        <button type="submit" class="btn btn-success btn-sm btn-block">Start</button>
+                    </div>
                 </div>
-                <div class="form-group col-md-2">
-                    <label for="loopTarget">Target IP / implant id</label>
-                    <input type="text" id="loopTarget" class="form-control form-control-sm"
-                           placeholder="192.168.1.10 | linux_beacon" required>
+                <div class="form-group" id="loopGoalGroup">
+                    <label for="loopGoal">Prompt / goal</label>
+                    <textarea id="loopGoal" class="form-control form-control-sm" rows="3"
+                              placeholder="gain initial access: enumerate the target, pick the weakest service and prove it with one command"></textarea>
                 </div>
-                <div class="form-group col-md-4" id="loopGoalGroup">
-                    <label for="loopGoal">Goal</label>
-                    <input type="text" id="loopGoal" class="form-control form-control-sm"
-                           placeholder="gain initial access">
-                </div>
-                <div class="form-group col-md-1">
-                    <label for="loopRounds">Rounds</label>
-                    <input type="number" id="loopRounds" class="form-control form-control-sm"
-                           min="1" max="50" value="6">
-                </div>
-                <div class="form-group col-md-1">
-                    <label for="loopWorkers">Workers</label>
-                    <input type="number" id="loopWorkers" class="form-control form-control-sm"
-                           min="1" max="5" value="2">
-                </div>
-                <div class="form-group col-md-1">
-                    <label for="loopTimeout">Timeout</label>
-                    <input type="number" id="loopTimeout" class="form-control form-control-sm"
-                           min="0" max="86400" value="0" title="Seconds, 0 = none">
-                </div>
-                <div class="form-group col-md-1">
-                    <button type="submit" class="btn btn-success btn-sm btn-block">Start</button>
-                </div>
+                <details class="mb-2">
+                    <summary class="text-muted" style="cursor:pointer">Advanced flags <span class="small">budget, sandbox, resume, targets file, concurrency</span></summary>
+                    <div class="form-row align-items-end mt-2">
+                        <div class="form-group col-md-2">
+                            <label for="loopTask">Resume task</label>
+                            <input type="text" id="loopTask" class="form-control form-control-sm" placeholder="t0001">
+                        </div>
+                        <div class="form-group col-md-3">
+                            <label for="loopTargetsFile">Targets file</label>
+                            <input type="text" id="loopTargetsFile" class="form-control form-control-sm" placeholder="sessions/targets.txt">
+                        </div>
+                        <div class="form-group col-md-2">
+                            <label for="loopSandbox">Sandbox</label>
+                            <input type="text" id="loopSandbox" class="form-control form-control-sm" placeholder="default or image">
+                        </div>
+                        <div class="form-group col-md-1">
+                            <label for="loopStepDelay">Step delay</label>
+                            <input type="number" id="loopStepDelay" class="form-control form-control-sm" min="0" step="0.1" placeholder="0">
+                        </div>
+                        <div class="form-group col-md-1">
+                            <label for="loopMaxConcurrent">Max conc.</label>
+                            <input type="number" id="loopMaxConcurrent" class="form-control form-control-sm" min="0" placeholder="3">
+                        </div>
+                    </div>
+                    <div class="form-row align-items-end">
+                        <div class="form-group col-md-2">
+                            <label for="loopBudgetRounds">Budget rounds</label>
+                            <input type="number" id="loopBudgetRounds" class="form-control form-control-sm" min="0" placeholder="none">
+                        </div>
+                        <div class="form-group col-md-2">
+                            <label for="loopBudgetToolcalls">Budget toolcalls</label>
+                            <input type="number" id="loopBudgetToolcalls" class="form-control form-control-sm" min="0" placeholder="none">
+                        </div>
+                        <div class="form-group col-md-2">
+                            <label for="loopBudgetFindings">Budget findings</label>
+                            <input type="number" id="loopBudgetFindings" class="form-control form-control-sm" min="0" placeholder="none">
+                        </div>
+                        <div class="form-group col-md-2">
+                            <label for="loopBudgetTimeout">Budget timeout</label>
+                            <input type="number" id="loopBudgetTimeout" class="form-control form-control-sm" min="0" placeholder="none">
+                        </div>
+                        <div class="form-group col-md-4 d-flex flex-wrap align-items-center" style="gap:12px;min-height:38px">
+                            <div class="form-check"><input class="form-check-input" type="checkbox" id="loopBudgetConfirm"><label class="form-check-label small" for="loopBudgetConfirm">confirm budget</label></div>
+                            <div class="form-check"><input class="form-check-input" type="checkbox" id="loopNoBootstrap"><label class="form-check-label small" for="loopNoBootstrap">no bootstrap</label></div>
+                            <div class="form-check"><input class="form-check-input" type="checkbox" id="loopNoPreflight"><label class="form-check-label small" for="loopNoPreflight">no preflight</label></div>
+                            <div class="form-check"><input class="form-check-input" type="checkbox" id="loopFallbackPhish"><label class="form-check-label small" for="loopFallbackPhish">phish fallback</label></div>
+                            <div class="form-check"><input class="form-check-input" type="checkbox" id="loopProgress"><label class="form-check-label small" for="loopProgress">progress</label></div>
+                        </div>
+                    </div>
+                </details>
             </form>
             <div id="loopStartMessage" class="mt-2"></div>
         </div>
@@ -882,6 +947,18 @@
         <div class="card-body p-2">
             <pre id="loopLogViewer" class="loop-log-viewer">Select a loop from the table to stream its output.
 </pre>
+        </div>
+    </div>
+
+    <div class="card bg-dark text-light mb-4" id="loopModelPanel">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <span>Model stream</span>
+            <span class="small text-muted" id="loopModelTask">no task attached</span>
+        </div>
+        <div class="card-body p-2">
+            <div id="loopModelFeed">
+                <div class="text-muted small p-2">Select a loop to stream the model answers, the commands it runs and the findings.</div>
+            </div>
         </div>
     </div>
 </div>

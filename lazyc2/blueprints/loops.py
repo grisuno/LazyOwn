@@ -22,6 +22,7 @@ from modules.loop_manager import (
     KIND_AUTO_LOOP,
     KIND_BEACON_LOOP,
     KIND_LAZY_NMAP,
+    LOOP_OPTION_KEYS,
     MAX_ROUNDS,
     MAX_TIMEOUT_SECONDS,
     MAX_WORKERS,
@@ -35,9 +36,6 @@ from modules.loop_manager import (
 )
 from modules.loop_manager import (
     clamp_int as _loop_clamp_int,
-)
-from modules.loop_manager import (
-    sanitize_goal as _loop_sanitize_goal,
 )
 from modules.loop_manager import (
     validate_beacon_target as _loop_validate_beacon_target,
@@ -66,9 +64,11 @@ def _loops_start():
     The request body must be a JSON object with a ``kind`` of either
     ``auto_loop`` or ``lazynmap``, a valid IP ``target`` and, for
     ``auto_loop``, optional ``goal``/``rounds``/``workers``/``timeout``
-    knobs. Every field is validated by :mod:`modules.loop_manager`
-    before a subprocess is spawned; failures answer with a generic
-    error that never leaks internals.
+    knobs plus every CLI flag listed in
+    :data:`modules.loop_manager.LOOP_OPTION_KEYS` (top-level or nested
+    under ``options``). Every field is validated by
+    :mod:`modules.loop_manager` before a subprocess is spawned; failures
+    answer with the offending field and never leak internals.
     """
     try:
         data = request.get_json(silent=True)
@@ -85,15 +85,19 @@ def _loops_start():
                 target = _loop_validate_beacon_target(data.get("target"))
             else:
                 target = _loop_validate_target(data.get("target"))
+            nested = data.get("options") if isinstance(data.get("options"), dict) else {}
+            options = {key: data.get(key) for key in LOOP_OPTION_KEYS if data.get(key) not in (None, "")}
+            options.update({key: value for key, value in nested.items() if key in LOOP_OPTION_KEYS})
             spec = LoopSpec(
                 kind=str(kind),
                 target=target,
-                goal=_loop_sanitize_goal(data.get("goal")) if kind in (KIND_AUTO_LOOP, KIND_BEACON_LOOP) else "",
+                goal=str(data.get("goal") or "") if kind in (KIND_AUTO_LOOP, KIND_BEACON_LOOP) else "",
                 rounds=_loop_clamp_int(data.get("rounds", DEFAULT_ROUNDS), "rounds", DEFAULT_ROUNDS, 1, MAX_ROUNDS),
                 workers=_loop_clamp_int(
                     data.get("workers", DEFAULT_WORKERS), "workers", DEFAULT_WORKERS, 1, MAX_WORKERS
                 ),
                 timeout=_loop_clamp_float(data.get("timeout", 0), "timeout", 0.0, 0.0, MAX_TIMEOUT_SECONDS),
+                options=options,
             )
             from flask_login import current_user
 

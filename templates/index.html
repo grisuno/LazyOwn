@@ -304,6 +304,9 @@
         <script src="/static/js/xterm-addon-fit-0.7.0.js"></script>
         <script src="/static/js/xterm-addon-web-links-0.5.0.js"></script>
         <script src="/static/js/socket.io-4.3.2.min.js"></script>
+        <link rel="stylesheet" href="/static/css/loop_console.css">
+        <script src="/static/js/loop_console/common.js"></script>
+        <script src="/static/js/loop_console/live.js"></script>
         <script>
             cleanOutputText = "";
             bot = '{{ bot | markdown |  replace("\'", "\\\'") | safe }}';
@@ -697,9 +700,47 @@
                 selectedId: null,
                 logOffset: 0,
                 autoscroll: true,
-                timer: null
+                timer: null,
+                taskTail: "",
+                detachScheduled: false,
+                detachTimer: null
             };
             var loopViewer = null;
+            var loopModelFeed = null;
+            var loopModelTask = "";
+            function attachLoopModelFeed(taskId) {
+                if (!window.LZLive || !taskId || taskId === loopModelTask) {
+                    return;
+                }
+                loopModelTask = taskId;
+                var host = document.getElementById('loopModelFeed');
+                if (!host) {
+                    return;
+                }
+                if (!loopModelFeed) {
+                    host.innerHTML = '';
+                    loopModelFeed = LZLive.createFeed(host, {
+                        title: 'Model stream',
+                        status: 'attached',
+                        empty: 'Waiting for planner and worker activity...'
+                    });
+                }
+                loopModelFeed.attachActivity(taskId);
+                var label = document.getElementById('loopModelTask');
+                if (label) {
+                    label.textContent = 'task ' + taskId;
+                }
+            }
+            function detachLoopModelFeed() {
+                if (loopModelFeed) {
+                    loopModelFeed.detachActivity();
+                }
+                loopModelTask = "";
+                var label = document.getElementById('loopModelTask');
+                if (label) {
+                    label.textContent = 'no task attached';
+                }
+            }
             function getLoopViewer() {
                 if (!loopViewer) {
                     loopViewer = document.getElementById('loopLogViewer');
@@ -726,7 +767,10 @@
                     parts.push(String(loop.outcome.status));
                 }
                 if (loop.outcome.verdict) {
-                    parts.push(String(loop.outcome.verdict));
+                    var verdict = loop.outcome.verdict;
+                    parts.push(verdict && typeof verdict === 'object'
+                        ? String(verdict.verdict || verdict.completion_reason || '')
+                        : String(verdict));
                 }
                 if (loop.outcome.findings) {
                     parts.push('findings=' + loop.outcome.findings);
@@ -832,6 +876,13 @@
             function selectLoop(loopId) {
                 loopsState.selectedId = loopId;
                 loopsState.logOffset = 0;
+                loopsState.taskTail = "";
+                loopsState.detachScheduled = false;
+                if (loopsState.detachTimer) {
+                    clearTimeout(loopsState.detachTimer);
+                    loopsState.detachTimer = null;
+                }
+                detachLoopModelFeed();
                 var viewer = getLoopViewer();
                 if (viewer) {
                     viewer.textContent = '';
@@ -843,6 +894,7 @@
             var lastAutoLoopId = null;
             async function pollSelectedLog() {
                 if (!loopsState.selectedId) {
+                    detachLoopModelFeed();
                     if (lastAutoLoopId) {
                         hideHexabotAutoLoop();
                         if (hexabotAutoLoop && hexabotAutoLoop.dispose) {
@@ -894,6 +946,14 @@
                     }
                     lastAutoLoopId = null;
                 }
+                if (current.status && current.status !== 'running' && current.status !== 'stopping' && loopModelTask && !loopsState.detachScheduled) {
+                    loopsState.detachScheduled = true;
+                    loopsState.detachTimer = setTimeout(function() {
+                        loopsState.detachScheduled = false;
+                        loopsState.detachTimer = null;
+                        detachLoopModelFeed();
+                    }, 5000);
+                }
                 try {
                     var res = await fetch('/api/loops/' + encodeURIComponent(loopsState.selectedId) + '/log?offset=' + loopsState.logOffset);
                     if (!res.ok) {
@@ -911,6 +971,12 @@
                         viewer.appendChild(document.createTextNode(data.chunk));
                         if (loopsState.autoscroll) {
                             viewer.scrollTop = viewer.scrollHeight;
+                        }
+                        loopsState.taskTail = (loopsState.taskTail + data.chunk).slice(-300);
+                        var taskMatch = /task\s+([A-Za-z0-9_-]{2,64})\s+ready/i.exec(loopsState.taskTail) ||
+                            /resuming\s+task\s+([A-Za-z0-9_-]{2,64})/i.exec(loopsState.taskTail);
+                        if (taskMatch) {
+                            attachLoopModelFeed(taskMatch[1]);
                         }
                     }
                     loopsState.logOffset = data.offset || 0;
@@ -1060,6 +1126,42 @@
                     return;
                 }
             }
+                function collectLoopOptions() {
+                    var options = {};
+                    var text = function(id) {
+                        var node = document.getElementById(id);
+                        return node ? String(node.value || '').trim() : '';
+                    };
+                    var number = function(id) {
+                        var raw = text(id);
+                        if (!raw) { return null; }
+                        var parsed = Number(raw);
+                        return isNaN(parsed) ? null : parsed;
+                    };
+                    var checked = function(id) {
+                        var node = document.getElementById(id);
+                        return !!(node && node.checked);
+                    };
+                    if (text('loopTask')) { options.task_id = text('loopTask'); }
+                    if (text('loopProfile')) { options.profile = text('loopProfile'); }
+                    if (text('loopMode')) { options.mode = text('loopMode'); }
+                    if (text('loopTargetsFile')) { options.targets_file = text('loopTargetsFile'); }
+                    if (text('loopSandbox')) { options.sandbox = text('loopSandbox'); }
+                    if (number('loopStepDelay')) { options.step_delay = number('loopStepDelay'); }
+                    if (number('loopMaxConcurrent')) { options.max_concurrent = number('loopMaxConcurrent'); }
+                    var budget = [];
+                    if (number('loopBudgetRounds')) { budget.push('rounds=' + number('loopBudgetRounds')); }
+                    if (number('loopBudgetToolcalls')) { budget.push('toolcalls=' + number('loopBudgetToolcalls')); }
+                    if (number('loopBudgetFindings')) { budget.push('findings=' + number('loopBudgetFindings')); }
+                    if (number('loopBudgetTimeout')) { budget.push('timeout_sec=' + number('loopBudgetTimeout')); }
+                    if (budget.length) { options.budget = budget.join(','); }
+                    if (checked('loopBudgetConfirm')) { options.budget_confirm = true; }
+                    if (checked('loopNoBootstrap')) { options.no_bootstrap = true; }
+                    if (checked('loopNoPreflight')) { options.no_preflight = true; }
+                    if (checked('loopFallbackPhish')) { options.fallback_phish = true; }
+                    if (checked('loopProgress')) { options.progress = true; }
+                    return options;
+                }
                 function setupLoopsUi() {
                 var form = document.getElementById('loopStartForm');
                 if (form) {
@@ -1084,6 +1186,9 @@
                             payload.rounds = parseInt(document.getElementById('loopRounds').value, 10) || 6;
                             payload.workers = parseInt(document.getElementById('loopWorkers').value, 10) || 2;
                             payload.timeout = parseInt(document.getElementById('loopTimeout').value, 10) || 0;
+                        }
+                        if (kind === 'auto_loop') {
+                            payload.options = collectLoopOptions();
                         }
                         startLoop(payload);
                     });

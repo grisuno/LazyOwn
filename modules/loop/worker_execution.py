@@ -120,16 +120,28 @@ class WorkerExecutionMixin:
         if process is not None and process.poll() is None:
             return "shell session already open"
         environment = {**os.environ, "PS1": "", "TERM": "dumb", "LAZYOWN_AUTONOMOUS": "1"}
+        payload: dict = {}
         try:
             from core.config import load_payload
-            from core.secret_env import scrubbed_environment
 
-            payload = load_payload() or {}
-            if payload.get("loop_scrub_secret_env", True):
+            loaded = load_payload()
+            if isinstance(loaded, dict):
+                payload = loaded
+        except Exception as exc:
+            self.activity.emit(
+                self.name,
+                "warning",
+                f"payload unreadable ({type(exc).__name__}); scrubbing secrets by default",
+                intent_id=intent.node_id,
+            )
+        if payload.get("loop_scrub_secret_env", True):
+            try:
+                from core.secret_env import scrubbed_environment
+
                 keep = payload.get("loop_env_passthrough") or ()
                 environment = scrubbed_environment(environment, keep=keep)
-        except Exception:
-            pass
+            except Exception as exc:
+                return f"shell unavailable: secret environment scrub failed ({type(exc).__name__}: {exc})"
         self._shell_session = subprocess.Popen(  # noqa: S603 - fixed argv
             ["bash"],
             stdin=subprocess.PIPE,
@@ -159,6 +171,7 @@ class WorkerExecutionMixin:
         """Run one guarded command inside the persistent shell session."""
         import os
         import queue as _queue
+        import secrets
         import time as _time
 
         process = self._shell_session
@@ -168,9 +181,9 @@ class WorkerExecutionMixin:
         refusal = self._agent_preflight(intent, command)
         if refusal:
             return refusal
-        marker = f"__LAZY_DONE_{os.getpid()}_{_time.time_ns()}__"
+        marker = f"__LAZY_DONE_{os.getpid()}_{_time.time_ns()}_{secrets.token_hex(8)}__"
         try:
-            process.stdin.write(f"{command}\nprintf '%s\\n' {marker}\n")
+            process.stdin.write(f"{command}\nprintf '\\n%s\\n' {marker}\n")
             process.stdin.flush()
         except OSError as exc:
             return f"shell write failed: {exc}"
@@ -182,7 +195,7 @@ class WorkerExecutionMixin:
                 line = queue_obj.get(timeout=remaining)
             except _queue.Empty:
                 continue
-            if marker in line:
+            if line.strip() == marker:
                 output = "".join(lines)[-4000:]
                 self.activity.emit(
                     self.name, "shell", f"$ {command[:160]} -> {len(output)} chars", intent_id=intent.node_id
@@ -235,6 +248,10 @@ class WorkerExecutionMixin:
         Only a plain argv line whose head is a known read-only probe (or a
         routable shell verb) is auto-approved. Any shell metacharacter
         disables it: ``nmap x; rm -rf /`` starts like a probe but is not one.
+        Binary resolution uses the operator ``PATH`` (``shutil.which``): a
+        probe installed anywhere on it, including outside the working
+        directory, is eligible; only one resolving inside the working
+        directory is rejected.
         """
         text = (command or "").strip()
         if not text or SHELL_METACHARS.search(text):

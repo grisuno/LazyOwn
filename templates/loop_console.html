@@ -4,126 +4,453 @@
 <div class="lz">
 {% include "_loop_nav.html" %}
 
-<div class="lz-row" style="justify-content:space-between">
-  <h1>Autonomous Loop Console</h1>
-  <div class="lz-row">
-    <span class="muted">Engine</span>
-    <select id="lz-engine">
-      <option value="harness">harness</option>
-      <option value="classic">classic</option>
-    </select>
+<div class="lz-hero">
+  <div>
+    <div class="lz-eyebrow">Autonomous operations</div>
+    <h1>Loop Console</h1>
+    <p class="lz-lead">Launch an autonomous loop with every CLI flag, then watch the model think, the commands it runs and everything the shell prints, live.</p>
+  </div>
+  <div class="lz-hero-actions">
+    <label class="lz-inline-field">Engine
+      <select id="lz-engine">
+        <option value="harness">harness</option>
+        <option value="classic">classic</option>
+      </select>
+    </label>
     <button type="button" id="lz-engine-save">Apply</button>
     <button type="button" id="lz-refresh">Refresh</button>
   </div>
 </div>
 
-<div class="lz-grid" id="lz-overview"></div>
+<div class="lz-grid lz-stats" id="lz-overview"></div>
+
+<div class="lz-split">
+  <section class="lz-panel lz-launch" id="lz-launch">
+    <div class="lz-panel-head">
+      <h2>Launch a loop</h2>
+      <span class="lz-tag">auto_loop</span>
+    </div>
+
+    <div class="lz-field-grid">
+      <label class="lz-field">Kind
+        <select id="lz-kind">
+          <option value="auto_loop">auto_loop</option>
+          <option value="beacon_loop">beacon_loop</option>
+          <option value="lazynmap">lazynmap</option>
+        </select>
+      </label>
+      <label class="lz-field">Target
+        <input id="lz-target" placeholder="10.10.10.5">
+      </label>
+      <label class="lz-field">Rounds
+        <input id="lz-rounds" type="number" min="1" value="8">
+      </label>
+      <label class="lz-field">Workers
+        <input id="lz-workers" type="number" min="1" value="2">
+      </label>
+      <label class="lz-field">Timeout (s)
+        <input id="lz-timeout" type="number" min="0" placeholder="inherit">
+      </label>
+      <label class="lz-field">Mode
+        <select id="lz-mode">
+          <option value="">inherit</option>
+          <option value="pentest">pentest</option>
+          <option value="redteam">redteam</option>
+          <option value="ctf">ctf</option>
+        </select>
+      </label>
+      <label class="lz-field">Profile
+        <input id="lz-profile" placeholder="default / ad-lab / ...">
+      </label>
+    </div>
+
+    <label class="lz-field lz-field-wide">Prompt / goal
+      <textarea id="lz-goal" rows="4" placeholder="e.g. gain initial access on the target, enumerate services, find a foothold and prove it with one shell"></textarea>
+    </label>
+    <div class="lz-presets" id="lz-presets">
+      <button type="button" data-prompt="gain initial access: enumerate services, identify the weakest exposed service and prove exploitation with one command">initial access</button>
+      <button type="button" data-prompt="enumerate the web surface, test every parameter for injection, capture evidence for each finding">web deep dive</button>
+      <button type="button" data-prompt="authenticate with every discovered credential, pivot to the internal network and escalate to domain admin">lateral move</button>
+      <button type="button" data-prompt="validate every open finding with a replay, discard the false positives and write the report">verify findings</button>
+    </div>
+
+    <details class="lz-advanced">
+      <summary>Advanced flags <span class="muted">budget, sandbox, resume, targets file, concurrency</span></summary>
+      <div class="lz-field-grid">
+        <label class="lz-field">Resume task
+          <input id="lz-task" placeholder="t0001">
+        </label>
+        <label class="lz-field">Targets file
+          <input id="lz-targets-file" placeholder="sessions/targets.txt">
+        </label>
+        <label class="lz-field">Max concurrent
+          <input id="lz-max-concurrent" type="number" min="0" placeholder="3">
+        </label>
+        <label class="lz-field">Step delay (s)
+          <input id="lz-step-delay" type="number" min="0" step="0.1" placeholder="0">
+        </label>
+        <label class="lz-field">Sandbox
+          <input id="lz-sandbox" placeholder="default or docker image">
+        </label>
+      </div>
+      <div class="lz-field-grid lz-budget-grid">
+        <label class="lz-field">Budget rounds
+          <input id="lz-budget-rounds" type="number" min="0" placeholder="none">
+        </label>
+        <label class="lz-field">Budget toolcalls
+          <input id="lz-budget-toolcalls" type="number" min="0" placeholder="none">
+        </label>
+        <label class="lz-field">Budget findings
+          <input id="lz-budget-findings" type="number" min="0" placeholder="none">
+        </label>
+        <label class="lz-field">Budget timeout (s)
+          <input id="lz-budget-timeout" type="number" min="0" placeholder="none">
+        </label>
+      </div>
+      <div class="lz-checks">
+        <label><input type="checkbox" id="lz-budget-confirm"> confirm budget</label>
+        <label><input type="checkbox" id="lz-no-bootstrap"> no bootstrap</label>
+        <label><input type="checkbox" id="lz-no-preflight"> no preflight</label>
+        <label><input type="checkbox" id="lz-fallback-phish"> phishing fallback</label>
+        <label><input type="checkbox" id="lz-progress"> progress panel</label>
+      </div>
+      <div class="muted" style="margin-top:8px">The interactive TUI monitor (<code>--view</code>) stays CLI-only; the live console below replaces it in the browser.</div>
+    </details>
+
+    <div class="lz-launch-actions">
+      <button type="button" class="primary" id="lz-start">Start loop</button>
+      <button type="button" id="lz-reset">Reset</button>
+      <span class="lz-inline-msg" id="lz-start-msg"></span>
+    </div>
+    <div class="lz-cmd-preview"><span class="lz-prompt-prefix">$</span><code id="lz-cmd-preview"></code></div>
+  </section>
+
+  <section class="lz-panel lz-live-panel is-empty" id="lz-live-panel">
+    <div class="lz-panel-head">
+      <h2>Live run</h2>
+      <div class="lz-row">
+        <button type="button" id="lz-live-stop" class="danger" disabled>Stop</button>
+        <button type="button" id="lz-live-detach" disabled>Detach</button>
+      </div>
+    </div>
+    <div id="lz-live" class="lz-live-host">
+      <div class="lz-empty-state">
+        <strong>No live run attached.</strong>
+        <span>Start a loop or open the console of a running loop to see the model stream, the commands and the shell output here.</span>
+      </div>
+    </div>
+  </section>
+</div>
 
 <div class="lz-panel">
-  <h2>Start a loop</h2>
-  <div class="lz-row">
-    <select id="lz-kind">
-      <option value="auto_loop">auto_loop</option>
-      <option value="beacon_loop">beacon_loop</option>
-      <option value="lazynmap">lazynmap</option>
-    </select>
-    <input id="lz-target" class="lz-fill" placeholder="target IP / host">
-    <input id="lz-goal" class="lz-fill" placeholder="goal, e.g. gain root and exfiltrate /etc/shadow">
-    <input id="lz-rounds" type="number" min="1" value="8" style="width:90px" title="rounds">
-    <input id="lz-workers" type="number" min="1" value="2" style="width:90px" title="workers">
-    <button type="button" class="primary" id="lz-start">Start</button>
+  <div class="lz-panel-head">
+    <h2>Loop processes</h2>
+    <span class="muted" id="lz-loops-meta"></span>
   </div>
-  <div class="muted" id="lz-start-msg"></div>
+  <div class="lz-table-wrap">
+    <table>
+      <thead><tr><th>Loop</th><th>Kind</th><th>Target</th><th>Goal</th><th>Status</th><th>Outcome</th><th></th></tr></thead>
+      <tbody id="lz-loops"><tr><td colspan="7" class="muted">Loading...</td></tr></tbody>
+    </table>
+  </div>
 </div>
 
 <div class="lz-panel">
-  <h2>Loop tasks</h2>
-  <table>
-    <thead><tr><th>Task</th><th>Goal</th><th>Status</th><th>Pending</th><th>Facts</th><th>Findings</th><th>Controls</th></tr></thead>
-    <tbody id="lz-tasks"><tr><td colspan="7" class="muted">Loading...</td></tr></tbody>
-  </table>
-</div>
-
-<div class="lz-panel">
-  <h2>Loop processes</h2>
-  <table>
-    <thead><tr><th>Loop</th><th>Kind</th><th>Target</th><th>Status</th><th>Outcome</th><th></th></tr></thead>
-    <tbody id="lz-loops"><tr><td colspan="6" class="muted">Loading...</td></tr></tbody>
-  </table>
+  <div class="lz-panel-head">
+    <h2>Loop tasks</h2>
+    <span class="muted">task board</span>
+  </div>
+  <div class="lz-table-wrap">
+    <table>
+      <thead><tr><th>Task</th><th>Goal</th><th>Status</th><th>Pending</th><th>Facts</th><th>Findings</th><th>Controls</th></tr></thead>
+      <tbody id="lz-tasks"><tr><td colspan="7" class="muted">Loading...</td></tr></tbody>
+    </table>
+  </div>
 </div>
 </div>
 
 <script src="/static/js/loop_console/common.js"></script>
+<script src="/static/js/loop_console/live.js"></script>
 <script>
 (function () {
   "use strict";
+  var feed = null;
+  var activeLoopId = "";
+  var livePanel = document.getElementById("lz-live-panel");
+  var liveHost = document.getElementById("lz-live");
+  var stopBtn = document.getElementById("lz-live-stop");
+  var detachBtn = document.getElementById("lz-live-detach");
+
+  function val(id) {
+    var node = document.getElementById(id);
+    return node ? String(node.value || "").trim() : "";
+  }
+  function num(id) {
+    var raw = val(id);
+    if (!raw) { return null; }
+    var parsed = Number(raw);
+    return isNaN(parsed) ? null : parsed;
+  }
+  function flag(id) {
+    var node = document.getElementById(id);
+    return !!(node && node.checked);
+  }
+
   function control(task, action) {
     return LZ.post("/api/loop/tasks/" + encodeURIComponent(task) + "/control", { action: action })
       .then(function () { return loadTasks(); })
       .catch(function (e) { alert(e.message); });
   }
+
+  function badge(status) {
+    var value = String(status || "");
+    var cls = value === "running" ? "ok" : (value === "paused" ? "warn" :
+      (value === "failed" || value === "lost" ? "bad" : ""));
+    return "<span class='lz-badge " + cls + "'>" + LZ.esc(value || "unknown") + "</span>";
+  }
+
   function taskRow(t) {
-    var status = String(t.status || "");
-    var badge = status === "running" ? "ok" : (status === "paused" ? "warn" : "");
     return "<tr><td><a href='" + LZ.toTaskUrl(t.task_id) + "'>" + LZ.esc(t.task_id) + "</a></td>" +
-      "<td>" + LZ.esc(t.goal || "") + "</td>" +
-      "<td><span class='lz-badge " + badge + "'>" + LZ.esc(status) + "</span></td>" +
+      "<td class='lz-cell-goal'>" + LZ.esc(t.goal || "") + "</td>" +
+      "<td>" + badge(t.status) + "</td>" +
       "<td>" + LZ.esc(t.intents_pending) + "</td><td>" + LZ.esc(t.facts) + "</td><td>" + LZ.esc(t.findings) + "</td>" +
-      "<td><button data-ctl='pause' data-task='" + LZ.esc(t.task_id) + "'>pause</button> " +
-      "<button data-ctl='resume' data-task='" + LZ.esc(t.task_id) + "'>resume</button> " +
+      "<td class='lz-actions'><button data-ctl='pause' data-task='" + LZ.esc(t.task_id) + "'>pause</button>" +
+      "<button data-ctl='resume' data-task='" + LZ.esc(t.task_id) + "'>resume</button>" +
       "<button class='danger' data-ctl='stop' data-task='" + LZ.esc(t.task_id) + "'>stop</button></td></tr>";
   }
+
   function loadTasks() {
     return LZ.get("/api/loop/tasks").then(function (data) {
       var rows = (data.tasks || []).map(taskRow).join("");
       LZ.show("lz-tasks", rows || "<tr><td colspan='7' class='muted'>No loop tasks yet.</td></tr>");
     }).catch(function (e) { LZ.show("lz-tasks", "<tr><td colspan='7' class='text-danger'>" + LZ.esc(e.message) + "</td></tr>"); });
   }
+
+  function loopRow(l) {
+    var rawVerdict = l.outcome ? l.outcome.verdict : "";
+    var verdict = rawVerdict && typeof rawVerdict === "object"
+      ? (rawVerdict.verdict || rawVerdict.completion_reason || "")
+      : rawVerdict;
+    var outcome = l.outcome ? [l.outcome.status, verdict].filter(Boolean).join(" / ") : "";
+    var stop = l.status === "running" ? "<button class='danger' data-stop='" + LZ.esc(l.id) + "'>stop</button>" : "";
+    return "<tr class='lz-loop-row' data-loop='" + LZ.esc(l.id) + "'>" +
+      "<td><code class='lz-loop-id'>" + LZ.esc(String(l.id || "").slice(0, 8)) + "</code></td>" +
+      "<td>" + LZ.esc(l.kind) + "</td><td>" + LZ.esc(l.target) + "</td>" +
+      "<td class='lz-cell-goal'>" + LZ.esc(l.goal || "") + "</td>" +
+      "<td>" + badge(l.status) + "</td><td class='muted'>" + LZ.esc(outcome) + "</td>" +
+      "<td class='lz-actions'><button data-console='" + LZ.esc(l.id) + "'>console</button>" + stop + "</td></tr>";
+  }
+
   function loadLoops() {
     return LZ.get("/api/loops").then(function (data) {
-      var rows = (data.loops || []).map(function (l) {
-        var outcome = l.outcome ? [l.outcome.status, l.outcome.verdict].filter(Boolean).join(" / ") : "";
-        var stop = l.status === "running" ? "<button class='danger' data-stop='" + LZ.esc(l.loop_id) + "'>stop</button>" : "";
-        return "<tr><td>" + LZ.esc(l.loop_id) + "</td><td>" + LZ.esc(l.kind) + "</td><td>" + LZ.esc(l.target) +
-          "</td><td><span class='lz-badge'>" + LZ.esc(l.status) + "</span></td><td class='muted'>" + LZ.esc(outcome) + "</td><td>" + stop + "</td></tr>";
-      }).join("");
-      LZ.show("lz-loops", rows || "<tr><td colspan='6' class='muted'>No loop processes.</td></tr>");
-    }).catch(function (e) { LZ.show("lz-loops", "<tr><td colspan='6' class='text-danger'>" + LZ.esc(e.message) + "</td></tr>"); });
+      var loops = data.loops || [];
+      var rows = loops.map(loopRow).join("");
+      LZ.show("lz-loops", rows || "<tr><td colspan='7' class='muted'>No loop processes.</td></tr>");
+      LZ.setText("lz-loops-meta", loops.length + " loop(s) · " + loops.filter(function (l) { return l.status === "running"; }).length + " running");
+      if (activeLoopId) {
+        var current = loops.filter(function (l) { return l.id === activeLoopId; })[0];
+        if (current) {
+          var status = String(current.status || "unknown");
+          if (feed) {
+            feed.setStatus(status, status === "running" ? "running" : (status === "finished" ? "done" : (status === "failed" ? "error" : "warn")));
+          }
+          stopBtn.disabled = status !== "running";
+        }
+      }
+    }).catch(function (e) { LZ.show("lz-loops", "<tr><td colspan='7' class='text-danger'>" + LZ.esc(e.message) + "</td></tr>"); });
   }
+
   function loadOverview() {
     return LZ.get("/api/loop/console/overview").then(function (d) {
-      var cards = [["Tasks", d.tasks], ["Running", d.running], ["Paused", d.paused], ["Findings", d.findings], ["Pending approvals", d.pending_approvals]];
+      var cards = [
+        ["Tasks", d.tasks, "campaigns on the board"],
+        ["Running", d.running, "loops executing now"],
+        ["Paused", d.paused, "waiting for the operator"],
+        ["Findings", d.findings, "validated issues"],
+        ["Approvals", d.pending_approvals, "decisions pending"]
+      ];
       LZ.show("lz-overview", cards.map(function (c) {
-        return "<div class='lz-card'><div class='k'>" + LZ.esc(c[0]) + "</div><div class='v'>" + LZ.esc(c[1]) + "</div></div>";
+        return "<div class='lz-card'><div class='k'>" + LZ.esc(c[0]) + "</div><div class='v'>" +
+          LZ.esc(c[1]) + "</div><div class='h'>" + LZ.esc(c[2]) + "</div></div>";
       }).join(""));
     }).catch(function () {});
   }
+
   function loadEngine() {
     return LZ.get("/api/loop/config").then(function (d) {
       var sel = document.getElementById("lz-engine");
       if (sel && d.loop_engine) { sel.value = d.loop_engine; }
     }).catch(function () {});
   }
-  function startLoop() {
-    var payload = {
-      kind: document.getElementById("lz-kind").value,
-      target: document.getElementById("lz-target").value.trim(),
-      goal: document.getElementById("lz-goal").value.trim(),
-      rounds: Number(document.getElementById("lz-rounds").value || 8),
-      workers: Number(document.getElementById("lz-workers").value || 2)
-    };
-    LZ.setText("lz-start-msg", "Starting...");
-    LZ.post("/api/loops", payload).then(function (rec) {
-      LZ.setText("lz-start-msg", "Started " + (rec.loop_id || "loop"));
-      loadLoops();
-    }).catch(function (e) { LZ.setText("lz-start-msg", "Error: " + e.message); });
+
+  function ensureFeed() {
+    if (feed) { return feed; }
+    livePanel.classList.remove("is-empty");
+    liveHost.innerHTML = "";
+    feed = LZLive.createFeed(liveHost, {
+      title: "Live run",
+      status: "attached",
+      empty: "Waiting for the loop output...",
+      onTask: function () {}
+    });
+    detachBtn.disabled = false;
+    return feed;
   }
+
+  function openConsole(loopId, taskId) {
+    if (activeLoopId === loopId && feed) {
+      livePanel.scrollIntoView({ behavior: "smooth", block: "start" });
+      return;
+    }
+    activeLoopId = loopId;
+    ensureFeed();
+    feed.attachLoopLog(loopId);
+    if (taskId) { feed.attachActivity(taskId); }
+    feed.setStatus("running", "running");
+    stopBtn.disabled = false;
+    if (history.replaceState) {
+      history.replaceState(null, "", "/loop?loop=" + encodeURIComponent(loopId));
+    }
+    livePanel.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function detachConsole() {
+    if (feed) { feed.destroy(); }
+    feed = null;
+    activeLoopId = "";
+    stopBtn.disabled = true;
+    detachBtn.disabled = true;
+    livePanel.classList.add("is-empty");
+    liveHost.innerHTML = "<div class='lz-empty-state'><strong>No live run attached.</strong>" +
+      "<span>Start a loop or open the console of a running loop to see the model stream, the commands and the shell output here.</span></div>";
+    if (history.replaceState) { history.replaceState(null, "", "/loop"); }
+  }
+
+  function buildPayload() {
+    var options = {};
+    if (val("lz-task")) { options.task_id = val("lz-task"); }
+    if (val("lz-profile")) { options.profile = val("lz-profile"); }
+    if (val("lz-mode")) { options.mode = val("lz-mode"); }
+    if (val("lz-targets-file")) { options.targets_file = val("lz-targets-file"); }
+    if (val("lz-sandbox")) { options.sandbox = val("lz-sandbox"); }
+    if (num("lz-max-concurrent")) { options.max_concurrent = num("lz-max-concurrent"); }
+    if (num("lz-step-delay")) { options.step_delay = num("lz-step-delay"); }
+    var budget = [];
+    if (num("lz-budget-rounds")) { budget.push("rounds=" + num("lz-budget-rounds")); }
+    if (num("lz-budget-toolcalls")) { budget.push("toolcalls=" + num("lz-budget-toolcalls")); }
+    if (num("lz-budget-findings")) { budget.push("findings=" + num("lz-budget-findings")); }
+    if (num("lz-budget-timeout")) { budget.push("timeout_sec=" + num("lz-budget-timeout")); }
+    if (budget.length) { options.budget = budget.join(","); }
+    ["budget_confirm", "no_bootstrap", "no_preflight", "fallback_phish", "progress"].forEach(function (key) {
+      var id = "lz-" + key.replace(/_/g, "-");
+      if (flag(id)) { options[key] = true; }
+    });
+    return {
+      kind: val("lz-kind"),
+      target: val("lz-target"),
+      goal: val("lz-goal"),
+      rounds: num("lz-rounds") || 8,
+      workers: num("lz-workers") || 2,
+      timeout: num("lz-timeout") || 0,
+      options: options
+    };
+  }
+
+  function quoteCli(value) {
+    var text = String(value || "");
+    return /^[A-Za-z0-9_.,:\/@%+=-]+$/.test(text) ? text : "'" + text.replace(/'/g, "'\\''") + "'";
+  }
+
+  function updatePreview() {
+    var payload = buildPayload();
+    var options = payload.options || {};
+    var parts = [];
+    if (payload.kind === "lazynmap") {
+      parts = ["lazynmap"];
+    } else if (payload.kind === "beacon_loop") {
+      parts = ["beacon_loop", "--client", payload.target || "<implant>",
+        "--rounds", String(payload.rounds), "--workers", String(payload.workers)];
+      if (payload.goal) { parts.push("--goal", quoteCli(payload.goal)); }
+    } else {
+      parts = ["auto_loop"];
+      if (!flag("lz-progress")) { parts.push("--no-progress"); }
+      parts.push("--target", payload.target || "<target>");
+      parts.push("--rounds", String(payload.rounds), "--workers", String(payload.workers));
+      if (payload.timeout) { parts.push("--timeout", String(payload.timeout)); }
+      if (options.task_id) { parts.push("--task", quoteCli(options.task_id)); }
+      if (options.profile) { parts.push("--profile", quoteCli(options.profile)); }
+      if (options.mode) { parts.push("--mode", quoteCli(options.mode)); }
+      if (options.budget) { parts.push("--budget", quoteCli(options.budget)); }
+      ["budget_confirm", "no_bootstrap", "no_preflight", "fallback_phish"].forEach(function (key) {
+        if (options[key]) { parts.push("--" + key.replace(/_/g, "-")); }
+      });
+      if (options.sandbox) {
+        parts.push("--sandbox", quoteCli(options.sandbox));
+      }
+      if (options.step_delay) { parts.push("--step-delay", String(options.step_delay)); }
+      if (options.max_concurrent) { parts.push("--max-concurrent", String(options.max_concurrent)); }
+      if (options.targets_file) { parts.push("--targets-from-file", quoteCli(options.targets_file)); }
+      if (payload.goal) { parts.push(quoteCli(payload.goal)); }
+    }
+    document.getElementById("lz-cmd-preview").textContent = parts.join(" ");
+  }
+
+  function startLoop() {
+    var payload = buildPayload();
+    if (!payload.target) {
+      LZ.setText("lz-start-msg", "Target is required.");
+      document.getElementById("lz-target").focus();
+      return;
+    }
+    var button = document.getElementById("lz-start");
+    button.disabled = true;
+    LZ.setText("lz-start-msg", "Spawning the loop...");
+    LZ.post("/api/loops", payload).then(function (rec) {
+      LZ.setText("lz-start-msg", "Started " + String(rec.id || "").slice(0, 8));
+      loadLoops();
+      openConsole(rec.id, payload.options && payload.options.task_id);
+    }).catch(function (e) {
+      LZ.setText("lz-start-msg", "Error: " + e.message);
+    }).finally(function () { button.disabled = false; });
+  }
+
   document.getElementById("lz-refresh").addEventListener("click", function () { loadOverview(); loadTasks(); loadLoops(); loadEngine(); });
   document.getElementById("lz-start").addEventListener("click", startLoop);
+  document.getElementById("lz-reset").addEventListener("click", function () {
+    ["lz-target", "lz-goal", "lz-timeout", "lz-profile", "lz-task", "lz-targets-file", "lz-sandbox",
+      "lz-max-concurrent", "lz-step-delay", "lz-budget-rounds", "lz-budget-toolcalls",
+      "lz-budget-findings", "lz-budget-timeout"].forEach(function (id) {
+      var node = document.getElementById(id);
+      if (node) { node.value = ""; }
+    });
+    ["lz-budget-confirm", "lz-no-bootstrap", "lz-no-preflight", "lz-fallback-phish", "lz-progress"].forEach(function (id) {
+      var node = document.getElementById(id);
+      if (node) { node.checked = false; }
+    });
+    document.getElementById("lz-mode").value = "";
+    LZ.setText("lz-start-msg", "");
+  });
+  document.getElementById("lz-presets").addEventListener("click", function (ev) {
+    var button = ev.target.closest("button[data-prompt]");
+    if (!button) { return; }
+    document.getElementById("lz-goal").value = button.getAttribute("data-prompt");
+  });
   document.getElementById("lz-engine-save").addEventListener("click", function () {
     LZ.post("/api/loop/config", { loop_engine: document.getElementById("lz-engine").value })
       .catch(function (e) { alert(e.message); });
   });
+  document.getElementById("lz-kind").addEventListener("change", function () {
+    var kind = val("lz-kind");
+    document.querySelectorAll(".lz-launch .lz-advanced").forEach(function (node) {
+      node.classList.toggle("is-dim", kind !== "auto_loop");
+    });
+  });
+  stopBtn.addEventListener("click", function () {
+    if (!activeLoopId) { return; }
+    LZ.post("/api/loops/" + encodeURIComponent(activeLoopId) + "/stop", {})
+      .then(loadLoops).catch(function (e) { alert(e.message); });
+  });
+  detachBtn.addEventListener("click", detachConsole);
   document.addEventListener("click", function (ev) {
     var ctl = ev.target.closest("button[data-ctl]");
     if (ctl) { control(ctl.getAttribute("data-task"), ctl.getAttribute("data-ctl")); return; }
@@ -131,10 +458,23 @@
     if (stop) {
       LZ.post("/api/loops/" + encodeURIComponent(stop.getAttribute("data-stop")) + "/stop", {})
         .then(loadLoops).catch(function (e) { alert(e.message); });
+      return;
     }
+    var consoleBtn = ev.target.closest("button[data-console]");
+    if (consoleBtn) { openConsole(consoleBtn.getAttribute("data-console")); return; }
+    var row = ev.target.closest("tr.lz-loop-row");
+    if (row && !ev.target.closest("button")) { openConsole(row.getAttribute("data-loop")); }
   });
+
+  var launchPanel = document.getElementById("lz-launch");
+  launchPanel.addEventListener("input", updatePreview);
+  launchPanel.addEventListener("change", updatePreview);
+  updatePreview();
+
   loadOverview(); loadTasks(); loadLoops(); loadEngine();
   setInterval(loadLoops, 5000);
+  var initialLoop = LZ.param("loop", "");
+  if (initialLoop) { openConsole(initialLoop); }
 })();
 </script>
 {% endblock %}

@@ -9,15 +9,15 @@ existing engine and stores.
 
 | Page | Route | Purpose |
 |------|-------|---------|
-| Board | `/loop` | Task fleet counters, engine mode, start form, process list |
-| Task detail | `/loop/task/<task_id>` | Tabs: Overview, Graph, Coverage, Findings, Intercept, Sessions, Report |
+| Board | `/loop` | Task fleet counters, engine mode, full-flag launch form, live run console, process list |
+| Task detail | `/loop/task/<task_id>` | Tabs: Overview, Live, Graph, Coverage, Findings, Intercept, Sessions, Report |
 | Findings | `/loop/findings` | Findings table, evidence viewer, one-click retest |
 | Traffic | `/loop/traffic` | Captured traffic search and record detail |
 | Assets | `/loop/assets` | Asset graph search by kind/value |
 | Agents | `/loop/agents` | Prompt/wrap-up editor and trigger management |
 | LLM | `/loop/llm` | Pool members, breaker state, per-member reset |
 | Intercept | `/loop/intercept` | Guard rules, judge config, pending asks and chain approvals |
-| Chat | `/loop/chat` | Operator chat, hints/intents/goals steering, side questions |
+| Chat | `/loop/chat` | Operator chat, hints/intents/goals steering, side questions, live task stream |
 | Catalog | `/loop/catalog` | Per-agent tool bindings and command catalogue size |
 
 ## JSON surface
@@ -37,6 +37,39 @@ policy. The JSON routes reuse the loop engine and stores:
 - `GET|POST /api/loop/{templates,categories,companies,catalog}`
 - `GET|POST /api/loop/archives`, `POST /api/loop/archives/restore`
 - `GET|POST /api/loop/triggers`
+
+## Launching a loop from the web
+
+`/loop` (and the C2 dashboard auto-loops section) exposes every `auto_loop`
+flag of `parse_loop_line`: target, prompt/goal, rounds, workers, timeout,
+mode, profile, resume task, targets file, sandbox, step delay, max
+concurrency, the four budget knobs and the budget-confirm, no-bootstrap,
+no-preflight, phishing-fallback and progress toggles. The Flask route
+`POST /api/loops` forwards them through `LoopSpec.options`;
+`modules.loop_manager.validate_loop_options` validates each value (allowlists
+for mode/profile/sandbox/task ids, numeric clamps, containment of the
+targets file inside the repository) before `_loop_command` renders the argv
+with `shlex.quote`.
+
+## Live console
+
+`static/js/loop_console/live.js` is the shared operator feed:
+
+- `attachLoopLog(loop_id)` tails the loop subprocess stdout through
+  `GET /api/loops/<loop_id>/log`, so the full cmd2 output stays visible.
+- `attachActivity(task)` tails the task activity SSE endpoint
+  `GET /api/loop_broadcast/stream`, so planner/worker records arrive with
+  their cursor and reconnect without gaps.
+- Model text streams as a typing bubble: `modules/loop/model_stream.py`
+  batches the LLM `on_delta` fragments into real `stream` activity records
+  (instead of a character counter), and `LlmPool.complete` writes a final
+  `model` record when the backend did not stream.
+- Commands, tool output, findings, plan decisions and engine status render
+  as distinct entry types with category filters, text search, follow mode and
+  a new-output jump button.
+
+The same feed is mounted on the task detail Live tab, the board live run
+drawer, the chat page and the C2 dashboard model stream panel.
 
 ## Engine mode
 

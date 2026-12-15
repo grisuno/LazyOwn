@@ -487,9 +487,12 @@ def shutdown_loop_runtime(reason: str = "shell exit") -> dict:
 
     Called by ``qa``, ``exit``, EOF and ``atexit``: kills streaming
     children (whole process groups), closes each worker's persistent
-    shell session, pauses every non-terminal task so it resumes cleanly
-    with ``lazy_loop --task T``, stops the recorder proxy and releases
-    any wake waiters. Never raises.
+    shell session, pauses every non-terminal task owned by this process
+    (``owner_pid`` or runtime ``pid``) so it resumes cleanly with
+    ``lazy_loop --task T``, stops the recorder proxy and releases any
+    wake waiters. Tasks owned by another shell or the C2 are left
+    untouched so closing one terminal never pauses a foreign run.
+    Never raises.
     """
     summary = {
         "cancelled_processes": 0,
@@ -523,11 +526,17 @@ def shutdown_loop_runtime(reason: str = "shell exit") -> dict:
             continue
     try:
         store = TaskStore()
+        own_pid = os.getpid()
         for record in store.list():
             task_id = str(record.get("task_id", ""))
-            if str(record.get("status", "")) in ("running", "queued"):
-                if store.pause(task_id):
-                    summary["paused_tasks"].append(task_id)
+            if str(record.get("status", "")) not in ("running", "queued"):
+                continue
+            runtime = record.get("runtime") or {}
+            owned = record.get("owner_pid") == own_pid or runtime.get("pid") == own_pid
+            if not owned:
+                continue
+            if store.pause(task_id):
+                summary["paused_tasks"].append(task_id)
     except Exception:
         pass
     try:

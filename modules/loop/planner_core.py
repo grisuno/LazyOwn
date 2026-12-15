@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import json
 import re
-import time
 
 from modules.loop.vocabulary import (
     DEFAULT_PRIORITY,
@@ -1389,18 +1388,15 @@ class Planner:
         return {"stopped": stopped, "reason": reason}
 
     def _delta_sink(self):
-        """Return a throttled delta reporter for the planner activity log."""
-        state = {"chars": 0, "last": 0.0}
+        """Return a throttled delta reporter for the planner activity log.
 
-        def sink(text: str) -> None:
-            state["chars"] += len(text or "")
-            now = time.monotonic()
-            if now - state["last"] < 1.0:
-                return
-            state["last"] = now
-            self.activity.emit("planner", "stream", f"model streaming... {state['chars']} chars")
+        Returns:
+            Callable ``on_delta`` sink that forwards the real streamed
+            text with a ``flush`` method the pool calls at completion.
+        """
+        from modules.loop.model_stream import ModelDeltaSink
 
-        return sink
+        return ModelDeltaSink(lambda text: self.activity.emit("planner", "stream", text))
 
     def _llm_candidates(self, existing: set[str]) -> list[tuple[str, list[int], list[int], int]]:
         """Ask the configured LLM chain for extra intents; empty without members."""

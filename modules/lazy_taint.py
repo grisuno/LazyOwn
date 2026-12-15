@@ -62,7 +62,9 @@ _PATTERNS: tuple[tuple[str, str, str, re.Pattern[str]], ...] = (
         "role_spoof",
         "text impersonates a system or developer message",
         LEVEL_MEDIUM,
-        re.compile(r"(?i)(<\|im_start\|>|\[INST\]|###\s*(system|instruction)|^\s*system\s*:|^\s*assistant\s*:)"),
+        re.compile(
+            r"(?im)(<\|im_start\|>|\[INST\]|###\s*(system|instruction)|^\s*(system|assistant|developer)\s*:)"
+        ),
     ),
     (
         "credential_lure",
@@ -84,8 +86,11 @@ _PATTERNS: tuple[tuple[str, str, str, re.Pattern[str]], ...] = (
         "text asks the agent to execute downloaded content",
         LEVEL_HIGH,
         re.compile(
-            r"(?i)(run|execute|eval)[^\n]{0,40}(curl|wget)[^\n|]{0,60}\|\s*(ba)?sh|"
-            r"base64\s+-d[^\n]{0,40}\|\s*(ba)?sh"
+            r"(?i)(run|execute|eval)[^\n]{0,40}(curl|wget)[^\n|]{0,60}\|\s*((sudo\s+)?(ba|z|da)?sh)\b|"
+            r"(curl|wget)[^\n]{0,80}\|\s*((sudo\s+)?(ba|z|da)?sh|python[0-9.]*|perl|ruby|node|php|awk)\b|"
+            r"base64\s+-d[^\n]{0,40}\|\s*((ba|z|da)?sh|python[0-9.]*|perl|ruby|node)\b|"
+            r"\b(python[0-9.]*|perl|ruby|node|php|(ba)?sh)\b[^\n]{0,40}\$\(\s*(curl|wget)\b|"
+            r"\b(eval|exec)\b[^\n]{0,30}\$\(\s*(curl|wget)\b"
         ),
     ),
     (

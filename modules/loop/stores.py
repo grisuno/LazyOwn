@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import ssl
 import threading
 from dataclasses import asdict, dataclass, field
@@ -227,6 +228,7 @@ class TaskStore:
                 "scope": [],
                 "steer": {},
                 "killed": [],
+                "owner_pid": os.getpid(),
             }
             return task
 

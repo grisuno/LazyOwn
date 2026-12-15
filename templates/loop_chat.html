@@ -10,6 +10,11 @@
   <button class="primary" id="lz-load">Load</button>
 </div>
 
+<details class="lz-panel">
+  <summary style="cursor:pointer"><b>Live task stream</b> <span class="muted">model answers, commands and worker trace while the loop runs</span></summary>
+  <div id="lz-live" style="margin-top:10px"></div>
+</details>
+
 <div class="lz-panel"><h2>Conversation</h2><div id="lz-turns" class="lz-pre" style="min-height:160px">Load a task.</div></div>
 
 <div class="lz-panel">
@@ -38,14 +43,29 @@
 </div>
 </div>
 <script src="/static/js/loop_console/common.js"></script>
+<script src="/static/js/loop_console/live.js"></script>
 <script>
 (function () {
   "use strict";
+  var liveFeed = null;
+  var liveTask = "";
   function task() { return document.getElementById("lz-task").value.trim(); }
   function session() { return document.getElementById("lz-session").value.trim() || "main"; }
+  function attachLive(t) {
+    if (!t || t === liveTask) { return; }
+    liveTask = t;
+    if (!liveFeed) {
+      liveFeed = LZLive.createFeed(document.getElementById("lz-live"), {
+        title: "Task stream", status: "attached", showFilters: true,
+        empty: "Waiting for planner and worker activity..."
+      });
+    }
+    liveFeed.attachActivity(t);
+  }
   function load() {
     var t = task();
     if (!t) { return; }
+    attachLive(t);
     LZ.get("/api/loop/chat?task=" + encodeURIComponent(t) + "&session=" + encodeURIComponent(session())).then(function (d) {
       var turns = (d.turns || []).map(function (r) {
         return "[" + LZ.fmtTs(r.ts) + "] " + LZ.esc(r.role) + ": " + LZ.esc(r.text);
@@ -85,6 +105,9 @@
         load();
       }).catch(function (e) { document.getElementById("lz-side").textContent = "Error: " + e.message; });
   }
+  document.querySelector("details.lz-panel").addEventListener("toggle", function (ev) {
+    if (ev.target.open && liveFeed) { liveFeed.scrollToEnd(); }
+  });
   document.getElementById("lz-load").addEventListener("click", load);
   document.getElementById("lz-send").addEventListener("click", send);
   document.getElementById("lz-add-goal").addEventListener("click", addGoal);

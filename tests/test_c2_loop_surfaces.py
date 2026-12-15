@@ -28,3 +28,54 @@ def test_unknown_control_action_is_rejected():
     result = control_task("t0001", "explode")
     assert result["ok"] is False
     assert result["error"] == "unknown action"
+
+
+def test_loops_start_forwards_auto_loop_options(monkeypatch):
+    """Advanced flags reach the LoopSpec and bad options answer 400."""
+    import types
+
+    import flask_login
+
+    import lazyc2.blueprints.loops as loops
+    from modules.loop_manager import LoopValidationError
+
+    captured = {}
+
+    class _Manager:
+        def start(self, spec, operator=""):
+            if spec.options.get("mode") == "boom":
+                raise LoopValidationError("mode", "mode must be one of pentest, redteam, ctf")
+            captured["spec"] = spec
+            captured["operator"] = operator
+            return {"id": "a" * 32}
+
+    monkeypatch.setattr(loops, "_loop_manager", _Manager())
+    monkeypatch.setattr(flask_login, "current_user", types.SimpleNamespace(username="tester"))
+    loops.init_loops_bp(guard=lambda view, needs_csrf: view)
+    app = Flask(__name__)
+    app.register_blueprint(loops.loops_bp)
+    client = app.test_client()
+    response = client.post(
+        "/api/loops",
+        json={
+            "kind": "auto_loop",
+            "target": "10.0.0.5",
+            "goal": "prove it; 'quoted'",
+            "rounds": 4,
+            "workers": 2,
+            "options": {"mode": "ctf", "no_preflight": True, "budget": "rounds=2,toolcalls=5"},
+        },
+    )
+    assert response.status_code == 201
+    spec = captured["spec"]
+    assert spec.target == "10.0.0.5"
+    assert spec.goal == "prove it; 'quoted'"
+    assert spec.rounds == 4
+    assert spec.options["mode"] == "ctf"
+    assert spec.options["no_preflight"] is True
+    assert spec.options["budget"] == "rounds=2,toolcalls=5"
+    rejected = client.post(
+        "/api/loops", json={"kind": "auto_loop", "target": "10.0.0.5", "options": {"mode": "boom"}}
+    )
+    assert rejected.status_code == 400
+    assert rejected.get_json()["field"] == "mode"

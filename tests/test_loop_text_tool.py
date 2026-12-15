@@ -108,6 +108,81 @@ def test_parse_text_tool_run_and_finish():
     assert wa._parse_text_tool('"reason": "') is None
 
 
+def test_parse_text_tool_accepts_whole_json_command_object():
+    run = wa._parse_text_tool('{"command": "nmap -p 445 10.0.0.5", "reason": "recon"}')
+    assert run == {"tool": "run_command", "command": "nmap -p 445 10.0.0.5", "why": "recon"}
+
+
+def test_parse_text_tool_rejects_command_json_inside_prose():
+    assert wa._parse_text_tool('scan output: {"command": "id"}') is None
+
+
+def test_parse_text_tool_accepts_first_fenced_json_block():
+    reply = 'Sure, next step:\n```json\n{"tool": "run_command", "command": "id"}\n```\nDone.'
+    assert wa._parse_text_tool(reply) == {"tool": "run_command", "command": "id", "why": ""}
+
+
+def test_parse_text_tool_accepts_bare_command_inside_fence():
+    assert wa._parse_text_tool('```json\n{"command": "id"}\n```') == {
+        "tool": "run_command",
+        "command": "id",
+        "why": "",
+    }
+
+
+def test_parse_text_tool_recovers_truncated_fenced_command():
+    reply = '```json\n{"tool": "run_command", "command": "nmap -sT 10.0.0.5", "reason": "'
+    assert wa._parse_text_tool(reply) == {"tool": "run_command", "command": "nmap -sT 10.0.0.5", "why": ""}
+
+
+def test_text_tool_loop_repairs_one_unparseable_reply(monkeypatch):
+    worker = _Worker(
+        [
+            "I will now run a scan",
+            json.dumps({"tool": "run_command", "command": "nmap -p 445 10.0.0.5", "why": "recon"}),
+            json.dumps({"tool": "finish", "summary": "done"}),
+        ]
+    )
+    monkeypatch.setattr("modules.lazy_loop.LlmPool", lambda *a, **k: worker._pool)
+    outcome = {"facts": 0, "state": "done"}
+    claimed = worker._text_tool_try(
+        _Intent(),
+        outcome,
+        [],
+        executor=None,
+        budget=_Budget(),
+        intercept=None,
+        retry_state={"model_errors": 0},
+    )
+    assert claimed is True
+    assert worker.executed == ["nmap -p 445 10.0.0.5"]
+    assert any("FORMAT ERROR" in prompt for prompt in worker._pool.prompts)
+
+
+def test_text_tool_loop_repairs_twice(monkeypatch):
+    worker = _Worker(
+        [
+            "garbage one",
+            "garbage two",
+            json.dumps({"tool": "run_command", "command": "nmap -p 445 10.0.0.5", "why": "recon"}),
+            json.dumps({"tool": "finish", "summary": "done"}),
+        ]
+    )
+    monkeypatch.setattr("modules.lazy_loop.LlmPool", lambda *a, **k: worker._pool)
+    outcome = {"facts": 0, "state": "done"}
+    claimed = worker._text_tool_try(
+        _Intent(),
+        outcome,
+        [],
+        executor=None,
+        budget=_Budget(),
+        intercept=None,
+        retry_state={"model_errors": 0},
+    )
+    assert claimed is True
+    assert worker.executed == ["nmap -p 445 10.0.0.5"]
+
+
 def test_text_tool_loop_executes_commands_and_finishes(monkeypatch):
     worker = _Worker(
         [
@@ -297,3 +372,22 @@ def test_payload_int_knobs_are_bounded(monkeypatch):
     assert worker._payload_int("loop_text_tool_tokens", 1200, 256, 4096) == 256
     monkeypatch.setattr("core.config.load_payload", lambda: {})
     assert worker._payload_int("loop_text_tool_tokens", 1200, 256, 4096) == 1200
+
+
+def test_command_catalog_ranks_credential_dump_verbs():
+    catalog = wa.WorkerAgenticMixin._command_catalog_for_prompt(object(), "dump credentials from the target")
+    names = [line[2:].split(":", 1)[0] for line in catalog.splitlines() if line.startswith("- ")]
+    assert "secretsdump" in names
+    if "rpcdump" in names:
+        assert names.index("secretsdump") < names.index("rpcdump")
+
+
+def test_extract_llm_commands_reads_fenced_array_inside_prose():
+    reply = 'Next probes:\n```json\n[{"command": "nmap -sT 10.0.0.5", "reason": "recon"}]\n```'
+    assert wa._extract_llm_commands(reply) == ["nmap -sT 10.0.0.5"]
+
+
+def test_parse_text_tool_accepts_fenced_array_in_prose():
+    reply = 'Next step:\n```json\n[{"command": "nmap -sT 10.0.0.5", "reason": "recon"}]\n```'
+    parsed = wa._parse_text_tool(reply)
+    assert parsed == {"tool": "run_command", "command": "nmap -sT 10.0.0.5", "why": ""}

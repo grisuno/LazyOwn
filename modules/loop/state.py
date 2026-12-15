@@ -13,6 +13,7 @@ working unchanged.
 
 from __future__ import annotations
 
+import os
 import re
 import threading
 from dataclasses import asdict, dataclass, field
@@ -167,6 +168,10 @@ WAKE_SUPPRESSED_KINDS = frozenset(
         "tool",
         "result",
         "llm",
+        "stream",
+        "think",
+        "model",
+        "reply",
         "agent-turn",
         "agent-tool",
         "round",
@@ -767,6 +772,7 @@ class RuntimeTracker:
             runtime["started"] = _now()
         runtime["last_beat"] = _now()
         runtime["workers"] = int(workers)
+        runtime["pid"] = os.getpid()
         record["updated"] = _now()
         self._store._persist()
 

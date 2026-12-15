@@ -125,12 +125,22 @@ class TestSnapshot:
         assert snapshot.names() == ("echo",)
         assert registry.snapshot().names() == ("add", "echo")
 
-    def test_hidden_tool_not_advertised_but_still_executable(self) -> None:
+    def test_disabled_tool_not_advertised_and_not_executable(self) -> None:
         registry = ToolRegistry([_ECHO, _ADD])
         policy = model_tools(ModelCapabilities(disabled=frozenset({"echo"})), available=registry.names())
         snapshot = registry.snapshot(policy=policy)
         assert snapshot.names() == ("add",)
-        assert snapshot.execute(ToolCall(name="echo", arguments={"text": "x"})).ok is True
+        outcome = snapshot.execute(ToolCall(name="echo", arguments={"text": "x"}))
+        assert outcome.ok is False
+        assert "disabled for this request" in outcome.content
+
+    def test_code_mode_hidden_tool_stays_executable(self) -> None:
+        command = ToolSpec(name="run_command", description="Shell.", executor=_echo)
+        registry = ToolRegistry([command])
+        policy = model_tools(ModelCapabilities(code_mode=True), available=registry.names())
+        snapshot = registry.snapshot(policy=policy)
+        assert snapshot.names() == ()
+        assert snapshot.execute(ToolCall(name="run_command", arguments={"text": "x"})).ok is True
 
     def test_direct_tool_survives_code_mode_hiding(self) -> None:
         direct = ToolSpec(name="run_command", description="Direct.", executor=_echo, direct=True)
@@ -197,6 +207,64 @@ class TestExecutionBoundary:
         outcome = ToolRegistry([_ADD]).snapshot().execute(ToolCall(name="add", arguments={"limit": "many"}))
         assert outcome.ok is False
         assert "expected integer" in outcome.content
+
+    def test_sequence_is_not_stringified_for_string_parameter(self) -> None:
+        outcome = ToolRegistry([_ECHO]).snapshot().execute(
+            ToolCall(name="echo", arguments={"text": ["nmap", "-sV", "10.0.0.5"]})
+        )
+        assert outcome.ok is False
+        assert "expected string, got list" in outcome.content
+
+    def test_mapping_is_not_stringified_for_string_parameter(self) -> None:
+        outcome = ToolRegistry([_ECHO]).snapshot().execute(
+            ToolCall(name="echo", arguments={"text": {"cmd": "id"}})
+        )
+        assert outcome.ok is False
+        assert "expected string, got dict" in outcome.content
+
+    def test_required_null_is_rejected(self) -> None:
+        spec = ToolSpec(
+            name="need",
+            parameters={"value": {"type": "string"}},
+            required=("value",),
+            executor=lambda value: value,
+        )
+        outcome = ToolRegistry([spec]).snapshot().execute(ToolCall(name="need", arguments={"value": None}))
+        assert outcome.ok is False
+        assert "value: required argument is null" in outcome.content
+
+    def test_required_empty_string_is_rejected(self) -> None:
+        spec = ToolSpec(
+            name="need",
+            parameters={"value": {"type": "string"}},
+            required=("value",),
+            executor=lambda value: value,
+        )
+        outcome = ToolRegistry([spec]).snapshot().execute(ToolCall(name="need", arguments={"value": "  "}))
+        assert outcome.ok is False
+        assert "value: required argument is empty" in outcome.content
+
+    def test_unknown_argument_is_model_facing(self) -> None:
+        outcome = ToolRegistry([_ECHO]).snapshot().execute(
+            ToolCall(name="echo", arguments={"evil": "x"})
+        )
+        assert outcome.ok is False
+        assert "evil: unknown argument" in outcome.content
+
+    def test_kwargs_executor_accepts_extra_arguments(self) -> None:
+        spec = ToolSpec(name="loose", executor=lambda **kwargs: json.dumps(kwargs))
+        outcome = ToolRegistry([spec]).snapshot().execute(
+            ToolCall(name="loose", arguments={"evil": "x"})
+        )
+        assert outcome.ok is True
+        assert "evil" in outcome.content
+
+    def test_strict_schema_closes_additional_properties(self) -> None:
+        assert _ECHO.input_schema()["additionalProperties"] is False
+
+    def test_kwargs_schema_leaves_additional_properties_open(self) -> None:
+        spec = ToolSpec(name="loose", executor=lambda **kwargs: json.dumps(kwargs))
+        assert "additionalProperties" not in spec.input_schema()
 
     def test_defaults_are_injected(self) -> None:
         outcome = ToolRegistry([_ADD]).snapshot().execute(ToolCall(name="add"))

@@ -12,6 +12,7 @@ Covers:
 from __future__ import annotations
 
 import json
+import shlex
 import tempfile
 import time
 from pathlib import Path
@@ -28,7 +29,9 @@ from modules.loop_manager import (
     LoopValidationError,
     clamp_int,
     sanitize_goal,
+    sanitize_prompt,
     validate_loop_id,
+    validate_loop_options,
     validate_target,
 )
 
@@ -317,3 +320,153 @@ class TestLifecycle:
         assert "by_status" in summary
         assert "127.0.0.1" in summary["by_target"]
         manager.stop(record["id"])
+
+
+class TestSanitizePrompt:
+    def test_keeps_operator_punctuation(self):
+        prompt = "exploit http://10.0.0.5:8080/x?id=1; then read /etc/passwd 'quoted'"
+        assert sanitize_prompt(prompt) == prompt
+
+    def test_collapses_whitespace(self):
+        assert sanitize_prompt("  line one\n\nline   two  ") == "line one line two"
+
+    def test_defaults_on_empty(self):
+        assert sanitize_prompt(None) == DEFAULT_GOAL
+        assert sanitize_prompt("   ") == DEFAULT_GOAL
+
+    def test_rejects_control_characters(self):
+        with pytest.raises(LoopValidationError):
+            sanitize_prompt("goal\x07with bell")
+
+    def test_rejects_too_long(self):
+        with pytest.raises(LoopValidationError):
+            sanitize_prompt("a" * 5000)
+
+    def test_rejects_leading_dash(self):
+        with pytest.raises(LoopValidationError):
+            sanitize_prompt("--task t0001 hijack")
+
+
+class TestLoopOptions:
+    def test_command_carries_every_flag(self, manager):
+        goal = "prove it; 'quoted' and keep going"
+        record = manager.start(
+            LoopSpec(
+                kind=KIND_AUTO_LOOP,
+                target="127.0.0.1",
+                goal=goal,
+                rounds=3,
+                workers=1,
+                timeout=60,
+                options={
+                    "mode": "ctf",
+                    "budget": "rounds=2,toolcalls=5",
+                    "no_preflight": True,
+                    "no_bootstrap": True,
+                    "fallback_phish": True,
+                    "budget_confirm": True,
+                    "profile": "default",
+                    "task_id": "t0001",
+                    "step_delay": 1.5,
+                    "max_concurrent": 2,
+                    "sandbox": "default",
+                    "progress": True,
+                },
+            ),
+            operator="tester",
+        )
+        command = record["command"]
+        assert not command.startswith("auto_loop --no-progress")
+        for fragment in (
+            "--target 127.0.0.1",
+            "--rounds 3",
+            "--workers 1",
+            "--timeout 60",
+            "--mode ctf",
+            "--budget rounds=2,toolcalls=5",
+            "--no-preflight",
+            "--no-bootstrap",
+            "--fallback-phish",
+            "--budget-confirm",
+            "--profile default",
+            "--task t0001",
+            "--step-delay 1.5",
+            "--max-concurrent 2",
+            "--sandbox",
+        ):
+            assert fragment in command
+        assert command.endswith(shlex.quote(goal))
+        assert record["options"]["mode"] == "ctf"
+        manager.stop(record["id"])
+
+    def test_sandbox_default_does_not_swallow_goal(self, manager):
+        from modules.lazy_runner import parse_loop_line
+
+        goal = "get root"
+        record = manager.start(
+            LoopSpec(
+                kind=KIND_AUTO_LOOP,
+                target="127.0.0.1",
+                goal=goal,
+                options={"sandbox": "default"},
+            ),
+            operator="tester",
+        )
+        config = parse_loop_line(record["command"][len("auto_loop") :])
+        assert config.sandbox == "default"
+        assert config.goal == goal
+        manager.stop(record["id"])
+
+    def test_goal_round_trips_through_the_loop_parser(self, manager):
+        from modules.lazy_runner import parse_loop_line
+
+        goal = "gain root; exfil /etc/shadow & keep 'this' intact"
+        record = manager.start(
+            LoopSpec(kind=KIND_AUTO_LOOP, target="127.0.0.1", goal=goal),
+            operator="tester",
+        )
+        command = record["command"]
+        config = parse_loop_line(command[len("auto_loop") :])
+        assert config.goal == goal
+        manager.stop(record["id"])
+
+    def test_rejects_unknown_mode(self, manager):
+        with pytest.raises(LoopValidationError):
+            manager.start(
+                LoopSpec(kind=KIND_AUTO_LOOP, target="127.0.0.1", options={"mode": "boom"}),
+            )
+
+    def test_rejects_targets_file_outside_repo(self, manager, tmp_path):
+        outside = tmp_path / "targets.txt"
+        outside.write_text("127.0.0.1\n")
+        with pytest.raises(LoopValidationError):
+            manager.start(
+                LoopSpec(kind=KIND_AUTO_LOOP, target="127.0.0.1", options={"targets_file": str(outside)}),
+            )
+
+    def test_accepts_targets_file_inside_repo(self, loops_dir, tmp_path):
+        script = tmp_path / "stub.py"
+        script.write_text("import time\ntime.sleep(600)\n")
+        targets = tmp_path / "targets.txt"
+        targets.write_text("127.0.0.1\n")
+        manager = LoopManager(loops_dir=loops_dir, lazyown_script=script, repo_root=tmp_path)
+        record = manager.start(
+            LoopSpec(kind=KIND_AUTO_LOOP, target="127.0.0.1", options={"targets_file": str(targets)}),
+        )
+        assert str(targets) in record["command"]
+        manager.stop(record["id"])
+
+
+class TestLoopOptionsValidation:
+    def test_budget_mapping_and_string_agree(self, tmp_path):
+        from_mapping = validate_loop_options({"budget": {"rounds": 2, "toolcalls": 5}}, tmp_path)
+        from_string = validate_loop_options({"budget": "rounds=2,toolcalls=5"}, tmp_path)
+        assert from_mapping["budget"] == from_string["budget"] == "rounds=2,toolcalls=5"
+
+    def test_unknown_budget_key_rejected(self, tmp_path):
+        with pytest.raises(LoopValidationError):
+            validate_loop_options({"budget": "nope=1"}, tmp_path)
+
+    def test_non_numeric_budget_rejected(self, tmp_path):
+        with pytest.raises(LoopValidationError):
+            validate_loop_options({"budget": {"rounds": "many"}}, tmp_path)

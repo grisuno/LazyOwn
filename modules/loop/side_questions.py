@@ -90,7 +90,14 @@ class SideQuestions:
         budget = f"{context}\n{trace}"[: self.BUDGET_CHARS]
         answer = ""
         if pool is not None:
-            answer = pool.complete(f"Context:\n{budget}\n\nQuestion: {question[:500]}")
+            from modules.loop.model_stream import ModelDeltaSink
+
+            sink = ModelDeltaSink(lambda chunk: activity.emit("sidequestion", "stream", chunk))
+            answer = pool.complete(
+                f"Context:\n{budget}\n\nQuestion: {question[:500]}",
+                task_id=task_id,
+                on_delta=sink,
+            )
         if not answer:
             needle = (question or "").lower()
             hits = activity.search(question)[:3] if needle else []

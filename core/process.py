@@ -160,7 +160,8 @@ def run_command(command: str, timeout: float | None = None) -> str:
             process is killed and the partial output is returned.
 
     Returns:
-        Combined stdout + stderr output.
+        Combined stdout + stderr output, in arrival order as the two
+        streams were read.
 
     Deprecated:
         Prefer :class:`modules.command_executor.CommandExecutor` (the
@@ -188,14 +189,19 @@ def run_command(command: str, timeout: float | None = None) -> str:
         _print_run_command_status(command, time.monotonic() - start_time, 127)
         return output
 
-    stderr_chunks: list[str] = []
+    combined: list[str] = []
+    combined_lock = threading.Lock()
+
+    def _record(line: str) -> None:
+        with combined_lock:
+            combined.append(line)
+        sys.stdout.write(line)
 
     def _drain_stderr() -> None:
         if process is None or process.stderr is None:
             return
         for line in iter(process.stderr.readline, ""):
-            stderr_chunks.append(line)
-            sys.stdout.write(line)
+            _record(line)
         sys.stdout.flush()
 
     stderr_thread = threading.Thread(target=_drain_stderr, daemon=True)
@@ -203,8 +209,7 @@ def run_command(command: str, timeout: float | None = None) -> str:
     try:
         if process.stdout is not None:
             for line in iter(process.stdout.readline, ""):
-                sys.stdout.write(line)
-                output += line
+                _record(line)
         stderr_thread.join()
         try:
             process.wait(timeout=timeout)
@@ -218,7 +223,7 @@ def run_command(command: str, timeout: float | None = None) -> str:
         process.wait()
     finally:
         exit_code = process.returncode
-        output += "".join(stderr_chunks)
+        output = "".join(combined)
         _print_run_command_status(command, time.monotonic() - start_time, exit_code)
         _notify_command_observers(command, exit_code)
     return output

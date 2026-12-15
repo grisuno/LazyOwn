@@ -1453,6 +1453,35 @@ def test_shutdown_loop_runtime_cleans_everything(store, monkeypatch):
     loop._LOOP_EXIT.clear()
 
 
+def test_shutdown_only_pauses_tasks_owned_by_this_process(store, monkeypatch):
+    """Closing one shell must never pause a loop running in another process."""
+    import modules.lazy_loop as loop
+    import modules.lazy_proxy as proxy_module
+
+    class _Proxy:
+        def stop(self) -> None:
+            return None
+
+    monkeypatch.setattr(proxy_module, "get_proxy", lambda: _Proxy())
+    tasks = loop.TaskStore()
+    own = tasks.create("own loop")
+    foreign = tasks.create("foreign loop")
+
+    def _stamp_foreign(payload: dict) -> None:
+        record = payload["tasks"][foreign.task_id]
+        record["owner_pid"] = 999_999
+        record["runtime"] = {"pid": 999_999}
+
+    tasks._mutate(_stamp_foreign)
+    summary = loop.shutdown_loop_runtime("test")
+    assert own.task_id in summary["paused_tasks"]
+    assert foreign.task_id not in summary["paused_tasks"]
+    fresh = loop.TaskStore()
+    assert fresh.get(own.task_id)["status"] == "paused"
+    assert fresh.get(foreign.task_id)["status"] == "running"
+    loop._LOOP_EXIT.clear()
+
+
 def test_do_qa_runs_shutdown_and_dedupes_killall(monkeypatch):
     import pytest as _pytest
 

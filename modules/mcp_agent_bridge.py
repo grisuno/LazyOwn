@@ -233,6 +233,25 @@ Rules:
 """
 
 
+def _parse_arguments(raw: str) -> dict:
+    """Decode a native tool call's argument string without raising.
+
+    Args:
+        raw: Raw JSON argument string from the provider.
+
+    Returns:
+        The decoded mapping, or an empty mapping when the payload is not
+        a valid JSON object.
+    """
+    if not raw:
+        return {}
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
 def _command_registry(run_cmd) -> ToolRegistry:
     """Return the one-tool registry shared by every bridge transport.
 
@@ -331,12 +350,13 @@ class GroqAgentWorker:
             )
 
             for tc in tool_calls:
-                args = json.loads(tc.function.arguments) if tc.function.arguments else {}
-                cmd = args.get("command", "")
+                call = ToolCall.from_openai(tc)
+                args = _parse_arguments(call.raw_arguments)
+                cmd = str(args.get("command") or "")
                 out = (
                     "⚠️ Duplicate."
-                    if cmd in self.executed
-                    else snapshot.execute(ToolCall.from_openai(tc)).content
+                    if cmd and cmd in self.executed
+                    else snapshot.execute(call).content
                 )
                 if cmd:
                     self.executed.add(cmd)

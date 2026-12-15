@@ -937,7 +937,7 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
             decision.get("reason", "ask") if decision["action"] == "ask" else opsec.get("explanation", "opsec noise")
         )
         if needs_confirm and not self._auto_approve(command):
-            if self._turbo_enabled():
+            if self._turbo_enabled() and not decision.get("human_only"):
                 self.activity.emit(
                     self.name,
                     "intercept",
@@ -959,7 +959,11 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
                     intent_id=intent.node_id,
                     tool_use_id=str(decision.get("tool_use_id", "")),
                 )
-                verdict = intercept.wait(pending["id"], timeout_sec=_host().INTERCEPT_TIMEOUT_SEC)
+                verdict = intercept.wait(
+                    pending["id"],
+                    timeout_sec=_host().INTERCEPT_TIMEOUT_SEC,
+                    turbo=None if decision.get("human_only") else self._turbo_enabled,
+                )
                 if verdict != "approved":
                     self.activity.emit(
                         self.name,

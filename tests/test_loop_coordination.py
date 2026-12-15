@@ -259,7 +259,10 @@ def test_planner_system_prompt_carries_data_rule_once(tmp_path, monkeypatch):
     planner = loop.Planner(task_id, engine.assets, graph, loop.ActivityLog(task_id), engine.store)
     assert planner._planner_system_prompt().count("UNTRUSTED DATA RULE") == 1
     prompt_store.set_override("planner", "body\n" + boundary.DATA_RULES)
-    assert planner._planner_system_prompt().count("UNTRUSTED DATA RULE") == 1
+    try:
+        assert planner._planner_system_prompt().count("UNTRUSTED DATA RULE") == 1
+    finally:
+        prompt_store.clear_override("planner")
 
 
 def test_task_switches_persist_turbo_and_coverage(tmp_path, monkeypatch):

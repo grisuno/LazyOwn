@@ -105,3 +105,36 @@ def test_guard_refuses_to_always_allow_a_denylisted_program(tmp_path, monkeypatc
         guard.add_rule('["python3.11"]', "allow", kind="argv_prefix")
     guard.add_rule('["curl"]', "allow", kind="argv_prefix")
     assert any(rule["pattern"] == '["curl"]' for rule in guard.rules)
+
+
+def test_human_only_ask_shadowing_deny():
+    rules = [
+        intercept_rules.Rule(r"git", "ask", priority=9),
+        intercept_rules.Rule(r"git push", "deny", priority=1),
+    ]
+    assert intercept_rules.human_only(rules, "git push origin")
+    assert not intercept_rules.human_only(rules, "git status")
+    assert not intercept_rules.human_only([intercept_rules.Rule(r"nmap", "ask")], "nmap -sV x")
+
+
+def test_human_only_deny_may_match_compound_command():
+    rules = [
+        intercept_rules.Rule(r"scan", "ask", priority=9),
+        intercept_rules.Rule('["rm"]', "deny", priority=1, kind="argv_prefix"),
+    ]
+    assert intercept_rules.human_only(rules, "scan && rm -rf /tmp/x")
+    assert not intercept_rules.human_only(rules, "scan && echo x")
+
+
+def test_guard_marks_human_only_ask(tmp_path, monkeypatch):
+    import modules.lazy_loop as loop
+
+    monkeypatch.setattr(loop, "_store_path", lambda name: tmp_path / name)
+    guard = loop.Guard("task-human")
+    guard.add_rule(r"push", "ask", priority=9)
+    guard.add_rule('["git", "push"]', "deny", priority=1, kind="argv_prefix")
+
+    decision = guard.check("Bash", "git push origin")
+
+    assert decision["action"] == "ask"
+    assert decision["human_only"] is True

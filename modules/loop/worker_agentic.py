@@ -795,7 +795,11 @@ class WorkerAgenticMixin:
         )
         if decision["action"] == "deny":
             return f"[SYSTEM] blocked by guard: {decision.get('reason', 'denied')}."
-        if decision["action"] == "ask" and not self._auto_approve(command) and not self._turbo_enabled():
+        if (
+            decision["action"] == "ask"
+            and not self._auto_approve(command)
+            and not (self._turbo_enabled() and not decision.get("human_only"))
+        ):
             return "[SYSTEM] held for approval; run it as a foreground command instead so the operator can decide."
         return ""
 

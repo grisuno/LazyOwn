@@ -50,9 +50,44 @@ MUTATIONS = {
         "new": "        if False:",
         "expected": "test_guard_refuses_to_always_allow_a_denylisted_program must fail",
     },
+    "human_only_off": {
+        "file": "modules/loop/intercept_rules.py",
+        "description": "Never mark an ask shadowing a deny as human-only",
+        "old": "        if rule.matches(command):\n            return True",
+        "new": "        if False:\n            return True",
+        "expected": "test_human_only_ask_shadowing_deny must fail",
+    },
+    "may_match_off": {
+        "file": "modules/loop/intercept_rules.py",
+        "description": "Ignore a deny that may match a compound command",
+        "old": '        if rule.kind == "argv_prefix" and argv_prefix_may_match(command, rule.pattern):',
+        "new": "        if False:",
+        "expected": "test_human_only_deny_may_match_compound_command must fail",
+    },
+    "guard_flag_dropped": {
+        "file": "modules/loop/guard.py",
+        "description": "Do not expose human_only on the guard decision",
+        "old": '                decision["human_only"] = human_only(rules, command or "")',
+        "new": "                pass",
+        "expected": "test_guard_marks_human_only_ask must fail",
+    },
+    "actor_dropped": {
+        "file": "modules/loop/stores.py",
+        "description": "Do not record who decided a pending row",
+        "old": '                    item["decided_by"] = str(decided_by or "operator")',
+        "new": "                    pass",
+        "expected": "test_turbo_approves_pending_live must fail",
+    },
+    "turbo_poll_off": {
+        "file": "modules/loop/stores.py",
+        "description": "Never accept a pending row while turbo is switched on",
+        "old": "            if turbo is not None and turbo():",
+        "new": "            if False:",
+        "expected": "test_turbo_approves_pending_live must fail",
+    },
 }
 
-TEST_TARGETS = ["tests/test_loop_intercept_rules.py"]
+TEST_TARGETS = ["tests/test_loop_intercept_rules.py", "tests/test_loop_hardening_quickwins.py"]
 
 
 def main() -> int:

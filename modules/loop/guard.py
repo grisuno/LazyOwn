@@ -173,6 +173,7 @@ class Guard:
                 "tool_use_id": tool_use_id[:32],
                 "source": "guard_error",
                 "intent_id": int(intent_id or 0),
+                "human_only": True,
             }
             matched = True
         if winner is not None and winner.verdict in _host().GUARD_ACTIONS:
@@ -185,6 +186,10 @@ class Guard:
                 "source": (source or "")[:40],
                 "intent_id": int(intent_id or 0),
             }
+            if winner.verdict == "ask":
+                from modules.loop.intercept_rules import human_only
+
+                decision["human_only"] = human_only(rules, command or "")
             matched = True
         if not matched and self.judge.get("enabled"):
             audit_rows: list[dict] = []

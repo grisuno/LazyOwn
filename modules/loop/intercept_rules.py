@@ -212,6 +212,72 @@ def argv_prefix_matches(command: str, pattern: str) -> bool:
     return argv[: len(expected)] == expected
 
 
+_SEGMENT_SPLIT = re.compile(r"[;&|\n]+")
+
+
+def argv_prefix_may_match(command: str, pattern: str) -> bool:
+    """Return whether a compound command may run the argv prefix.
+
+    Every shell segment is parsed on its own, so ``echo x | git push``
+    may run ``["git", "push"]`` even though the whole line is compound.
+
+    Args:
+        command: Shell command line.
+        pattern: JSON argv array.
+
+    Returns:
+        True when any segment carries the prefix as a token run.
+    """
+    expected = argv_prefix(pattern)
+    if not expected:
+        return False
+    if argv_prefix_matches(command, pattern):
+        return True
+    for segment in _SEGMENT_SPLIT.split(str(command or "")):
+        text = segment.strip()
+        if not text:
+            continue
+        try:
+            argv = shlex.split(text)
+        except ValueError:
+            continue
+        for start in range(len(argv)):
+            if argv[start : start + len(expected)] == expected:
+                return True
+    return False
+
+
+def human_only(rules: list[Rule], command: str) -> bool:
+    """Return whether a winning ask must stay with an operator.
+
+    An ask that outranks a deny rule which matches, or may match, the
+    command is never answered by turbo: the deny stays a human call.
+
+    Args:
+        rules: Candidate rules.
+        command: Command line.
+
+    Returns:
+        True only when the winning rule is an ask shadowing a deny.
+    """
+    ordered = sorted(enumerate(rules or []), key=lambda pair: (-int(pair[1].priority), pair[0]))
+    winner_at = None
+    for position, (_index, rule) in enumerate(ordered):
+        if rule.matches(command):
+            winner_at = position
+            break
+    if winner_at is None or ordered[winner_at][1].verdict != "ask":
+        return False
+    for _index, rule in ordered[winner_at + 1 :]:
+        if rule.verdict != "deny":
+            continue
+        if rule.matches(command):
+            return True
+        if rule.kind == "argv_prefix" and argv_prefix_may_match(command, rule.pattern):
+            return True
+    return False
+
+
 def first_match(rules: list[Rule], command: str) -> Rule | None:
     """Return the highest-priority matching rule.
 

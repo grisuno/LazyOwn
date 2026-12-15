@@ -45,6 +45,35 @@ def intent_signature(text: str, asset_ids: Iterable[int] = (), parent_ids: Itera
     )
 
 
+TODO_MARKS = {"pending": "☐", "in_progress": "▶", "done": "✔"}
+TODO_PROMPT_LIMIT = 12
+TODO_ADVANCE_GUIDANCE = (
+    "Advance accordingly: dispatch intents only for next steps whose prerequisite steps are "
+    "completed or whose depended-on facts exist; update the list with todo_write (mark steps "
+    "already satisfied by facts as completed). Do not re-dispatch steps already pending or "
+    "in_progress on the list."
+)
+
+
+def render_todos(items: list, limit: int = TODO_PROMPT_LIMIT) -> str:
+    """Render persisted planning todos for the wake prompt.
+
+    Args:
+        items: Todo mappings with ``text`` and ``state``.
+        limit: Maximum rows rendered.
+
+    Returns:
+        Marked rows plus the advance guidance, or ``(empty)``.
+    """
+    lines = [
+        f"  {TODO_MARKS.get(str(item.get('state', 'pending')), '☐')} {str(item.get('text', ''))[:140]}"
+        for item in (items or [])[:limit]
+    ]
+    if not lines:
+        return "(empty)"
+    return "\n".join(lines) + "\n" + TODO_ADVANCE_GUIDANCE
+
+
 def is_duplicate(existing: Iterable[object], text: str, asset_ids=(), parent_ids=()) -> bool:
     """Return whether an intent with the same summary, assets and lineage exists.
 
@@ -873,13 +902,7 @@ def agentic_plan(planner, goals, existing: set[str], triggers) -> list:
         )
     except Exception:
         coverage_block = ""
-    todo_block = (
-        "\n".join(
-            f"{item.get('id')}. [{item.get('state', 'pending')}] {item.get('text', '')[:140]}"
-            for item in planner.todos.as_list()[:12]
-        )
-        or "(empty)"
-    )
+    todo_block = render_todos(planner.todos.as_list())
     finished = [
         n for n in planner.graph.list("intent") if n.state in ("done", "blocked", "exhausted", "timeout", "failed")
     ][-5:]

@@ -157,6 +157,24 @@ def test_todo_store_replace_is_persistent(tmp_path, monkeypatch):
     assert items[1]["state"] == "done"
 
 
+def test_planner_todo_block_uses_status_marks_and_guidance():
+    from modules.loop.planner_agent import render_todos
+
+    block = render_todos(
+        [
+            {"id": 1, "text": "enumerate", "state": "done"},
+            {"id": 2, "text": "exploit", "state": "in_progress"},
+            {"id": 3, "text": "verify", "state": "pending"},
+        ]
+    )
+    assert "✔ enumerate" in block
+    assert "▶ exploit" in block
+    assert "☐ verify" in block
+    assert "Do not re-dispatch" in block
+    assert render_todos([]) == "(empty)"
+    assert "exploit" not in render_todos([{"text": "enumerate"}, {"text": "exploit"}], limit=1)
+
+
 def test_lazyown_planner_exposes_worker_control_and_trace_tools(tmp_path, monkeypatch):
     _payload(monkeypatch)
     loop, engine = _engine(tmp_path, monkeypatch)

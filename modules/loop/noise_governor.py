@@ -261,19 +261,35 @@ def render_profile(rps: float = DEFAULT_RPS, max_in_flight: int = DEFAULT_MAX_IN
     rate = float(rps or 0.0)
     if rate <= 0:
         return ""
-    in_flight = max(1, int(max_in_flight or 1))
-    if rate <= 1:
-        timing, threads, delay = "-T2", 1, "1000ms"
-    elif rate <= 3:
-        timing, threads, delay = "-T2", 2, "500ms"
-    else:
-        timing, threads, delay = "-T3", 4, "250ms"
-    return (
-        f"[Noise profile: {rate:g} req/s, {in_flight} in flight. Operator setting, not a target fact.]\n"
-        f"- Keep at most {in_flight} request(s) in flight per host.\n"
-        f"- nmap: {timing} --max-retries 2\n"
-        f"- gobuster/ffuf/feroxbuster/dirb: threads {threads}, delay {delay}\n"
-        "- Back off on 429/503 and reuse short GET results instead of re-requesting."
+    rps_int = max(int(rate + 0.5), 1)
+    concurrency = max(1, int(max_in_flight or 1))
+    delay_ms = int(1000 / rps_int)
+    delay_sec = f"{1 / rps_int:g}"
+    in_flight = "1 request" if concurrency == 1 else f"{concurrency} requests"
+    timing = "-T2" if rps_int <= 2 else "-T3" if rps_int <= 5 else "-T4"
+    retries = "1" if rps_int > 5 else "2"
+    return "\n".join(
+        [
+            f"[Noise profile: {rps_int} req/s, {in_flight}. Operator setting, not a target fact.]",
+            "Scan at a reduced rate. When you run one of these scanners, use the flags exactly:",
+            f"- nmap: {timing} --max-rate {rps_int} --max-retries {retries}",
+            f"- nuclei: -rate-limit {rps_int} -c {concurrency}",
+            f"- httpx: -rl {rps_int} -t {concurrency}",
+            f"- katana: -rl {rps_int} -c {concurrency}",
+            f"- ffuf: -rate {rps_int} -t {concurrency}",
+            f"- dalfox scan: --rate-limit {rps_int} --workers {concurrency}",
+            f"- sqlmap: --delay={delay_sec} --threads=1",
+            f"For any other tool, stay at or below {rps_int} requests per second per host, "
+            f"at most {in_flight} in flight, and at least {delay_ms} ms between requests, "
+            "using the tool's own rate or delay flag. Keep bbot within the same limits with "
+            "its own rate settings, and do not enable active modules the program policy does not allow.",
+            "Prefer passive and read-only checks; test one host at a time; do not run two scanners "
+            "against the same host in parallel; on 429 or 503 stop and back off; never raise the "
+            "rate to meet a deadline.",
+            "LazyOwn paces proxied traffic with this profile through the recorder proxy. Raw "
+            "scanners such as nmap and commands that bypass the proxy are not paced. These flags "
+            "remain the brake: do not rely on the proxy.",
+        ]
     )
 
 

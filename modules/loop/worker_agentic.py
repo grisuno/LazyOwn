@@ -913,36 +913,30 @@ class WorkerAgenticMixin:
             self.activity.emit(self.name, "asset", f"{kind}:{value} (#{asset.asset_id})", intent_id=intent.node_id)
             return f"asset #{asset.asset_id} recorded"
 
-        def search_all_worker_traces(query: str = "", limit: int = 10) -> str:
-            """Search every worker trace in this task for a keyword."""
-            hits = self.activity.search_all(str(query or ""), limit=max(1, min(50, int(limit or 10))))
-            compact = [
-                {
-                    "intent_id": hit.get("intent_id", 0),
-                    "step": hit.get("step", 0),
-                    "text": str(hit.get("text", ""))[:240],
-                }
-                for hit in hits[: max(1, min(50, int(limit or 10)))]
-            ]
+        def search_all_worker_traces(query: str = "", limit: int = 20) -> str:
+            """Search other intents' traces; own steps are already in context."""
+            from modules.loop import traces
+
+            cap = max(1, min(50, int(limit or 20)))
+            hits = self.activity.search(str(query or ""), exclude_intent=int(intent.node_id))
+            compact = traces.compact_hits(hits, cap)
             return json.dumps(compact) if compact else "no hits"
 
-        def list_worker_traces() -> str:
-            """List worker trace counts grouped by intent."""
-            grouped: dict[int, int] = {}
-            for rec in self.activity.read(2000):
-                iid = int(rec.get("intent_id", 0) or 0)
-                if iid > 0:
-                    grouped[iid] = grouped.get(iid, 0) + 1
-            return json.dumps(grouped) if grouped else "no traces"
+        def list_worker_traces(q: str = "", limit: int = 50) -> str:
+            """List executed intents that have a trace, with state and summary."""
+            from modules.loop import traces
 
-        def get_worker_trace(intent_id: int = 0) -> str:
-            """Return one intent's recorded worker steps."""
-            rows = [
-                str(rec.get("text", ""))[:300]
-                for rec in self.activity.read(2000)
-                if int(rec.get("intent_id", 0) or 0) == int(intent_id or 0)
-            ][-20:]
-            return " | ".join(rows) if rows else "no trace"
+            return json.dumps(traces.executed_works(self.graph, q=q, limit=limit), ensure_ascii=False)
+
+        def get_worker_trace(intent_id: int = 0, q: str = "", step_ids=None, limit: int = 50) -> str:
+            """Return one intent's step flow, a keyword filter, or full step details."""
+            from modules.loop import traces
+
+            try:
+                payload = traces.trace_view(self.activity, intent_id, q=q, step_ids=step_ids, limit=limit)
+            except (KeyError, ValueError) as exc:
+                return f"rejected: {exc}"
+            return json.dumps(payload, default=str)
 
         def traffic_search(query: str = "") -> str:
             """Search captured command/traffic records by keyword."""

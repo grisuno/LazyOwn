@@ -416,53 +416,35 @@ def build_toolset(planner, created: list, existing: set[str]) -> dict:
         planner.activity.emit("planner", "wait", body[:300], intent_id=node.node_id)
         return f"wait #{node.node_id} recorded"
 
-    def list_worker_traces(limit: int = 30) -> str:
-        """List recent worker steps grouped by intent (cross-work memory)."""
+    def list_worker_traces(q: str = "", limit: int = 50) -> str:
+        """List executed intents that have a trace, with state and summary."""
         import json as _json
 
-        grouped: dict[int, list[dict]] = {}
-        for record in planner.activity.read(max(1, min(200, int(limit or 30))))[-60:]:
-            intent_id = int(record.get("intent_id", 0) or 0)
-            if intent_id <= 0:
-                continue
-            grouped.setdefault(intent_id, []).append(
-                {
-                    "worker": record.get("worker", ""),
-                    "kind": record.get("kind", ""),
-                    "text": str(record.get("text", ""))[:160],
-                }
-            )
-        return _json.dumps({str(k): v[-4:] for k, v in grouped.items()})[:3000]
+        from modules.loop import traces
 
-    def get_worker_trace(intent_id: int = 0, limit: int = 20) -> str:
-        """Return one intent's recorded worker steps."""
+        return _json.dumps(traces.executed_works(planner.graph, q=q, limit=limit), ensure_ascii=False)[:3000]
+
+    def get_worker_trace(intent_id: int = 0, q: str = "", step_ids=None, limit: int = 50) -> str:
+        """Return one intent's step flow, a keyword filter, or full step details."""
         import json as _json
 
-        rows = [
-            {
-                "worker": record.get("worker", ""),
-                "kind": record.get("kind", ""),
-                "text": str(record.get("text", ""))[:300],
-            }
-            for record in planner.activity.read(2000)
-            if int(record.get("intent_id", 0) or 0) == int(intent_id or 0)
-        ]
-        return _json.dumps(rows[-max(1, min(100, int(limit or 20))) :])[:3000] or "no trace"
+        from modules.loop import traces
 
-    def search_all_worker_traces(query: str = "", limit: int = 10) -> str:
+        try:
+            payload = traces.trace_view(planner.activity, intent_id, q=q, step_ids=step_ids, limit=limit)
+        except (KeyError, ValueError) as exc:
+            return f"rejected: {exc}"
+        return _json.dumps(payload, default=str)[:4000]
+
+    def search_all_worker_traces(query: str = "", limit: int = 20) -> str:
         """Search every worker trace in this task for a keyword."""
         import json as _json
 
-        hits = planner.activity.search_all(str(query or ""), limit=max(1, min(50, int(limit or 10))))
-        compact = [
-            {
-                "intent_id": hit.get("intent_id", 0),
-                "step": hit.get("step", 0),
-                "text": str(hit.get("text", ""))[:240],
-            }
-            for hit in hits[: max(1, min(50, int(limit or 10)))]
-        ]
-        return _json.dumps(compact) if compact else "no hits"
+        from modules.loop import traces
+
+        cap = max(1, min(50, int(limit or 20)))
+        hits = traces.compact_hits(planner.activity.search_all(str(query or ""), limit=cap), cap)
+        return _json.dumps(hits) if hits else "no hits"
 
     def list_untested_assets(kind: str = "", limit: int = 20) -> str:
         """List scoped assets no worker has tested yet."""

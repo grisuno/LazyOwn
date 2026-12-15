@@ -84,12 +84,20 @@ DEFAULT_SEEDS: tuple[ToolSeed, ...] = (
     _seed("node_detail", "Return one node with evidence and edges.", _READ, node_id={"type": "integer"}),
     _seed("todo_read", "Read the shared todolist.", _PLANNER),
     _seed("todo_write", "Replace the shared todolist.", _PLANNER, items={"type": "array"}),
-    _seed("list_worker_traces", "List worker traces.", _PLANNER, limit={"type": "integer", "default": 10}),
+    _seed(
+        "list_worker_traces",
+        "List executed intents that have a trace, with state and summary.",
+        _PLANNER + _WORKER,
+        q={"type": "string", "default": ""},
+        limit={"type": "integer", "default": 50},
+    ),
     _seed(
         "get_worker_trace",
-        "Read one intent's worker trace.",
+        "Read one intent's step flow, filter it by keyword, or fetch step details.",
         _PLANNER + _WORKER,
         intent_id={"type": "integer"},
+        q={"type": "string", "default": ""},
+        step_ids={"type": "array"},
         limit={"type": "integer", "default": 50},
     ),
     _seed(

@@ -31,6 +31,12 @@ def test_override_wins_and_blank_falls_back():
     assert "Hard floor" in harness_prompts.resolve("planner", "")
 
 
+def test_override_with_unknown_variable_falls_back_to_default():
+    assert "Hard floor" in harness_prompts.resolve("planner", "Use {{UnknownVar}} now", {})
+    assert harness_prompts.resolve("planner", "Goal is {{Goal}}", {"Goal": "own the lab"}) == "Goal is own the lab"
+    assert harness_prompts.resolve("planner", "Runtime {{Rhost}}", {"Rhost": "10.0.0.5"}) == "Runtime 10.0.0.5"
+
+
 def test_artifact_tail_names_work_dir():
     tail = harness_prompts.artifact_tail("/tmp/work")
     assert "/tmp/work" in tail

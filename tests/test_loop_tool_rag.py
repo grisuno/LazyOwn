@@ -90,3 +90,9 @@ def test_default_k1_matches_the_bm25_constant():
 
     documents = [("a", "alpha beta gamma"), ("b", "alpha")]
     assert bm25_scores("alpha beta", documents) == bm25_scores("alpha beta", documents, k1=1.2)
+
+
+def test_lease_tools_stay_in_the_core_set():
+    from modules.loop.tool_rag import CORE_TOOLS
+
+    assert {"lease_status", "wait_for_lease"} <= CORE_TOOLS

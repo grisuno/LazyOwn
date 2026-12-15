@@ -23,6 +23,7 @@ CORE_TOOLS = frozenset(
         "job_output",
         "job_status",
         "kill_work",
+        "lease_status",
         "list_assets",
         "list_capabilities",
         "list_hypotheses",
@@ -38,6 +39,7 @@ CORE_TOOLS = frozenset(
         "shell_send",
         "steer_work",
         "task_brief",
+        "wait_for_lease",
     }
 )
 DEFAULT_TOP_K = 12

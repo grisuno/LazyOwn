@@ -1005,6 +1005,31 @@ class WorkerAgenticMixin:
 
             return _brief.as_json(_brief.build(self.task_id, self.graph, self.assets, self.store))
 
+        def lease_status(intent_id: int = 0) -> str:
+            """List live claim leases for this task, optionally one intent."""
+            import json as _json
+
+            from modules.loop.leases import LeaseStore
+
+            rows = LeaseStore().list_active(self.task_id)
+            if int(intent_id or 0):
+                rows = [row for row in rows if row["node_id"] == int(intent_id)]
+            return _json.dumps({"leases": rows}, default=str)[:4000]
+
+        def wait_for_lease(intent_id: int, max_wait_s: int = 120) -> str:
+            """Wait for one intent's claim lease, then claim it."""
+            import json as _json
+
+            from modules.loop.leases import LeaseStore
+
+            result = LeaseStore().wait_free(
+                self.task_id,
+                int(intent_id),
+                self.name,
+                max_wait_s=float(max_wait_s or 120),
+            )
+            return _json.dumps(result, default=str)
+
         def knowledge_lookup(source: str = "", query: str = "", limit: int = 5) -> str:
             """Look up ATT&CK, CWE or WSTG entries in the offline knowledge pack."""
             from modules.loop import knowledge_pack
@@ -1215,6 +1240,23 @@ class WorkerAgenticMixin:
                 "description": "Read active goals, in-flight intents, leases, hypotheses and capabilities.",
                 "parameters": {},
                 "required": [],
+            },
+            {
+                "name": "lease_status",
+                "func": lease_status,
+                "description": "List live intent claim leases for this task, optionally one intent.",
+                "parameters": {"intent_id": {"type": "integer", "description": "Intent id to filter; 0 lists all"}},
+                "required": [],
+            },
+            {
+                "name": "wait_for_lease",
+                "func": wait_for_lease,
+                "description": "Wait for one intent's claim lease to free up, then claim it (max 300s).",
+                "parameters": {
+                    "intent_id": {"type": "integer", "description": "Intent whose lease to wait for"},
+                    "max_wait_s": {"type": "integer", "description": "Wait bound in seconds (default 120, max 300)"},
+                },
+                "required": ["intent_id"],
             },
             {
                 "name": "knowledge_lookup",

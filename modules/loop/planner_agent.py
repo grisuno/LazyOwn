@@ -580,6 +580,17 @@ def build_toolset(planner, created: list, existing: set[str]) -> dict:
 
         return _brief.as_json(_brief.build(planner.task_id, planner.graph, planner.assets, planner.store))
 
+    def lease_status(intent_id: int = 0) -> str:
+        """List live claim leases for this task, optionally one intent."""
+        import json as _json
+
+        from modules.loop.leases import LeaseStore
+
+        rows = LeaseStore().list_active(planner.task_id)
+        if int(intent_id or 0):
+            rows = [row for row in rows if row["node_id"] == int(intent_id)]
+        return _json.dumps({"leases": rows}, default=str)[:4000]
+
     def list_planning_continuations(before: int = 0, limit: int = 10, q: str = "") -> str:
         """List older incomplete checkpoints and blockers across the graph."""
         import json as _json
@@ -736,6 +747,7 @@ def build_toolset(planner, created: list, existing: set[str]) -> dict:
         "record_capability": record_capability,
         "list_capabilities": list_capabilities,
         "task_brief": task_brief,
+        "lease_status": lease_status,
         "list_planning_continuations": list_planning_continuations,
         "knowledge_lookup": knowledge_lookup,
         "record_discovery_coverage": record_discovery_coverage,

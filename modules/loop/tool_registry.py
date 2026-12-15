@@ -164,6 +164,19 @@ DEFAULT_SEEDS: tuple[ToolSeed, ...] = (
     _seed("list_capabilities", "List held, required and closed capabilities.", _PLANNER),
     _seed("task_brief", "Read the live task coordination snapshot.", _PLANNER + _WORKER),
     _seed(
+        "lease_status",
+        "List live intent claim leases for this task.",
+        _PLANNER + _WORKER,
+        intent_id={"type": "integer", "default": 0},
+    ),
+    _seed(
+        "wait_for_lease",
+        "Wait for one intent's claim lease, then claim it.",
+        _WORKER,
+        intent_id={"type": "integer"},
+        max_wait_s={"type": "integer", "default": 120},
+    ),
+    _seed(
         "knowledge_lookup",
         "Look up ATT&CK, CWE or WSTG entries in the offline knowledge pack.",
         _PLANNER + _WORKER,

@@ -30,6 +30,9 @@ CREATE TABLE IF NOT EXISTS loop_leases (
 """
 
 DEFAULT_LEASE_TTL_SEC = 900.0
+DEFAULT_LEASE_WAIT_SEC = 120.0
+MAX_LEASE_WAIT_SEC = 300.0
+LEASE_POLL_INTERVAL_SEC = 0.25
 SETTLED_RETENTION_SEC = 7 * 24 * 3600.0
 
 
@@ -202,6 +205,55 @@ class LeaseStore:
         if row is None:
             return False
         return not int(row["settled"]) and float(row["expires_at"]) > self._now()
+
+    def wait_free(
+        self,
+        task_id: str,
+        node_id: int,
+        worker: str = "",
+        max_wait_s: float = DEFAULT_LEASE_WAIT_SEC,
+        ttl_sec: float = DEFAULT_LEASE_TTL_SEC,
+    ) -> dict:
+        """Wait server-side for one intent's lease, then claim it.
+
+        Polls the lease row instead of sleeping in a shell: a held lease is
+        waited on until it is released, settles or goes stale, bounded by
+        ``max_wait_s`` (capped at :data:`MAX_LEASE_WAIT_SEC`).
+
+        Args:
+            task_id: Task owning the intent.
+            node_id: Intent node whose lease is awaited.
+            worker: Worker name recorded on the claim.
+            max_wait_s: Requested wait bound in seconds.
+            ttl_sec: TTL of the claim taken once the lease is free.
+
+        Returns:
+            Mapping with ``node_id``, ``waited_seconds``,
+            ``max_wait_seconds``, ``free`` and ``claimed``.
+        """
+        limit = min(max(float(max_wait_s), 0.0), MAX_LEASE_WAIT_SEC)
+        started = self._now()
+        deadline = started + limit
+        while True:
+            if not self.active(task_id, node_id):
+                lease = self.try_claim(task_id, node_id, worker, ttl_sec=ttl_sec)
+                return {
+                    "node_id": int(node_id),
+                    "waited_seconds": int(max(0.0, self._now() - started)),
+                    "max_wait_seconds": int(limit),
+                    "free": True,
+                    "claimed": lease is not None,
+                }
+            remaining = deadline - self._now()
+            if remaining <= 0:
+                return {
+                    "node_id": int(node_id),
+                    "waited_seconds": int(max(0.0, self._now() - started)),
+                    "max_wait_seconds": int(limit),
+                    "free": False,
+                    "claimed": False,
+                }
+            time.sleep(min(LEASE_POLL_INTERVAL_SEC, remaining))
 
     def sweep(self, now: float | None = None) -> list[tuple[str, int]]:
         """Drop expired live leases and return the freed claims.

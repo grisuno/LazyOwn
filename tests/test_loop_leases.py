@@ -105,3 +105,46 @@ def test_threads_do_not_share_connection_state(store):
     for thread in threads:
         thread.join()
     assert results.count(True) == 1
+
+
+def test_wait_free_claims_immediately_when_free(store):
+    result = store.wait_free("t1", 7, "worker-a", max_wait_s=1)
+    assert result["free"] is True
+    assert result["claimed"] is True
+    assert store.active("t1", 7) is True
+
+
+def test_wait_free_applies_the_wait_cap(store):
+    result = store.wait_free("t1", 7, "worker-a", max_wait_s=99_999)
+    assert result["max_wait_seconds"] == 300
+
+
+def test_wait_free_returns_after_release_from_another_thread(store):
+    store.try_claim("t1", 7, "holder")
+
+    def release_later():
+        import time
+
+        time.sleep(0.05)
+        store.release("t1", 7)
+
+    thread = threading.Thread(target=release_later)
+    thread.start()
+    result = store.wait_free("t1", 7, "waiter", max_wait_s=5)
+    thread.join()
+    assert result["free"] is True
+    assert result["claimed"] is True
+
+
+def test_wait_free_times_out_on_held_lease(store):
+    store.try_claim("t1", 7, "holder")
+    result = store.wait_free("t1", 7, "waiter", max_wait_s=0.05)
+    assert result["free"] is False
+    assert result["claimed"] is False
+
+
+def test_wait_free_treats_expired_lease_as_free(store):
+    store.try_claim("t1", 7, "holder", ttl_sec=0.0)
+    result = store.wait_free("t1", 7, "waiter", max_wait_s=1)
+    assert result["free"] is True
+    assert result["claimed"] is True

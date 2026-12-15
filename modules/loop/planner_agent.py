@@ -411,6 +411,9 @@ def build_toolset(planner, created: list, existing: set[str]) -> dict:
                 validated.append(node_id)
         body += "; prerequisites: " + ", ".join(f"#{node_id}" for node_id in validated[:16])
         body += f"; revisit: {str(revisit_condition).strip()[:160]}"
+        wake = planning_wait.next_wake(planner.graph, prerequisite_ids)
+        if wake:
+            body += f"; next check: {wake}"
         node = planner.graph.add_node("hint", body[:300], state="pending", meta={"source": "planning_wait"})
         planner._planning_wait = body[:300]
         planner.activity.emit("planner", "wait", body[:300], intent_id=node.node_id)

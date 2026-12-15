@@ -309,6 +309,16 @@ def _parse_text_tool(reply: str) -> dict | None:
             tool = "run_command"
         if tool in ("finish", "done", "complete", "goal_met"):
             return {"tool": "finish", "summary": str(data.get("summary") or data.get("reason") or "")[:1200]}
+        if tool in ("ask_operator", "operator"):
+            question = str(data.get("question") or data.get("text") or "").strip()
+            if question:
+                return {
+                    "tool": "ask_operator",
+                    "question": question[:2000],
+                    "url": str(data.get("url") or "")[:2000],
+                    "image_path": str(data.get("image_path") or "")[:1000],
+                }
+            return None
         if tool in ("record_fact", "fact"):
             text = str(data.get("text") or data.get("summary") or data.get("reason") or "").strip()
             return {"tool": "record_fact", "text": text[:1200]} if text else None
@@ -678,6 +688,84 @@ class WorkerAgenticMixin:
         )
         return steer
 
+    def _ask_operator(self, intent: ExplorationNode, question: str, url: str = "", image_path: str = "") -> str:
+        """Queue one operator question and mark this intent for pausing.
+
+        Args:
+            intent: Intent that cannot proceed alone.
+            question: Precise request for the operator.
+            url: Optional page the operator must complete in the browser.
+            image_path: Optional screenshot path recorded as text.
+
+        Returns:
+            Model-facing delivery message, or a rejection when disabled/empty.
+        """
+        from modules.loop import operator_questions
+
+        try:
+            from modules import orchestrator_config
+
+            settings = orchestrator_config.loop_intel_config("ask_operator")
+        except Exception:
+            settings = {}
+        if not settings.get("enabled", True):
+            return "rejected: ask_operator is disabled by the orchestrator configuration"
+        text = str(question or "").strip()
+        if not text:
+            return "rejected: question is required"
+        try:
+            item = operator_questions.OperatorQuestionStore().create(
+                self.task_id, int(intent.node_id), text, url=url, image_path=image_path
+            )
+        except ValueError as exc:
+            return f"rejected: {exc}"
+        self._operator_question_id = str(item.get("id", ""))
+        self.activity.emit(
+            self.name,
+            "operator-question",
+            f"{self._operator_question_id}: {text[:200]}",
+            intent_id=intent.node_id,
+        )
+        message = (
+            f"Question {self._operator_question_id} delivered to the operator. This intent is pausing now: "
+            "finish this step, record everything you already know as facts, and stop. "
+            "The operator's answer resumes this intent."
+        )
+        if url:
+            message += f" Operator page: {url}"
+        return message
+
+    def _settle_operator_question(self, intent: ExplorationNode, outcome: dict) -> bool:
+        """Apply the operator-question outcome to one intent.
+
+        Args:
+            intent: Intent that asked.
+            outcome: Execution outcome dict to mutate.
+
+        Returns:
+            True when this run asked the operator.
+        """
+        question_id = str(getattr(self, "_operator_question_id", "") or "")
+        if not question_id:
+            return False
+        try:
+            from modules.loop.operator_questions import OperatorQuestionStore
+
+            item = OperatorQuestionStore().get(question_id)
+        except Exception:
+            item = None
+        still_pending = (item or {}).get("status") == "pending"
+        outcome["state"] = "blocked" if still_pending else "pending"
+        outcome["operator_question"] = question_id
+        self.activity.emit(
+            self.name,
+            "operator-question",
+            f"{question_id}: intent #{intent.node_id} "
+            f"{'paused pending answer' if still_pending else 'answer already received; requeueing'}",
+            intent_id=intent.node_id,
+        )
+        return True
+
     def _agent_preflight(self, intent: ExplorationNode, command: str) -> str:
         """Guard preflight for agent side channels; empty when allowed.
 
@@ -869,6 +957,16 @@ class WorkerAgenticMixin:
             ]
             return json.dumps(compact, ensure_ascii=False)[:1500] or "no hits"
 
+        def diff_identity(baseline_id: str = "", comparison_id: str = "") -> str:
+            """Compare two captured exchanges for authorization testing."""
+            from modules.loop import identity_diff
+
+            try:
+                result = identity_diff.diff_task_identity(self.task_id, baseline_id, comparison_id)
+            except (KeyError, ValueError, PermissionError) as exc:
+                return f"rejected: {exc}"
+            return json.dumps(result, ensure_ascii=False)[:3000]
+
         def graph_state() -> str:
             """Compact exploration overview plus already-discovered assets.
 
@@ -906,6 +1004,77 @@ class WorkerAgenticMixin:
             from modules.loop import task_brief as _brief
 
             return _brief.as_json(_brief.build(self.task_id, self.graph, self.assets, self.store))
+
+        def knowledge_lookup(source: str = "", query: str = "", limit: int = 5) -> str:
+            """Look up ATT&CK, CWE or WSTG entries in the offline knowledge pack."""
+            from modules.loop import knowledge_pack
+
+            try:
+                return knowledge_pack.render(source, query, int(limit or 5))
+            except ValueError as exc:
+                return f"rejected: {exc}"
+
+        def skill(name: str = "", args: str = "") -> str:
+            """Load one named skill document and meter the request."""
+            from modules.lazy_skills import get_skill, list_skills
+            from modules.loop import skill_usage
+
+            entry = get_skill(name)
+            skill_usage.record(
+                name,
+                agent=self.name,
+                task_id=self.task_id,
+                intent_id=intent.node_id,
+                found=bool(entry),
+                args_len=len(str(args or "")),
+            )
+            if entry is None:
+                available = ", ".join(item["name"] for item in list_skills()[:12])
+                return f"rejected: unknown skill '{name}'. Available: {available or '(none)'}"
+            try:
+                with open(entry["path"], encoding="utf-8", errors="replace") as handle:
+                    text = handle.read()
+            except OSError as exc:
+                return f"rejected: skill document unreadable: {str(exc)[:160]}"
+            return f"[skill {entry['name']}]\n{text[:6000]}"
+
+        def ask_operator(question: str = "", url: str = "", image_path: str = "") -> str:
+            """Ask the operator for input and pause this intent until answered."""
+            from modules.agent_signal import stop_result
+
+            message = self._ask_operator(intent, question, url, image_path)
+            if getattr(self, "_operator_question_id", ""):
+                return stop_result(message)
+            return message
+
+        def record_discovery_coverage(
+            host: str = "",
+            wordlist: str = "",
+            entries_tested: int = 0,
+            nested_paths=None,
+            parameters_tested=None,
+            method_matrix=None,
+            static_docs_js_reviewed=None,
+            surface: str = "",
+        ) -> str:
+            """Record the five discovery checks before declaring a route space exhausted."""
+            from modules.loop import discovery_gate
+
+            artifact = discovery_gate.DiscoveryArtifact.from_mapping(
+                {
+                    "wordlist": wordlist,
+                    "entries_tested": entries_tested,
+                    "nested_paths": nested_paths,
+                    "parameters_tested": parameters_tested,
+                    "method_matrix": method_matrix,
+                    "static_docs_js_reviewed": static_docs_js_reviewed,
+                }
+            )
+            try:
+                node = discovery_gate.record(self.graph, host, artifact, activity=self.activity, surface=surface)
+            except ValueError as exc:
+                return f"rejected: {exc}"
+            return f"discovery coverage #{node.node_id} for {host}: {artifact.summary()}"
 
         def shell_open() -> str:
             """Open a persistent bash session for multi-step shell work."""
@@ -1021,6 +1190,19 @@ class WorkerAgenticMixin:
                 "required": ["query"],
             },
             {
+                "name": "diff_identity",
+                "func": diff_identity,
+                "description": "Compare two captured exchanges made with different sessions; returns changed fields, never credential values.",
+                "parameters": {
+                    "baseline_id": {"type": "string", "description": "Traffic digest captured with the owning session"},
+                    "comparison_id": {
+                        "type": "string",
+                        "description": "Traffic digest captured with the other session",
+                    },
+                },
+                "required": ["baseline_id", "comparison_id"],
+            },
+            {
                 "name": "graph_state",
                 "func": graph_state,
                 "description": "Read the compact exploration overview.",
@@ -1033,6 +1215,54 @@ class WorkerAgenticMixin:
                 "description": "Read active goals, in-flight intents, leases, hypotheses and capabilities.",
                 "parameters": {},
                 "required": [],
+            },
+            {
+                "name": "knowledge_lookup",
+                "func": knowledge_lookup,
+                "description": "Look up ATT&CK techniques, CWE weaknesses or WSTG tests offline; cite ids in facts and findings.",
+                "parameters": {
+                    "source": {"type": "string", "description": "attack|cwe|wstg"},
+                    "query": {"type": "string", "description": "Id (T1190, CWE-79, WSTG-ATHN-01) or keywords"},
+                    "limit": {"type": "integer", "description": "Max entries, 1-20 (default 5)"},
+                },
+                "required": ["source", "query"],
+            },
+            {
+                "name": "skill",
+                "func": skill,
+                "description": "Load one named operator skill document when its procedure matches the current problem.",
+                "parameters": {
+                    "name": {"type": "string", "description": "Skill name from the skills catalogue"},
+                    "args": {"type": "string", "description": "Optional context for why the skill is needed"},
+                },
+                "required": ["name"],
+            },
+            {
+                "name": "ask_operator",
+                "func": ask_operator,
+                "description": "Ask the human operator for input you cannot obtain yourself (CAPTCHA, OTP, 2FA, a decision, a browser step). This intent pauses until the answer arrives.",
+                "parameters": {
+                    "question": {"type": "string", "description": "Precise question for the operator"},
+                    "url": {"type": "string", "description": "Optional page the operator should complete"},
+                    "image_path": {"type": "string", "description": "Optional screenshot path"},
+                },
+                "required": ["question"],
+            },
+            {
+                "name": "record_discovery_coverage",
+                "func": record_discovery_coverage,
+                "description": "Record the five checks (wordlist >=50, nested paths, parameters, methods, docs/JS) before claiming route exhaustion.",
+                "parameters": {
+                    "host": {"type": "string", "description": "Host or surface covered"},
+                    "wordlist": {"type": "string", "description": "Wordlist path used"},
+                    "entries_tested": {"type": "integer", "description": "Entries tested (>=50)"},
+                    "nested_paths": {"type": "array", "description": "Nested paths found under discovered routes"},
+                    "parameters_tested": {"type": "array", "description": "Parameters tested"},
+                    "method_matrix": {"type": "array", "description": "HTTP methods exercised"},
+                    "static_docs_js_reviewed": {"type": "array", "description": "Docs/JS files reviewed"},
+                    "surface": {"type": "string", "description": "Optional URL or feature label"},
+                },
+                "required": ["host"],
             },
             {
                 "name": "shell_open",
@@ -1169,6 +1399,13 @@ class WorkerAgenticMixin:
         os_hint = self._agent_os_hint(intent)
         os_line = f"Target OS (inferred evidence): {os_hint}. Choose verbs compatible with it." if os_hint else ""
         verb_catalog = self._agent_verb_catalog()
+        noise_block = ""
+        try:
+            from modules.loop.noise_governor import prompt_block
+
+            noise_block = prompt_block()
+        except Exception:
+            noise_block = ""
         stable = [
             "You are the LazyOwn worker agent of an authorized penetration test.",
             f"Task goal: {str(record.get('goal', ''))[:300]}",
@@ -1190,6 +1427,8 @@ class WorkerAgenticMixin:
             "actually-triggered vulnerabilities with report_finding (evidence required). "
             "Finish with a concise factual summary.",
         ]
+        if noise_block:
+            stable.append(noise_block)
         dynamic = [f"Intent #{intent.node_id}: {intent.text[:300]}", os_line, skills_block]
         return stable, dynamic
 
@@ -1274,6 +1513,8 @@ class WorkerAgenticMixin:
             model_error_backoff,
             model_error_policy,
         )
+
+        self._operator_question_id = ""
 
         try:
             from modules import lazy_agent
@@ -1397,6 +1638,7 @@ class WorkerAgenticMixin:
         elif stop_reason == "budget":
             self.graph.set_state(intent.node_id, "pending")
             outcome["state"] = "blocked"
+        self._settle_operator_question(intent, outcome)
         self.activity.emit(
             self.name, "agent", f"tool-calling agent done: {result.get('tool_calls', {})}", intent_id=intent.node_id
         )
@@ -1665,6 +1907,7 @@ class WorkerAgenticMixin:
 
         from modules.lazy_loop import LlmPool
 
+        self._operator_question_id = ""
         try:
             pool = LlmPool()
         except Exception:
@@ -1780,6 +2023,18 @@ class WorkerAgenticMixin:
                 )
                 break
             tool = action.get("tool")
+            if tool == "ask_operator":
+                message = self._ask_operator(
+                    intent,
+                    str(action.get("question", "") or ""),
+                    str(action.get("url", "") or ""),
+                    str(action.get("image_path", "") or ""),
+                )
+                history.append(message)
+                self.activity.emit(self.name, "agent", message[:300], intent_id=intent.node_id)
+                if getattr(self, "_operator_question_id", ""):
+                    break
+                continue
             if tool == "record_fact":
                 text = str(action.get("text", "") or "").strip()
                 if text:
@@ -2010,6 +2265,8 @@ class WorkerAgenticMixin:
             )
             self.graph.add_edge(intent.node_id, node.node_id, "yields")
             outcome["facts"] += 1
+        if self._settle_operator_question(intent, outcome):
+            return True
         self.activity.emit(
             self.name,
             "agent",

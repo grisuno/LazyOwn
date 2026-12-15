@@ -17,8 +17,10 @@ import time
 import urllib.parse
 import zipfile
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 
+from core.atomic_store import save_json
 from modules.security_sanitizers import sanitize_client_id
 from modules.traffic.blob_store import BlobIntegrityError, BlobStore
 
@@ -345,6 +347,114 @@ class TrafficRecorder:
             resolved[key] = self.blobs.get(ref).decode("utf-8", "replace")
         return resolved
 
+    def build_har(self, limit: int = 0, task: str = "", redact: bool = True) -> dict:
+        """Build a HAR 1.2 document from recorded exchanges.
+
+        Args:
+            limit: Maximum entries; 0 includes every matching exchange.
+            task: Optional task tag filter.
+            redact: Replace credential-bearing header values with
+                ``[redacted]``.
+
+        Returns:
+            HAR mapping with a ``log.entries`` list.
+        """
+        rows = self.query(limit=limit or 1_000_000, task=task)
+        entries = []
+        sensitive = frozenset({"authorization", "cookie", "set-cookie", "x-api-key", "proxy-authorization"})
+
+        def _headers(raw: object) -> list[dict]:
+            items = raw.items() if hasattr(raw, "items") else []
+            out = []
+            for key, value in items:
+                name = str(key)
+                shown = "[redacted]" if redact and name.lower() in sensitive else str(value)
+                out.append({"name": name, "value": shown})
+            return out
+
+        for row in reversed(rows):
+            exchange_id = str(row.get("id", ""))
+            try:
+                document = self.get_body(exchange_id)
+            except Exception:
+                continue
+            url = str(row.get("url", "") or "")
+            parsed = urllib.parse.urlparse(url)
+            request_body = str(document.get("req_body", "") or "")
+            response_body = str(document.get("resp_body", "") or "")
+            request = {
+                "method": str(row.get("method", "GET")),
+                "url": url,
+                "httpVersion": "HTTP/1.1",
+                "cookies": [],
+                "headers": _headers(document.get("req_headers")),
+                "queryString": [
+                    {"name": key, "value": value}
+                    for key, value in urllib.parse.parse_qsl(parsed.query, keep_blank_values=True)
+                ],
+                "headersSize": -1,
+                "bodySize": len(request_body.encode("utf-8", "replace")),
+            }
+            if request_body:
+                request["postData"] = {
+                    "mimeType": str(document.get("req_headers", {}).get("Content-Type", "")),
+                    "text": request_body,
+                }
+            timestamp = int(row.get("ts", 0) or 0)
+            entries.append(
+                {
+                    "startedDateTime": datetime.fromtimestamp(timestamp, UTC).isoformat().replace("+00:00", "Z"),
+                    "time": 0,
+                    "request": request,
+                    "response": {
+                        "status": int(row.get("status", 0) or 0),
+                        "statusText": "",
+                        "httpVersion": "HTTP/1.1",
+                        "cookies": [],
+                        "headers": _headers(document.get("resp_headers")),
+                        "content": {
+                            "size": len(response_body.encode("utf-8", "replace")),
+                            "mimeType": str(row.get("content_type", "") or ""),
+                            "text": response_body,
+                        },
+                        "redirectURL": "",
+                        "headersSize": -1,
+                        "bodySize": len(response_body.encode("utf-8", "replace")),
+                    },
+                    "cache": {},
+                    "timings": {"send": 0, "wait": 0, "receive": 0},
+                    "serverIPAddress": str(row.get("host", "") or ""),
+                    "_task": str(row.get("task", "") or ""),
+                    "_exchangeId": exchange_id,
+                }
+            )
+        har = {
+            "log": {
+                "version": "1.2",
+                "creator": {"name": "LazyOwn", "version": "1.0"},
+                "entries": entries,
+            }
+        }
+        return har
+
+    def export_har(self, path: str | Path, limit: int = 0, task: str = "", redact: bool = True) -> dict:
+        """Write recorded exchanges as a HAR 1.2 file.
+
+        Args:
+            path: Destination ``.har`` file.
+            limit: Maximum entries; 0 exports every matching exchange.
+            task: Optional task tag filter.
+            redact: Replace credential-bearing header values.
+
+        Returns:
+            Mapping with the written ``path`` and ``entries`` count.
+        """
+        har = self.build_har(limit=limit, task=task, redact=redact)
+        destination = Path(path)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        save_json(destination, har)
+        return {"path": str(destination), "entries": len(har["log"]["entries"])}
+
     def get_body(self, exchange_id: str) -> dict:
         """Load the stored body document for one exchange."""
         safe_id = sanitize_client_id(exchange_id)
@@ -353,6 +463,34 @@ class TrafficRecorder:
         if allowed not in candidate.parents:
             raise PermissionError("Path traversal blocked.")
         return self._resolve_payload(json.loads(candidate.read_text(encoding="utf-8")))
+
+    def get_raw_body(self, exchange_id: str, part: str = "resp") -> bytes:
+        """Read one body as its original bytes, without text decoding.
+
+        Args:
+            exchange_id: Recorded exchange id.
+            part: ``req`` or ``resp``.
+
+        Returns:
+            The stored body bytes (empty when the body is absent).
+
+        Raises:
+            ValueError: Unknown part.
+            PermissionError: The exchange id escapes the bodies directory.
+            FileNotFoundError: Unknown exchange.
+        """
+        if part not in ("req", "resp"):
+            raise ValueError("part must be req|resp")
+        safe_id = sanitize_client_id(exchange_id)
+        candidate = (self.base_dir / "bodies" / f"{safe_id}.json").resolve()
+        allowed = (self.base_dir / "bodies").resolve()
+        if allowed not in candidate.parents:
+            raise PermissionError("Path traversal blocked.")
+        payload = json.loads(candidate.read_text(encoding="utf-8"))
+        ref = payload.get(f"{part}_ref")
+        if isinstance(ref, dict) or isinstance(ref, str):
+            return self.blobs.get(ref)
+        return str(payload.get(f"{part}_body", "")).encode("utf-8")
 
     def read_body(self, exchange_id: str, part: str = "resp", offset: int = 0, length: int = 8192) -> dict:
         """Read one body in ranges like a blob store.

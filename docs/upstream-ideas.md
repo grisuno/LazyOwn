@@ -67,3 +67,15 @@ No upstream brand survives in LazyOwn code: ported concepts use
 LazyOwn-native names (`predicates`, `prompt packs`, canary honeytokens).
 Upstream names appear only in this document, the addon YAML `author`/
 `tool.name` metadata pointing at the upstream project, and file paths.
+
+## ARTEX (AGPL-3.0)
+
+Reviewed: `agent/`, `server/`, `traffic/`, `knowledge/`, `sidequestion/`, `llmpolicy/`, `llmrec/`, `llmpool/`, `docs/`, `RSI.md` and `README.md`.
+
+**Adopted (ideas reimplemented LazyOwn-native, no Go code ported):** the loop harness split into single-contract modules (task brief, hypothesis ledger, capability ledger, duplicate-intent filter, planning continuations, execution guards, tool RAG, context telemetry, prompt-prefix ordering, coverage frontier, dreamer, triage model, noise governor, token estimates, side questions, cold compaction, planner bridge, terminal reasons, wrap-up settlement, task FSM, claim leases, event store, untrusted-data boundary and citation evidence); the worker intent-scoped view; per-task lesson extraction with `off`/`shadow`/`inject` modes; the discovery-coverage gate before route-exhaustion claims; identity diff for authorization-test traffic; the offline ATT&CK/CWE/WSTG knowledge pack; the value-sweep loop detector; the skill usage/miss ledger with its gap backlog; the per-task outcome baseline; planner wait validation; noise-profile scanner guidance, the resumable ask_operator hand-off (browser takeover reuses the existing cookie sync), HAR traffic export with credential-header redaction, and provider-refusal failover; plus the planner/worker tool surfaces for all of them in the CLI and the Flask loop console.
+
+**Evaluated, not adopted:** the provider cache-affinity HTTP transport and session-recovery ladder (provider-specific; LazyOwn keeps its own LLM pool/health), S3-backed task archives (local task archives already exist), the shared-browser live view and take-over flow (LazyOwn has its own browser handling), the sandbox/landlock/egress-guard stack (LazyOwn enforces scope through its own guard and runner), PostgreSQL-specific storage, and RSI loop C (harness self-editing). Loop C is documented upstream as not built; LazyOwn adopts only loop B (lessons) and leaves prompt/harness edits to an operator-gated benchmark process.
+
+**Data licenses:** `modules/data/knowledge/` carries ATT&CK, CWE and WSTG data generated from their official sources. They keep their own terms (MITRE ATT&CK/CWE terms, OWASP CC-BY-SA-4.0), are not covered by AGPL-3.0, and ship with `NOTICE` plus the license texts.
+
+**Registration:** `lazyaddons/lazyartex.yaml` (run the ARTEX server) and `lazyaddons/lazyartex_mcp.yaml` (MCP stdio bridge). The upstream clone stays under `/tmp/opencode/ARTEX` as review material only.

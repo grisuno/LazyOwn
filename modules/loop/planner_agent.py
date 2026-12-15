@@ -263,6 +263,12 @@ def build_toolset(planner, created: list, existing: set[str]) -> dict:
         )
         if hypothesis_error:
             return 0, hypothesis_error
+        from modules.loop import discovery_gate
+
+        if discovery_gate.enabled():
+            covered, refusal = discovery_gate.check(planner.graph, text)
+            if not covered:
+                return 0, refusal
         denied = planner._denied(text)
         if denied:
             return 0, f"blocked by constraint: {denied}"
@@ -357,24 +363,25 @@ def build_toolset(planner, created: list, existing: set[str]) -> dict:
         planner.activity.emit("planner", "todo", f"todolist updated ({len(stored)} step(s))")
         return f"todolist persisted: {len(stored)} step(s)"
 
-    def report_planning_wait(reason: str = "", prerequisite: str = "", prerequisite_ids=None) -> str:
+    def report_planning_wait(
+        reason: str = "", prerequisite: str = "", prerequisite_ids=None, revisit_condition: str = ""
+    ) -> str:
         """Record why the planner is waiting on existing prerequisites."""
+        from modules.loop import planning_wait
+
+        refusal = planning_wait.validate(planner.graph, prerequisite_ids, reason, revisit_condition)
+        if refusal:
+            return refusal
         body = f"waiting: {str(reason or '').strip()[:200]}"
         if prerequisite:
             body += f"; prerequisite: {str(prerequisite).strip()[:160]}"
         validated: list[int] = []
         for raw_id in prerequisite_ids or []:
-            try:
-                node_id = int(raw_id)
-            except (TypeError, ValueError):
-                continue
-            node = planner.graph.get(node_id)
-            if node is not None:
+            node_id = int(raw_id)
+            if node_id not in validated:
                 validated.append(node_id)
-        if prerequisite_ids and not validated:
-            return "rejected: prerequisite_ids must reference existing nodes in this task"
-        if validated:
-            body += "; prerequisites: " + ", ".join(f"#{node_id}" for node_id in validated[:16])
+        body += "; prerequisites: " + ", ".join(f"#{node_id}" for node_id in validated[:16])
+        body += f"; revisit: {str(revisit_condition).strip()[:160]}"
         node = planner.graph.add_node("hint", body[:300], state="pending", meta={"source": "planning_wait"})
         planner._planning_wait = body[:300]
         planner.activity.emit("planner", "wait", body[:300], intent_id=node.node_id)
@@ -584,6 +591,50 @@ def build_toolset(planner, created: list, existing: set[str]) -> dict:
             default=str,
         )[:4000]
 
+    def knowledge_lookup(source: str = "", query: str = "", limit: int = 5) -> str:
+        """Look up ATT&CK, CWE or WSTG entries in the offline knowledge pack."""
+        from modules.loop import knowledge_pack
+
+        try:
+            return knowledge_pack.render(source, query, int(limit or 5))
+        except ValueError as exc:
+            return f"rejected: {exc}"
+
+    def record_discovery_coverage(
+        host: str = "",
+        wordlist: str = "",
+        entries_tested: int = 0,
+        nested_paths=None,
+        parameters_tested=None,
+        method_matrix=None,
+        static_docs_js_reviewed=None,
+        surface: str = "",
+    ) -> str:
+        """Record the five discovery checks before a route space is declared exhausted."""
+        from modules.loop import discovery_gate
+
+        artifact = discovery_gate.DiscoveryArtifact.from_mapping(
+            {
+                "wordlist": wordlist,
+                "entries_tested": entries_tested,
+                "nested_paths": nested_paths,
+                "parameters_tested": parameters_tested,
+                "method_matrix": method_matrix,
+                "static_docs_js_reviewed": static_docs_js_reviewed,
+            }
+        )
+        try:
+            node = discovery_gate.record(planner.graph, host, artifact, activity=planner.activity, surface=surface)
+        except ValueError as exc:
+            return f"rejected: {exc}"
+        return f"discovery coverage #{node.node_id} for {host}: {artifact.summary()}"
+
+    def discovery_coverage(host: str = "") -> str:
+        """List stored discovery artifacts and their missing checks."""
+        from modules.loop import discovery_gate
+
+        return discovery_gate.render(planner.graph, host)
+
     def report_finding(name: str = "", evidence: str = "", severity: str = "medium") -> str:
         """Record a finding the planner itself confirmed during assessment."""
         proof = str(evidence or "").strip()
@@ -686,6 +737,9 @@ def build_toolset(planner, created: list, existing: set[str]) -> dict:
         "list_capabilities": list_capabilities,
         "task_brief": task_brief,
         "list_planning_continuations": list_planning_continuations,
+        "knowledge_lookup": knowledge_lookup,
+        "record_discovery_coverage": record_discovery_coverage,
+        "discovery_coverage": discovery_coverage,
         "report_finding": report_finding,
         "get_worker_output": get_worker_output,
         "add_hint": add_hint,
@@ -703,12 +757,15 @@ def build_toolset(planner, created: list, existing: set[str]) -> dict:
                 + [node.text[:100] for node in planner.graph.list("intent")[-4:]]
                 + [node.text[:100] for node in planner.graph.list("fact")[-4:]]
             )
-            descriptions = {seed.key: seed.desc for seed in default_seeds()}
+            seeds = default_seeds()
+            descriptions = {seed.key: seed.desc for seed in seeds}
+            parameters = {seed.key: [str(key) for key in dict(seed.schema.get("properties") or {})] for seed in seeds}
             before = len(tools)
             kept = tool_rag.project_names(
                 list(tools),
                 query,
                 descriptions=descriptions,
+                parameters=parameters,
                 top_k=tool_rag.configured_top_k(),
             )
             tools = {name: tools[name] for name in kept}

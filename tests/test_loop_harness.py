@@ -210,12 +210,20 @@ def test_lazyown_planning_wait_requires_existing_prerequisites(tmp_path, monkeyp
     loop, engine = _engine(tmp_path, monkeypatch)
     task_id = engine.create_task("lazyown wait on 192.168.56.10")["task_id"]
     graph = loop.ExplorationGraph(task_id)
-    fact = graph.add_node("fact", "services enumerated", state="done")
+    fact = graph.add_node("fact", "services enumerated", state="blocked", meta={"evidence": "nmap -sV 445/smb open"})
+    done_fact = graph.add_node("fact", "already settled", state="done")
     planner = loop.Planner(task_id, engine.assets, graph, loop.ActivityLog(task_id), engine.store)
     tools = planner._planner_toolset([], set())
 
-    assert "existing nodes" in tools["report_planning_wait"]("waiting on creds", prerequisite_ids=[9999])
-    assert tools["report_planning_wait"]("waiting on creds", prerequisite_ids=[fact.node_id]).startswith("wait #")
+    assert "does not exist" in tools["report_planning_wait"]("waiting on creds", prerequisite_ids=[9999])
+    assert "at least one existing prerequisite id" in tools["report_planning_wait"]("waiting on creds", [])
+    assert "not a confirmed blocker" in tools["report_planning_wait"](
+        "waiting on creds", prerequisite_ids=[done_fact.node_id], revisit_condition="creds captured"
+    )
+    assert "revisit_condition" in tools["report_planning_wait"]("waiting on creds", prerequisite_ids=[fact.node_id])
+    assert tools["report_planning_wait"](
+        "waiting on creds", prerequisite_ids=[fact.node_id], revisit_condition="creds captured"
+    ).startswith("wait #")
     assert planner._planning_wait
 
 

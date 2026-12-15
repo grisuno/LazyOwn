@@ -42,6 +42,21 @@ DEFAULT_LLAMACPP_HOST = "http://127.0.0.1:8080"
 _NOAUTH_KEY = "sk-no-key-required"
 DEFAULT_COMPLETE_MAX_TOKENS = 1024
 DEFAULT_COMPLETE_TEMPERATURE = 0.2
+REFUSAL_FINISH_REASONS = frozenset({"refusal", "content_filter"})
+
+
+def is_refusal_stop(reason: object) -> bool:
+    """Return whether a provider stop reason is a safety refusal.
+
+    Args:
+        reason: Provider finish/stop reason.
+
+    Returns:
+        True for ``refusal`` and ``content_filter``.
+    """
+    return str(reason or "").strip().lower() in REFUSAL_FINISH_REASONS
+
+
 HTTP_OK = 200
 REQUEST_CONNECT_TIMEOUT_SEC = 10.0
 REQUEST_READ_TIMEOUT_SEC = float(os.environ.get("LAZYOWN_LLM_READ_TIMEOUT_SEC", "600"))
@@ -430,7 +445,11 @@ class LlamaCppModel(AIModel):
             if response.status_code == HTTP_OK:
                 choices = response.json().get("choices", [])
                 if choices:
-                    return str(choices[0].get("message", {}).get("content", "") or "").strip()
+                    choice = choices[0]
+                    if is_refusal_stop(choice.get("finish_reason")):
+                        logger.warning("llama.cpp provider refusal: %s", choice.get("finish_reason"))
+                        return ""
+                    return str(choice.get("message", {}).get("content", "") or "").strip()
             return ""
         except Exception:
             return ""

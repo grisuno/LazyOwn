@@ -47,5 +47,46 @@ def test_specs_projection_preserves_catalog_order():
     assert "run_command" in names
 
 
-def test_tokenize_drops_short_and_stop_words():
-    assert tokenize("The credentials FROM target") == ["credentials", "target"]
+def test_tokenize_splits_on_non_alphanumerics():
+    assert tokenize("SQL_injection FROM target-7") == ["sql", "injection", "from", "target", "7"]
+
+
+def test_min_catalog_boundary_projects_at_exactly_the_threshold():
+    names = _catalog(20)
+    kept = project_names(names, "dump credentials", min_catalog=20)
+    assert kept != names
+    assert set(kept) == set(CORE_TOOLS) & set(names)
+
+
+def test_parameter_names_feed_retrieval():
+    names = _catalog(30)
+    kept = project_names(names, "secretsdump", parameters={"tool_7": ["secretsdump"]}, top_k=1)
+    assert "tool_7" in kept
+
+
+def test_score_ties_break_on_name_not_catalog_position():
+    names = ["zzz_tool", "aaa_tool"] + [f"filler_{index}" for index in range(20)]
+    descriptions = {"zzz_tool": "alpha", "aaa_tool": "alpha"}
+    kept = project_names(names, "alpha", descriptions=descriptions, top_k=1)
+    assert "aaa_tool" in kept
+    assert "zzz_tool" not in kept
+
+
+def test_core_tools_do_not_consume_the_non_core_budget():
+    names = ["run_command", "tool_7"] + [f"filler_{index}" for index in range(20)]
+    descriptions = {"run_command": "dump credentials", "tool_7": "dump credentials"}
+    kept = project_names(names, "dump credentials", descriptions=descriptions, top_k=1)
+    assert "tool_7" in kept
+
+
+def test_zero_score_tools_are_not_kept():
+    names = _catalog(30)
+    kept = project_names(names, "dump credentials", descriptions={"tool_7": "dump credentials"}, top_k=12)
+    assert [name for name in kept if name not in CORE_TOOLS] == ["tool_7"]
+
+
+def test_default_k1_matches_the_bm25_constant():
+    from modules.loop.tool_rag import bm25_scores
+
+    documents = [("a", "alpha beta gamma"), ("b", "alpha")]
+    assert bm25_scores("alpha beta", documents) == bm25_scores("alpha beta", documents, k1=1.2)

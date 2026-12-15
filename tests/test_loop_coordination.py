@@ -50,6 +50,44 @@ def test_duplicate_intent_needs_shared_target_or_lineage():
     assert find_duplicate("enumerate api", [], [], finished) is None
 
 
+def test_duplicate_intent_reads_legacy_target_payloads():
+    from modules.loop.duplicate_intent import find_duplicate
+    from modules.loop.graph import ExplorationNode
+
+    plural = [ExplorationNode(node_id=11, kind="intent", text="probe host", state="running", meta={"target_ids": [4]})]
+    assert find_duplicate("probe host", [4], [], plural).node_id == 11
+    scalar = [ExplorationNode(node_id=12, kind="intent", text="probe host", state="running", meta={"target_id": 5})]
+    assert find_duplicate("probe host", [5], [], scalar).node_id == 12
+
+
+def test_duplicate_intent_ignores_lineage_when_neither_side_binds_assets():
+    from modules.loop.duplicate_intent import find_duplicate
+    from modules.loop.graph import ExplorationNode
+
+    existing = [
+        ExplorationNode(node_id=13, kind="intent", text="enumerate api", state="open", meta={"parent_ids": [5]})
+    ]
+    assert find_duplicate("enumerate api", [], [6], existing).node_id == 13
+
+
+def test_duplicate_intent_pending_counts_as_in_flight():
+    from modules.loop.duplicate_intent import find_duplicate
+    from modules.loop.graph import ExplorationNode
+
+    existing = [ExplorationNode(node_id=14, kind="intent", text="probe host", state="pending", meta={"asset_ids": [1]})]
+    assert find_duplicate("probe host", [1], [], existing).node_id == 14
+
+
+def test_duplicate_intent_requires_matching_direction():
+    from modules.loop.duplicate_intent import find_duplicate
+    from modules.loop.graph import ExplorationNode
+
+    existing = [
+        ExplorationNode(node_id=15, kind="intent", text="probe 10.0.0.5", state="running", meta={"asset_ids": [1]})
+    ]
+    assert find_duplicate("dump credentials", [1], [], existing) is None
+
+
 def test_hypothesis_close_requires_reason_and_reopen_requires_evidence(tmp_path, monkeypatch):
     loop, engine = _engine(tmp_path, monkeypatch)
     task_id = engine.create_task("test hypotheses")["task_id"]

@@ -718,11 +718,14 @@ FALLBACK_LOOP_INTEL: dict[str, dict[str, Any]] = {
     "hypotheses": {"enabled": True},
     "duplicate_intents": {"enabled": True},
     "planning_continuations": {"enabled": True},
-    "execution_guards": {"enabled": True, "poll_repeat": 3, "fail_repeat": 3, "response_hash": True},
+    "execution_guards": {"enabled": True, "poll_repeat": 3, "fail_repeat": 3, "sweep_repeat": 5, "response_hash": True},
     "tool_rag": {"enabled": False, "top_k": 12},
     "context_telemetry": {"enabled": False},
     "cache_prefix": {"enabled": True},
     "coverage_frontier": {"enabled": True, "top_n": 10},
+    "discovery_gate": {"enabled": True},
+    "lessons": {"enabled": True, "mode": "shadow"},
+    "ask_operator": {"enabled": True, "timeout_sec": 900},
     "dreamer": {"enabled": False, "min_records": 6, "max_candidates": 8, "cooldown_sec": 300},
     "triage_model": {"enabled": False, "min_confidence": 0.5},
     "turbo": {"enabled": False},
@@ -760,6 +763,7 @@ def loop_intel_config(name: str) -> dict[str, Any]:
         "top_k",
         "poll_repeat",
         "fail_repeat",
+        "sweep_repeat",
         "top_n",
         "max_chars",
         "max_records",
@@ -770,6 +774,7 @@ def loop_intel_config(name: str) -> dict[str, Any]:
         "max_in_flight",
         "cache_ttl_sec",
         "min_confidence",
+        "timeout_sec",
     ):
         if numeric not in merged:
             continue
@@ -1273,6 +1278,12 @@ def reference_corpus_config() -> dict[str, Any]:
     merged["enabled"] = bool(merged.get("enabled", True))
     merged["root"] = str(merged.get("root", "") or "").strip()
     merged["lessons_in_prompt"] = bool(merged.get("lessons_in_prompt", False))
+    try:
+        lessons_settings = loop_intel_config("lessons")
+        if lessons_settings.get("enabled", True) and str(lessons_settings.get("mode", "")).lower() == "inject":
+            merged["lessons_in_prompt"] = True
+    except Exception:
+        pass
     merged["pseudonymize"] = bool(merged.get("pseudonymize", True))
     for key in ("calibration_weight", "prior_weight"):
         try:

@@ -100,6 +100,10 @@ CONFIG_FIELDS = (
     ConfigField("orchestrator.loop_intel.triage_model.min_confidence", "Triage min confidence", "0.5", kind="number"),
     ConfigField("orchestrator.loop_intel.noise_governor.enabled", "Target noise governor", "false", kind="bool"),
     ConfigField("orchestrator.loop_intel.noise_governor.rps", "Noise governor req/s per host", "2", kind="number"),
+    ConfigField("orchestrator.loop_intel.ask_operator.enabled", "Worker can ask the operator", "true", kind="bool"),
+    ConfigField(
+        "orchestrator.loop_intel.ask_operator.timeout_sec", "Operator question timeout (s)", "900", kind="number"
+    ),
 )
 
 

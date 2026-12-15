@@ -45,3 +45,25 @@ def test_credential_bearing_requests_bypass_the_cache():
     assert governor.cached("GET", "http://host/a", {"Cookie": "sid=1"}) is None
     governor.store("GET", "http://host/b", 200, "OK", [], b"public", {"User-Agent": "x"})
     assert governor.cached("GET", "http://host/b", {"User-Agent": "x"})["body"] == b"public"
+
+
+def test_prompt_block_renders_low_and_slow_flags(monkeypatch):
+    import modules.orchestrator_config as oc
+    from modules.loop.noise_governor import prompt_block
+
+    monkeypatch.setattr(oc, "loop_intel_config", lambda name: {"enabled": True, "rps": 1.0, "max_in_flight": 1})
+    block = prompt_block()
+    assert "-T2" in block
+    assert "threads 1" in block
+    assert "1000ms" in block
+    assert "not a target fact" in block
+
+
+def test_prompt_block_empty_when_disabled_or_unpaced(monkeypatch):
+    import modules.orchestrator_config as oc
+    from modules.loop.noise_governor import prompt_block
+
+    monkeypatch.setattr(oc, "loop_intel_config", lambda name: {"enabled": False, "rps": 2.0})
+    assert prompt_block() == ""
+    monkeypatch.setattr(oc, "loop_intel_config", lambda name: {"enabled": True, "rps": 0})
+    assert prompt_block() == ""

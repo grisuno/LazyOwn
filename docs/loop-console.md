@@ -10,13 +10,13 @@ existing engine and stores.
 | Page | Route | Purpose |
 |------|-------|---------|
 | Board | `/loop` | Task fleet counters, engine mode, full-flag launch form, live run console, process list |
-| Task detail | `/loop/task/<task_id>` | Tabs: Overview, Live, Graph, Coverage, Coordination, Context, Dreamer, Findings, Intercept, Sessions, Report |
+| Task detail | `/loop/task/<task_id>` | Tabs: Overview, Live, Graph, Coverage, Coordination, Context, Lessons, Dreamer, Findings, Intercept, Sessions, Report |
 | Findings | `/loop/findings` | Findings table, evidence viewer, one-click retest |
-| Traffic | `/loop/traffic` | Captured traffic search and record detail |
+| Traffic | `/loop/traffic` | Captured traffic search, record detail, identity diff between two digests and HAR download |
 | Assets | `/loop/assets` | Asset graph search by kind/value |
-| Agents | `/loop/agents` | Prompt/wrap-up editor and trigger management |
+| Agents | `/loop/agents` | Prompt/wrap-up editor, trigger management and the skill-gap backlog |
 | LLM | `/loop/llm` | Pool members, breaker state, per-member reset |
-| Intercept | `/loop/intercept` | Guard rules, judge config, pending asks and chain approvals |
+| Intercept | `/loop/intercept` | Guard rules, judge config, pending asks, chain approvals and worker operator questions |
 | Chat | `/loop/chat` | Operator chat, hints/intents/goals steering, side questions, live task stream |
 | Catalog | `/loop/catalog` | Per-agent tool bindings and command catalogue size |
 
@@ -54,9 +54,9 @@ for mode/profile/sandbox/task ids, numeric clamps, containment of the
 targets file inside the repository) before `_loop_command` renders the argv
 with `shlex.quote`.
 
-## Coordination, context and dreamer
+## Coordination, context, lessons and dreamer
 
-The task detail page adds three operator tabs backed by read-only JSON routes:
+The task detail page adds four operator tabs backed by read-only JSON routes:
 
 - **Coordination** joins the task brief (active goals, in-flight intents and
   lease holders, latest facts/findings), the hypothesis ledger and the
@@ -66,9 +66,17 @@ The task detail page adds three operator tabs backed by read-only JSON routes:
   `modules.loop.context_telemetry`: system static/dynamic bytes, tool schema
   bytes, message-role bytes, tool-result bytes, token usage and the cache-read
   ratio. No prompt or tool content is stored.
+- **Lessons** lists evidence-gated lessons distilled from this task's traffic
+  (`/api/loop/task/<id>/lessons`). The mode is `off`, `shadow` (store only) or
+  `inject` (also feed the fenced reference-lessons prompt block); a lesson is a
+  local prior, never ground truth.
 - **Dreamer** lists consolidation candidate batches. A pass is opt-in and
   tool-free; approving a batch writes ordinary graph nodes marked
   `origin: dreamer`, `confidence: inferred` and `verification: unverified`.
+
+The Intercept tab lists pending `ask_operator` questions: a plain answer or a browser hand-off (the operator completes the page in their synced browser, then the C2 reuses those cookies through `browser_sync`).
+
+The Overview tab also shows the task outcome baseline (estimated tokens and skill misses) from `/api/loop/task/<id>/outcome`.
 
 The header `turbo` switch sets the per-task approval mode. Turbo only accepts
 pending intercepts, records the decision in activity, and never overrides a

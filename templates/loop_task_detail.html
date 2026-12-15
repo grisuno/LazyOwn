@@ -23,6 +23,7 @@
   <button class="lz-tab" data-pane="coverage">Coverage</button>
   <button class="lz-tab" data-pane="coordination">Coordination</button>
   <button class="lz-tab" data-pane="context">Context</button>
+  <button class="lz-tab" data-pane="lessons">Lessons</button>
   <button class="lz-tab" data-pane="dreamer">Dreamer</button>
   <button class="lz-tab" data-pane="findings">Findings</button>
   <button class="lz-tab" data-pane="intercept">Intercept</button>
@@ -36,6 +37,7 @@
 <div class="lz-pane" id="pane-coverage"><div class="muted">Loading...</div></div>
 <div class="lz-pane" id="pane-coordination"><div class="muted">Loading...</div></div>
 <div class="lz-pane" id="pane-context"><div class="muted">Loading...</div></div>
+<div class="lz-pane" id="pane-lessons"><div class="muted">Loading...</div></div>
 <div class="lz-pane" id="pane-dreamer"><div class="muted">Loading...</div></div>
 <div class="lz-pane" id="pane-findings"><div class="muted">Loading...</div></div>
 <div class="lz-pane" id="pane-intercept"><div class="muted">Loading...</div></div>
@@ -74,9 +76,12 @@
   }
 
   function loadOverview() {
-    Promise.all([LZ.get(base + "/overview"), LZ.get("/api/loop/tasks")]).then(function (res) {
+    Promise.all([LZ.get(base + "/overview"), LZ.get("/api/loop/tasks"), LZ.get(base + "/outcome").catch(function () { return {}; })]).then(function (res) {
       var d = res[0] || {};
       var taskRow = (res[1].tasks || []).filter(function (t) { return t.task_id === task; })[0] || {};
+      var outcome = res[2] || {};
+      var tokens = (outcome.tokens || {}).total || 0;
+      var skillMisses = (outcome.skills || {}).misses || 0;
       LZ.setText("lz-task-status", taskRow.status || "unknown");
       var goals = (d.goals || []).map(function (g) {
         return "<tr><td>#" + LZ.esc(g.id) + "</td><td>" + LZ.esc(g.state) + "</td><td>" + LZ.esc(g.text) + "</td></tr>";
@@ -96,6 +101,8 @@
         "<div class='lz-card'><div class='k'>Facts</div><div class='v'>" + LZ.esc(d.facts) + "</div></div>" +
         "<div class='lz-card'><div class='k'>Findings</div><div class='v'>" + LZ.esc(d.findings) + "</div></div>" +
         "<div class='lz-card'><div class='k'>Nodes</div><div class='v'>" + LZ.esc(d.nodes) + "</div></div>" +
+        "<div class='lz-card'><div class='k'>Tokens (est.)</div><div class='v'>" + LZ.esc(tokens) + "</div></div>" +
+        "<div class='lz-card'><div class='k'>Skill misses</div><div class='v'>" + LZ.esc(skillMisses) + "</div></div>" +
         "</div>" +
         coverageHtml(d.coverage) +
         "<div class='lz-panel'><h2>Goals</h2><table><thead><tr><th>#</th><th>State</th><th>Text</th></tr></thead><tbody>" + (goals || "<tr><td colspan='3' class='muted'>No goals.</td></tr>") + "</tbody></table></div>" +
@@ -197,9 +204,32 @@
         "<input id='lz-rule-pattern' placeholder='regex or [&quot;git&quot;,&quot;push&quot;]' style='min-width:320px'>" +
         "<select id='lz-rule-kind'><option value='regex'>regex</option><option value='argv_prefix'>argv_prefix</option></select>" +
         "<select id='lz-rule-action'><option value='ask'>ask</option><option value='allow'>allow</option><option value='deny'>deny</option></select>" +
-        "<button class='primary' id='lz-rule-add'>add rule</button></div></div>");
+        "<button class='primary' id='lz-rule-add'>add rule</button></div></div>" +
+        "<div class='lz-panel'><h2>Operator questions</h2><div id='lz-questions'>Loading...</div></div>");
       loaded.intercept = true;
+      loadQuestions();
     }).catch(function (e) { LZ.error("pane-intercept", e); });
+  }
+
+  function loadQuestions() {
+    LZ.get(base + "/questions").then(function (d) {
+      var rows = (d.questions || []).map(function (q) {
+        var sync = q.browser_sync || {};
+        var badge = sync.synced ? " <span class='lz-badge primary'>browser synced (" + LZ.esc(sync.cookies) + ")</span>" : "";
+        var controls = q.status === "pending"
+          ? "<div class='lz-row'><input id='lz-answer-" + LZ.esc(q.id) + "' class='lz-fill' placeholder='operator answer'>" +
+            "<button data-answer='" + LZ.esc(q.id) + "' data-browser='0'>answer</button>" +
+            "<button class='primary' data-answer='" + LZ.esc(q.id) + "' data-browser='1'>browser done</button>" +
+            "<button class='danger' data-cancel-question='" + LZ.esc(q.id) + "'>cancel</button></div>"
+          : "";
+        var answer = q.answer ? "<div class='lz-pre'>" + LZ.esc(q.answer) + "</div>" : "";
+        var url = q.url ? "<div class='muted'>" + LZ.esc(q.url) + "</div>" : "";
+        return "<div class='lz-panel'><div class='lz-row'><b>" + LZ.esc(q.id) + "</b><span class='lz-badge'>" +
+          LZ.esc(q.status) + "</span><span class='muted'>intent #" + LZ.esc(q.intent_id) + "</span>" + badge + "</div>" +
+          "<div>" + LZ.esc(q.question) + "</div>" + url + controls + answer + "</div>";
+      }).join("");
+      LZ.show("lz-questions", rows || "<div class='muted'>No questions.</div>");
+    }).catch(function (e) { LZ.show("lz-questions", "<div class='text-danger'>" + LZ.esc(e.message) + "</div>"); });
   }
 
   function tableHtml(headers, rows) {
@@ -257,6 +287,20 @@
         "<div class='lz-panel'><h2>LLM context telemetry</h2><div class='muted'>Size-only: no prompt, tool or message content is stored.</div>" +
         tableHtml(["Lane", "Model", "Calls", "System", "Dynamic", "Tools", "User msgs", "Tool results", "Input tokens", "Cache"], rows) + "</div>");
     }).catch(function (e) { LZ.error("pane-context", e); });
+  }
+
+  function loadLessons() {
+    LZ.get(base + "/lessons").then(function (d) {
+      var rows = (d.lessons || []).map(function (row) {
+        return "<tr><td>" + LZ.esc(row.id || "") + "</td><td>" + LZ.esc(row.tool_class || "") +
+          "</td><td>" + LZ.esc(row.situation || "") + "</td><td>" + LZ.esc(row.lesson || "") +
+          "</td><td>" + LZ.esc(row.evidence_ref || "") + "</td><td>" + LZ.esc(row.confidence || "") + "</td></tr>";
+      });
+      LZ.show("pane-lessons",
+        "<div class='lz-panel'><h2>Terminal-task lessons</h2><div class='muted'>Mode: " + LZ.esc(d.mode || "") +
+        ". Lessons are local priors derived from this task's traffic, not ground truth.</div>" +
+        tableHtml(["Id", "Tool", "Situation", "Lesson", "Evidence", "Confidence"], rows) + "</div>");
+    }).catch(function (e) { LZ.error("pane-lessons", e); });
   }
 
   function loadDreamer() {
@@ -317,7 +361,7 @@
     }).catch(function (e) { LZ.error("pane-report", e); });
   }
 
-  var loaders = { overview: loadOverview, live: loadLive, graph: loadGraph, coverage: loadCoverage, coordination: loadCoordination, context: loadContext, dreamer: loadDreamer, findings: loadFindings, intercept: loadIntercept, sessions: loadSessions, report: loadReport };
+  var loaders = { overview: loadOverview, live: loadLive, graph: loadGraph, coverage: loadCoverage, coordination: loadCoordination, context: loadContext, lessons: loadLessons, dreamer: loadDreamer, findings: loadFindings, intercept: loadIntercept, sessions: loadSessions, report: loadReport };
 
   document.getElementById("lz-tabs").addEventListener("click", function (ev) {
     var tab = ev.target.closest(".lz-tab");
@@ -336,6 +380,22 @@
     if (ask) {
       LZ.post("/api/loop/intercept/decide", { task: task, item_id: Number(ask.getAttribute("data-ask")), verdict: ask.getAttribute("data-verdict") })
         .then(loadIntercept).catch(function (e) { alert(e.message); });
+      return;
+    }
+    var answerButton = ev.target.closest("button[data-answer]");
+    if (answerButton) {
+      var questionId = answerButton.getAttribute("data-answer");
+      var input = document.getElementById("lz-answer-" + questionId);
+      LZ.post(base + "/questions/" + encodeURIComponent(questionId) + "/answer", {
+        text: input ? input.value : "",
+        browser: answerButton.getAttribute("data-browser") === "1"
+      }).then(loadQuestions).catch(function (e) { alert(e.message); });
+      return;
+    }
+    var cancelQuestion = ev.target.closest("button[data-cancel-question]");
+    if (cancelQuestion) {
+      LZ.post(base + "/questions/" + encodeURIComponent(cancelQuestion.getAttribute("data-cancel-question")) + "/cancel", {})
+        .then(loadQuestions).catch(function (e) { alert(e.message); });
       return;
     }
     if (ev.target.closest("#lz-rule-add")) {

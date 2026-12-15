@@ -42,44 +42,15 @@ CORE_TOOLS = frozenset(
 )
 DEFAULT_TOP_K = 12
 MIN_CATALOG = 20
-_WORD = re.compile(r"[a-z0-9_]{3,}")
-_STOP = frozenset(
-    {
-        "the",
-        "and",
-        "for",
-        "from",
-        "with",
-        "that",
-        "this",
-        "into",
-        "over",
-        "under",
-        "your",
-        "you",
-        "are",
-        "can",
-        "will",
-        "one",
-        "all",
-        "any",
-        "use",
-        "used",
-        "using",
-        "run",
-        "runs",
-        "tool",
-        "tools",
-    }
-)
+_SPLIT = re.compile(r"[\W_]+", re.UNICODE)
 
 
 def tokenize(text: str) -> list[str]:
-    """Return lowercase content tokens."""
-    return [token for token in _WORD.findall(str(text or "").lower()) if token not in _STOP]
+    """Return lowercase alphanumeric tokens; underscores split words."""
+    return [token for token in _SPLIT.split(str(text or "").lower()) if token]
 
 
-def bm25_scores(query: str, documents: list[tuple[str, str]], k1: float = 1.5, b: float = 0.75) -> list[float]:
+def bm25_scores(query: str, documents: list[tuple[str, str]], k1: float = 1.2, b: float = 0.75) -> list[float]:
     """Score documents against a query with BM25.
 
     Args:
@@ -125,6 +96,7 @@ def project_names(
     query: str,
     *,
     descriptions: dict[str, str] | None = None,
+    parameters: dict[str, list[str]] | None = None,
     core: frozenset[str] = CORE_TOOLS,
     top_k: int = DEFAULT_TOP_K,
     min_catalog: int = MIN_CATALOG,
@@ -135,27 +107,35 @@ def project_names(
         names: Bound tool names in catalogue order.
         query: Retrieval query.
         descriptions: Optional name to description mapping.
+        parameters: Optional name to parameter-name mapping.
         core: Names always kept and never counted against ``top_k``.
         top_k: Non-core tools kept.
-        min_catalog: Catalogues at or below this size pass through whole.
+        min_catalog: Catalogues smaller than this pass through whole.
 
     Returns:
         The kept names in their original order.
     """
     unique = list(dict.fromkeys(str(name) for name in names))
     k = max(1, int(top_k or DEFAULT_TOP_K))
-    if len(unique) <= max(0, int(min_catalog or MIN_CATALOG)) or not tokenize(query):
+    if len(unique) < max(0, int(min_catalog or MIN_CATALOG)) or not tokenize(query):
         return unique
     descriptions = descriptions or {}
-    documents = [(name, descriptions.get(name, "")) for name in unique]
+    parameters = parameters or {}
+    documents: list[tuple[str, str]] = []
+    for name in unique:
+        text = descriptions.get(name, "")
+        extra = parameters.get(name) or []
+        if extra:
+            text = f"{text} {' '.join(str(item) for item in extra)}".strip()
+        documents.append((name, text))
     scores = bm25_scores(query, documents)
     ranked = sorted(
-        ((score, index, name) for index, (name, score) in enumerate(zip(unique, scores, strict=True))),
+        ((score, name) for score, (name, _text) in zip(scores, documents, strict=True)),
         key=lambda row: (-row[0], row[1]),
     )
     keep = {name for name in unique if name in core}
     selected = 0
-    for score, _index, name in ranked:
+    for score, name in ranked:
         if name in keep:
             continue
         if selected >= k:
@@ -189,10 +169,17 @@ def project_specs(
     """
     by_name = {str(spec.get("name", "")): spec for spec in specs}
     descriptions = {name: str(spec.get("description", "")) for name, spec in by_name.items()}
+    parameters: dict[str, list[str]] = {}
+    for name, spec in by_name.items():
+        schema = spec.get("parameters")
+        properties = schema.get("properties") if isinstance(schema, dict) else None
+        if isinstance(properties, dict):
+            parameters[name] = [str(key) for key in properties]
     kept = project_names(
         list(by_name),
         query,
         descriptions=descriptions,
+        parameters=parameters,
         core=core,
         top_k=top_k,
         min_catalog=min_catalog,

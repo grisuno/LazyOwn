@@ -15,10 +15,32 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from urllib.parse import urlparse
 
 DEFAULT_REPEAT = 3
 MIN_REPEAT = 2
 MAX_REPEAT = 100
+DEFAULT_SWEEP_REPEAT = 5
+MIN_SWEEP_REPEAT = 3
+MAX_SWEEP_REPEAT = 20
+_MAX_SWEEP_ROUTES = 64
+_MAX_SWEEP_INPUTS = 50
+_READ_TOOL_HINTS = (
+    "get",
+    "list",
+    "search",
+    "read",
+    "fetch",
+    "status",
+    "query",
+    "show",
+    "find",
+    "scan",
+    "probe",
+    "check",
+    "view",
+)
+_URL_RE = re.compile(r"https?://[^\s'\"]+", re.IGNORECASE)
 
 _SLEEP_RE = re.compile(r"(?i)(?:^|[;&|]\s*)sleep\s+\d+(?:\.\d+)?")
 _REDIRECT_RE = re.compile(r"(?:^|[^0-9])>{1,2}\s*\S")
@@ -82,6 +104,17 @@ def _env_int(value: object, default: int = DEFAULT_REPEAT) -> int:
     except (TypeError, ValueError):
         return default
     return min(MAX_REPEAT, max(MIN_REPEAT, parsed))
+
+
+def _sweep_repeat(value: object) -> int:
+    """Clamp the sweep threshold, keeping 0 as an explicit disable."""
+    try:
+        parsed = int(value)
+    except (TypeError, ValueError):
+        return DEFAULT_SWEEP_REPEAT
+    if parsed <= 0:
+        return 0
+    return min(MAX_SWEEP_REPEAT, max(MIN_SWEEP_REPEAT, parsed))
 
 
 def _segments(command: str) -> list[str]:
@@ -243,15 +276,118 @@ class FailLoopDetector:
         return None
 
 
+class SweepLoopDetector:
+    """Detect one route probed with many inputs that all answer identically.
+
+    A value sweep is a read-only route hit with different parameters while the
+    response never changes: the agent is brute-forcing a dimension the target
+    does not expose. Writes, failures and empty responses are ignored, and the
+    route is the URL path (query values dropped) so different endpoints never
+    mix.
+    """
+
+    def __init__(self, repeat: int = DEFAULT_SWEEP_REPEAT) -> None:
+        """Configure the distinct-input threshold."""
+        try:
+            parsed = int(repeat)
+        except (TypeError, ValueError):
+            parsed = DEFAULT_SWEEP_REPEAT
+        self.repeat = min(MAX_SWEEP_REPEAT, max(MIN_SWEEP_REPEAT, parsed))
+        self._routes: dict[str, dict[str, str]] = {}
+
+    def reset(self) -> None:
+        """Forget every route history."""
+        self._routes.clear()
+
+    @staticmethod
+    def _candidate(tool: str, payload: object, failed: bool) -> bool:
+        """Return whether the call is a successful read-only probe."""
+        if failed:
+            return False
+        if isinstance(payload, dict):
+            method = str(payload.get("method", "")).upper()
+            if method in ("GET", "HEAD"):
+                return True
+        command = str(payload.get("command", "")) if isinstance(payload, dict) else str(payload or "")
+        if command:
+            return classify_command(command) == "poll"
+        name = str(tool or "").lower()
+        return any(hint in name for hint in _READ_TOOL_HINTS)
+
+    @staticmethod
+    def _route(tool: str, payload: object) -> str:
+        """Return the route key: URL scheme/host/path, else tool plus verb."""
+        command = str(payload.get("command", "")) if isinstance(payload, dict) else str(payload or "")
+        url = str(payload.get("url", "")) if isinstance(payload, dict) else ""
+        if not url:
+            found = _URL_RE.search(command)
+            url = found.group(0) if found else ""
+        if url:
+            try:
+                parts = urlparse(url)
+                return f"{parts.scheme}://{parts.hostname or ''}{parts.path or '/'}"
+            except ValueError:
+                pass
+        head = (command.split() or [str(tool or "")])[0].rsplit("/", 1)[-1].lower()
+        return f"{str(tool or '').lower()}:{head}"
+
+    @staticmethod
+    def _input(tool: str, payload: object) -> str:
+        """Return the canonical input identity of one call."""
+        return _digest(f"{str(tool or '').lower()}\x00{FailLoopDetector._canonical(payload)}")
+
+    def observe(self, tool: str, payload: object, output: str, failed: bool = False) -> dict | None:
+        """Feed one tool result and return a trip event on a value sweep.
+
+        Args:
+            tool: Tool or command family.
+            payload: Tool input or command line.
+            output: Captured output.
+            failed: Whether the call failed.
+
+        Returns:
+            ``{"reason": "sweep-loop", "tool": ..., "count": ...}`` on a trip,
+            else ``None``.
+        """
+        if not self._candidate(tool, payload, failed):
+            return None
+        text = str(output or "").strip()
+        if not text:
+            return None
+        route = self._route(tool, payload)
+        response = _digest(" ".join(text.split())[:2000])
+        inputs = self._routes.setdefault(route, {})
+        inputs[self._input(tool, payload)] = response
+        while len(inputs) > _MAX_SWEEP_INPUTS:
+            inputs.pop(next(iter(inputs)))
+        while len(self._routes) > _MAX_SWEEP_ROUTES:
+            self._routes.pop(next(iter(self._routes)))
+        count = sum(1 for value in inputs.values() if value == response)
+        if count < self.repeat:
+            return None
+        self._routes.pop(route, None)
+        return {
+            "reason": "sweep-loop",
+            "tool": str(tool or "Bash"),
+            "count": count,
+            "route": route[:200],
+        }
+
+
 class ExecutionGuards:
-    """Combined per-intent poll and failure guards."""
+    """Combined per-intent poll, failure and value-sweep guards."""
 
     def __init__(
-        self, poll_repeat: int = DEFAULT_REPEAT, fail_repeat: int = DEFAULT_REPEAT, response_hash: bool = True
+        self,
+        poll_repeat: int = DEFAULT_REPEAT,
+        fail_repeat: int = DEFAULT_REPEAT,
+        response_hash: bool = True,
+        sweep_repeat: int = DEFAULT_SWEEP_REPEAT,
     ):
-        """Build both detectors with the resolved thresholds."""
+        """Build every detector with the resolved thresholds."""
         self.poll = PollLoopDetector(poll_repeat, response_hash)
         self.fail = FailLoopDetector(fail_repeat)
+        self.sweep = SweepLoopDetector(sweep_repeat) if int(sweep_repeat or 0) > 0 else None
 
     @classmethod
     def from_config(cls) -> ExecutionGuards:
@@ -263,24 +399,35 @@ class ExecutionGuards:
         except Exception:
             cfg = {}
         if not cfg.get("enabled", True):
-            return cls(MAX_REPEAT + 1, MAX_REPEAT + 1, False)
+            return cls(MAX_REPEAT + 1, MAX_REPEAT + 1, False, 0)
         return cls(
             poll_repeat=_env_int(cfg.get("poll_repeat", DEFAULT_REPEAT)),
             fail_repeat=_env_int(cfg.get("fail_repeat", DEFAULT_REPEAT)),
             response_hash=bool(cfg.get("response_hash", True)),
+            sweep_repeat=_sweep_repeat(cfg.get("sweep_repeat", DEFAULT_SWEEP_REPEAT)),
         )
 
     def observe_command(self, command: str, output: str, failed: bool = False) -> dict | None:
-        """Feed one Bash execution to both detectors."""
-        return self.poll.observe(command, output, failed) or self.fail.observe("Bash", command, output, failed)
+        """Feed one Bash execution to every detector."""
+        return (
+            self.poll.observe(command, output, failed)
+            or self.fail.observe("Bash", command, output, failed)
+            or (self.sweep.observe("Bash", command, output, failed) if self.sweep else None)
+        )
 
     def observe_tool(self, tool: str, payload: object, output: str, failed: bool = False) -> dict | None:
-        """Feed one tool execution to both detectors."""
+        """Feed one tool execution to every detector."""
         command = str(payload.get("command", "")) if isinstance(payload, dict) else str(payload or "")
         poll_event = self.poll.observe(command, output, failed) if command else None
-        return poll_event or self.fail.observe(tool, payload, output, failed)
+        return (
+            poll_event
+            or self.fail.observe(tool, payload, output, failed)
+            or (self.sweep.observe(tool, payload, output, failed) if self.sweep else None)
+        )
 
     def reset(self) -> None:
-        """Reset both detectors."""
+        """Reset every detector."""
         self.poll.reset()
         self.fail.reset()
+        if self.sweep:
+            self.sweep.reset()

@@ -1231,6 +1231,51 @@ class LazyLoopEngine(
         except Exception:
             return 0
 
+    def _extract_lessons(self, task_id: str) -> dict:
+        """Distil and store one terminal task's lessons under the configured mode.
+
+        Args:
+            task_id: Task that just reached a terminal status.
+
+        Returns:
+            The lessons record (``mode``, ``extracted``, ``written``); an empty
+            mapping when extraction failed.
+        """
+        try:
+            from modules.loop import lessons
+
+            result = lessons.record_task(task_id)
+            if int(result.get("extracted", 0) or 0):
+                _host().ActivityLog(task_id).emit(
+                    "engine",
+                    "lessons",
+                    f"{result.get('written', 0)} new lesson(s) stored from "
+                    f"{result.get('extracted', 0)} candidate(s) ({result.get('mode', '')})",
+                )
+            return result
+        except Exception as exc:
+            try:
+                _host().ActivityLog(task_id).emit("engine", "lessons", f"lesson extraction failed: {str(exc)[:120]}")
+            except Exception:
+                pass
+            return {}
+
+    def _record_outcome(self, task_id: str) -> dict:
+        """Persist the production/cost baseline of one terminal task.
+
+        Args:
+            task_id: Task that just reached a terminal status.
+
+        Returns:
+            The persisted outcome, or an empty mapping when it failed.
+        """
+        try:
+            from modules.loop import task_outcome
+
+            return task_outcome.persist(task_id)
+        except Exception:
+            return {}
+
     def _drain_drafts(self) -> list[str]:
         """Import Hermes/MCP objective drafts into the task board.
 
@@ -1633,6 +1678,11 @@ class LazyLoopEngine(
             self._veto_blocked_from_audit(task_id)
             self._write_continuation(task_id, str(record.get("status", "")))
             self._schedule_dreamer(task_id)
+            self._extract_lessons(task_id)
+            self._record_outcome(task_id)
+        elif record.get("status") == "failed":
+            self._extract_lessons(task_id)
+            self._record_outcome(task_id)
         verdict: dict = {}
         if record.get("status") in ("done", "exhausted", "timeout", "handoff") and _stage_enabled("wrapup"):
             try:

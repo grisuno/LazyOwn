@@ -246,3 +246,55 @@ def reset_shared() -> None:
     global _shared
     with _shared_lock:
         _shared = None
+
+
+def render_profile(rps: float = DEFAULT_RPS, max_in_flight: int = DEFAULT_MAX_IN_FLIGHT) -> str:
+    """Render low-and-slow scanner guidance for one pacing profile.
+
+    Args:
+        rps: Sustained requests per second per host.
+        max_in_flight: Concurrent requests per host.
+
+    Returns:
+        A code-owned prompt block, or an empty string for a non-positive rate.
+    """
+    rate = float(rps or 0.0)
+    if rate <= 0:
+        return ""
+    in_flight = max(1, int(max_in_flight or 1))
+    if rate <= 1:
+        timing, threads, delay = "-T2", 1, "1000ms"
+    elif rate <= 3:
+        timing, threads, delay = "-T2", 2, "500ms"
+    else:
+        timing, threads, delay = "-T3", 4, "250ms"
+    return (
+        f"[Noise profile: {rate:g} req/s, {in_flight} in flight. Operator setting, not a target fact.]\n"
+        f"- Keep at most {in_flight} request(s) in flight per host.\n"
+        f"- nmap: {timing} --max-retries 2\n"
+        f"- gobuster/ffuf/feroxbuster/dirb: threads {threads}, delay {delay}\n"
+        "- Back off on 429/503 and reuse short GET results instead of re-requesting."
+    )
+
+
+def prompt_block() -> str:
+    """Return the guidance block for the configured governor, or empty."""
+    try:
+        from modules import orchestrator_config
+
+        cfg = orchestrator_config.loop_intel_config("noise_governor")
+    except Exception:
+        return ""
+    if not cfg.get("enabled", False):
+        return ""
+    try:
+        rps = float(cfg.get("rps", DEFAULT_RPS))
+    except (TypeError, ValueError):
+        rps = DEFAULT_RPS
+    if rps <= 0:
+        return ""
+    try:
+        in_flight = int(cfg.get("max_in_flight", DEFAULT_MAX_IN_FLIGHT))
+    except (TypeError, ValueError):
+        in_flight = DEFAULT_MAX_IN_FLIGHT
+    return render_profile(rps, in_flight)

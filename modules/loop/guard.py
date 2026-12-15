@@ -69,12 +69,16 @@ class Guard:
         """
         if action not in _host().GUARD_ACTIONS:
             raise ValueError(f"action must be one of {_host().GUARD_ACTIONS}")
-        from modules.loop.intercept_rules import Rule
+        from modules.loop.intercept_rules import Rule, argv_prefix, check_argv_allow
 
         candidate = Rule(pattern=pattern, verdict=action, priority=int(priority), reason=reason, kind=kind)
         problem = candidate.compile_error()
         if problem:
             raise ValueError(problem)
+        if action == "allow" and kind == "argv_prefix":
+            refusal = check_argv_allow(argv_prefix(pattern))
+            if refusal:
+                raise ValueError(refusal)
         rule = {
             "pattern": pattern,
             "action": action,

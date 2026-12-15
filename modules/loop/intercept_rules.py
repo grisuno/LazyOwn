@@ -18,6 +18,25 @@ RULE_KINDS = ("regex", "argv_prefix")
 MAX_ARGV_PREFIX = 8
 _SHELL_META = re.compile(r"[;&|<>$`(){}\[\]\n\r]")
 
+_DENYLIST_GROUPS = (
+    "sh bash zsh dash ksh fish csh tcsh ash mksh rbash pwsh powershell python pypy ipython perl ruby irb "
+    "node deno bun php lua luajit rscript tclsh wish expect awk gawk mawk nawk sed jshell osascript",
+    "env command builtin exec eval source . nohup timeout nice ionice stdbuf setsid chroot unshare nsenter "
+    "systemd-run su sudo doas pkexec runuser setpriv sg watch busybox toybox xargs parallel make gmake "
+    "mapfile trap script find ssh scp sftp rsync socat ncat nc netcat flock strace ltrace gdb "
+    "taskset chrt unbuffer rlwrap firejail bwrap proot proxychains torsocks tar zip vim vi nvim emacs less more man tmux",
+    "npm npx pnpm yarn bunx corepack pip pipx uv uvx poetry conda composer gem bundle bundler rake cargo go "
+    "mvn gradle dotnet apt apt-get dpkg dnf yum rpm pacman apk brew snap flatpak",
+    "git cmake ctest cpack",
+    "sqlmap sqlmapapi sqlite nmap ffuf",
+    "docker docker-compose podman nerdctl kubectl helm ansible ansible-playbook terraform pulumi vagrant",
+    "rm dd mkfs mkswap wipefs fdisk sfdisk parted shred truncate chmod chown kill pkill killall systemctl service "
+    "iptables ip6tables nft ufw mount umount swapoff shutdown reboot poweroff halt init telinit crontab "
+    "insmod rmmod modprobe",
+)
+ALWAYS_ALLOW_DENYLIST = frozenset(name for group in _DENYLIST_GROUPS for name in group.split())
+_LAUNCHER_EXTENSIONS = (".exe", ".cmd", ".bat", ".ps1", ".py", ".pl", ".rb", ".sh", ".bash", ".lua", ".php", ".js")
+
 
 @dataclass(frozen=True)
 class Rule:
@@ -93,6 +112,62 @@ def argv_prefix(pattern: str) -> list[str] | None:
     if any(not token or "\x00" in token for token in tokens):
         return None
     return tokens
+
+
+def program_name(token: str) -> str:
+    """Normalise a program token for the always-allow denylist.
+
+    Applies basename, lower case, ``mkfs.*`` folding, launcher/script
+    extension removal and trailing version stripping so ``/usr/bin/Python3.11``,
+    ``sqlmap.py`` and ``nmap.exe`` all resolve to their bare names.
+
+    Args:
+        token: First argv token of a command.
+
+    Returns:
+        The normalised program name.
+    """
+    name = str(token or "").strip().replace("\\", "/").rsplit("/", 1)[-1].lower()
+    if name.startswith("mkfs."):
+        return "mkfs"
+    for extension in _LAUNCHER_EXTENSIONS:
+        if name.endswith(extension):
+            name = name[: -len(extension)]
+            break
+    end = len(name)
+    while end and (name[end - 1] == "." or name[end - 1].isdigit()):
+        end -= 1
+    return name[:end] if 0 < end < len(name) else name
+
+
+def argv_allow_denied(program: str) -> bool:
+    """Return whether an argv allow rule may never name this program.
+
+    Args:
+        program: First argv token.
+
+    Returns:
+        True when the program can run arbitrary code or cause unbounded
+        damage whatever its arguments.
+    """
+    return program_name(program) in ALWAYS_ALLOW_DENYLIST
+
+
+def check_argv_allow(tokens: list[str] | None) -> str:
+    """Return the refusal for an always-allow of these tokens, or ``""``.
+
+    Args:
+        tokens: Argv prefix an allow rule would use.
+
+    Returns:
+        A model-facing refusal, empty when the prefix is acceptable.
+    """
+    if tokens and argv_allow_denied(str(tokens[0])):
+        return (
+            f"program {str(tokens[0])!r} cannot be always allowed: it can run arbitrary code "
+            "or cause unbounded damage whatever its arguments"
+        )
+    return ""
 
 
 def simple_argv(command: str) -> list[str] | None:

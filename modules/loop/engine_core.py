@@ -621,6 +621,16 @@ class LazyLoopEngine(
         if not check.get("ok"):
             self.runtime.abort(task_id, "budget", str(check.get("reason", "")))
             return "budget"
+        if self._save_tokens_mode(task_id):
+            try:
+                from modules.loop.tokens import TerminationPolicy, planner_affordable, shared_ledger
+
+                verdict = planner_affordable(task_id, shared_ledger(), TerminationPolicy.from_orchestrator())
+            except Exception:
+                verdict = {}
+            if verdict.get("action") == "wrapup":
+                self.runtime.abort(task_id, "token_budget", f"forced wrap-up: {verdict.get('reason', '')}")
+                return "token_budget"
         return ""
 
     def run_round(

@@ -126,3 +126,25 @@ def test_worker_affordable_keeps_reserve(ledger):
     assert verdict["action"] == "wrapup"
     generous = TerminationPolicy(mode="try_hard", max_tokens_per_task=1_000_000, wrapup_reserve_tokens=20_000)
     assert tok.worker_affordable("t1", ledger, generous)["action"] == "continue"
+
+
+def test_planner_affordable_needs_cycle_room(ledger):
+    policy = TerminationPolicy(mode="save_tokens", max_tokens_per_task=64_000, wrapup_reserve_tokens=5_000)
+    verdict = tok.planner_affordable("t1", ledger, policy)
+    assert verdict["action"] == "wrapup"
+    assert "planner+worker cycle" in verdict["reason"]
+
+
+def test_planner_affordable_counts_planner_estimate(ledger):
+    policy = TerminationPolicy(mode="save_tokens", max_tokens_per_task=68_000, wrapup_reserve_tokens=5_000)
+    assert tok.planner_affordable("t1", ledger, policy)["action"] == "continue"
+
+
+def test_planner_estimate_has_floor(ledger):
+    ledger.charge("t1", 400, 0, intent_id=7)
+    assert tok.estimate_planner_tokens(ledger, "t1") == 1_000
+
+
+def test_planner_affordable_with_room(ledger):
+    policy = TerminationPolicy(mode="save_tokens", max_tokens_per_task=10_000_000, wrapup_reserve_tokens=5_000)
+    assert tok.planner_affordable("t1", ledger, policy)["action"] == "continue"

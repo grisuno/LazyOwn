@@ -337,6 +337,44 @@ def estimate_worker_tokens(ledger: TokenLedger, task_id: str) -> int:
     return max(1, int(sum(totals) / len(totals)))
 
 
+def _spendable_remaining(verdict: dict, policy: TerminationPolicy) -> int | None:
+    """Return the spendable remainder, or ``None`` when no cap is configured.
+
+    Args:
+        verdict: A :meth:`TerminationPolicy.guard` verdict with ``used``.
+        policy: Termination policy carrying the cap and reserve.
+
+    Returns:
+        Tokens left above the wrap-up reserve, or ``None`` without a cap.
+    """
+    limit = max(0, int(policy.max_tokens_per_task))
+    if limit <= 0:
+        return None
+    used = int((verdict.get("used") or {}).get("total", 0) or 0)
+    return max(0, limit - policy.wrapup_reserve(limit) - used)
+
+
+def _unaffordable(verdict: dict, remaining: int, label: str, **limits) -> dict:
+    """Downgrade a continue verdict to wrap-up with an affordability reason.
+
+    Args:
+        verdict: Verdict the estimate was measured against.
+        remaining: Spendable remainder.
+        label: What the remaining budget cannot cover.
+        limits: Estimate details merged into the verdict's limits.
+
+    Returns:
+        A wrap-up verdict that keeps the original usage snapshot.
+    """
+    return {
+        "ok": False,
+        "reason": f"remaining token budget {remaining} cannot cover {label}",
+        "action": "wrapup",
+        "used": verdict.get("used", {}),
+        "limits": {**verdict.get("limits", {}), **limits},
+    }
+
+
 def worker_affordable(task_id: str, ledger: TokenLedger, policy: TerminationPolicy, intent_id: int = 0) -> dict:
     """Return whether the remaining budget can cover one worker run.
 
@@ -353,20 +391,62 @@ def worker_affordable(task_id: str, ledger: TokenLedger, policy: TerminationPoli
     verdict = policy.guard(task_id, ledger, intent_id=intent_id)
     if verdict.get("action") != "continue":
         return verdict
-    limit = max(0, int(policy.max_tokens_per_task))
-    if limit <= 0:
+    remaining = _spendable_remaining(verdict, policy)
+    if remaining is None:
         return verdict
-    reserve = policy.wrapup_reserve(limit)
-    used = int((verdict.get("used") or {}).get("total", 0) or 0)
     estimate = estimate_worker_tokens(ledger, task_id)
-    if used + estimate <= max(0, limit - reserve):
+    if estimate <= remaining:
         return verdict
-    return {
-        "ok": False,
-        "reason": (
-            f"remaining token budget {max(0, limit - reserve - used)} cannot cover a worker estimate {estimate}"
-        ),
-        "action": "wrapup",
-        "used": verdict.get("used", {}),
-        "limits": {**verdict.get("limits", {}), "worker_estimate": estimate},
-    }
+    return _unaffordable(verdict, remaining, f"a worker estimate {estimate}", worker_estimate=estimate)
+
+
+def estimate_planner_tokens(ledger: TokenLedger, task_id: str) -> int:
+    """Estimate one planner round from the task's worker estimate.
+
+    The planner prompt is smaller than a worker run but shares the same
+    context growth, so a quarter of the worker estimate with a floor
+    keeps the reservation honest without a second spend history.
+
+    Args:
+        ledger: Token ledger.
+        task_id: Task identifier.
+
+    Returns:
+        Estimated planner-round tokens.
+    """
+    return max(1_000, estimate_worker_tokens(ledger, task_id) // 4)
+
+
+def planner_affordable(task_id: str, ledger: TokenLedger, policy: TerminationPolicy, intent_id: int = 0) -> dict:
+    """Return whether the remaining budget can cover one planner+worker cycle.
+
+    Starting a round that cannot pay for both phases only burns the
+    wrap-up reserve, so the caller forces the wrap-up instead.
+
+    Args:
+        task_id: Task identifier.
+        ledger: Token ledger.
+        policy: Termination policy carrying the caps and reserve.
+        intent_id: Optional intent under evaluation.
+
+    Returns:
+        The :meth:`TerminationPolicy.guard` verdict, downgraded to ``wrapup``
+        when the remaining spendable budget cannot cover both estimates.
+    """
+    verdict = policy.guard(task_id, ledger, intent_id=intent_id)
+    if verdict.get("action") != "continue":
+        return verdict
+    remaining = _spendable_remaining(verdict, policy)
+    if remaining is None:
+        return verdict
+    worker = estimate_worker_tokens(ledger, task_id)
+    planner = estimate_planner_tokens(ledger, task_id)
+    if worker + planner <= remaining:
+        return verdict
+    return _unaffordable(
+        verdict,
+        remaining,
+        f"a planner+worker cycle (planner {planner}, worker {worker})",
+        planner_estimate=planner,
+        worker_estimate=worker,
+    )

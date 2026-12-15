@@ -274,3 +274,26 @@ def test_lazy_agent_command_session_lifecycle(tmp_path, monkeypatch):
     command_set.do_lazy_agent("new --title smoke")
     command_set.do_lazy_agent("list")
     assert ConversationStore("").sessions()
+
+
+def test_pre_round_gate_forces_wrapup_when_cycle_unaffordable(tmp_path, monkeypatch):
+    _sandbox(tmp_path, monkeypatch)
+    import modules.lazy_loop as loop
+    from modules.lazy_engine import LazyEngine
+    from modules.loop import tokens as loop_tokens
+
+    engine = LazyEngine()
+    task_id = engine.create_task("budget gate on 127.0.0.1")["task_id"]
+    monkeypatch.setattr(loop, "token_guard", lambda *_a, **_k: {"action": "wrapup", "reason": "spent"})
+    monkeypatch.setattr(
+        loop_tokens,
+        "planner_affordable",
+        lambda *_a, **_k: {"ok": False, "action": "wrapup", "reason": "no cycle room"},
+    )
+    assert engine._pre_round_gate(task_id) == "token_budget"
+    monkeypatch.setattr(
+        loop_tokens,
+        "planner_affordable",
+        lambda *_a, **_k: {"ok": True, "action": "continue", "reason": ""},
+    )
+    assert engine._pre_round_gate(task_id) == ""

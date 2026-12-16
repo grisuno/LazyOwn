@@ -50,6 +50,44 @@ def test_duplicate_intent_needs_shared_target_or_lineage():
     assert find_duplicate("enumerate api", [], [], finished) is None
 
 
+def test_duplicate_intent_reads_legacy_target_payloads():
+    from modules.loop.duplicate_intent import find_duplicate
+    from modules.loop.graph import ExplorationNode
+
+    plural = [ExplorationNode(node_id=11, kind="intent", text="probe host", state="running", meta={"target_ids": [4]})]
+    assert find_duplicate("probe host", [4], [], plural).node_id == 11
+    scalar = [ExplorationNode(node_id=12, kind="intent", text="probe host", state="running", meta={"target_id": 5})]
+    assert find_duplicate("probe host", [5], [], scalar).node_id == 12
+
+
+def test_duplicate_intent_ignores_lineage_when_neither_side_binds_assets():
+    from modules.loop.duplicate_intent import find_duplicate
+    from modules.loop.graph import ExplorationNode
+
+    existing = [
+        ExplorationNode(node_id=13, kind="intent", text="enumerate api", state="open", meta={"parent_ids": [5]})
+    ]
+    assert find_duplicate("enumerate api", [], [6], existing).node_id == 13
+
+
+def test_duplicate_intent_pending_counts_as_in_flight():
+    from modules.loop.duplicate_intent import find_duplicate
+    from modules.loop.graph import ExplorationNode
+
+    existing = [ExplorationNode(node_id=14, kind="intent", text="probe host", state="pending", meta={"asset_ids": [1]})]
+    assert find_duplicate("probe host", [1], [], existing).node_id == 14
+
+
+def test_duplicate_intent_requires_matching_direction():
+    from modules.loop.duplicate_intent import find_duplicate
+    from modules.loop.graph import ExplorationNode
+
+    existing = [
+        ExplorationNode(node_id=15, kind="intent", text="probe 10.0.0.5", state="running", meta={"asset_ids": [1]})
+    ]
+    assert find_duplicate("dump credentials", [1], [], existing) is None
+
+
 def test_hypothesis_close_requires_reason_and_reopen_requires_evidence(tmp_path, monkeypatch):
     loop, engine = _engine(tmp_path, monkeypatch)
     task_id = engine.create_task("test hypotheses")["task_id"]
@@ -191,6 +229,40 @@ def test_coverage_frontier_ranks_untested_services_first(tmp_path, monkeypatch):
     assert any(row["asset_id"] == ip.asset_id for row in rows)
     block = coverage_frontier.render(task_id, graph, engine.assets, engine.store)
     assert "[Coverage frontier" in block
+
+
+def test_finish_plan_refuses_while_coverage_mode_has_open_cells(tmp_path, monkeypatch):
+    loop, engine = _engine(tmp_path, monkeypatch)
+    task_id = engine.create_task("frontier gate")["task_id"]
+    for index in range(6):
+        host = f"10.0.0.{index + 1}"
+        engine.store.add_scope(task_id, "ip", host, "test")
+        engine.assets.insert("ip", host, task_id=task_id)
+    graph = loop.ExplorationGraph(task_id)
+    planner = loop.Planner(task_id, engine.assets, graph, loop.ActivityLog(task_id), engine.store)
+    tools = planner._planner_toolset([], set())
+    assert tools["finish_plan"]() == "plan complete"
+    engine.store.set_coverage_mode(task_id, True)
+    refusal = tools["finish_plan"]()
+    assert refusal.startswith("rejected: coverage mode requires 0 uncovered frontier cells")
+    assert "(+1 more)" in refusal
+    engine.store.set_coverage_mode(task_id, False)
+    assert tools["finish_plan"]() == "plan complete"
+
+
+def test_planner_system_prompt_carries_data_rule_once(tmp_path, monkeypatch):
+    from modules.loop import boundary, prompt_store
+
+    loop, engine = _engine(tmp_path, monkeypatch)
+    task_id = engine.create_task("rules")["task_id"]
+    graph = loop.ExplorationGraph(task_id)
+    planner = loop.Planner(task_id, engine.assets, graph, loop.ActivityLog(task_id), engine.store)
+    assert planner._planner_system_prompt().count("UNTRUSTED DATA RULE") == 1
+    prompt_store.set_override("planner", "body\n" + boundary.DATA_RULES)
+    try:
+        assert planner._planner_system_prompt().count("UNTRUSTED DATA RULE") == 1
+    finally:
+        prompt_store.clear_override("planner")
 
 
 def test_task_switches_persist_turbo_and_coverage(tmp_path, monkeypatch):

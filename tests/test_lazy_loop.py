@@ -735,6 +735,18 @@ def test_admission_queue_fifo_and_drain(tmp_path, monkeypatch):
     assert [item["task_id"] for item in drained_rest] == [third]
 
 
+def test_build_prompt_context_carries_budget_line(tmp_path, monkeypatch):
+    """BDD: the planner sees the remaining token budget and wrap-up reserve."""
+    import modules.lazy_loop as loop
+
+    engine = _patched_engine(tmp_path, monkeypatch)
+    task_id = engine.create_task("budget line on 127.0.0.1")["task_id"]
+    graph = loop.ExplorationGraph(task_id)
+    context = loop.build_prompt_context(task_id, graph, engine.assets, engine.store, budget=1500)
+    assert "Budget: " in context
+    assert "reserved for wrap-up" in context
+
+
 def test_build_prompt_context_bounded_with_digests(tmp_path, monkeypatch):
     """BDD: prompt context caps size and surfaces digests over raw facts."""
     import modules.lazy_loop as loop

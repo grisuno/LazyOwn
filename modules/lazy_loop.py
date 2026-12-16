@@ -2674,6 +2674,19 @@ def build_prompt_context(
         coverage = assets.coverage_for(graph, record.get("scope", []))
         parts.append(f"Coverage: {coverage.get('pct', 0)}% tested={coverage.get('tested', 0)}")
     try:
+        from modules.loop.tokens import TerminationPolicy, shared_ledger
+
+        policy = TerminationPolicy.from_orchestrator()
+        token_limit = max(0, int(policy.max_tokens_per_task))
+        if token_limit:
+            token_used = shared_ledger().usage(task_id)["total"]
+            parts.append(
+                f"Budget: {token_used}/{token_limit} tokens used, "
+                f"{policy.wrapup_reserve(token_limit)} reserved for wrap-up"
+            )
+    except Exception:
+        pass
+    try:
         from modules.lazy_cli_bridge import catalog_cli_for_phase
 
         allowed = catalog_cli_for_phase()

@@ -45,6 +45,35 @@ def intent_signature(text: str, asset_ids: Iterable[int] = (), parent_ids: Itera
     )
 
 
+TODO_MARKS = {"pending": "☐", "in_progress": "▶", "done": "✔"}
+TODO_PROMPT_LIMIT = 12
+TODO_ADVANCE_GUIDANCE = (
+    "Advance accordingly: dispatch intents only for next steps whose prerequisite steps are "
+    "completed or whose depended-on facts exist; update the list with todo_write (mark steps "
+    "already satisfied by facts as completed). Do not re-dispatch steps already pending or "
+    "in_progress on the list."
+)
+
+
+def render_todos(items: list, limit: int = TODO_PROMPT_LIMIT) -> str:
+    """Render persisted planning todos for the wake prompt.
+
+    Args:
+        items: Todo mappings with ``text`` and ``state``.
+        limit: Maximum rows rendered.
+
+    Returns:
+        Marked rows plus the advance guidance, or ``(empty)``.
+    """
+    lines = [
+        f"  {TODO_MARKS.get(str(item.get('state', 'pending')), '☐')} {str(item.get('text', ''))[:140]}"
+        for item in (items or [])[:limit]
+    ]
+    if not lines:
+        return "(empty)"
+    return "\n".join(lines) + "\n" + TODO_ADVANCE_GUIDANCE
+
+
 def is_duplicate(existing: Iterable[object], text: str, asset_ids=(), parent_ids=()) -> bool:
     """Return whether an intent with the same summary, assets and lineage exists.
 
@@ -263,6 +292,12 @@ def build_toolset(planner, created: list, existing: set[str]) -> dict:
         )
         if hypothesis_error:
             return 0, hypothesis_error
+        from modules.loop import discovery_gate
+
+        if discovery_gate.enabled():
+            covered, refusal = discovery_gate.check(planner.graph, text)
+            if not covered:
+                return 0, refusal
         denied = planner._denied(text)
         if denied:
             return 0, f"blocked by constraint: {denied}"
@@ -357,76 +392,62 @@ def build_toolset(planner, created: list, existing: set[str]) -> dict:
         planner.activity.emit("planner", "todo", f"todolist updated ({len(stored)} step(s))")
         return f"todolist persisted: {len(stored)} step(s)"
 
-    def report_planning_wait(reason: str = "", prerequisite: str = "", prerequisite_ids=None) -> str:
+    def report_planning_wait(
+        reason: str = "", prerequisite: str = "", prerequisite_ids=None, revisit_condition: str = ""
+    ) -> str:
         """Record why the planner is waiting on existing prerequisites."""
+        from modules.loop import planning_wait
+
+        refusal = planning_wait.validate(planner.graph, prerequisite_ids, reason, revisit_condition)
+        if refusal:
+            return refusal
         body = f"waiting: {str(reason or '').strip()[:200]}"
         if prerequisite:
             body += f"; prerequisite: {str(prerequisite).strip()[:160]}"
         validated: list[int] = []
         for raw_id in prerequisite_ids or []:
-            try:
-                node_id = int(raw_id)
-            except (TypeError, ValueError):
-                continue
-            node = planner.graph.get(node_id)
-            if node is not None:
+            node_id = int(raw_id)
+            if node_id not in validated:
                 validated.append(node_id)
-        if prerequisite_ids and not validated:
-            return "rejected: prerequisite_ids must reference existing nodes in this task"
-        if validated:
-            body += "; prerequisites: " + ", ".join(f"#{node_id}" for node_id in validated[:16])
+        body += "; prerequisites: " + ", ".join(f"#{node_id}" for node_id in validated[:16])
+        body += f"; revisit: {str(revisit_condition).strip()[:160]}"
+        wake = planning_wait.next_wake(planner.graph, prerequisite_ids)
+        if wake:
+            body += f"; next check: {wake}"
         node = planner.graph.add_node("hint", body[:300], state="pending", meta={"source": "planning_wait"})
         planner._planning_wait = body[:300]
         planner.activity.emit("planner", "wait", body[:300], intent_id=node.node_id)
         return f"wait #{node.node_id} recorded"
 
-    def list_worker_traces(limit: int = 30) -> str:
-        """List recent worker steps grouped by intent (cross-work memory)."""
+    def list_worker_traces(q: str = "", limit: int = 50) -> str:
+        """List executed intents that have a trace, with state and summary."""
         import json as _json
 
-        grouped: dict[int, list[dict]] = {}
-        for record in planner.activity.read(max(1, min(200, int(limit or 30))))[-60:]:
-            intent_id = int(record.get("intent_id", 0) or 0)
-            if intent_id <= 0:
-                continue
-            grouped.setdefault(intent_id, []).append(
-                {
-                    "worker": record.get("worker", ""),
-                    "kind": record.get("kind", ""),
-                    "text": str(record.get("text", ""))[:160],
-                }
-            )
-        return _json.dumps({str(k): v[-4:] for k, v in grouped.items()})[:3000]
+        from modules.loop import traces
 
-    def get_worker_trace(intent_id: int = 0, limit: int = 20) -> str:
-        """Return one intent's recorded worker steps."""
+        return _json.dumps(traces.executed_works(planner.graph, q=q, limit=limit), ensure_ascii=False)[:3000]
+
+    def get_worker_trace(intent_id: int = 0, q: str = "", step_ids=None, limit: int = 50) -> str:
+        """Return one intent's step flow, a keyword filter, or full step details."""
         import json as _json
 
-        rows = [
-            {
-                "worker": record.get("worker", ""),
-                "kind": record.get("kind", ""),
-                "text": str(record.get("text", ""))[:300],
-            }
-            for record in planner.activity.read(2000)
-            if int(record.get("intent_id", 0) or 0) == int(intent_id or 0)
-        ]
-        return _json.dumps(rows[-max(1, min(100, int(limit or 20))) :])[:3000] or "no trace"
+        from modules.loop import traces
 
-    def search_all_worker_traces(query: str = "", limit: int = 10) -> str:
+        try:
+            payload = traces.trace_view(planner.activity, intent_id, q=q, step_ids=step_ids, limit=limit)
+        except (KeyError, ValueError) as exc:
+            return f"rejected: {exc}"
+        return _json.dumps(payload, default=str)[:4000]
+
+    def search_all_worker_traces(query: str = "", limit: int = 20) -> str:
         """Search every worker trace in this task for a keyword."""
         import json as _json
 
-        hits = planner.activity.search_all(str(query or ""), limit=max(1, min(50, int(limit or 10))))
-        compact = [
-            {
-                "intent_id": hit.get("intent_id", 0),
-                "step": hit.get("step", 0),
-                "text": str(hit.get("text", ""))[:240],
-            }
-            for hit in hits[: max(1, min(50, int(limit or 10)))]
-        ]
-        return _json.dumps(compact) if compact else "no hits"
+        from modules.loop import traces
+
+        cap = max(1, min(50, int(limit or 20)))
+        hits = traces.compact_hits(planner.activity.search_all(str(query or ""), limit=cap), cap)
+        return _json.dumps(hits) if hits else "no hits"
 
     def list_untested_assets(kind: str = "", limit: int = 20) -> str:
         """List scoped assets no worker has tested yet."""
@@ -573,6 +594,17 @@ def build_toolset(planner, created: list, existing: set[str]) -> dict:
 
         return _brief.as_json(_brief.build(planner.task_id, planner.graph, planner.assets, planner.store))
 
+    def lease_status(intent_id: int = 0) -> str:
+        """List live claim leases for this task, optionally one intent."""
+        import json as _json
+
+        from modules.loop.leases import LeaseStore
+
+        rows = LeaseStore().list_active(planner.task_id)
+        if int(intent_id or 0):
+            rows = [row for row in rows if row["node_id"] == int(intent_id)]
+        return _json.dumps({"leases": rows}, default=str)[:4000]
+
     def list_planning_continuations(before: int = 0, limit: int = 10, q: str = "") -> str:
         """List older incomplete checkpoints and blockers across the graph."""
         import json as _json
@@ -583,6 +615,50 @@ def build_toolset(planner, created: list, existing: set[str]) -> dict:
             planning_continuations.candidates(planner.graph, before=int(before or 0), limit=limit, query=q),
             default=str,
         )[:4000]
+
+    def knowledge_lookup(source: str = "", query: str = "", limit: int = 5) -> str:
+        """Look up ATT&CK, CWE or WSTG entries in the offline knowledge pack."""
+        from modules.loop import knowledge_pack
+
+        try:
+            return knowledge_pack.render(source, query, int(limit or 5))
+        except ValueError as exc:
+            return f"rejected: {exc}"
+
+    def record_discovery_coverage(
+        host: str = "",
+        wordlist: str = "",
+        entries_tested: int = 0,
+        nested_paths=None,
+        parameters_tested=None,
+        method_matrix=None,
+        static_docs_js_reviewed=None,
+        surface: str = "",
+    ) -> str:
+        """Record the five discovery checks before a route space is declared exhausted."""
+        from modules.loop import discovery_gate
+
+        artifact = discovery_gate.DiscoveryArtifact.from_mapping(
+            {
+                "wordlist": wordlist,
+                "entries_tested": entries_tested,
+                "nested_paths": nested_paths,
+                "parameters_tested": parameters_tested,
+                "method_matrix": method_matrix,
+                "static_docs_js_reviewed": static_docs_js_reviewed,
+            }
+        )
+        try:
+            node = discovery_gate.record(planner.graph, host, artifact, activity=planner.activity, surface=surface)
+        except ValueError as exc:
+            return f"rejected: {exc}"
+        return f"discovery coverage #{node.node_id} for {host}: {artifact.summary()}"
+
+    def discovery_coverage(host: str = "") -> str:
+        """List stored discovery artifacts and their missing checks."""
+        from modules.loop import discovery_gate
+
+        return discovery_gate.render(planner.graph, host)
 
     def report_finding(name: str = "", evidence: str = "", severity: str = "medium") -> str:
         """Record a finding the planner itself confirmed during assessment."""
@@ -656,7 +732,19 @@ def build_toolset(planner, created: list, existing: set[str]) -> dict:
         return "goal met"
 
     def finish_plan(summary: str = "") -> str:
-        """End this planning turn."""
+        """End this planning turn, refusing while coverage mode has open cells."""
+        from modules.loop import coverage_frontier
+
+        if coverage_frontier.enabled(planner.task_id, planner.store):
+            total = coverage_frontier.open_count(planner.task_id, planner.graph, planner.assets, planner.store)
+            if total:
+                preview = coverage_frontier.rows(planner.task_id, planner.graph, planner.assets, planner.store, top_n=5)
+                detail = "; ".join(f"#{row['asset_id']} {row['kind']}:{row['value']}" for row in preview)
+                more = f" (+{total - len(preview)} more)" if total > len(preview) else ""
+                return (
+                    f"rejected: coverage mode requires 0 uncovered frontier cells ({total} remaining: "
+                    f"{detail}{more}); cover them via record_coverage or disable coverage mode"
+                )
         return "plan complete"
 
     tools = {
@@ -685,7 +773,11 @@ def build_toolset(planner, created: list, existing: set[str]) -> dict:
         "record_capability": record_capability,
         "list_capabilities": list_capabilities,
         "task_brief": task_brief,
+        "lease_status": lease_status,
         "list_planning_continuations": list_planning_continuations,
+        "knowledge_lookup": knowledge_lookup,
+        "record_discovery_coverage": record_discovery_coverage,
+        "discovery_coverage": discovery_coverage,
         "report_finding": report_finding,
         "get_worker_output": get_worker_output,
         "add_hint": add_hint,
@@ -703,12 +795,15 @@ def build_toolset(planner, created: list, existing: set[str]) -> dict:
                 + [node.text[:100] for node in planner.graph.list("intent")[-4:]]
                 + [node.text[:100] for node in planner.graph.list("fact")[-4:]]
             )
-            descriptions = {seed.key: seed.desc for seed in default_seeds()}
+            seeds = default_seeds()
+            descriptions = {seed.key: seed.desc for seed in seeds}
+            parameters = {seed.key: [str(key) for key in dict(seed.schema.get("properties") or {})] for seed in seeds}
             before = len(tools)
             kept = tool_rag.project_names(
                 list(tools),
                 query,
                 descriptions=descriptions,
+                parameters=parameters,
                 top_k=tool_rag.configured_top_k(),
             )
             tools = {name: tools[name] for name in kept}
@@ -740,12 +835,15 @@ def one_shot_plan(planner, pool, members, tools, coverage_block: str, todo_block
             f"Open/running intents: {overview.get('intents', [])}\n"
             f"Facts: {overview.get('facts', 0)} Findings: {overview.get('findings', 0)}\n"
         )
+        from modules.loop.boundary import data_rules_tail
+
         prompt = (
             f"{_prompts.PLANNER_ONESHOT}\n\n"
             f"Task goal: {str(record.get('goal', ''))[:300]}\n"
             f"{situation}\n{coverage_block}\n"
             f"Shared todolist:\n{todo_block}"
         )
+        prompt += data_rules_tail(prompt)
         reply = pool.complete(prompt, max_tokens=2400, members=members, task_id=planner.task_id)
         action = parse_tool_call(
             reply or "",
@@ -804,13 +902,7 @@ def agentic_plan(planner, goals, existing: set[str], triggers) -> list:
         )
     except Exception:
         coverage_block = ""
-    todo_block = (
-        "\n".join(
-            f"{item.get('id')}. [{item.get('state', 'pending')}] {item.get('text', '')[:140]}"
-            for item in planner.todos.as_list()[:12]
-        )
-        or "(empty)"
-    )
+    todo_block = render_todos(planner.todos.as_list())
     finished = [
         n for n in planner.graph.list("intent") if n.state in ("done", "blocked", "exhausted", "timeout", "failed")
     ][-5:]

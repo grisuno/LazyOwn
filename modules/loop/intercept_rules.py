@@ -18,6 +18,25 @@ RULE_KINDS = ("regex", "argv_prefix")
 MAX_ARGV_PREFIX = 8
 _SHELL_META = re.compile(r"[;&|<>$`(){}\[\]\n\r]")
 
+_DENYLIST_GROUPS = (
+    "sh bash zsh dash ksh fish csh tcsh ash mksh rbash pwsh powershell python pypy ipython perl ruby irb "
+    "node deno bun php lua luajit rscript tclsh wish expect awk gawk mawk nawk sed jshell osascript",
+    "env command builtin exec eval source . nohup timeout nice ionice stdbuf setsid chroot unshare nsenter "
+    "systemd-run su sudo doas pkexec runuser setpriv sg watch busybox toybox xargs parallel make gmake "
+    "mapfile trap script find ssh scp sftp rsync socat ncat nc netcat flock strace ltrace gdb "
+    "taskset chrt unbuffer rlwrap firejail bwrap proot proxychains torsocks tar zip vim vi nvim emacs less more man tmux",
+    "npm npx pnpm yarn bunx corepack pip pipx uv uvx poetry conda composer gem bundle bundler rake cargo go "
+    "mvn gradle dotnet apt apt-get dpkg dnf yum rpm pacman apk brew snap flatpak",
+    "git cmake ctest cpack",
+    "sqlmap sqlmapapi sqlite nmap ffuf",
+    "docker docker-compose podman nerdctl kubectl helm ansible ansible-playbook terraform pulumi vagrant",
+    "rm dd mkfs mkswap wipefs fdisk sfdisk parted shred truncate chmod chown kill pkill killall systemctl service "
+    "iptables ip6tables nft ufw mount umount swapoff shutdown reboot poweroff halt init telinit crontab "
+    "insmod rmmod modprobe",
+)
+ALWAYS_ALLOW_DENYLIST = frozenset(name for group in _DENYLIST_GROUPS for name in group.split())
+_LAUNCHER_EXTENSIONS = (".exe", ".cmd", ".bat", ".ps1", ".py", ".pl", ".rb", ".sh", ".bash", ".lua", ".php", ".js")
+
 
 @dataclass(frozen=True)
 class Rule:
@@ -95,6 +114,62 @@ def argv_prefix(pattern: str) -> list[str] | None:
     return tokens
 
 
+def program_name(token: str) -> str:
+    """Normalise a program token for the always-allow denylist.
+
+    Applies basename, lower case, ``mkfs.*`` folding, launcher/script
+    extension removal and trailing version stripping so ``/usr/bin/Python3.11``,
+    ``sqlmap.py`` and ``nmap.exe`` all resolve to their bare names.
+
+    Args:
+        token: First argv token of a command.
+
+    Returns:
+        The normalised program name.
+    """
+    name = str(token or "").strip().replace("\\", "/").rsplit("/", 1)[-1].lower()
+    if name.startswith("mkfs."):
+        return "mkfs"
+    for extension in _LAUNCHER_EXTENSIONS:
+        if name.endswith(extension):
+            name = name[: -len(extension)]
+            break
+    end = len(name)
+    while end and (name[end - 1] == "." or name[end - 1].isdigit()):
+        end -= 1
+    return name[:end] if 0 < end < len(name) else name
+
+
+def argv_allow_denied(program: str) -> bool:
+    """Return whether an argv allow rule may never name this program.
+
+    Args:
+        program: First argv token.
+
+    Returns:
+        True when the program can run arbitrary code or cause unbounded
+        damage whatever its arguments.
+    """
+    return program_name(program) in ALWAYS_ALLOW_DENYLIST
+
+
+def check_argv_allow(tokens: list[str] | None) -> str:
+    """Return the refusal for an always-allow of these tokens, or ``""``.
+
+    Args:
+        tokens: Argv prefix an allow rule would use.
+
+    Returns:
+        A model-facing refusal, empty when the prefix is acceptable.
+    """
+    if tokens and argv_allow_denied(str(tokens[0])):
+        return (
+            f"program {str(tokens[0])!r} cannot be always allowed: it can run arbitrary code "
+            "or cause unbounded damage whatever its arguments"
+        )
+    return ""
+
+
 def simple_argv(command: str) -> list[str] | None:
     """Return the argv of one simple command, or ``None`` when it is compound.
 
@@ -135,6 +210,72 @@ def argv_prefix_matches(command: str, pattern: str) -> bool:
     if argv is None:
         return False
     return argv[: len(expected)] == expected
+
+
+_SEGMENT_SPLIT = re.compile(r"[;&|\n]+")
+
+
+def argv_prefix_may_match(command: str, pattern: str) -> bool:
+    """Return whether a compound command may run the argv prefix.
+
+    Every shell segment is parsed on its own, so ``echo x | git push``
+    may run ``["git", "push"]`` even though the whole line is compound.
+
+    Args:
+        command: Shell command line.
+        pattern: JSON argv array.
+
+    Returns:
+        True when any segment carries the prefix as a token run.
+    """
+    expected = argv_prefix(pattern)
+    if not expected:
+        return False
+    if argv_prefix_matches(command, pattern):
+        return True
+    for segment in _SEGMENT_SPLIT.split(str(command or "")):
+        text = segment.strip()
+        if not text:
+            continue
+        try:
+            argv = shlex.split(text)
+        except ValueError:
+            continue
+        for start in range(len(argv)):
+            if argv[start : start + len(expected)] == expected:
+                return True
+    return False
+
+
+def human_only(rules: list[Rule], command: str) -> bool:
+    """Return whether a winning ask must stay with an operator.
+
+    An ask that outranks a deny rule which matches, or may match, the
+    command is never answered by turbo: the deny stays a human call.
+
+    Args:
+        rules: Candidate rules.
+        command: Command line.
+
+    Returns:
+        True only when the winning rule is an ask shadowing a deny.
+    """
+    ordered = sorted(enumerate(rules or []), key=lambda pair: (-int(pair[1].priority), pair[0]))
+    winner_at = None
+    for position, (_index, rule) in enumerate(ordered):
+        if rule.matches(command):
+            winner_at = position
+            break
+    if winner_at is None or ordered[winner_at][1].verdict != "ask":
+        return False
+    for _index, rule in ordered[winner_at + 1 :]:
+        if rule.verdict != "deny":
+            continue
+        if rule.matches(command):
+            return True
+        if rule.kind == "argv_prefix" and argv_prefix_may_match(command, rule.pattern):
+            return True
+    return False
 
 
 def first_match(rules: list[Rule], command: str) -> Rule | None:

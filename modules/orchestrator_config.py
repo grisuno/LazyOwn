@@ -282,6 +282,15 @@ FALLBACK_BOUNDARY: dict[str, Any] = {
     "enabled": True,
 }
 
+FALLBACK_AFFINITY: dict[str, Any] = {
+    "enabled": False,
+    "header": "",
+    "header_mode": "off",
+    "recovery_mode": "off",
+    "prompt_cache_key": "off",
+    "ttl_sec": 24 * 3600.0,
+}
+
 FALLBACK_EVIDENCE: dict[str, Any] = {
     "citation_enabled": True,
     "citation_max_age_sec": 24 * 3600.0,
@@ -718,11 +727,21 @@ FALLBACK_LOOP_INTEL: dict[str, dict[str, Any]] = {
     "hypotheses": {"enabled": True},
     "duplicate_intents": {"enabled": True},
     "planning_continuations": {"enabled": True},
-    "execution_guards": {"enabled": True, "poll_repeat": 3, "fail_repeat": 3, "response_hash": True},
+    "execution_guards": {
+        "enabled": True,
+        "poll_repeat": 3,
+        "fail_repeat": 3,
+        "sweep_repeat": 5,
+        "response_hash": True,
+        "shadow": False,
+    },
     "tool_rag": {"enabled": False, "top_k": 12},
     "context_telemetry": {"enabled": False},
     "cache_prefix": {"enabled": True},
     "coverage_frontier": {"enabled": True, "top_n": 10},
+    "discovery_gate": {"enabled": True},
+    "lessons": {"enabled": True, "mode": "shadow"},
+    "ask_operator": {"enabled": True, "timeout_sec": 900},
     "dreamer": {"enabled": False, "min_records": 6, "max_candidates": 8, "cooldown_sec": 300},
     "triage_model": {"enabled": False, "min_confidence": 0.5},
     "turbo": {"enabled": False},
@@ -760,6 +779,7 @@ def loop_intel_config(name: str) -> dict[str, Any]:
         "top_k",
         "poll_repeat",
         "fail_repeat",
+        "sweep_repeat",
         "top_n",
         "max_chars",
         "max_records",
@@ -770,6 +790,7 @@ def loop_intel_config(name: str) -> dict[str, Any]:
         "max_in_flight",
         "cache_ttl_sec",
         "min_confidence",
+        "timeout_sec",
     ):
         if numeric not in merged:
             continue
@@ -915,6 +936,32 @@ def boundary_config() -> dict[str, Any]:
     merged.update(profile_config().get("boundary") or {})
     merged.update(_section().get("boundary") or {})
     merged["enabled"] = bool(merged.get("enabled", True))
+    return merged
+
+
+def affinity_config() -> dict[str, Any]:
+    """Return resolved provider session-affinity settings.
+
+    Returns:
+        Mapping with ``enabled``, ``header``, ``header_mode``
+        (off/auto/custom), ``recovery_mode`` (off/auto),
+        ``prompt_cache_key`` (off/auto/session) and ``ttl_sec``.
+    """
+    merged = dict(FALLBACK_AFFINITY)
+    merged.update(profile_config().get("affinity") or {})
+    merged.update(_section().get("affinity") or {})
+    merged["enabled"] = bool(merged.get("enabled", False))
+    for key, allowed in (
+        ("header_mode", ("off", "auto", "custom")),
+        ("recovery_mode", ("off", "auto")),
+        ("prompt_cache_key", ("off", "auto", "session")),
+    ):
+        value = str(merged.get(key, "off") or "off").strip().lower()
+        merged[key] = value if value in allowed else "off"
+    try:
+        merged["ttl_sec"] = max(0.0, float(merged.get("ttl_sec", FALLBACK_AFFINITY["ttl_sec"])))
+    except (TypeError, ValueError):
+        merged["ttl_sec"] = FALLBACK_AFFINITY["ttl_sec"]
     return merged
 
 
@@ -1273,6 +1320,12 @@ def reference_corpus_config() -> dict[str, Any]:
     merged["enabled"] = bool(merged.get("enabled", True))
     merged["root"] = str(merged.get("root", "") or "").strip()
     merged["lessons_in_prompt"] = bool(merged.get("lessons_in_prompt", False))
+    try:
+        lessons_settings = loop_intel_config("lessons")
+        if lessons_settings.get("enabled", True) and str(lessons_settings.get("mode", "")).lower() == "inject":
+            merged["lessons_in_prompt"] = True
+    except Exception:
+        pass
     merged["pseudonymize"] = bool(merged.get("pseudonymize", True))
     for key in ("calibration_weight", "prior_weight"):
         try:
@@ -2200,6 +2253,7 @@ def validate_config(data: Any) -> list[str]:
 __all__ = [
     "DEFAULT_STAGES",
     "ENGAGEMENT_MODES",
+    "FALLBACK_AFFINITY",
     "FALLBACK_BOUNDARY",
     "FALLBACK_BUDGET",
     "FALLBACK_EVIDENCE",

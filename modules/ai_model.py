@@ -27,6 +27,8 @@ from typing import Union
 
 import requests
 
+from modules.session_affinity import affinity_headers, affinity_kwargs
+
 logger = logging.getLogger(__name__)
 
 DEFAULT_GROQ_MODEL = "openai/gpt-oss-120b"
@@ -42,6 +44,21 @@ DEFAULT_LLAMACPP_HOST = "http://127.0.0.1:8080"
 _NOAUTH_KEY = "sk-no-key-required"
 DEFAULT_COMPLETE_MAX_TOKENS = 1024
 DEFAULT_COMPLETE_TEMPERATURE = 0.2
+REFUSAL_FINISH_REASONS = frozenset({"refusal", "content_filter"})
+
+
+def is_refusal_stop(reason: object) -> bool:
+    """Return whether a provider stop reason is a safety refusal.
+
+    Args:
+        reason: Provider finish/stop reason.
+
+    Returns:
+        True for ``refusal`` and ``content_filter``.
+    """
+    return str(reason or "").strip().lower() in REFUSAL_FINISH_REASONS
+
+
 HTTP_OK = 200
 REQUEST_CONNECT_TIMEOUT_SEC = 10.0
 REQUEST_READ_TIMEOUT_SEC = float(os.environ.get("LAZYOWN_LLM_READ_TIMEOUT_SEC", "600"))
@@ -240,6 +257,7 @@ class GroqModel(AIModel):
                 model=self.model,
                 max_tokens=max_tokens,
                 temperature=temperature,
+                **affinity_kwargs(),
             )
             return response.choices[0].message.content.strip()
         except Exception as exc:
@@ -362,6 +380,7 @@ class LlamaCppModel(AIModel):
             },
             timeout=(REQUEST_CONNECT_TIMEOUT_SEC, REQUEST_READ_TIMEOUT_SEC),
             stream=stream,
+            headers=affinity_headers() or None,
         )
 
     def generate(self, prompt: str) -> str:
@@ -430,7 +449,11 @@ class LlamaCppModel(AIModel):
             if response.status_code == HTTP_OK:
                 choices = response.json().get("choices", [])
                 if choices:
-                    return str(choices[0].get("message", {}).get("content", "") or "").strip()
+                    choice = choices[0]
+                    if is_refusal_stop(choice.get("finish_reason")):
+                        logger.warning("llama.cpp provider refusal: %s", choice.get("finish_reason"))
+                        return ""
+                    return str(choice.get("message", {}).get("content", "") or "").strip()
             return ""
         except Exception:
             return ""
@@ -488,6 +511,7 @@ class OpenAIModel(AIModel):
                 model=self.model,
                 max_tokens=max_tokens,
                 temperature=temperature,
+                **affinity_kwargs(),
             )
             return response.choices[0].message.content.strip()
         except Exception as exc:
@@ -498,11 +522,31 @@ class OpenAIModel(AIModel):
 class AnthropicModel(AIModel):
     """Anthropic Claude backend.
 
-    Uses the ``anthropic`` SDK. Requires an Anthropic API key.
+    Uses the ``anthropic`` SDK. Requires an Anthropic API key, or a
+    Bedrock gateway base URL with its token and headers.
     """
 
-    def __init__(self, api_key: str, model: str = DEFAULT_ANTHROPIC_MODEL) -> None:
-        self.client = _LazyImporter.anthropic()(api_key=api_key)
+    def __init__(
+        self,
+        api_key: str,
+        model: str = DEFAULT_ANTHROPIC_MODEL,
+        base_url: str = "",
+        default_headers: dict[str, str] | None = None,
+    ) -> None:
+        """Create the backend client.
+
+        Args:
+            api_key: Anthropic API key (the gateway token when proxied).
+            model: Model id.
+            base_url: Optional Anthropic-compatible gateway base URL.
+            default_headers: Optional headers attached to every request.
+        """
+        kwargs: dict = {"api_key": api_key}
+        if base_url:
+            kwargs["base_url"] = base_url
+        if default_headers:
+            kwargs["default_headers"] = dict(default_headers)
+        self.client = _LazyImporter.anthropic()(**kwargs)
         self.model = model
 
     def generate(self, prompt: str) -> str:
@@ -544,6 +588,7 @@ class AnthropicModel(AIModel):
                 max_tokens=max_tokens,
                 system=system,
                 messages=[{"role": "user", "content": user}],
+                **affinity_kwargs(),
             )
             return response.content[0].text.strip()
         except Exception as exc:
@@ -607,6 +652,7 @@ class DeepSeekModel(AIModel):
                 model=self.model,
                 max_tokens=max_tokens,
                 temperature=temperature,
+                **affinity_kwargs(),
             )
             return response.choices[0].message.content.strip()
         except Exception as exc:
@@ -679,6 +725,7 @@ class OpenCodeModel(AIModel):
                 model=self.model,
                 max_tokens=max_tokens,
                 temperature=temperature,
+                **affinity_kwargs(),
             )
             return response.choices[0].message.content.strip()
         except Exception as exc:

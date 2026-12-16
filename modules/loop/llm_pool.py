@@ -14,6 +14,7 @@ from __future__ import annotations
 import time
 
 from modules.loop.vocabulary import LLM_EMPTY_RETRIES, RAW_LOG_TASK_LIMIT
+from modules.session_affinity import affinity_scope
 
 
 def _host():
@@ -332,6 +333,7 @@ class LlmPool:
             chain = [member for member in chain if self._is_local_member(member)]
         attempted = ""
         delta_seen = {"chars": 0}
+        affinity_key = f"{task_id}:{intent_id or 'planner'}" if task_id else ""
 
         def _forward_delta(fragment: str) -> None:
             delta_seen["chars"] += len(fragment or "")
@@ -392,7 +394,10 @@ class LlmPool:
                         gate = _host()._local_llm_gate()
                         local_slot = gate.acquire() if gate is not None else _host()._LOCAL_LLM_LOCK
                     prompt_text = prompt[: self._prompt_limit()]
-                    with local_slot if local_slot is not None else nullcontext():
+                    with (
+                        local_slot if local_slot is not None else nullcontext(),
+                        affinity_scope(affinity_key),
+                    ):
                         if use_stream:
                             from modules.llm_factory import stream_complete as _stream
 

@@ -152,7 +152,7 @@ class LazyCommandSet(LazyOwnCommandSet):
 
     @cmd2.with_category(ai_category)
     def do_lazy_task(self, line):
-        """Create/list/show/brief/pause/resume/delete/spawn/queue/limit/drain tasks. Usage: lazy_task create <goal> | lazy_task list | lazy_task brief [--task T] | lazy_task show|pause|resume|delete [--task T] | lazy_task spawn <goal> --from t0001[,t0002] | lazy_task limit [N] | lazy_task queue | lazy_task drain"""
+        """Create/list/show/brief/outcome/questions/answer/pause/resume/delete/spawn/queue/limit/drain tasks. Usage: lazy_task create <goal> | lazy_task list | lazy_task brief|outcome|questions [--task T] [--json] | lazy_task answer <q-id> <text> [--browser] | lazy_task show|pause|resume|delete [--task T] | lazy_task spawn <goal> --from t0001[,t0002] | lazy_task limit [N] | lazy_task queue | lazy_task drain"""
         args = shlex.split(line) if line.strip() else []
         if args and args[0] == "brief":
             task_id = self._require_task(args)
@@ -164,6 +164,74 @@ class LazyCommandSet(LazyOwnCommandSet):
             engine = _engine()
             brief = task_brief.build(task_id, ExplorationGraph(task_id), engine.assets, engine.store)
             print_msg(json.dumps(brief, indent=2, default=str)[:8000])
+            return
+        if args and args[0] == "outcome":
+            task_id = self._require_task(args)
+            if not task_id:
+                return
+            from modules.loop import task_outcome
+
+            if "--json" in args:
+                print_msg(task_outcome.render(task_id))
+                return
+            outcome = task_outcome.build(task_id)
+            findings = outcome.get("findings", {})
+            intents = outcome.get("intents", {})
+            tokens = outcome.get("tokens", {})
+            skills = outcome.get("skills", {})
+            print_msg(
+                f"[*] {task_id} [{outcome.get('status')}] wall={outcome.get('wall_seconds')}s "
+                f"findings={findings.get('total', 0)} intents={intents.get('terminal', 0)}/{intents.get('total', 0)} "
+                f"tokens={tokens.get('total', 0)} skill_misses={skills.get('misses', 0)}"
+            )
+            print_msg(f"    severity: {findings.get('by_severity', {})} status: {findings.get('by_status', {})}")
+            return
+        if args and args[0] in ("questions", "answer"):
+            task_id = self._require_task(args)
+            if not task_id:
+                return
+            from modules.loop import operator_questions
+
+            store = operator_questions.OperatorQuestionStore()
+            if args[0] == "questions":
+                try:
+                    from modules import orchestrator_config
+
+                    timeout = int(orchestrator_config.loop_intel_config("ask_operator").get("timeout_sec", 900) or 900)
+                except Exception:
+                    timeout = 900
+                store.expire(timeout)
+                rows = store.list(task_id)
+                if not rows:
+                    print_msg("[*] no operator questions for this task.")
+                    return
+                for row in rows:
+                    sync = operator_questions.browser_status(str(row.get("url", "")))
+                    browser = f" browser={sync['cookies']} cookie(s)" if sync.get("synced") else ""
+                    print_msg(
+                        f"  {row['id']} [{row['status']}] intent #{row['intent_id']}{browser}: "
+                        f"{str(row.get('question', ''))[:160]}"
+                    )
+                    if row.get("answer"):
+                        print_msg(f"       answer: {str(row['answer'])[:160]}")
+                return
+            positional = [token for token in args if not token.startswith("--")]
+            if len(positional) < 2:
+                print_error("Usage: lazy_task answer <question-id> <text> [--browser] [--task T]")
+                return
+            question_id = positional[1]
+            text = " ".join(positional[2:])
+            try:
+                result = operator_questions.answer_question(question_id, text, require_browser_sync="--browser" in args)
+            except (KeyError, ValueError) as exc:
+                print_error(str(exc))
+                return
+            sync = result.get("browser_sync") or {}
+            print_msg(
+                f"[+] {question_id} answered; intent reopened={result.get('intent_reopened')} "
+                f"task={result.get('task_status') or 'unknown'}"
+                + (f" browser={sync.get('cookies', 0)} cookie(s) for {sync.get('host')}" if sync.get("synced") else "")
+            )
             return
         if not args or args[0] == "list":
             for record in _engine().store.list():
@@ -280,7 +348,7 @@ class LazyCommandSet(LazyOwnCommandSet):
                 print_msg(f"[*] {task_id} deleted ({len(result.get('removed', []))} store files).")
                 return
         print_error(
-            "Usage: lazy_task create <goal> [--from t0001,t0002] | lazy_task list | lazy_task show|pause|resume|delete [--task T] | lazy_task spawn <goal> --from t0001[,t0002]"
+            "Usage: lazy_task create <goal> [--from t0001,t0002] | lazy_task list | lazy_task brief|outcome|questions [--task T] [--json] | lazy_task answer <q-id> <text> [--browser] | lazy_task show|pause|resume|delete [--task T] | lazy_task spawn <goal> --from t0001[,t0002]"
         )
 
     @cmd2.with_category(ai_category)
@@ -350,8 +418,56 @@ class LazyCommandSet(LazyOwnCommandSet):
         print_msg(context or "[*] empty context")
 
     @cmd2.with_category(ai_category)
+    def do_lazy_knowledge(self, line):
+        """Offline ATT&CK/CWE/WSTG lookup. Usage: lazy_knowledge <attack|cwe|wstg> <query> [--limit N]"""
+        args = shlex.split(line) if line.strip() else []
+        limit_raw = extract_flag(args, "--limit")
+        positional = [token for token in args if not token.startswith("--")]
+        if len(positional) < 2:
+            print_error("Usage: lazy_knowledge <attack|cwe|wstg> <query> [--limit N]")
+            return
+        source, query = positional[0], " ".join(positional[1:])
+        try:
+            limit = max(1, int(limit_raw)) if limit_raw else 5
+        except ValueError:
+            limit = 5
+        from modules.loop import knowledge_pack
+
+        try:
+            payload = knowledge_pack.lookup(source, query, limit)
+        except ValueError as exc:
+            print_error(str(exc))
+            return
+        title = knowledge_pack.source_titles().get(payload["source"], payload["source"])
+        print_msg(f"[*] {title}: {payload['count']} match(es) for {payload['query']!r}")
+        for entry in payload["entries"]:
+            print_msg(f"  {entry['id']}  {entry['name']}")
+            if entry.get("url"):
+                print_msg(f"       {entry['url']}")
+            if entry.get("description"):
+                print_msg(f"       {entry['description'][:220]}")
+
+    @cmd2.with_category(ai_category)
+    def do_lazy_discovery(self, line):
+        """Show discovery coverage artifacts. Usage: lazy_discovery [--host H] [--task T]"""
+        args = shlex.split(line) if line.strip() else []
+        task_id = self._task_id(args)
+        host = extract_flag(args, "--host") or ""
+        from modules.lazy_engine import ExplorationGraph
+        from modules.loop import discovery_gate
+
+        graph = ExplorationGraph(task_id)
+        payload = json.loads(discovery_gate.render(graph, host))
+        if not payload["artifacts"]:
+            print_msg("[*] no discovery coverage recorded")
+            return
+        for row in payload["artifacts"]:
+            missing = "; ".join(row["missing"]) if row["missing"] else "complete"
+            print_msg(f"  #{row['node_id']} {row['host']}: {row['summary']} -> {missing}")
+
+    @cmd2.with_category(ai_category)
     def do_lazy_skill(self, line):
-        """Skills: list|show <name>|preview|inject <name...>|clear|auto on|off|mirror [name]|register-hermes. Usage: lazy_skill ... [--task T]"""
+        """Skills: list|show <name>|gaps|usage|preview|inject <name...>|clear|auto on|off|mirror [name]|register-hermes. Usage: lazy_skill ... [--task T] [--limit N]"""
         args = shlex.split(line) if line.strip() else []
         from modules.lazy_skills import get_skill, list_skills, skills_context
 
@@ -361,6 +477,29 @@ class LazyCommandSet(LazyOwnCommandSet):
                 print_msg(f"  {entry['name']}: {entry['description'][:100]}")
             if not entries:
                 print_msg("[*] no skills found.")
+            return
+        if args[0] in ("gaps", "usage"):
+            from modules.loop import skill_usage
+
+            raw = extract_flag(args, "--limit") or "50"
+            try:
+                limit = int(raw)
+            except ValueError:
+                limit = 50
+            if args[0] == "gaps":
+                summary = skill_usage.summary()
+                rows = skill_usage.gaps(limit)
+                print_msg(f"[*] skill calls={summary['calls']} misses={summary['misses']}")
+                for row in rows:
+                    print_msg(f"  {row['misses']:>3}x {row['skill']} ({row['agent'] or '-'}) last={row['last_ts']}")
+                if not rows:
+                    print_msg("[*] no skill gaps recorded.")
+            else:
+                for row in skill_usage.rows(limit):
+                    mark = "hit" if row["found"] else "MISS"
+                    print_msg(
+                        f"  [{mark}] {row['skill']} ({row['agent'] or '-'}) task={row['task_id']} intent={row['intent_id']}"
+                    )
             return
         if args[0] == "show" and len(args) >= 2:
             entry = get_skill(args[1])
@@ -549,6 +688,17 @@ class LazyCommandSet(LazyOwnCommandSet):
                 print_error("--before and --limit must be integers")
                 return
             print_msg(json.dumps(window, indent=2, default=str)[:8000])
+            return
+        if sub == "lessons":
+            from modules.loop import lessons
+
+            limit = extract_flag(args, "--limit") or "20"
+            try:
+                size = int(limit)
+            except ValueError:
+                print_error("--limit must be an integer")
+                return
+            print_msg(lessons.render(task_id, size))
             return
         if sub == "brief":
             from modules.loop import task_brief
@@ -1096,7 +1246,7 @@ class LazyCommandSet(LazyOwnCommandSet):
 
     @cmd2.with_category(ai_category)
     def do_lazy_traffic(self, line):
-        """Traffic: list|search <q>|search-host <host> [--port P]|get <digest>|body <digest>|blob <digest> [--part req|resp] [--offset N] [--length N]|search-body <q>|templates|template <t>|bind <finding> <digest> [--role R] [--note N]|evidence <finding>|export <path>|archive|clear|start [--port P] [--upstream H:P]|stop|status|ca|trust|ingest|recorder-export <zip> [--task T]|recorder-import <zip>|recorder-inbox|recorder-gc [--days N]. Usage: lazy_traffic ... [--task T] [--limit N]"""
+        """Traffic: list|search <q>|search-host <host> [--port P]|get <digest>|body <digest>|blob <digest> [--part req|resp] [--offset N] [--length N]|search-body <q>|templates|template <t>|bind <finding> <digest> [--role R] [--note N]|evidence <finding>|export <path>|archive|clear|start [--port P] [--upstream H:P]|stop|status|ca|trust|ingest|recorder-export <zip> [--task T]|recorder-import <zip>|recorder-inbox|recorder-gc [--days N]|har-export <path> [--task T] [--limit N] [--include-secrets]. Usage: lazy_traffic ... [--task T] [--limit N]"""
         args = shlex.split(line) if line.strip() else []
         task_id = self._task_id(args)
         limit = 20
@@ -1266,6 +1416,25 @@ class LazyCommandSet(LazyOwnCommandSet):
                 print_msg(f"      {str(hit.get('snippet', ''))[:200]}")
             if not hits:
                 print_msg("[*] no body hits.")
+        elif args[0] == "har-export" and len(args) >= 2:
+            from modules.lazy_proxy import shared_recorder
+
+            raw_limit = extract_flag(args, "--limit")
+            try:
+                har_limit = int(raw_limit) if raw_limit else 0
+            except ValueError:
+                har_limit = 0
+            try:
+                result = shared_recorder().export_har(
+                    args[1],
+                    limit=har_limit,
+                    task=extract_flag(args, "--task") or "",
+                    redact="--include-secrets" not in args,
+                )
+            except (OSError, ValueError) as exc:
+                print_error(str(exc))
+            else:
+                print_msg(f"[+] HAR {result['entries']} exchange(s) -> {result['path']}")
         elif args[0] in ("recorder-export", "recorder-import") and len(args) >= 2:
             from modules.lazy_proxy import get_proxy
             from modules.traffic_recorder import TrafficRecorder
@@ -1314,6 +1483,60 @@ class LazyCommandSet(LazyOwnCommandSet):
                 "Usage: lazy_traffic list|search|search-host|get|body|templates|template|"
                 "bind|evidence|export|archive|clear|start|stop|status|ca|ingest ..."
             )
+
+    @cmd2.with_category(ai_category)
+    def do_lazy_diff_identity(self, line):
+        """Compare two captured exchanges from different sessions. Usage: lazy_diff_identity <baseline-digest> <comparison-digest> [--task T] [--json]"""
+        args = shlex.split(line) if line.strip() else []
+        task_id = self._task_id(args)
+        positional = [token for token in args if not token.startswith("--")]
+        if len(positional) < 2:
+            print_error("Usage: lazy_diff_identity <baseline-digest> <comparison-digest> [--task T] [--json]")
+            return
+        from modules.loop import identity_diff
+
+        try:
+            result = identity_diff.diff_task_identity(task_id, positional[0], positional[1])
+        except (KeyError, ValueError, PermissionError) as exc:
+            print_error(str(exc))
+            return
+        if "--json" in args:
+            print_msg(json.dumps(result, indent=2, ensure_ascii=False))
+            return
+        print_msg(f"[*] baseline {result['baseline_id']} status={result['baseline_status']}")
+        print_msg(f"[*] comparison {result['comparison_id']} status={result['comparison_status']}")
+        print_msg(f"[*] request_matches={result['request_matches']} credentials={result['credentials']}")
+        body_equal = result.get("body_equal")
+        print_msg(f"[*] body_equal={body_equal if body_equal is not None else 'not compared'}")
+        if result.get("changed_json_fields"):
+            suffix = " (truncated)" if result.get("fields_truncated") else ""
+            print_msg(f"[*] changed fields: {', '.join(result['changed_json_fields'])}{suffix}")
+        for limitation in result.get("limitations", []):
+            print_msg(f"    - {limitation}")
+
+    @cmd2.with_category(ai_category)
+    def do_lazy_affinity(self, line):
+        """Provider session-affinity policy preview. Usage: lazy_affinity [key] [--json]"""
+        from modules import session_affinity
+
+        args = shlex.split(line) if line.strip() else []
+        key = next((token for token in args if not token.startswith("--")), "preview")
+        data = session_affinity.preview(key)
+        if "--json" in args:
+            print_msg(json.dumps(data, indent=2, default=str))
+            return
+        print_msg(
+            f"[*] affinity enabled={data['enabled']} header_mode={data['header_mode']} "
+            f"cache_key={data['prompt_cache_key']}"
+        )
+        if data.get("header_error"):
+            print_warn(f"[!] header rejected: {data['header_error']}")
+        elif data.get("header"):
+            print_msg(f"[*] header: {data['header']}")
+        if data.get("sample_session_id"):
+            print_msg(f"[*] session {key!r} -> {data['sample_session_id']}")
+        if data.get("request_kwargs"):
+            print_msg(f"[*] request kwargs: {json.dumps(data['request_kwargs'], default=str)}")
 
     @cmd2.with_category(ai_category)
     def do_lazy_guard(self, line):

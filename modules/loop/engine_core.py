@@ -465,6 +465,24 @@ class LazyLoopEngine(
                 summary["routing"]["dataset_rows"] = dataset.get("rows", 0)
         except Exception as exc:
             activity.emit("intel", "routing-fail", str(exc)[:200], intent_id=0)
+        try:
+            from core.config import load_payload as _load_payload_sentry
+            from modules import scopesentry_sync as _sentry
+
+            sentry = _sentry.sentry_config(_load_payload_sentry())
+            if sentry.url:
+                imported = _sentry.sync(sentry, self.assets, task_id=task_id)
+                summary["scopesentry"] = imported
+                activity.emit(
+                    "intel",
+                    "sync-scopesentry",
+                    f"ScopeSentry {imported.get('tool')}: fetched={imported.get('fetched', 0)} "
+                    f"inserted={imported.get('inserted', 0)} existing={imported.get('existing', 0)} "
+                    f"rejected={imported.get('rejected', 0)}",
+                    intent_id=0,
+                )
+        except Exception as exc:
+            activity.emit("intel", "sync-scopesentry-fail", str(exc)[:200], intent_id=0)
         activity.emit(
             "intel",
             "sync",
@@ -621,6 +639,16 @@ class LazyLoopEngine(
         if not check.get("ok"):
             self.runtime.abort(task_id, "budget", str(check.get("reason", "")))
             return "budget"
+        if self._save_tokens_mode(task_id):
+            try:
+                from modules.loop.tokens import TerminationPolicy, planner_affordable, shared_ledger
+
+                verdict = planner_affordable(task_id, shared_ledger(), TerminationPolicy.from_orchestrator())
+            except Exception:
+                verdict = {}
+            if verdict.get("action") == "wrapup":
+                self.runtime.abort(task_id, "token_budget", f"forced wrap-up: {verdict.get('reason', '')}")
+                return "token_budget"
         return ""
 
     def run_round(
@@ -1231,6 +1259,51 @@ class LazyLoopEngine(
         except Exception:
             return 0
 
+    def _extract_lessons(self, task_id: str) -> dict:
+        """Distil and store one terminal task's lessons under the configured mode.
+
+        Args:
+            task_id: Task that just reached a terminal status.
+
+        Returns:
+            The lessons record (``mode``, ``extracted``, ``written``); an empty
+            mapping when extraction failed.
+        """
+        try:
+            from modules.loop import lessons
+
+            result = lessons.record_task(task_id)
+            if int(result.get("extracted", 0) or 0):
+                _host().ActivityLog(task_id).emit(
+                    "engine",
+                    "lessons",
+                    f"{result.get('written', 0)} new lesson(s) stored from "
+                    f"{result.get('extracted', 0)} candidate(s) ({result.get('mode', '')})",
+                )
+            return result
+        except Exception as exc:
+            try:
+                _host().ActivityLog(task_id).emit("engine", "lessons", f"lesson extraction failed: {str(exc)[:120]}")
+            except Exception:
+                pass
+            return {}
+
+    def _record_outcome(self, task_id: str) -> dict:
+        """Persist the production/cost baseline of one terminal task.
+
+        Args:
+            task_id: Task that just reached a terminal status.
+
+        Returns:
+            The persisted outcome, or an empty mapping when it failed.
+        """
+        try:
+            from modules.loop import task_outcome
+
+            return task_outcome.persist(task_id)
+        except Exception:
+            return {}
+
     def _drain_drafts(self) -> list[str]:
         """Import Hermes/MCP objective drafts into the task board.
 
@@ -1633,6 +1706,11 @@ class LazyLoopEngine(
             self._veto_blocked_from_audit(task_id)
             self._write_continuation(task_id, str(record.get("status", "")))
             self._schedule_dreamer(task_id)
+            self._extract_lessons(task_id)
+            self._record_outcome(task_id)
+        elif record.get("status") == "failed":
+            self._extract_lessons(task_id)
+            self._record_outcome(task_id)
         verdict: dict = {}
         if record.get("status") in ("done", "exhausted", "timeout", "handoff") and _stage_enabled("wrapup"):
             try:

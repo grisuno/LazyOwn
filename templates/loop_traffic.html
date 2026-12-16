@@ -9,6 +9,12 @@
   <input id="lz-q" class="lz-fill" placeholder="search command/output">
   <button class="primary" id="lz-load">Search</button>
 </div>
+<div class="lz-row">
+  <input id="lz-baseline" class="lz-fill" placeholder="baseline digest (owning session)">
+  <input id="lz-comparison" class="lz-fill" placeholder="comparison digest (other session)">
+  <button id="lz-diff">Compare identity</button>
+  <button id="lz-har">Download HAR</button>
+</div>
 <div class="lz-panel"><table>
   <thead><tr><th>Time</th><th>Kind</th><th>Command</th><th>Digest</th><th></th></tr></thead>
   <tbody id="lz-rows"><tr><td colspan="5" class="muted">Enter a task id.</td></tr></tbody>
@@ -43,6 +49,19 @@
     }).catch(function (e) { LZ.show("lz-detail", "<div class='text-danger'>" + LZ.esc(e.message) + "</div>"); });
   }
   document.getElementById("lz-load").addEventListener("click", load);
+  document.getElementById("lz-har").addEventListener("click", function () {
+    window.location = "/api/loop/traffic/har?task=" + encodeURIComponent(task) + "&redact=1";
+  });
+  document.getElementById("lz-diff").addEventListener("click", function () {
+    var baseline = document.getElementById("lz-baseline").value.trim();
+    var comparison = document.getElementById("lz-comparison").value.trim();
+    if (!task || !baseline || !comparison) { return; }
+    LZ.get("/api/loop/task/" + encodeURIComponent(task) + "/traffic/" + encodeURIComponent(baseline) +
+      "/diff/" + encodeURIComponent(comparison)).then(function (d) {
+      LZ.show("lz-detail", "<div class='lz-panel'><h2>Identity diff</h2><div class='lz-pre'>" +
+        LZ.esc(JSON.stringify(d, null, 2)) + "</div></div>");
+    }).catch(function (e) { LZ.show("lz-detail", "<div class='text-danger'>" + LZ.esc(e.message) + "</div>"); });
+  });
   document.addEventListener("click", function (ev) {
     var b = ev.target.closest("button[data-digest]");
     if (b) { detail(b.getAttribute("data-digest")); }

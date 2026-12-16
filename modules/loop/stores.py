@@ -922,8 +922,17 @@ class InterceptQueue:
             "pending_count": len(pending),
         }
 
-    def decide(self, item_id: int, verdict: str) -> bool:
-        """Approve or deny one pending entry and wake its waiter."""
+    def decide(self, item_id: int, verdict: str, decided_by: str = "operator") -> bool:
+        """Approve or deny one pending entry and wake its waiter.
+
+        Args:
+            item_id: Pending row id.
+            verdict: ``approved`` or ``denied``.
+            decided_by: Actor recorded on the row (``operator`` or ``turbo``).
+
+        Returns:
+            True when a pending row flipped.
+        """
         if verdict not in ("approved", "denied"):
             raise ValueError("verdict must be approved|denied")
         decided = {"ok": False}
@@ -933,6 +942,7 @@ class InterceptQueue:
                 if int(item.get("id", 0)) == int(item_id) and item.get("state") == "pending":
                     item["state"] = verdict
                     item["decided"] = _now()
+                    item["decided_by"] = str(decided_by or "operator")
                     decided["ok"] = True
                     return
 
@@ -941,13 +951,23 @@ class InterceptQueue:
             self._event_for(str(self._path), item_id).set()
         return decided["ok"]
 
-    def wait(self, item_id: int, timeout_sec: float = INTERCEPT_TIMEOUT_SEC) -> str:
+    def wait(self, item_id: int, timeout_sec: float = INTERCEPT_TIMEOUT_SEC, turbo=None) -> str:
         """Block until decided or timeout; timeout denies safely.
 
         In-process decisions wake the waiter immediately through the
         shared event registry; a 0.2 s file poll stays as the fallback
         for decisions made by another process (monitor TUI, second
         shell), which cannot signal this process's events.
+
+        Args:
+            item_id: Pending row id.
+            timeout_sec: Seconds to wait before the queue times out.
+            turbo: Optional predicate read live on every poll; while it
+                returns True the pending row is approved as ``turbo``,
+                exactly like an operator approval.
+
+        Returns:
+            The final state (``approved`` or ``denied``).
         """
         event = self._event_for(str(self._path), item_id)
         deadline = _now() + max(0.0, float(timeout_sec))
@@ -957,6 +977,8 @@ class InterceptQueue:
                     if item.get("state") in ("approved", "denied"):
                         self._drop_event(str(self._path), item_id)
                         return str(item["state"])
+            if turbo is not None and turbo():
+                self.decide(item_id, "approved", decided_by="turbo")
             event.wait(timeout=min(0.2, max(0.0, deadline - _now())))
         payload = self._load()
 

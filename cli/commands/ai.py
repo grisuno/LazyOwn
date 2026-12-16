@@ -12,6 +12,7 @@ from __future__ import annotations
 import csv
 import json
 import os
+import shlex
 import traceback
 
 import cmd2
@@ -75,6 +76,45 @@ class AiCommandSet(LazyOwnCommandSet):
 
     phase = "ai"
     category = ai_category
+
+    @cmd2.with_category(ai_category)
+    def do_bedrock_gateway(self, line):
+        """Inspect the Bedrock gateway configuration.
+
+        Usage:
+            bedrock_gateway [show]
+            bedrock_gateway headers <Name: value ...>
+
+        Reads ``bedrock_gateway_url``, ``bedrock_gateway_token``,
+        ``bedrock_gateway_model`` and ``bedrock_gateway_headers`` from
+        payload.json. The bearer token is never printed; ``headers``
+        validates a raw header block without touching the payload.
+        """
+        from modules.bedrock_gateway import BedrockGatewayError, gateway_config, parse_gateway_headers
+
+        args = shlex.split(line) if line.strip() else ["show"]
+        action, rest = args[0], args[1:]
+        try:
+            if action == "headers":
+                raw = " ".join(rest).replace("\\n", "\n")
+                headers = parse_gateway_headers(raw)
+                for name, value in headers.items():
+                    print_msg(f"  {name}: {value}")
+                print_msg(f"[*] {len(headers)} header(s) accepted")
+                return
+            if action != "show":
+                print_error("Usage: bedrock_gateway [show|headers <raw>]")
+                return
+            config = gateway_config(self.params)
+            if config is None:
+                print_msg("[*] Bedrock gateway not configured (bedrock_gateway_url empty)")
+                return
+            print_msg(f"[*] url: {config.base_url}")
+            print_msg(f"[*] model: {config.model}")
+            print_msg(f"[*] token: {'set' if config.token else 'missing'}")
+            print_msg(f"[*] headers: {', '.join(sorted(config.headers)) or 'none'}")
+        except BedrockGatewayError as exc:
+            print_error(str(exc))
 
     @cmd2.with_category(ai_category)
     def do_ask(self, line):

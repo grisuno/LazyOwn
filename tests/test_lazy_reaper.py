@@ -1,13 +1,17 @@
 """Reaper contract: orphan running tasks are harvested with proof of death.
 
-Every scenario states Given, When, Then. Only ``running`` tasks with a
-heartbeat older than the window expire; fresh beats, queued, paused
-past-rows and unknown fields never count as evidence. Failures in the
-store shrink the scan instead of closing anything.
+Every scenario states Given, When, Then. A ``running`` task expires
+when its recorded owner process is provably gone, or - without an owner
+pid - when its heartbeat is older than the window. Fresh beats, live
+owners, queued, paused past-rows and unknown fields never count as
+evidence. Failures in the store shrink the scan instead of closing
+anything.
 """
 
 from __future__ import annotations
 
+import os
+import subprocess
 from typing import Any
 
 from modules.lazy_reaper import DEFAULT_STALE_SECONDS, reap
@@ -101,3 +105,82 @@ def test_unusable_store_reports_zero():
 
     counts = reap(Broken(), now=999999.0)
     assert counts == {"examined": 0, "expired": 0, "kept": 0}
+
+
+def _dead_pid() -> int:
+    """Return a process id that is provably gone."""
+    proc = subprocess.Popen(["true"])
+    proc.wait()
+    return proc.pid
+
+
+def test_dead_owner_pid_expires_despite_fresh_beat():
+    """Given a dead owner pid, When reaping, Then the row expires even with a fresh beat."""
+    row = _row("t0001", "running", 999999.0)
+    row["owner_pid"] = _dead_pid()
+    store = _FakeStore([row])
+    counts = reap(store, now=1.0)
+    assert counts == {"examined": 1, "expired": 1, "kept": 0}
+    assert store.rows[0]["status"] == "timeout"
+    assert "owner process is gone" in store.rows[0]["runtime"]["abort_detail"]
+
+
+def test_dead_owner_pid_expires_without_runtime():
+    """Given a dead owner and no heartbeat at all, When reaping, Then the row expires."""
+    store = _FakeStore([{"task_id": "t0001", "status": "running", "owner_pid": _dead_pid()}])
+    counts = reap(store, now=1.0)
+    assert counts == {"examined": 1, "expired": 1, "kept": 0}
+
+
+def test_live_owner_pid_keeps_stale_row():
+    """Given a live owner pid, When reaping, Then the stale-beat row is kept."""
+    row = _row("t0001", "running", 0.0)
+    row["owner_pid"] = os.getpid()
+    store = _FakeStore([row])
+    counts = reap(store, now=DEFAULT_STALE_SECONDS + 60.0)
+    assert counts == {"examined": 1, "expired": 0, "kept": 1}
+    assert store.rows[0]["status"] == "running"
+
+
+def test_invalid_owner_pid_falls_back_to_heartbeat():
+    """Given a junk owner pid, When reaping, Then the heartbeat logic still applies."""
+    row = _row("t0001", "running", 0.0)
+    row["owner_pid"] = "not-a-pid"
+    store = _FakeStore([row])
+    counts = reap(store, now=DEFAULT_STALE_SECONDS + 60.0)
+    assert counts["expired"] == 1
+
+
+def test_permission_error_counts_as_alive(monkeypatch):
+    """Given a pid we cannot signal but which exists, When reaping, Then the row is kept."""
+
+    def _deny(pid, sig):
+        raise PermissionError
+
+    monkeypatch.setattr("modules.lazy_reaper.os.kill", _deny)
+    row = _row("t0001", "running", 0.0)
+    row["owner_pid"] = 4242
+    store = _FakeStore([row])
+    counts = reap(store, now=DEFAULT_STALE_SECONDS + 60.0)
+    assert counts == {"examined": 1, "expired": 0, "kept": 1}
+
+
+def test_unexpected_oserror_counts_as_dead(monkeypatch):
+    """Given a pid probe failing unexpectedly, When reaping, Then the row expires."""
+
+    def _fail(pid, sig):
+        raise OSError("boom")
+
+    monkeypatch.setattr("modules.lazy_reaper.os.kill", _fail)
+    row = _row("t0001", "running", 0.0)
+    row["owner_pid"] = 4242
+    store = _FakeStore([row])
+    assert reap(store, now=1.0)["expired"] == 1
+
+
+def test_negative_owner_pid_falls_back_to_heartbeat():
+    """Given a negative owner pid, When reaping, Then a fresh beat keeps the row."""
+    row = _row("t0001", "running", 999999.0)
+    row["owner_pid"] = -5
+    store = _FakeStore([row])
+    assert reap(store, now=1.0) == {"examined": 1, "expired": 0, "kept": 1}

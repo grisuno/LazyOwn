@@ -18,7 +18,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from flask import Blueprint, jsonify, render_template, request
+from flask import Blueprint, Response, jsonify, render_template, request
 
 from lazyc2.blueprints.session_auth import require_operator_session
 from lazyc2.security.csrf_flow import csrf_guard
@@ -224,6 +224,117 @@ def api_loop_config_set():
 # --------------------------------------------------------------------------
 
 
+@loop_console_bp.route("/api/loop/skill-gaps", methods=["GET"])
+def api_skill_gaps():
+    """Return the aggregated unresolved-skill backlog."""
+    from modules.loop import skill_usage
+
+    try:
+        limit = int(request.args.get("limit", 50) or 50)
+    except (TypeError, ValueError):
+        limit = 50
+    return jsonify({"gaps": skill_usage.gaps(limit), "summary": skill_usage.summary()}), 200
+
+
+@loop_console_bp.route("/api/loop/skill-usage", methods=["GET"])
+def api_skill_usage():
+    """Return recent explicit skill requests."""
+    from modules.loop import skill_usage
+
+    try:
+        limit = int(request.args.get("limit", 50) or 50)
+    except (TypeError, ValueError):
+        limit = 50
+    return jsonify({"rows": skill_usage.rows(limit), "summary": skill_usage.summary()}), 200
+
+
+@loop_console_bp.route("/api/loop/task/<task_id>/questions", methods=["GET"])
+def api_task_questions(task_id: str):
+    """Return the task's operator questions with browser-sync status."""
+    from modules.loop import operator_questions
+
+    store = operator_questions.OperatorQuestionStore()
+    try:
+        from modules import orchestrator_config
+
+        timeout = int(orchestrator_config.loop_intel_config("ask_operator").get("timeout_sec", 900) or 900)
+    except Exception:
+        timeout = 900
+    store.expire(timeout)
+    rows = []
+    for item in store.list(task_id):
+        row = dict(item)
+        row["browser_sync"] = operator_questions.browser_status(str(item.get("url", "")))
+        rows.append(row)
+    return jsonify({"questions": rows}), 200
+
+
+@loop_console_bp.route("/api/loop/task/<task_id>/questions/<question_id>/answer", methods=["POST"])
+def api_task_question_answer(task_id: str, question_id: str):
+    """Answer one operator question and reopen its intent."""
+    from modules.loop import operator_questions
+
+    item = operator_questions.OperatorQuestionStore().get(question_id)
+    if item is None or str(item.get("task_id", "")) != task_id:
+        return jsonify({"error": "question not found"}), 404
+    body = request.get_json(silent=True) or {}
+    try:
+        result = operator_questions.answer_question(
+            question_id,
+            str(body.get("text", "") or ""),
+            actor="c2",
+            require_browser_sync=bool(body.get("browser", False)),
+        )
+    except KeyError:
+        return jsonify({"error": "question not found"}), 404
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    return jsonify(result), 200
+
+
+@loop_console_bp.route("/api/loop/task/<task_id>/questions/<question_id>/cancel", methods=["POST"])
+def api_task_question_cancel(task_id: str, question_id: str):
+    """Cancel one pending operator question."""
+    from modules.loop import operator_questions
+
+    store = operator_questions.OperatorQuestionStore()
+    item = store.get(question_id)
+    if item is None or str(item.get("task_id", "")) != task_id:
+        return jsonify({"error": "question not found"}), 404
+    try:
+        return jsonify({"question": store.cancel(question_id, actor="c2")}), 200
+    except (KeyError, ValueError) as exc:
+        return jsonify({"error": str(exc)}), 400
+
+
+@loop_console_bp.route("/api/loop/task/<task_id>/outcome", methods=["GET"])
+def api_task_outcome(task_id: str):
+    """Return the task's production and cost baseline."""
+    from modules.loop import task_outcome
+
+    try:
+        return jsonify(task_outcome.build(task_id)), 200
+    except Exception as exc:
+        _log.warning("outcome unavailable: %s", exc)
+        return jsonify({"error": "outcome unavailable"}), 500
+
+
+@loop_console_bp.route("/api/loop/task/<task_id>/lessons", methods=["GET"])
+def api_task_lessons(task_id: str):
+    """Return stored terminal-task lessons and the active mode."""
+    from modules.loop import lessons
+
+    try:
+        limit = int(request.args.get("limit", 20) or 20)
+    except (TypeError, ValueError):
+        limit = 20
+    try:
+        return jsonify(lessons.payload(task_id, limit)), 200
+    except Exception as exc:
+        _log.warning("lessons unavailable: %s", exc)
+        return jsonify({"error": "lessons unavailable"}), 500
+
+
 @loop_console_bp.route("/api/loop/task/<task_id>/overview", methods=["GET"])
 def api_task_overview(task_id: str):
     """Return the planner-facing overview plus coverage and findings."""
@@ -422,6 +533,28 @@ def api_task_coverage(task_id: str):
 # --------------------------------------------------------------------------
 
 
+@loop_console_bp.route("/api/loop/traffic/har", methods=["GET"])
+def api_traffic_har():
+    """Download recorded proxy exchanges as a HAR 1.2 document."""
+    import json
+
+    from modules.lazy_proxy import shared_recorder
+
+    try:
+        limit = int(request.args.get("limit", 0) or 0)
+    except (TypeError, ValueError):
+        limit = 0
+    redact = str(request.args.get("redact", "1")).lower() not in ("0", "false", "no")
+    task = str(request.args.get("task", "") or "")
+    har = shared_recorder().build_har(limit=limit, task=task, redact=redact)
+    filename = f"lazyown_traffic_{task or 'all'}.har"
+    return Response(
+        json.dumps(har, ensure_ascii=False),
+        mimetype="application/json",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
 @loop_console_bp.route("/api/loop/task/<task_id>/traffic", methods=["GET"])
 def api_task_traffic(task_id: str):
     """Return captured traffic records (optional ``q`` and ``limit``)."""
@@ -456,6 +589,22 @@ def api_task_traffic_detail(task_id: str, digest: str):
     except Exception as exc:
         _log.warning("record unavailable: %s", exc)
         return jsonify({"error": "record unavailable"}), 500
+
+
+@loop_console_bp.route("/api/loop/task/<task_id>/traffic/<digest>/diff/<other>", methods=["GET"])
+def api_task_traffic_diff(task_id: str, digest: str, other: str):
+    """Compare two captured exchanges without returning credential values."""
+    from modules.loop import identity_diff
+
+    try:
+        return jsonify(identity_diff.diff_task_identity(task_id, digest, other)), 200
+    except KeyError as exc:
+        return jsonify({"error": str(exc)}), 404
+    except (ValueError, PermissionError) as exc:
+        return jsonify({"error": str(exc)}), 400
+    except Exception as exc:
+        _log.warning("traffic diff unavailable: %s", exc)
+        return jsonify({"error": "traffic diff unavailable"}), 500
 
 
 # --------------------------------------------------------------------------
@@ -779,6 +928,63 @@ def api_prompts_set():
     except ValueError:
         return jsonify({"error": "invalid prompt payload"}), 400
     return jsonify(result), 200
+
+
+@loop_console_bp.route("/api/loop/affinity", methods=["GET"])
+def api_loop_affinity():
+    """Return the provider session-affinity policy preview."""
+    from modules import session_affinity
+
+    return jsonify(session_affinity.preview()), 200
+
+
+@loop_console_bp.route("/api/loop/bedrock-gateway", methods=["GET"])
+def api_loop_bedrock_gateway():
+    """Return the redacted Bedrock gateway configuration."""
+    from core.config import load_payload
+    from modules.bedrock_gateway import BedrockGatewayError, gateway_config
+
+    try:
+        config = gateway_config(load_payload())
+    except BedrockGatewayError as exc:
+        return jsonify({"error": str(exc)}), 400
+    if config is None:
+        return jsonify({"configured": False}), 200
+    return (
+        jsonify(
+            {
+                "configured": True,
+                "url": config.base_url,
+                "model": config.model,
+                "token_set": bool(config.token),
+                "headers": sorted(config.headers),
+            }
+        ),
+        200,
+    )
+
+
+@loop_console_bp.route("/api/loop/scopesentry/sync", methods=["POST"])
+@csrf_guard
+def api_loop_scopesentry_sync():
+    """Sync ScopeSentry ASM assets into the shared asset graph."""
+    from core.config import load_payload
+    from modules import scopesentry_sync
+
+    try:
+        config = scopesentry_sync.sentry_config(load_payload())
+    except scopesentry_sync.ScopeSentryError as exc:
+        return jsonify({"error": str(exc)}), 400
+    if not config.url:
+        return jsonify({"error": "scopesentry_url is not configured"}), 400
+    body = _body()
+    tool = str(body.get("tool", "") or "")
+    arguments = body.get("arguments") if isinstance(body.get("arguments"), dict) else {}
+    try:
+        summary = scopesentry_sync.sync(config, _engine().assets, tool=tool, arguments=arguments)
+    except scopesentry_sync.ScopeSentryError as exc:
+        return jsonify({"error": str(exc)}), 502
+    return jsonify(summary), 200
 
 
 # --------------------------------------------------------------------------

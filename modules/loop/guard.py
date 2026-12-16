@@ -69,12 +69,16 @@ class Guard:
         """
         if action not in _host().GUARD_ACTIONS:
             raise ValueError(f"action must be one of {_host().GUARD_ACTIONS}")
-        from modules.loop.intercept_rules import Rule
+        from modules.loop.intercept_rules import Rule, argv_prefix, check_argv_allow
 
         candidate = Rule(pattern=pattern, verdict=action, priority=int(priority), reason=reason, kind=kind)
         problem = candidate.compile_error()
         if problem:
             raise ValueError(problem)
+        if action == "allow" and kind == "argv_prefix":
+            refusal = check_argv_allow(argv_prefix(pattern))
+            if refusal:
+                raise ValueError(refusal)
         rule = {
             "pattern": pattern,
             "action": action,
@@ -169,6 +173,7 @@ class Guard:
                 "tool_use_id": tool_use_id[:32],
                 "source": "guard_error",
                 "intent_id": int(intent_id or 0),
+                "human_only": True,
             }
             matched = True
         if winner is not None and winner.verdict in _host().GUARD_ACTIONS:
@@ -181,6 +186,10 @@ class Guard:
                 "source": (source or "")[:40],
                 "intent_id": int(intent_id or 0),
             }
+            if winner.verdict == "ask":
+                from modules.loop.intercept_rules import human_only
+
+                decision["human_only"] = human_only(rules, command or "")
             matched = True
         if not matched and self.judge.get("enabled"):
             audit_rows: list[dict] = []

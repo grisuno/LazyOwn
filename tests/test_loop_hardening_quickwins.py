@@ -107,6 +107,16 @@ class TestInterceptTimeoutRace:
         assert stores.InterceptQueue("t1").decide(item["id"], "approved")
         assert queue.wait(item["id"], timeout_sec=0.0) == "approved"
 
+    def test_turbo_approves_pending_live(self, tmp_path, monkeypatch):
+        from modules.loop import stores
+
+        monkeypatch.setattr(stores, "_store_path", lambda name: tmp_path / name)
+        queue = stores.InterceptQueue("t3")
+        item = queue.request("bash", "echo hi")
+        assert queue.wait(item["id"], timeout_sec=5.0, turbo=lambda: True) == "approved"
+        row = queue._load()["items"][0]
+        assert row["decided_by"] == "turbo"
+
     def test_timeout_still_denies_pending(self, tmp_path, monkeypatch):
         from modules.loop import stores
 

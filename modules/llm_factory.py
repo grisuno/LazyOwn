@@ -579,7 +579,12 @@ def _build_openai(config: Mapping[str, Any]) -> AIModel:
 
 
 def _build_anthropic(config: Mapping[str, Any]) -> AIModel:
-    """Instantiate an Anthropic backend or raise when no API key is available.
+    """Instantiate an Anthropic backend or raise when it is unavailable.
+
+    A configured Bedrock gateway (``bedrock_gateway_url``) wins over the
+    plain Anthropic API key: the gateway token becomes the API key, the
+    parsed custom headers ride every request and the gateway model id
+    replaces the default model.
 
     Args:
         config: A mapping derived from ``payload.json``.
@@ -588,8 +593,22 @@ def _build_anthropic(config: Mapping[str, Any]) -> AIModel:
         A configured :class:`AnthropicModel` instance.
 
     Raises:
-        LLMBackendUnavailableError: When no valid Anthropic API key is found.
+        LLMBackendUnavailableError: When the gateway is invalid or no
+            Anthropic API key is found.
     """
+    from modules.bedrock_gateway import BedrockGatewayError, gateway_config
+
+    try:
+        gateway = gateway_config(config)
+    except BedrockGatewayError as exc:
+        raise LLMBackendUnavailableError(f"Bedrock gateway configuration is invalid: {exc}") from exc
+    if gateway is not None:
+        return AnthropicModel(
+            api_key=gateway.token,
+            model=gateway.model,
+            base_url=gateway.base_url,
+            default_headers=gateway.headers,
+        )
     api_key = _resolve_api_key_for_backend(BACKEND_ANTHROPIC, config)
     if not api_key:
         raise LLMBackendUnavailableError(

@@ -246,3 +246,71 @@ def reset_shared() -> None:
     global _shared
     with _shared_lock:
         _shared = None
+
+
+def render_profile(rps: float = DEFAULT_RPS, max_in_flight: int = DEFAULT_MAX_IN_FLIGHT) -> str:
+    """Render low-and-slow scanner guidance for one pacing profile.
+
+    Args:
+        rps: Sustained requests per second per host.
+        max_in_flight: Concurrent requests per host.
+
+    Returns:
+        A code-owned prompt block, or an empty string for a non-positive rate.
+    """
+    rate = float(rps or 0.0)
+    if rate <= 0:
+        return ""
+    rps_int = max(int(rate + 0.5), 1)
+    concurrency = max(1, int(max_in_flight or 1))
+    delay_ms = int(1000 / rps_int)
+    delay_sec = f"{1 / rps_int:g}"
+    in_flight = "1 request" if concurrency == 1 else f"{concurrency} requests"
+    timing = "-T2" if rps_int <= 2 else "-T3" if rps_int <= 5 else "-T4"
+    retries = "1" if rps_int > 5 else "2"
+    return "\n".join(
+        [
+            f"[Noise profile: {rps_int} req/s, {in_flight}. Operator setting, not a target fact.]",
+            "Scan at a reduced rate. When you run one of these scanners, use the flags exactly:",
+            f"- nmap: {timing} --max-rate {rps_int} --max-retries {retries}",
+            f"- nuclei: -rate-limit {rps_int} -c {concurrency}",
+            f"- httpx: -rl {rps_int} -t {concurrency}",
+            f"- katana: -rl {rps_int} -c {concurrency}",
+            f"- ffuf: -rate {rps_int} -t {concurrency}",
+            f"- dalfox scan: --rate-limit {rps_int} --workers {concurrency}",
+            f"- sqlmap: --delay={delay_sec} --threads=1",
+            f"For any other tool, stay at or below {rps_int} requests per second per host, "
+            f"at most {in_flight} in flight, and at least {delay_ms} ms between requests, "
+            "using the tool's own rate or delay flag. Keep bbot within the same limits with "
+            "its own rate settings, and do not enable active modules the program policy does not allow.",
+            "Prefer passive and read-only checks; test one host at a time; do not run two scanners "
+            "against the same host in parallel; on 429 or 503 stop and back off; never raise the "
+            "rate to meet a deadline.",
+            "LazyOwn paces proxied traffic with this profile through the recorder proxy. Raw "
+            "scanners such as nmap and commands that bypass the proxy are not paced. These flags "
+            "remain the brake: do not rely on the proxy.",
+        ]
+    )
+
+
+def prompt_block() -> str:
+    """Return the guidance block for the configured governor, or empty."""
+    try:
+        from modules import orchestrator_config
+
+        cfg = orchestrator_config.loop_intel_config("noise_governor")
+    except Exception:
+        return ""
+    if not cfg.get("enabled", False):
+        return ""
+    try:
+        rps = float(cfg.get("rps", DEFAULT_RPS))
+    except (TypeError, ValueError):
+        rps = DEFAULT_RPS
+    if rps <= 0:
+        return ""
+    try:
+        in_flight = int(cfg.get("max_in_flight", DEFAULT_MAX_IN_FLIGHT))
+    except (TypeError, ValueError):
+        in_flight = DEFAULT_MAX_IN_FLIGHT
+    return render_profile(rps, in_flight)

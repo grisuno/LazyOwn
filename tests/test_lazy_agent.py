@@ -61,6 +61,79 @@ def _worker(loop, engine, task_id, graph):
     )
 
 
+def test_worker_guard_trip_records_fact_and_shadow_mode(tmp_path, monkeypatch):
+    _sandbox(tmp_path, monkeypatch)
+    import modules.lazy_loop as loop
+    from modules.lazy_engine import LazyEngine
+    from modules.loop.execution_guards import ExecutionGuards
+
+    engine = LazyEngine()
+    task_id = engine.create_task("guards on 127.0.0.1")["task_id"]
+    graph = loop.ExplorationGraph(task_id)
+    intent = graph.add_node("intent", "probe status", state="running")
+    worker = _worker(loop, engine, task_id, graph)
+    worker._execution_guards = ExecutionGuards(poll_repeat=2)
+    worker._observe_execution_guards(intent, "curl -s http://10.0.0.5/", "same")
+    worker._observe_execution_guards(intent, "sleep 1", "")
+    worker._observe_execution_guards(intent, "curl -s http://10.0.0.5/", "same")
+    assert worker._execution_trip
+    facts = [n for n in graph.list("fact") if (n.meta or {}).get("source") == "execution_guard"]
+    assert len(facts) == 1
+
+    worker._execution_trip = ""
+    worker._execution_guards = ExecutionGuards(poll_repeat=2, shadow=True)
+    worker._observe_execution_guards(intent, "curl -s http://10.0.0.5/", "same")
+    worker._observe_execution_guards(intent, "sleep 1", "")
+    worker._observe_execution_guards(intent, "curl -s http://10.0.0.5/", "same")
+    assert worker._execution_trip == ""
+
+    engine.store.set_turbo(task_id, True)
+    worker._execution_guards = ExecutionGuards(poll_repeat=2)
+    worker._observe_execution_guards(intent, "curl -s http://10.0.0.5/", "same")
+    worker._observe_execution_guards(intent, "sleep 1", "")
+    worker._observe_execution_guards(intent, "curl -s http://10.0.0.5/", "same")
+    assert worker._execution_trip == ""
+
+
+def test_worker_guard_reset_specs_wrap_only_write_tools(tmp_path, monkeypatch):
+    _sandbox(tmp_path, monkeypatch)
+    import modules.lazy_loop as loop
+    from modules.lazy_engine import LazyEngine
+
+    engine = LazyEngine()
+    task_id = engine.create_task("specs on 127.0.0.1")["task_id"]
+    graph = loop.ExplorationGraph(task_id)
+    worker = _worker(loop, engine, task_id, graph)
+    calls: list[str] = []
+    worker._execution_guards = SimpleNamespace(note_tool_call=lambda name: calls.append(name))
+    specs = worker._guard_reset_specs(
+        [
+            {"name": "record_fact", "func": lambda: "fact"},
+            {"name": "get_worker_trace", "func": lambda: "trace"},
+        ]
+    )
+    assert specs[0]["func"]() == "fact"
+    assert specs[1]["func"]() == "trace"
+    assert calls == ["record_fact"]
+
+
+def test_worker_system_prompt_carries_untrusted_content_rules(tmp_path, monkeypatch):
+    _sandbox(tmp_path, monkeypatch)
+    import modules.lazy_loop as loop
+    from modules.lazy_engine import LazyEngine
+    from modules.loop import boundary
+
+    engine = LazyEngine()
+    task_id = engine.create_task("rules on 127.0.0.1")["task_id"]
+    graph = loop.ExplorationGraph(task_id)
+    intent = graph.add_node("intent", "probe ssh", state="running")
+    worker = _worker(loop, engine, task_id, graph)
+    stable, _dynamic = worker._agent_system_segments(intent)
+    joined = "\n".join(stable)
+    assert boundary.CONTENT_RULES in joined
+    assert joined.count("Untrusted content handling") == 1
+
+
 def test_worker_agentic_tool_calling(tmp_path, monkeypatch):
     """BDD: the worker calls tools through the guard and persists facts."""
     _sandbox(tmp_path, monkeypatch)
@@ -201,3 +274,26 @@ def test_lazy_agent_command_session_lifecycle(tmp_path, monkeypatch):
     command_set.do_lazy_agent("new --title smoke")
     command_set.do_lazy_agent("list")
     assert ConversationStore("").sessions()
+
+
+def test_pre_round_gate_forces_wrapup_when_cycle_unaffordable(tmp_path, monkeypatch):
+    _sandbox(tmp_path, monkeypatch)
+    import modules.lazy_loop as loop
+    from modules.lazy_engine import LazyEngine
+    from modules.loop import tokens as loop_tokens
+
+    engine = LazyEngine()
+    task_id = engine.create_task("budget gate on 127.0.0.1")["task_id"]
+    monkeypatch.setattr(loop, "token_guard", lambda *_a, **_k: {"action": "wrapup", "reason": "spent"})
+    monkeypatch.setattr(
+        loop_tokens,
+        "planner_affordable",
+        lambda *_a, **_k: {"ok": False, "action": "wrapup", "reason": "no cycle room"},
+    )
+    assert engine._pre_round_gate(task_id) == "token_budget"
+    monkeypatch.setattr(
+        loop_tokens,
+        "planner_affordable",
+        lambda *_a, **_k: {"ok": True, "action": "continue", "reason": ""},
+    )
+    assert engine._pre_round_gate(task_id) == ""

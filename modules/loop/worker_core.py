@@ -177,6 +177,7 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
         }
         self._jobs = {}
         self._execution_guards = None
+        self._guard_fact_keys: set[str] = set()
         self._execution_trip = ""
         self.activity.emit(
             self.name,
@@ -700,6 +701,15 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
         if not event:
             return
         reason = f"{event['reason']} ({event['tool']} x{event['count']})"
+        self._record_guard_fact(intent, event, command)
+        if guards.shadow or self._turbo_enabled():
+            self.activity.emit(
+                self.name,
+                "guard-shadow",
+                f"execution guard observed (shadow): {reason}; not stopping after {command[:160]}",
+                intent_id=intent.node_id,
+            )
+            return
         self._execution_trip = reason
         self.activity.emit(
             self.name,
@@ -707,6 +717,38 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
             f"execution guard tripped: {reason}; stopping instead of repeating {command[:160]}",
             intent_id=intent.node_id,
         )
+
+    def _record_guard_fact(self, intent: _host().ExplorationNode, event: dict, command: str) -> None:
+        """Persist one guard trip as an observed fact, once per reason/count.
+
+        Args:
+            intent: Intent whose execution tripped the guard.
+            event: Detector event mapping (``reason``, ``tool``, ``count``).
+            command: Repeated command line.
+        """
+        key = f"{event.get('reason')}:{event.get('count')}"
+        seen = getattr(self, "_guard_fact_keys", None)
+        if seen is None:
+            seen = set()
+            self._guard_fact_keys = seen
+        if key in seen:
+            return
+        seen.add(key)
+        try:
+            node = self.graph.add_node(
+                "fact",
+                f"execution guard tripped: {event['reason']} ({event['tool']} x{event['count']})"[:600],
+                state="done",
+                meta={
+                    "agent": True,
+                    "intent": intent.node_id,
+                    "source": "execution_guard",
+                    "evidence": f"repeated: {str(command)[:200]}",
+                },
+            )
+            self.graph.add_edge(intent.node_id, node.node_id, "yields")
+        except Exception:
+            return
 
     def _guard_step_inner(
         self,
@@ -895,7 +937,7 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
             decision.get("reason", "ask") if decision["action"] == "ask" else opsec.get("explanation", "opsec noise")
         )
         if needs_confirm and not self._auto_approve(command):
-            if self._turbo_enabled():
+            if self._turbo_enabled() and not decision.get("human_only"):
                 self.activity.emit(
                     self.name,
                     "intercept",
@@ -917,7 +959,11 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
                     intent_id=intent.node_id,
                     tool_use_id=str(decision.get("tool_use_id", "")),
                 )
-                verdict = intercept.wait(pending["id"], timeout_sec=_host().INTERCEPT_TIMEOUT_SEC)
+                verdict = intercept.wait(
+                    pending["id"],
+                    timeout_sec=_host().INTERCEPT_TIMEOUT_SEC,
+                    turbo=None if decision.get("human_only") else self._turbo_enabled,
+                )
                 if verdict != "approved":
                     self.activity.emit(
                         self.name,

@@ -22,6 +22,11 @@ from dataclasses import dataclass
 from typing import Any
 
 try:
+    from .agent_signal import split_stop
+except ImportError:
+    from agent_signal import split_stop  # type: ignore[no-redef]
+
+try:
     from .logging_config import configure, get_logger  # noqa: F401
 except ImportError:
     from logging_config import configure  # type: ignore[no-redef]
@@ -225,6 +230,8 @@ class AgentRunner:
         # --- NEW: per-tool usage control ---
         self.tool_usage_count: dict[str, int] = {}
         self.executed_commands: set[str] = set()
+        self.stop_requested = False
+        self.stop_message = ""
 
         self.system_prompt = system_prompt or "You are a helpful assistant."
         self._reset_history()
@@ -304,6 +311,8 @@ class AgentRunner:
     def run(self, user_input: str) -> str:
         # Reset counters on every new main instruction
         self.conversation_history.append({"role": "user", "content": user_input})
+        self.stop_requested = False
+        self.stop_message = ""
 
         iteration = 0
 
@@ -322,6 +331,8 @@ class AgentRunner:
             for tool_call in tool_calls:
                 # Feed the result back into the history
                 self._process_tool_call(tool_call)
+                if self.stop_requested:
+                    return self.stop_message
 
         return f"Step limit reached ({self.max_iterations}). Review what you found."
 
@@ -507,6 +518,10 @@ If you already have the information, answer the user."""
 
         # Store in history (flat snapshot: the raw SDK object is not
         # JSON-serializable and would break ConversationStore persistence).
+        result, should_stop = split_stop(result)
+        if should_stop:
+            self.stop_requested = True
+            self.stop_message = str(result)
         self.conversation_history.append(
             {"role": "assistant", "content": None, "tool_calls": [_tool_call_snapshot(tool_call)]}
         )

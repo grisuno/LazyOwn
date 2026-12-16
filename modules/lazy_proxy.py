@@ -1384,6 +1384,20 @@ def get_proxy() -> ProxyController:
         return _CONTROLLER
 
 
+def shared_recorder() -> TrafficRecorder:
+    """Return the live recorder, or one opened on the shared traffic directory.
+
+    Returns:
+        The running controller's recorder, or a fresh recorder bound to the
+        same on-disk traffic tree when the proxy is stopped.
+    """
+    controller = get_proxy()
+    recorder = controller.recorder()
+    if recorder is not None:
+        return recorder
+    return TrafficRecorder(controller.traffic_dir)
+
+
 def env_for_ca(ca_path: str, host: str = DEFAULT_PROXY_HOST, port: int = DEFAULT_PROXY_PORT) -> dict:
     """Build the environment overrides that route tools through the proxy."""
     url = f"http://{host}:{port}"

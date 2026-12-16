@@ -27,7 +27,28 @@ def _host():
 
 
 RETEST_MAX_ATTEMPTS = 2
+RETEST_VERDICTS = ("reproduced", "fixed", "inconclusive", "skipped")
 _SHELL_UID_RE = re.compile(r"uid=\d+")
+_BLOCKED_MARKS = (
+    "401",
+    "403 forbidden",
+    "waf",
+    "blocked",
+    "unreachable",
+    "connection refused",
+    "no route",
+    "timeout",
+    "login required",
+    "unauthorized",
+    "captcha",
+    "unable to negotiate",
+    "couldn't get address",
+    "no matching key exchange method",
+    "no matching host key type",
+    "no servers could be reached",
+)
+_SUCCESS_MARKS = ("200", "vulnerable", "cve", "exploit", "open tcp")
+_CONTROL_MARKS = tuple(mark for mark in _SUCCESS_MARKS if mark != "200")
 
 
 def _is_scan_command(*args, **kwargs):
@@ -105,24 +126,6 @@ class Retester:
         evidence = ""
         poc = str(finding.meta.get("poc", "") or finding.text or "")[:300]
         finding_class = class_for_finding(finding.meta, finding.text)
-        blocked_marks = (
-            "401",
-            "403 forbidden",
-            "waf",
-            "blocked",
-            "unreachable",
-            "connection refused",
-            "no route",
-            "timeout",
-            "login required",
-            "unauthorized",
-            "captcha",
-            "unable to negotiate",
-            "couldn't get address",
-            "no matching key exchange method",
-            "no matching host key type",
-            "no servers could be reached",
-        )
         command = (poc.splitlines() or [""])[0][:300] or f"curl -sS -m 20 -I {finding.text[:120]}"
         if _is_scan_command(command):
             verdict = "inconclusive"
@@ -154,11 +157,11 @@ class Retester:
                         evidence = f"retest failed: {exc}"
                     self.traffic.record("bash", command, evidence, {"retest": finding_id})
                     lowered = evidence.lower()
-                    if any(mark in lowered for mark in blocked_marks) or not evidence.strip():
+                    if any(mark in lowered for mark in _BLOCKED_MARKS) or not evidence.strip():
                         verdict = "inconclusive"
                         evidence += f"\n[blocked: {note or 'environment or evidence too thin to decide'}]"[:300]
                         break
-                    if any(mark in lowered for mark in ("200", "vulnerable", "cve", "exploit", "open tcp")):
+                    if any(mark in lowered for mark in _SUCCESS_MARKS):
                         if finding_class and not evidence_supports_class(finding_class, evidence):
                             verdict = "inconclusive"
                             evidence = (
@@ -172,14 +175,26 @@ class Retester:
                     if any(mark in lowered for mark in ("patched", "no longer", "remediated", "not vulnerable")):
                         verdict = "fixed"
                         break
-        if verdict == "reproduced" and any(mark in evidence.lower() for mark in blocked_marks):
+        if verdict == "reproduced" and any(mark in evidence.lower() for mark in _BLOCKED_MARKS):
             verdict = "inconclusive"
             evidence = "[blocked] replay evidence carries a connection failure; no positive proof\n" + evidence[:600]
             attempts = max(attempts, 1)
+        negative_control = "missing"
+        if verdict in ("reproduced", "fixed"):
+            negative_control, control_evidence = self._negative_control(finding, command, evidence, executor)
+            if negative_control in ("failed", "blocked"):
+                verdict = "inconclusive"
+                evidence = (control_evidence + "\n" + evidence)[:1000]
+        if verdict in ("reproduced", "fixed") and not evidence.strip():
+            verdict = "inconclusive"
+            evidence = "[typed] verdict without evidence is never accepted"
+        if verdict not in RETEST_VERDICTS:
+            verdict = "inconclusive"
         finding.meta["retest"] = {
             "verdict": verdict,
             "attempts": attempts,
             "evidence": evidence[:1000],
+            "negative_control": negative_control,
             "note": note[:300],
         }
         if verdict == "reproduced":
@@ -228,6 +243,56 @@ class Retester:
         except Exception:
             pass
         return {"finding_id": finding_id, "verdict": verdict, "attempts": attempts}
+
+    def _negative_control(
+        self, finding: _host().ExplorationNode, command: str, evidence: str, executor=None
+    ) -> tuple[str, str]:
+        """Replay the stored benign baseline of a positive verdict.
+
+        A reproduced or fixed verdict only means the anomaly belongs to
+        the vulnerability when an equivalent request without the exploit
+        payload does not show it. No baseline is stored for most
+        findings, and guessing one from the payload is never safe, so a
+        missing control is recorded as such instead of invented.
+
+        Args:
+            finding: Finding under retest.
+            command: Exploit replay command the control must differ from.
+            evidence: Exploit replay evidence whose markers must stay specific.
+            executor: Optional command executor.
+
+        Returns:
+            ``(state, evidence)`` with state ``passed``, ``failed``,
+            ``blocked`` or ``missing``.
+        """
+        control = str(finding.meta.get("negative_control", "") or "").strip()
+        if not control:
+            return "missing", ""
+        if control == command:
+            return "blocked", "[control] negative control equals the exploit request; nothing to compare"
+        refusal = str(self.gate(control) or "") if self.gate is not None else ""
+        if refusal:
+            return "blocked", f"[control] negative control refused: {refusal}"[:300]
+        try:
+            if executor is not None:
+                output = str(executor(control) or "")
+            else:
+                from modules.auto_registry import execute_streaming as _stream
+
+                output = str(_stream(control) or "")
+        except Exception as exc:
+            return "blocked", f"[control] negative control failed to run: {exc}"[:300]
+        self.traffic.record("bash", control, output, {"retest_control": finding.node_id})
+        lowered = output.lower()
+        if not output.strip() or any(mark in lowered for mark in _BLOCKED_MARKS):
+            return "blocked", f"[control] negative control inconclusive:\n{output[:300]}"
+        shared = [mark for mark in _CONTROL_MARKS if mark in evidence.lower() and mark in lowered]
+        if shared:
+            return "failed", (
+                f"[control] the benign baseline shows the same anomaly markers ({', '.join(shared)}); "
+                f"the signal is not specific to the vulnerability:\n{output[:400]}"
+            )
+        return "passed", ""
 
     def _session_verdict(self, finding: _host().ExplorationNode, command: str) -> tuple[str, str, int] | None:
         """Verify an exploitation-verb finding via a live session, never by replay.

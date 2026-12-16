@@ -924,3 +924,24 @@ def masked_rows(profile: dict[str, Any], domain_filter: str = "", full: bool = F
         shown = value if full else (value[:4] + "..." + hashlib.sha256(value.encode()).hexdigest()[:6]) if value else ""
         rows.append(f"{domain}  {name}  {shown}")
     return rows
+
+
+def host_sync_status(host: str) -> dict[str, Any]:
+    """Return whether the synced browser has cookies for one host.
+
+    Args:
+        host: Hostname to check.
+
+    Returns:
+        Mapping with the host, a boolean, the cookie count and the sync time.
+        Cookie values are never included.
+    """
+    clean = str(host or "").strip().lower()
+    profile = load_profile()
+    cookies = cookies_for_host(profile, clean) if clean else []
+    return {
+        "host": clean,
+        "synced": bool(cookies),
+        "cookies": len(cookies),
+        "synced_at": float(profile.get("synced_at") or 0.0),
+    }

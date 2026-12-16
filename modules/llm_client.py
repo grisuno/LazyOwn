@@ -27,6 +27,14 @@ import urllib.request
 
 log = logging.getLogger("llm_client")
 
+try:
+    from modules.ai_model import is_refusal_stop
+except ImportError:
+
+    def is_refusal_stop(reason: object) -> bool:
+        """Fallback refusal check when the model package is unavailable."""
+        return str(reason or "").strip().lower() in ("refusal", "content_filter")
+
 # ── Defaults (overridable via env or constructor) ──────────────────────────────
 
 GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions"
@@ -207,7 +215,11 @@ class LLMClient:
         try:
             with urllib.request.urlopen(req, timeout=self.timeout) as resp:
                 data = json.loads(resp.read())
-                return data["choices"][0]["message"]["content"].strip()
+                choice = data["choices"][0]
+                if is_refusal_stop(choice.get("finish_reason")):
+                    log.warning("Groq provider refusal: %s", choice.get("finish_reason"))
+                    return "[LLM error] provider refusal"
+                return choice["message"]["content"].strip()
         except urllib.error.HTTPError as exc:
             log.warning(f"Groq HTTP {exc.code}: {exc.read()[:200]}")
             return f"[LLM error] Groq HTTP {exc.code}"

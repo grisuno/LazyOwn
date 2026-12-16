@@ -128,11 +128,12 @@ class Planner:
 
     def _planner_system_prompt(self) -> str:
         """Return the planner agent contract with its tool catalogue."""
+        from modules.loop.boundary import data_rules_tail
         from modules.loop.harness_prompts import artifact_tail, effective
 
         goal = str((self.store.get(self.task_id) or {}).get("goal", ""))[:300]
         body = effective("planner", {"Goal": goal})
-        return body + artifact_tail(str(_host()._store_path(f"work/{self.task_id}")))
+        return body + data_rules_tail(body) + artifact_tail(str(_host()._store_path(f"work/{self.task_id}")))
 
     def _command_catalog(self) -> str:
         """Return a compact list of commands the loop may actually route.

@@ -34,3 +34,11 @@ def test_resolve_tools_filters_by_lane():
     resolved = tool_registry.resolve_tools("planner", tools)
     assert "add_intent" in resolved
     assert "run_command" not in resolved
+
+
+def test_lease_tools_are_bound_by_lane():
+    planner = tool_registry.bindings_for("planner")
+    worker = tool_registry.bindings_for("worker")
+    assert "lease_status" in planner
+    assert "wait_for_lease" not in planner
+    assert {"lease_status", "wait_for_lease"} <= set(worker)

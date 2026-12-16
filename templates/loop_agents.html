@@ -44,6 +44,16 @@
   <table><thead><tr><th>#</th><th>Kind</th><th>Arg</th><th>Enabled</th><th></th></tr></thead>
     <tbody id="lz-triggers"><tr><td colspan="5" class="muted">Load a task.</td></tr></tbody></table>
 </div>
+
+<div class="lz-panel">
+  <h2>Skill gaps</h2>
+  <div class="lz-row">
+    <button id="lz-gaps-load">Refresh</button>
+    <span class="muted" id="lz-gaps-summary"></span>
+  </div>
+  <table><thead><tr><th>Misses</th><th>Skill</th><th>Agent</th><th>Last seen</th></tr></thead>
+    <tbody id="lz-gaps-rows"><tr><td colspan="4" class="muted">Loading...</td></tr></tbody></table>
+</div>
 </div>
 <script src="/static/js/loop_console/common.js"></script>
 <script>
@@ -89,6 +99,19 @@
     document.getElementById("lz-text").value = "";
     save();
   }
+  function loadGaps() {
+    LZ.get("/api/loop/skill-gaps?limit=100").then(function (d) {
+      var summary = d.summary || {};
+      document.getElementById("lz-gaps-summary").textContent =
+        "calls " + (summary.calls || 0) + ", misses " + (summary.misses || 0);
+      var rows = (d.gaps || []).map(function (g) {
+        return "<tr><td>" + LZ.esc(g.misses) + "</td><td>" + LZ.esc(g.skill) + "</td><td>" +
+          LZ.esc(g.agent || "-") + "</td><td>" + LZ.esc(g.last_ts) + "</td></tr>";
+      }).join("");
+      LZ.show("lz-gaps-rows", rows || "<tr><td colspan='4' class='muted'>No misses recorded.</td></tr>");
+    }).catch(function (e) { LZ.show("lz-gaps-rows", "<tr><td colspan='4' class='text-danger'>" + LZ.esc(e.message) + "</td></tr>"); });
+  }
+
   function loadTriggers() {
     var task = document.getElementById("lz-task").value.trim();
     LZ.get("/api/loop/triggers?task=" + encodeURIComponent(task)).then(function (d) {
@@ -105,6 +128,7 @@
   document.getElementById("lz-save").addEventListener("click", save);
   document.getElementById("lz-reset").addEventListener("click", clearOverride);
   document.getElementById("lz-trigger-load").addEventListener("click", loadTriggers);
+  document.getElementById("lz-gaps-load").addEventListener("click", loadGaps);
   document.getElementById("lz-trigger-add").addEventListener("click", function () {
     var kind = document.getElementById("lz-trigger-kind").value;
     var arg = document.getElementById("lz-trigger-arg").value.trim();
@@ -120,6 +144,7 @@
     }
   });
   load();
+  loadGaps();
 })();
 </script>
 {% endblock %}

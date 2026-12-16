@@ -22,8 +22,17 @@ def in_flight(node) -> bool:
 def intent_assets(node) -> list[int]:
     """Return the asset ids bound to an intent node."""
     meta = getattr(node, "meta", {}) or {}
+    raw_values = meta.get("asset_ids")
+    if raw_values is None:
+        raw_values = meta.get("target_ids")
+    if raw_values is None:
+        raw_values = meta.get("target_id")
+    if raw_values is None:
+        return []
+    if not isinstance(raw_values, (list, tuple, set)):
+        raw_values = [raw_values]
     out: list[int] = []
-    for raw in meta.get("asset_ids", []) or []:
+    for raw in raw_values:
         try:
             value = int(raw)
         except (TypeError, ValueError):
@@ -85,6 +94,6 @@ def find_duplicate(summary: str, assets, parents, existing, parents_of=None) -> 
             return node
         if shares_any(parents, other_parents):
             return node
-        if not list(assets or ()) and not other_assets and not list(parents or ()) and not other_parents:
+        if not list(assets or ()) and not other_assets:
             return node
     return None

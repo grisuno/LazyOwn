@@ -65,6 +65,12 @@ CONFIG_FIELDS = (
     ConfigField("orchestrator.masquerade.enabled", "Masquerade shield (fake stack)", "true", kind="bool"),
     ConfigField("orchestrator.masquerade.profile", "Masquerade profile", "tomcat9"),
     ConfigField("orchestrator.masquerade.proxy.enabled", "Machine-wide masquerade proxy", "false", kind="bool"),
+    ConfigField("orchestrator.affinity.enabled", "Provider session affinity", "false", kind="bool"),
+    ConfigField("orchestrator.affinity.header_mode", "Affinity header mode (off|auto|custom)", "off", kind="enum"),
+    ConfigField("orchestrator.affinity.header", "Affinity header name (custom)", ""),
+    ConfigField(
+        "orchestrator.affinity.prompt_cache_key", "Affinity prompt cache key (off|auto|session)", "off", kind="enum"
+    ),
     ConfigField("orchestrator.behavior_check.enabled", "Banner behavior double-check", "true", kind="bool"),
     ConfigField("orchestrator.emulation.enabled", "Adversarial emulation enabled", "true", kind="bool"),
     ConfigField("orchestrator.emulation.auto_queue", "Emulation auto-queue from loop", "true", kind="bool"),
@@ -90,6 +96,9 @@ CONFIG_FIELDS = (
     ConfigField("orchestrator.loop_intel.execution_guards.enabled", "Loop poll/fail guards", "true", kind="bool"),
     ConfigField("orchestrator.loop_intel.execution_guards.poll_repeat", "Poll guard repeats", "3", kind="number"),
     ConfigField("orchestrator.loop_intel.execution_guards.fail_repeat", "Fail guard repeats", "3", kind="number"),
+    ConfigField(
+        "orchestrator.loop_intel.execution_guards.shadow", "Guard shadow mode (detect only)", "false", kind="bool"
+    ),
     ConfigField("orchestrator.loop_intel.tool_rag.enabled", "Tool RAG projection", "false", kind="bool"),
     ConfigField("orchestrator.loop_intel.tool_rag.top_k", "Tool RAG top-k", "12", kind="number"),
     ConfigField("orchestrator.loop_intel.context_telemetry.enabled", "Context telemetry", "false", kind="bool"),
@@ -100,6 +109,10 @@ CONFIG_FIELDS = (
     ConfigField("orchestrator.loop_intel.triage_model.min_confidence", "Triage min confidence", "0.5", kind="number"),
     ConfigField("orchestrator.loop_intel.noise_governor.enabled", "Target noise governor", "false", kind="bool"),
     ConfigField("orchestrator.loop_intel.noise_governor.rps", "Noise governor req/s per host", "2", kind="number"),
+    ConfigField("orchestrator.loop_intel.ask_operator.enabled", "Worker can ask the operator", "true", kind="bool"),
+    ConfigField(
+        "orchestrator.loop_intel.ask_operator.timeout_sec", "Operator question timeout (s)", "900", kind="number"
+    ),
 )
 
 

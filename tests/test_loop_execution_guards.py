@@ -60,3 +60,55 @@ def test_execution_guards_from_config_can_be_disabled(monkeypatch):
     for _ in range(5):
         guards.observe_command("sleep 1; curl -s http://10.0.0.5/", "same")
     assert guards.observe_command("sleep 1; curl -s http://10.0.0.5/", "same") is None
+
+
+def test_sweep_trips_on_many_inputs_with_one_identical_response():
+    from modules.loop.execution_guards import SweepLoopDetector
+
+    guard = SweepLoopDetector(repeat=5)
+    for index in range(4):
+        assert guard.observe("Bash", f"curl -s 'http://10.0.0.5/api/item?id={index}'", "same body") is None
+    event = guard.observe("Bash", "curl -s 'http://10.0.0.5/api/item?id=4'", "same body")
+    assert event and event["reason"] == "sweep-loop" and event["count"] == 5
+
+
+def test_sweep_ignores_changed_responses_writes_failures_and_counts_per_route():
+    from modules.loop.execution_guards import SweepLoopDetector
+
+    guard = SweepLoopDetector(repeat=3)
+    for index in range(4):
+        assert guard.observe("Bash", f"curl -s 'http://10.0.0.5/a?id={index}'", f"body-{index}") is None
+        assert guard.observe("Bash", f"curl -s 'http://10.0.0.5/a?id={index}'", "same", failed=True) is None
+        assert guard.observe("Bash", f"curl -X POST -d 'id={index}' 'http://10.0.0.5/a'", "same") is None
+    assert guard.observe("Bash", "curl -s 'http://10.0.0.5/b?id=0'", "same") is None
+    assert guard.observe("Bash", "curl -s 'http://10.0.0.5/b?id=1'", "same") is None
+    event = guard.observe("Bash", "curl -s 'http://10.0.0.5/b?id=2'", "same")
+    assert event and event["reason"] == "sweep-loop" and event["count"] == 3
+
+
+def test_sweep_can_be_disabled_by_config(monkeypatch):
+    import modules.orchestrator_config as oc
+    from modules.loop.execution_guards import ExecutionGuards
+
+    monkeypatch.setattr(oc, "loop_intel_config", lambda name: {"enabled": True, "sweep_repeat": 0})
+    assert ExecutionGuards.from_config().sweep is None
+
+
+def test_write_tool_call_resets_the_detectors():
+    guards = ExecutionGuards()
+    assert guards.observe_command("curl -s http://10.0.0.5/", "same") is None
+    assert guards.observe_command("sleep 1", "") is None
+    assert guards.observe_command("curl -s http://10.0.0.5/", "same") is None
+    assert guards.note_tool_call("record_fact") is True
+    assert guards.observe_command("sleep 1", "") is None
+    assert guards.observe_command("curl -s http://10.0.0.5/", "same") is None
+    assert guards.note_tool_call("get_worker_trace") is False
+
+
+def test_execution_guards_shadow_from_config(monkeypatch):
+    import modules.orchestrator_config as oc
+
+    monkeypatch.setattr(oc, "loop_intel_config", lambda name: {"shadow": True})
+    assert ExecutionGuards.from_config().shadow is True
+    monkeypatch.setattr(oc, "loop_intel_config", lambda name: {})
+    assert ExecutionGuards.from_config().shadow is False

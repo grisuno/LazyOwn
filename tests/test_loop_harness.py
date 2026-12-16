@@ -157,6 +157,24 @@ def test_todo_store_replace_is_persistent(tmp_path, monkeypatch):
     assert items[1]["state"] == "done"
 
 
+def test_planner_todo_block_uses_status_marks_and_guidance():
+    from modules.loop.planner_agent import render_todos
+
+    block = render_todos(
+        [
+            {"id": 1, "text": "enumerate", "state": "done"},
+            {"id": 2, "text": "exploit", "state": "in_progress"},
+            {"id": 3, "text": "verify", "state": "pending"},
+        ]
+    )
+    assert "✔ enumerate" in block
+    assert "▶ exploit" in block
+    assert "☐ verify" in block
+    assert "Do not re-dispatch" in block
+    assert render_todos([]) == "(empty)"
+    assert "exploit" not in render_todos([{"text": "enumerate"}, {"text": "exploit"}], limit=1)
+
+
 def test_lazyown_planner_exposes_worker_control_and_trace_tools(tmp_path, monkeypatch):
     _payload(monkeypatch)
     loop, engine = _engine(tmp_path, monkeypatch)
@@ -210,13 +228,35 @@ def test_lazyown_planning_wait_requires_existing_prerequisites(tmp_path, monkeyp
     loop, engine = _engine(tmp_path, monkeypatch)
     task_id = engine.create_task("lazyown wait on 192.168.56.10")["task_id"]
     graph = loop.ExplorationGraph(task_id)
-    fact = graph.add_node("fact", "services enumerated", state="done")
+    fact = graph.add_node(
+        "fact",
+        "services enumerated",
+        state="blocked",
+        meta={"evidence": "nmap -sV 445/smb open", "revisit_condition": "creds captured"},
+    )
+    done_fact = graph.add_node("fact", "already settled", state="done")
     planner = loop.Planner(task_id, engine.assets, graph, loop.ActivityLog(task_id), engine.store)
     tools = planner._planner_toolset([], set())
 
-    assert "existing nodes" in tools["report_planning_wait"]("waiting on creds", prerequisite_ids=[9999])
-    assert tools["report_planning_wait"]("waiting on creds", prerequisite_ids=[fact.node_id]).startswith("wait #")
+    assert "does not exist" in tools["report_planning_wait"]("waiting on creds", prerequisite_ids=[9999])
+    assert "at least one existing prerequisite id" in tools["report_planning_wait"]("waiting on creds", [])
+    assert "not a confirmed blocker" in tools["report_planning_wait"](
+        "waiting on creds", prerequisite_ids=[done_fact.node_id], revisit_condition="creds captured"
+    )
+    assert "revisit_condition" in tools["report_planning_wait"]("waiting on creds", prerequisite_ids=[fact.node_id])
+    assert tools["report_planning_wait"](
+        "waiting on creds", prerequisite_ids=[fact.node_id], revisit_condition="creds captured"
+    ).startswith("wait #")
     assert planner._planning_wait
+    import time
+
+    scheduled = graph.add_node("intent", "retry after window", state="open", meta={"not_before": time.time() + 600})
+    assert tools["report_planning_wait"](
+        "waiting on the retry window",
+        prerequisite_ids=[scheduled.node_id],
+        revisit_condition="window closed",
+    ).startswith("wait #")
+    assert "next check" in planner._planning_wait
 
 
 def test_lazyown_planner_retries_once_then_records_stall(tmp_path, monkeypatch):

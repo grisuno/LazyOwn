@@ -506,6 +506,16 @@ class WorkerLazymodeMixin:
                 intent_id=intent.node_id,
             )
             return False
+        denied = self._codemode_scope_denied(script)
+        if denied:
+            self.activity.emit(
+                self.name,
+                "block",
+                "code mode: scope: script touches out-of-scope host(s) "
+                f"{', '.join(denied[:4])}; script not executed, agent and auto_pwn follow",
+                intent_id=intent.node_id,
+            )
+            return False
         try:
             from sdk.lazymode import run as lazymode_run
 
@@ -563,6 +573,28 @@ class WorkerLazymodeMixin:
             )
             return True
         return False
+
+    def _codemode_scope_denied(self, script: str) -> list[str]:
+        """Return host literals in a code-mode script that escape the task scope.
+
+        Args:
+            script: Python source the model wants to run.
+
+        Returns:
+            Out-of-scope hosts (empty when the script may run). A failing
+            scope check denies the script instead of letting it run.
+        """
+        try:
+            from core.config import load_payload
+            from modules.loop.code_scope import out_of_scope_hosts
+
+            try:
+                payload = load_payload() or {}
+            except Exception:
+                payload = {}
+            return out_of_scope_hosts(self.task_id, self.store, script, payload)
+        except Exception:
+            return ["scope-check-error"]
 
     @staticmethod
     def _codemode_has_content(result) -> bool:

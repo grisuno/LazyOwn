@@ -938,6 +938,32 @@ def api_loop_affinity():
     return jsonify(session_affinity.preview()), 200
 
 
+@loop_console_bp.route("/api/loop/bedrock-gateway", methods=["GET"])
+def api_loop_bedrock_gateway():
+    """Return the redacted Bedrock gateway configuration."""
+    from core.config import load_payload
+    from modules.bedrock_gateway import BedrockGatewayError, gateway_config
+
+    try:
+        config = gateway_config(load_payload())
+    except BedrockGatewayError as exc:
+        return jsonify({"error": str(exc)}), 400
+    if config is None:
+        return jsonify({"configured": False}), 200
+    return (
+        jsonify(
+            {
+                "configured": True,
+                "url": config.base_url,
+                "model": config.model,
+                "token_set": bool(config.token),
+                "headers": sorted(config.headers),
+            }
+        ),
+        200,
+    )
+
+
 @loop_console_bp.route("/api/loop/scopesentry/sync", methods=["POST"])
 @csrf_guard
 def api_loop_scopesentry_sync():

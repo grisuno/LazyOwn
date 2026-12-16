@@ -522,11 +522,31 @@ class OpenAIModel(AIModel):
 class AnthropicModel(AIModel):
     """Anthropic Claude backend.
 
-    Uses the ``anthropic`` SDK. Requires an Anthropic API key.
+    Uses the ``anthropic`` SDK. Requires an Anthropic API key, or a
+    Bedrock gateway base URL with its token and headers.
     """
 
-    def __init__(self, api_key: str, model: str = DEFAULT_ANTHROPIC_MODEL) -> None:
-        self.client = _LazyImporter.anthropic()(api_key=api_key)
+    def __init__(
+        self,
+        api_key: str,
+        model: str = DEFAULT_ANTHROPIC_MODEL,
+        base_url: str = "",
+        default_headers: dict[str, str] | None = None,
+    ) -> None:
+        """Create the backend client.
+
+        Args:
+            api_key: Anthropic API key (the gateway token when proxied).
+            model: Model id.
+            base_url: Optional Anthropic-compatible gateway base URL.
+            default_headers: Optional headers attached to every request.
+        """
+        kwargs: dict = {"api_key": api_key}
+        if base_url:
+            kwargs["base_url"] = base_url
+        if default_headers:
+            kwargs["default_headers"] = dict(default_headers)
+        self.client = _LazyImporter.anthropic()(**kwargs)
         self.model = model
 
     def generate(self, prompt: str) -> str:

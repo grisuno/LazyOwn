@@ -930,6 +930,37 @@ def api_prompts_set():
     return jsonify(result), 200
 
 
+@loop_console_bp.route("/api/loop/affinity", methods=["GET"])
+def api_loop_affinity():
+    """Return the provider session-affinity policy preview."""
+    from modules import session_affinity
+
+    return jsonify(session_affinity.preview()), 200
+
+
+@loop_console_bp.route("/api/loop/scopesentry/sync", methods=["POST"])
+@csrf_guard
+def api_loop_scopesentry_sync():
+    """Sync ScopeSentry ASM assets into the shared asset graph."""
+    from core.config import load_payload
+    from modules import scopesentry_sync
+
+    try:
+        config = scopesentry_sync.sentry_config(load_payload())
+    except scopesentry_sync.ScopeSentryError as exc:
+        return jsonify({"error": str(exc)}), 400
+    if not config.url:
+        return jsonify({"error": "scopesentry_url is not configured"}), 400
+    body = _body()
+    tool = str(body.get("tool", "") or "")
+    arguments = body.get("arguments") if isinstance(body.get("arguments"), dict) else {}
+    try:
+        summary = scopesentry_sync.sync(config, _engine().assets, tool=tool, arguments=arguments)
+    except scopesentry_sync.ScopeSentryError as exc:
+        return jsonify({"error": str(exc)}), 502
+    return jsonify(summary), 200
+
+
 # --------------------------------------------------------------------------
 # Intercept / guard
 # --------------------------------------------------------------------------

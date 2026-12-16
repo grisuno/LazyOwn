@@ -465,6 +465,24 @@ class LazyLoopEngine(
                 summary["routing"]["dataset_rows"] = dataset.get("rows", 0)
         except Exception as exc:
             activity.emit("intel", "routing-fail", str(exc)[:200], intent_id=0)
+        try:
+            from core.config import load_payload as _load_payload_sentry
+            from modules import scopesentry_sync as _sentry
+
+            sentry = _sentry.sentry_config(_load_payload_sentry())
+            if sentry.url:
+                imported = _sentry.sync(sentry, self.assets, task_id=task_id)
+                summary["scopesentry"] = imported
+                activity.emit(
+                    "intel",
+                    "sync-scopesentry",
+                    f"ScopeSentry {imported.get('tool')}: fetched={imported.get('fetched', 0)} "
+                    f"inserted={imported.get('inserted', 0)} existing={imported.get('existing', 0)} "
+                    f"rejected={imported.get('rejected', 0)}",
+                    intent_id=0,
+                )
+        except Exception as exc:
+            activity.emit("intel", "sync-scopesentry-fail", str(exc)[:200], intent_id=0)
         activity.emit(
             "intel",
             "sync",

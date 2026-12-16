@@ -99,3 +99,16 @@ def test_llm_pool_scopes_member_calls(config, tmp_path, monkeypatch):
     )
     assert out == "ok"
     assert seen == {"x-session-affinity": "t1:4"}
+
+
+def test_preview_reports_policy_and_header_error(config):
+    config(header_mode="custom", header="Authorization")
+    data = sa.preview("t9:3")
+    assert data["enabled"] is True
+    assert data["header"] == ""
+    assert "cannot replace" in data["header_error"]
+    config(header_mode="auto")
+    data = sa.preview("t9:3")
+    assert data["header"] == sa.DEFAULT_HEADER
+    assert data["sample_session_id"] == "t9:3"
+    assert data["request_kwargs"]["headers"] == {sa.DEFAULT_HEADER: "t9:3"}

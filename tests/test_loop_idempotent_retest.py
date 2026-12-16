@@ -163,3 +163,66 @@ def test_terminal_fallback_skips_when_effect_locked(tmp_path, monkeypatch):
         bridge.release_effect("172.17.0.2", "auto_pwn")
     assert ok is False
     assert calls == []
+
+
+def _control_finding(graph, meta):
+    return graph.add_node(
+        "finding",
+        "sqli at http://10.0.0.5/item?id=1",
+        state="pending",
+        meta={"poc": "curl -s http://10.0.0.5/item?id=1", **meta},
+    )
+
+
+def _control_retester(graph, monkeypatch, gate=None):
+    retester = loop.Retester(graph, loop.ActivityLog("tx"), loop.TrafficLog("tx"), gate=gate)
+    monkeypatch.setattr(retester, "_structured_verdict", lambda finding: None)
+    return retester
+
+
+def test_negative_control_passed_is_recorded(tmp_path, monkeypatch):
+    _sandbox(tmp_path, monkeypatch)
+    graph = loop.ExplorationGraph("tx")
+    node = _control_finding(graph, {"negative_control": "curl -s http://10.0.0.5/health"})
+    retester = _control_retester(graph, monkeypatch)
+    responses = {
+        "curl -s http://10.0.0.5/item?id=1": "HTTP/1.1 200 OK\nvulnerable: sql error near '1'",
+        "curl -s http://10.0.0.5/health": "HTTP/1.1 200 OK\nhealthy",
+    }
+    result = retester.retest(node.node_id, executor=lambda command: responses[command])
+    assert result["verdict"] == "reproduced"
+    assert graph.get(node.node_id).meta["retest"]["negative_control"] == "passed"
+
+
+def test_negative_control_failed_downgrades(tmp_path, monkeypatch):
+    _sandbox(tmp_path, monkeypatch)
+    graph = loop.ExplorationGraph("tx")
+    node = _control_finding(graph, {"negative_control": "curl -s http://10.0.0.5/health"})
+    retester = _control_retester(graph, monkeypatch)
+    result = retester.retest(node.node_id, executor=lambda command: "HTTP/1.1 200 OK\nvulnerable marker")
+    assert result["verdict"] == "inconclusive"
+    assert graph.get(node.node_id).meta["retest"]["negative_control"] == "failed"
+
+
+def test_negative_control_missing_is_recorded_not_invented(tmp_path, monkeypatch):
+    _sandbox(tmp_path, monkeypatch)
+    graph = loop.ExplorationGraph("tx")
+    node = _control_finding(graph, {})
+    retester = _control_retester(graph, monkeypatch)
+    result = retester.retest(node.node_id, executor=lambda command: "HTTP/1.1 200 OK\nvulnerable: sql error")
+    assert result["verdict"] == "reproduced"
+    assert graph.get(node.node_id).meta["retest"]["negative_control"] == "missing"
+
+
+def test_negative_control_blocked_by_gate_downgrades(tmp_path, monkeypatch):
+    _sandbox(tmp_path, monkeypatch)
+    graph = loop.ExplorationGraph("tx")
+    node = _control_finding(graph, {"negative_control": "curl -s http://10.0.0.5/health"})
+    retester = _control_retester(
+        graph,
+        monkeypatch,
+        gate=lambda command: "out of scope" if "health" in command else "",
+    )
+    result = retester.retest(node.node_id, executor=lambda command: "HTTP/1.1 200 OK\nvulnerable: sql error")
+    assert result["verdict"] == "inconclusive"
+    assert graph.get(node.node_id).meta["retest"]["negative_control"] == "blocked"

@@ -107,6 +107,14 @@ DEFAULT_SEEDS: tuple[ToolSeed, ...] = (
         query={"type": "string"},
         limit={"type": "integer", "default": 20},
     ),
+    _seed(
+        "get_intent_context",
+        "Read the same-task intent's explicitly linked source facts/checkpoints, independently of the global graph window.",
+        _WORKER,
+        intent_id={"type": "integer", "default": 0},
+        before={"type": "integer", "default": 0},
+        limit={"type": "integer", "default": 16},
+    ),
     _seed("get_worker_output", "Read one intent's captured output.", _PLANNER + _WORKER, intent_id={"type": "integer"}),
     _seed(
         "add_intent",

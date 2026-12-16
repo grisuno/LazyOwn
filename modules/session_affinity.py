@@ -192,6 +192,49 @@ class affinity_scope:
             _CURRENT.reset(self._token)
 
 
+def preview(key: str = "preview") -> dict:
+    """Return the resolved affinity policy for one sample logical key.
+
+    Args:
+        key: Sample logical session key.
+
+    Returns:
+        Mapping with the enabled flag, header mode, effective header or
+        validation error, cache-key mode, sample session id and the
+        request kwargs a backend call would send.
+    """
+    try:
+        from modules import orchestrator_config as oc
+
+        settings = oc.affinity_config()
+    except Exception:
+        settings = {}
+    header = ""
+    error = ""
+    if settings.get("enabled") and str(settings.get("header_mode", "off")).lower() != "off":
+        candidate = (
+            DEFAULT_HEADER
+            if str(settings.get("header_mode", "off")).lower() == "auto"
+            else str(settings.get("header", "") or "")
+        )
+        try:
+            header = validate_header(candidate)
+        except ValueError as exc:
+            error = str(exc)
+    state = _resolve(key)
+    return {
+        "enabled": bool(settings.get("enabled")),
+        "header_mode": str(settings.get("header_mode", "off")),
+        "header": header,
+        "header_error": error,
+        "prompt_cache_key": str(settings.get("prompt_cache_key", "off")),
+        "recovery_mode": str(settings.get("recovery_mode", "off")),
+        "sample_key": str(key),
+        "sample_session_id": _ROUTER.session_id(key) if state else "",
+        "request_kwargs": {name: value for name, value in state.items() if name in ("headers", "cache_key")},
+    }
+
+
 def affinity_headers() -> dict:
     """Return the active affinity headers ({} outside a scope or when off).
 

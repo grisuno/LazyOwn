@@ -18,6 +18,7 @@ CORE_TOOLS = frozenset(
         "coverage",
         "finish",
         "finish_plan",
+        "get_intent_context",
         "graph_overview",
         "graph_state",
         "job_output",

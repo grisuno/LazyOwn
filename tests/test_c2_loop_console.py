@@ -49,6 +49,7 @@ def test_loop_console_api_routes_are_mounted():
         "/api/loop/side",
         "/api/loop/chat",
         "/api/loop/prompts",
+        "/api/loop/affinity",
         "/api/loop/intercept",
         "/api/loop/intercept/rules",
         "/api/loop/intercept/decide",

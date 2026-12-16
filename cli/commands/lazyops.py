@@ -1515,6 +1515,30 @@ class LazyCommandSet(LazyOwnCommandSet):
             print_msg(f"    - {limitation}")
 
     @cmd2.with_category(ai_category)
+    def do_lazy_affinity(self, line):
+        """Provider session-affinity policy preview. Usage: lazy_affinity [key] [--json]"""
+        from modules import session_affinity
+
+        args = shlex.split(line) if line.strip() else []
+        key = next((token for token in args if not token.startswith("--")), "preview")
+        data = session_affinity.preview(key)
+        if "--json" in args:
+            print_msg(json.dumps(data, indent=2, default=str))
+            return
+        print_msg(
+            f"[*] affinity enabled={data['enabled']} header_mode={data['header_mode']} "
+            f"cache_key={data['prompt_cache_key']}"
+        )
+        if data.get("header_error"):
+            print_warn(f"[!] header rejected: {data['header_error']}")
+        elif data.get("header"):
+            print_msg(f"[*] header: {data['header']}")
+        if data.get("sample_session_id"):
+            print_msg(f"[*] session {key!r} -> {data['sample_session_id']}")
+        if data.get("request_kwargs"):
+            print_msg(f"[*] request kwargs: {json.dumps(data['request_kwargs'], default=str)}")
+
+    @cmd2.with_category(ai_category)
     def do_lazy_guard(self, line):
         """Guard gate: check <cmd> | rule-add <pattern> <allow|ask|deny> [reason] [--kind regex|argv_prefix] | rule-del <p> | judge on|off [--fail allow|deny] | judge fail <allow|deny> | judge | audit [--action A] [--source S] [--q Q] [--limit N] | lookup <tool_use_id> | stats | pending | approve <id> | deny <id>. Usage: lazy_guard ..."""
         args = shlex.split(line) if line.strip() else []

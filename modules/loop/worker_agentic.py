@@ -815,6 +815,25 @@ class WorkerAgenticMixin:
         """Tool specs handed to the agentic worker (guard-enforced)."""
         from modules.lazy_loop import FindingService
 
+        def get_intent_context(intent_id: int = 0, before: int = 0, limit: int = 16) -> str:
+            """Read the evidence explicitly linked to an intent (default: yours).
+
+            Args:
+                intent_id: Intent to inspect, 0 for the assigned intent.
+                before: Older reference id cursor for paging.
+                limit: Page size, 1..50.
+            """
+            from modules.loop import intent_context
+
+            wanted = int(intent_id or intent.node_id)
+            try:
+                data = intent_context.references(self.graph, wanted, before=int(before or 0), limit=int(limit or 16))
+            except KeyError as exc:
+                return f"[SYSTEM] {exc}"
+            if not data["references"]:
+                return f"intent #{wanted} has no explicitly linked evidence"
+            return json.dumps(data, default=str)
+
         def run_command(command: str = "", background: bool = False) -> str:
             """Run one shell probe/verb through scope, guard and audit.
 
@@ -1499,7 +1518,14 @@ class WorkerAgenticMixin:
         ]
         if noise_block:
             stable.append(noise_block)
-        dynamic = [f"Intent #{intent.node_id}: {intent.text[:300]}", os_line, skills_block]
+        intent_refs = ""
+        try:
+            from modules.loop import intent_context
+
+            intent_refs = intent_context.render(self.graph, intent.node_id)
+        except Exception:
+            intent_refs = ""
+        dynamic = [f"Intent #{intent.node_id}: {intent.text[:300]}{intent_refs}", os_line, skills_block]
         return stable, dynamic
 
     def _agent_system_prompt(self, intent: ExplorationNode) -> str:
@@ -2002,6 +2028,12 @@ class WorkerAgenticMixin:
             )
         except Exception:
             context = ""
+        try:
+            from modules.loop import intent_context
+
+            context += intent_context.render(self.graph, intent.node_id)
+        except Exception:
+            pass
         history: list[str] = []
         try:
             already = set(self._task_executed_commands())

@@ -7,6 +7,14 @@ heartbeat inside the window, an old-but-paused or queued row stays
 untouched; rows that expire get one idempotent terminal stamp and an
 abort cause so the retry surfaces can re-enter them deliberately.
 
+Liveness signals, in order of strength:
+
+- ``owner_pid`` (stamped by ``TaskStore.create``): when the process that
+  created the task is provably gone, the row is harvested regardless of
+  heartbeat age; a live owner always keeps it.
+- ``runtime.last_beat``: heartbeat stale beyond the window harvests rows
+  whose owner pid is unknown.
+
 State: the operator's own task store (``sessions/lazy/tasks.json``);
 audit trail lands in ``sessions/lazy/reaper.jsonl``, bounded per file.
 """
@@ -14,6 +22,7 @@ audit trail lands in ``sessions/lazy/reaper.jsonl``, bounded per file.
 from __future__ import annotations
 
 import json
+import os
 import time
 from pathlib import Path
 from typing import Any
@@ -33,7 +42,11 @@ def reap(
     now: float | None = None,
     stale_seconds: float = DEFAULT_STALE_SECONDS,
 ) -> dict[str, int]:
-    """Expire tasks whose heartbeat is provably stale.
+    """Expire running tasks whose liveness evidence proves them dead.
+
+    The recorded owner pid wins when present: a dead owner harvests the
+    row, a live owner keeps it. Rows without an owner pid fall back to
+    the heartbeat window, and a missing heartbeat is never evidence.
 
     Args:
         store: Task store object with ``list()`` rows and
@@ -60,6 +73,27 @@ def reap(
             continue
         examined += 1
         runtime = row.get("runtime", {}) or {}
+        owner_pid = _owner_pid(row)
+        if owner_pid:
+            if _pid_alive(owner_pid):
+                kept += 1
+                continue
+            if _expire(store, task_id, "owner process is gone"):
+                expired_count += 1
+                _log(
+                    log_path,
+                    {
+                        "ts": time.time(),
+                        "task_id": task_id,
+                        "owner_pid": owner_pid,
+                        "action": "expired",
+                        "status": _TERMINAL_STATUS,
+                        "reason": "owner-dead",
+                    },
+                )
+            else:
+                kept += 1
+            continue
         raw_beat = runtime.get("last_beat")
         if raw_beat is None or str(raw_beat).strip() == "":
             kept += 1
@@ -76,7 +110,7 @@ def reap(
         if age < stale_seconds:
             kept += 1
             continue
-        stamped = _expire(store, task_id)
+        stamped = _expire(store, task_id, "stale heartbeat")
         if stamped:
             expired_count += 1
             _log(
@@ -87,6 +121,7 @@ def reap(
                     "age": round(age, 1),
                     "action": "expired",
                     "status": _TERMINAL_STATUS,
+                    "reason": "stale-heartbeat",
                 },
             )
         else:
@@ -94,12 +129,46 @@ def reap(
     return {"examined": examined, "expired": expired_count, "kept": kept}
 
 
-def _expire(store: Any, task_id: str) -> bool:
+def _owner_pid(row: dict[str, Any]) -> int:
+    """Return the recorded owner process id, or 0 when absent/invalid."""
+    try:
+        pid = int(row.get("owner_pid") or 0)
+    except (TypeError, ValueError):
+        return 0
+    return pid if pid > 0 else 0
+
+
+def _pid_alive(pid: int) -> bool:
+    """Return whether a process id is provably alive.
+
+    Args:
+        pid: Process id to probe.
+
+    Returns:
+        True when the kernel still owns the pid. A permission error means
+        the process exists under another user and also counts as alive;
+        any other failure is treated as dead so a crash is harvestable.
+    """
+    if pid <= 0:
+        return False
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+    return True
+
+
+def _expire(store: Any, task_id: str, reason: str = "stale heartbeat") -> bool:
     """Stamp one task as terminally outdated.
 
     Args:
         store: Task store.
         task_id: Task to expire.
+        reason: Human-readable evidence recorded in the abort detail.
 
     Returns:
         True when the store accepted the stamp.
@@ -110,7 +179,7 @@ def _expire(store: Any, task_id: str) -> bool:
         record = store.get(task_id) or {}
         runtime = record.setdefault("runtime", {})
         runtime["abort_cause"] = _ABORT_CAUSE
-        runtime["abort_detail"] = "reaper expired a running task with stale heartbeat"
+        runtime["abort_detail"] = f"reaper expired a running task: {reason}"
         store._persist()
         return True
     except Exception:

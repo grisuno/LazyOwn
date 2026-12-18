@@ -1,0 +1,36 @@
+name: artex_core
+description: |
+  ARTEX: autonomous multi-agent pentest platform (planner + workers + dual
+  asset/exploration graphs + recording proxy + approval guard). First run
+  builds the Go binary with the embedded Next.js UI (Go toolchain required);
+  the upstream service also needs PostgreSQL and an LLM endpoint configured
+  through its own environment/UI. Start with artex_core, then open
+  http://127.0.0.1:8787. Free args are appended to the binary, for example:
+    artex_core -addr 127.0.0.1:9000
+author: BaaRai
+version: "1.0"
+enabled: true
+update: true
+params: []
+os: any
+trigger: []
+category: "16. Artificial Intelligence"
+module_type: auxiliary
+tool:
+  name: ARTEX Autonomous Pentest Core
+  repo_url: https://github.com/BaaRai/ARTEX.git
+  install_path: external/.exploit/artex-core
+  install_command: go build -tags embedui -o artex ./cmd/artex
+  execute_command: ./artex
+capability:
+  id: agent.artex_autonomous_pentest_core
+  permissions: [local_exec, network_egress, file_write, database_access]
+  platforms: [linux, macos]
+  dependencies: [binary:go, service:postgres]
+  evidence: [findings, hosts, logs]
+  scope:
+    requires_target: false
+    touches_network: true
+    destructive: false
+    privileged: false
+    requires_credentials: false

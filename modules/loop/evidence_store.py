@@ -14,11 +14,11 @@ import json
 from pathlib import Path
 
 
-def _host():
-    """Return the host module for call-time lookups of shared state."""
-    from modules import lazy_loop
+def _ctx():
+    """Return the loop composition context for call-time lookups."""
+    from modules.loop.context import LoopRuntime
 
-    return lazy_loop
+    return LoopRuntime.context()
 
 
 def _now() -> float:
@@ -123,7 +123,7 @@ class EvidenceStore:
         items = payload.get("items", [])
         if valid_findings is None:
             try:
-                valid_findings = {n.node_id for n in _host().ExplorationGraph(self.task_id).list("finding")}
+                valid_findings = {n.node_id for n in _ctx().ExplorationGraph(self.task_id).list("finding")}
             except Exception:
                 return 0
         kept = [i for i in items if int(i.get("finding_id", 0)) in valid_findings]

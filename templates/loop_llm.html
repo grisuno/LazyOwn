@@ -10,6 +10,23 @@
   <tbody id="lz-members"><tr><td colspan="6" class="muted">Loading...</td></tr></tbody>
 </table></div>
 <div class="lz-panel"><h2>Breaker state</h2><div class="lz-pre" id="lz-health"></div></div>
+<div class="lz-panel"><h2>Local Qwen profile</h2>
+  <table>
+    <thead><tr><th>Setting</th><th>Value</th></tr></thead>
+    <tbody id="lz-profile"><tr><td colspan="2" class="muted">Loading...</td></tr></tbody>
+  </table>
+  <h3>Runtime metrics</h3>
+  <table>
+    <thead><tr><th>Member</th><th>Model</th><th>Calls</th><th>OK</th><th>Avg ms</th><th>Prompt tok</th><th>Output tok</th><th>Fallback</th></tr></thead>
+    <tbody id="lz-metrics"><tr><td colspan="8" class="muted">Loading...</td></tr></tbody>
+  </table>
+  <div class="lz-row">
+    <label class="lz-inline-field">Prompt tokens <input id="prof-prompt_tokens" type="number" min="256" max="32768"></label>
+    <label class="lz-inline-field">Response tokens <input id="prof-response_tokens" type="number" min="64" max="16384"></label>
+    <label class="lz-inline-field">KV cache <select id="prof-kv_cache_type"><option>q4_0</option><option>q8_0</option><option>f16</option></select></label>
+    <button class="primary" id="lz-save-profile">Save profile</button>
+  </div>
+</div>
 </div>
 <script src="/static/js/loop_console/common.js"></script>
 <script>
@@ -37,7 +54,42 @@
       document.getElementById("lz-health").textContent = JSON.stringify(health, null, 2);
     }).catch(function (e) { LZ.setText("lz-msg", e.message); });
   }
-  document.getElementById("lz-refresh").addEventListener("click", load);
+  function loadProfile() {
+    LZ.get("/api/loop/llm/profile").then(function (d) {
+      var p = d.profile || {};
+      var rows = Object.keys(p).filter(function (k) { return k !== "server_flags"; }).map(function (k) {
+        return "<tr><td>" + LZ.esc(k) + "</td><td>" + LZ.esc(typeof p[k] === "object" ? JSON.stringify(p[k]) : p[k]) + "</td></tr>";
+      }).join("");
+      var timeouts = d.timeouts || {};
+      rows += Object.keys(timeouts).map(function (k) {
+        return "<tr><td>timeout." + LZ.esc(k) + "</td><td>" + LZ.esc(timeouts[k]) + "</td></tr>";
+      }).join("");
+      LZ.show("lz-profile", rows || "<tr><td colspan='2' class='muted'>No local profile available.</td></tr>");
+      var metrics = d.metrics || {};
+      var groups = (metrics.by_member || []).map(function (m) {
+        return "<tr><td>" + LZ.esc(m.member) + "</td><td>" + LZ.esc(m.model) + "</td><td>" + LZ.esc(m.calls) +
+          "</td><td>" + LZ.esc(m.ok) + "</td><td>" + LZ.esc(m.avg_ms) + "</td><td>" + LZ.esc(m.prompt_tokens) +
+          "</td><td>" + LZ.esc(m.output_tokens) + "</td><td>" + LZ.esc(m.fallback) + "</td></tr>";
+      }).join("");
+      LZ.show("lz-metrics", groups || "<tr><td colspan='8' class='muted'>No runtime calls recorded.</td></tr>");
+      if (p.prompt_tokens !== undefined) document.getElementById("prof-prompt_tokens").value = p.prompt_tokens;
+      if (p.response_tokens !== undefined) document.getElementById("prof-response_tokens").value = p.response_tokens;
+      if (p.kv_cache_type !== undefined) document.getElementById("prof-kv_cache_type").value = p.kv_cache_type;
+    }).catch(function (e) { LZ.setText("lz-msg", e.message); });
+  }
+  document.getElementById("lz-save-profile").addEventListener("click", function () {
+    LZ.post("/api/loop/llm/profile", {
+      profile: {
+        prompt_tokens: Number(document.getElementById("prof-prompt_tokens").value),
+        response_tokens: Number(document.getElementById("prof-response_tokens").value),
+        kv_cache_type: document.getElementById("prof-kv_cache_type").value
+      }
+    }).then(function () {
+      LZ.setText("lz-msg", "local profile saved");
+      loadProfile();
+    }).catch(function (e) { LZ.setText("lz-msg", e.message); });
+  });
+  document.getElementById("lz-refresh").addEventListener("click", function () { load(); loadProfile(); });
   document.addEventListener("click", function (ev) {
     var b = ev.target.closest("button[data-member]");
     if (b) {
@@ -48,6 +100,7 @@
     }
   });
   load();
+  loadProfile();
 })();
 </script>
 {% endblock %}

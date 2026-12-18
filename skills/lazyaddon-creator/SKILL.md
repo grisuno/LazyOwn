@@ -106,6 +106,16 @@ capability:
   validation error, and the self-check for a new addon is
   `capabilities validate` with zero errors.
 
+## Embedded Python (`lazyexploit`)
+
+Instead of (or overriding) `tool.execute_command`, an addon may declare raw
+Python in a top-level `lazyexploit: |` literal block scalar (or a mapping with
+`language: python` and `code: |`). Quotes, triple quotes, `#`, braces and
+backslashes stay literal; do not add `{placeholder}` substitution inside the
+code. At runtime it is written to `sessions/lazyexploit/lazyaddon_<name>_lazyexploit_<stamp>_<nonce>.py`,
+invoked as `python3 <script> [target]`, and audited in `sessions/lazyexploit/runs.jsonl`.
+Target is `sys.argv[1]` when supplied.
+
 ## Step 4 — Placeholders (the rule that breaks most addons)
 
 - **Single braces only: `{param}`.** `{{param}}` fails validation and survives substitution visibly.

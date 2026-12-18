@@ -70,22 +70,60 @@ class WorkerExecutionMixin:
     ``_jobs``, ``_shell_session``, ``_shell_queue``).
     """
 
-    def _start_background_job(self, command: str, intent: ExplorationNode, transcripts: list) -> str:
+    def _start_background_job(
+        self, command: str, intent: ExplorationNode, transcripts: list, surface: str = ""
+    ) -> str:
         """Launch one guarded command as a tracked background job.
 
-        Returns the model-facing acknowledgment with the job id. The
-        output stays queryable through the job_status/job_output tools
-        and is folded into the intent transcript once finished.
+        Args:
+            command: Command line resolved for the requested surface.
+            intent: Intent that owns the job.
+            transcripts: Transcript list folded at intent finish.
+            surface: Explicit ``lazyown``/``shell`` surface; shell jobs run
+                argv-only with ``shell=False`` and lazyown jobs use the cmd2
+                verb runner instead of the host bash.
+
+        Returns:
+            The model-facing acknowledgment with the job id.
         """
-        from modules.auto_registry import execute_streaming
         from modules.lazy_loop import _now
 
         job_id = f"job_{len(self._jobs) + 1}"
         entry: dict = {"id": job_id, "command": command, "output": [], "done": False, "result": "", "ts": _now()}
+        resolved = str(surface or "").strip().lower()
+        if resolved not in ("lazyown", "shell"):
+            try:
+                from modules.loop.command_surface import resolve_tool_command
+
+                resolved = resolve_tool_command(command, resolved).surface or "shell"
+            except Exception:
+                resolved = "shell"
 
         def _work() -> None:
             try:
-                entry["result"] = execute_streaming(command, on_output=entry["output"].append)
+                if resolved == "shell":
+                    from modules.auto_registry import execute_argv_streaming
+                    from modules.loop.command_surface import shell_argv
+
+                    argv, refusal = shell_argv(command)
+                    if refusal:
+                        entry["result"] = f"execution failed: shell surface refused: {refusal}"
+                    else:
+                        entry["result"] = execute_argv_streaming(
+                            argv, on_output=entry["output"].append
+                        )
+                else:
+                    shell_obj = getattr(self, "shell", None)
+                    if shell_obj is None:
+                        entry["result"] = (
+                            "execution failed: LazyOwn verb needs a shell context for a background job"
+                        )
+                    else:
+                        from modules.auto_registry import execute_shell_verb
+
+                        entry["result"] = execute_shell_verb(
+                            shell_obj, command, on_output=entry["output"].append
+                        )
             except Exception as exc:
                 entry["result"] = f"execution failed: {exc}"
             finally:
@@ -299,8 +337,87 @@ class WorkerExecutionMixin:
         except Exception:
             return ""
 
-    def _run(self, command: str, executor) -> str:
-        """Execute command through injected executor or LazyOwn runner."""
+    def _run(self, command: str, executor, surface: str = "") -> str:
+        """Execute command through the requested surface or legacy executor.
+
+        Args:
+            command: Command line to execute.
+            executor: Loop executor built by :func:`lazy_runner.build_executor`
+                (may expose ``execute_surface``), injected test callable, or
+                ``None``.
+            surface: Optional explicit ``lazyown``/``shell`` surface. When
+                present, the shell path never invokes a host shell string:
+                it runs validated argv with ``shell=False``.
+
+        Returns:
+            Captured command output or an execution-error/refusal transcript.
+        """
+        resolved = str(surface or "").strip().lower()
+        execute_surface = getattr(executor, "execute_surface", None)
+        if resolved == "install":
+            from modules.loop.command_surface import resolve_command
+
+            decision = resolve_command(command, "install")
+            if not decision.ok:
+                return f"execution failed: {decision.blocked}"
+            if callable(execute_surface):
+                try:
+                    return str(execute_surface(command, "install") or "")
+                except Exception as exc:
+                    return f"execution failed: {exc}"
+            from modules.auto_registry import execute_argv_streaming
+
+            return execute_argv_streaming(list(decision.argv))
+        if resolved == "shell":
+            from modules.loop.command_surface import resolve_command
+
+            decision = resolve_command(command, "shell")
+            if not decision.ok:
+                return f"execution failed: {decision.blocked}"
+            if callable(execute_surface):
+                try:
+                    return str(execute_surface(command, "shell") or "")
+                except Exception as exc:
+                    return f"execution failed: {exc}"
+            from modules.loop.command_surface import execute_shell_argv
+
+            return execute_shell_argv(command)
+        if resolved == "lazyown":
+            from modules.loop.command_surface import resolve_command
+
+            decision = resolve_command(command, "lazyown")
+            if not decision.ok:
+                return f"execution failed: {decision.blocked}"
+            if callable(execute_surface):
+                try:
+                    return str(execute_surface(command, "lazyown") or "")
+                except Exception as exc:
+                    return f"execution failed: {exc}"
+            if executor is not None:
+                try:
+                    return str(executor(command) or "")
+                except Exception as exc:
+                    return f"execution failed: {exc}"
+            if (command or "").startswith("custom tool "):
+                try:
+                    from modules.custom_tools import run_custom_tool_line
+
+                    return run_custom_tool_line(command)
+                except Exception as exc:
+                    return f"execution failed: {exc}"
+            if getattr(self, "shell", None) is not None:
+                try:
+                    from modules.auto_registry import execute_shell_verb as _shell_verb
+                    from modules.auto_registry import is_routable_command as _routable
+
+                    if _routable(command):
+                        return _shell_verb(self.shell, command)
+                except Exception as exc:
+                    return f"execution failed: {exc}"
+            return (
+                "execution failed: LazyOwn verb needs a shell context "
+                f"(run via auto_loop or lazy_loop from the shell): {command[:120]}"
+            )
         if (command or "").startswith("custom tool "):
             if executor is not None:
                 try:

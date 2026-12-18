@@ -363,11 +363,11 @@ class CommandRegistrationMixin:
                     if key in seen:
                         continue
                     seen.add(key)
-                    self.register_yaml_plugin(plugin_data)
+                    self.register_yaml_plugin(plugin_data, source_path=filepath)
                 except Exception as e:
                     print_error(f"Error loading YAML plugin '{filename}': {e}")
 
-    def register_yaml_plugin(self, plugin_data) -> None:
+    def register_yaml_plugin(self, plugin_data, source_path: str = "") -> None:
         """Register a YAML addon as a shell command.
 
         Reads the optional ``category`` field from the addon YAML (falls back
@@ -386,6 +386,8 @@ class CommandRegistrationMixin:
 
         Args:
             plugin_data: Parsed addon YAML mapping.
+            source_path: Optional original YAML path for lazyexploit audit
+                provenance.
         """
         from cli.exploration import (
             ALLOWED_OS_VALUES,
@@ -393,13 +395,15 @@ class CommandRegistrationMixin:
             normalise_os,
             normalise_trigger,
         )
+        from modules.lazy_exploit import has_lazyexploit, resolve_target_tokens, run_lazyexploit
 
-        tool = plugin_data.get("tool", {})
+        tool = plugin_data.get("tool", {}) or {}
         name = plugin_data["name"]
         params = plugin_data.get("params", [])
         description = plugin_data.get("description", "")
         tags = plugin_data.get("tags", [])
         execute_command = tool.get("execute_command", "")
+        embedded_lazyexploit = has_lazyexploit(plugin_data)
         yaml_args = plugin_data.get("args")
         if not isinstance(yaml_args, dict):
             if yaml_args is not None:
@@ -424,10 +428,14 @@ class CommandRegistrationMixin:
                 rest, cli_args = extract_cli_args(tokens)
                 args = rest
                 param_values = {}
+                embedded_target = resolve_target_tokens(args, self.params) if embedded_lazyexploit else ""
 
                 for param in params:
                     param_name = param["name"]
                     if param.get("required", False) and param_name not in self.params:
+                        if embedded_lazyexploit and param_name in ("target", "rhost") and embedded_target:
+                            param_values[param_name] = embedded_target
+                            continue
                         if param_name in cli_args or "default" in param:
                             if param_name in cli_args:
                                 param_values[param_name] = cli_args[param_name]
@@ -466,7 +474,17 @@ class CommandRegistrationMixin:
                                 self.cmd(f"cd {shlex.quote(install_path)} && {cmdinstall}")
                                 self.cmd("sleep 2")
 
-                    if "execute_command" in tool:
+                    if embedded_lazyexploit:
+                        lazy_target = embedded_target
+                        result = run_lazyexploit(
+                            name,
+                            plugin_data,
+                            target=lazy_target,
+                            execute=self.cmd,
+                            source_path=source_path or None,
+                        )
+                        self.display_toastr(f"lazyexploit script: {result.script_path}", type="info")
+                    elif "execute_command" in tool:
                         binary = execute_command.split()[0] if execute_command else ""
                         if (
                             binary

@@ -23,6 +23,7 @@ from lazyc2.blueprints.beacons import beacons_bp, init_beacons_bp
 from lazyc2.blueprints.bots import bots_bp
 from lazyc2.blueprints.campaign import campaign_bp
 from lazyc2.blueprints.compliance import compliance_bp
+from lazyc2.blueprints.configurator import configurator_bp
 from lazyc2.blueprints.emulation import emulation_bp
 from lazyc2.blueprints.graphs import graphs_bp
 from lazyc2.blueprints.gym import gym_bp
@@ -51,6 +52,7 @@ _BLUEPRINTS = (
     loops_bp,
     loop_api_bp,
     loop_console_bp,
+    configurator_bp,
     emulation_bp,
     graphs_bp,
     promptpacks_bp,
@@ -133,6 +135,7 @@ __all__ = [
     "bots_bp",
     "campaign_bp",
     "compliance_bp",
+    "configurator_bp",
     "emulation_bp",
     "graphs_bp",
     "tools_bp",

@@ -15,10 +15,14 @@ existing engine and stores.
 | Traffic | `/loop/traffic` | Captured traffic search, record detail, identity diff between two digests and HAR download |
 | Assets | `/loop/assets` | Asset graph search by kind/value |
 | Agents | `/loop/agents` | Prompt/wrap-up editor, trigger management and the skill-gap backlog |
-| LLM | `/loop/llm` | Pool members, breaker state, per-member reset |
+| LLM | `/loop/llm` | Pool members, breaker state, per-member reset, local Qwen runtime profile and per-member latency/token metrics |
 | Intercept | `/loop/intercept` | Guard rules, judge config, pending asks, chain approvals and worker operator questions |
 | Chat | `/loop/chat` | Operator chat, hints/intents/goals steering, side questions, live task stream |
 | Catalog | `/loop/catalog` | Per-agent tool bindings and command catalogue size |
+| Configurator | `/loop/configurator` | Launch schema, skill packs, destructive gate, profiles, pacing, selectors and resolved config |
+| Skills | `/loop/skills` | Skill-pack catalogue with persistent enable/disable toggles |
+| Labs | `/loop/labs` | LazyBox lab scenarios and gym families with readiness state |
+| Research | `/loop/research` | Per-task objectives, web surface, experiments, captured flags, pivots and live engine events |
 
 ## JSON surface
 
@@ -26,6 +30,10 @@ All routes require an operator session; mutations enforce the shared CSRF
 policy. The JSON routes reuse the loop engine and stores:
 
 - `GET /api/loop/console/overview`, `GET|POST /api/loop/config`
+- `GET /api/loop/configurator` + `POST /api/loop/configurator`, `GET /api/loop/options`, `GET|POST /api/loop/skills`
+- `GET /api/loop/task/<task_id>/{plan,capabilities,web,identity,objectives,signals,chains}`
+- `GET /api/loop/{pivots,labs,experiments,flags}`
+- `GET /api/loop/stream` (SSE; `after`/`after_id`, `task`, `kind`, `follow=1`, `once=1`, `poll`, `max_sec`; defaults to one replay batch, EventSource uses `follow=1`)
 - `GET /api/loop/task/<task_id>/{overview,graph,traces,coverage}`
 - `GET /api/loop/task/<task_id>/traffic[/<digest>]`
 - `GET /api/loop/task/<task_id>/findings/<fid>` + `POST .../retest`
@@ -34,6 +42,9 @@ policy. The JSON routes reuse the loop engine and stores:
 - `GET /api/loop/intercept`, `POST /api/loop/intercept/rules`,
   `POST /api/loop/intercept/decide`
 - `GET /api/loop/llm/health`, `POST /api/loop/llm/retry`
+- `GET|POST /api/loop/llm/profile` — resolved local Qwen/llama.cpp profile,
+  scheduler counters and runtime metrics; POST accepts editable profile keys
+  validated by `modules.local_llm_profile`
 - `GET /api/llm/context/summary`
 - `GET /api/tasks/<task_id>/{brief,hypotheses,capabilities,frontier,dreamer,turbo}`
 - `POST /api/tasks/<task_id>/{turbo,dreamer/run,dreamer/approve,dreamer/reject}`
@@ -47,12 +58,118 @@ policy. The JSON routes reuse the loop engine and stores:
 flag of `parse_loop_line`: target, prompt/goal, rounds, workers, timeout,
 mode, profile, resume task, targets file, sandbox, step delay, max
 concurrency, the four budget knobs and the budget-confirm, no-bootstrap,
-no-preflight, phishing-fallback, turbo, coverage and progress toggles. The Flask route
+no-preflight, phishing-fallback, turbo, coverage, progress, `--skills`,
+`--lab`/`--gym`, `--dry-run`, `--experiment` and
+`--confirm-destructive`/`--no-confirm-destructive` toggles. The Flask route
 `POST /api/loops` forwards them through `LoopSpec.options`;
 `modules.loop_manager.validate_loop_options` validates each value (allowlists
 for mode/profile/sandbox/task ids, numeric clamps, containment of the
 targets file inside the repository) before `_loop_command` renders the argv
 with `shlex.quote`.
+
+## Skills, labs, action tools and destructive gate
+
+Skill packs are declared once in `modules/loop/skills.py` and ordered web →
+credentials → pivot → postexp → AD → beacon → labs → research. The
+`--skills` launch option selects a subset; toggles persist through the
+Configurator, Skills page, CLI (`lazy_skill`) and TUI. `--lab`/`--gym`
+record the active lab context used by `skill_plan` proposals and
+`--dry-run` prints the resolved plan without executing.
+
+Worker action tools (`modules/loop/action_tools.py`) extend the agent
+beyond shell commands: `skill_plan`, `experiment_record`, `capture_flag`,
+`install_tool`, `pivot_open`/`pivot_close`/`pivot_status`,
+`beacon_deploy`, `beacon_status` and `beacon_task`. They never bypass the
+worker pipeline: remote commands and beacon deployment still pass scope,
+deny, sudo and guard preflight; `install_tool` only runs allowlisted
+recipes; pivot helpers only record state. `beacon_deploy` wraps
+`lazy_handoff.maybe_beacon_handoff` and refuses when
+`loop_beacon_handoff` is disabled or a handoff is already deployed/in
+flight.
+
+Destructive commands that reach the `confirm` stage (`ask` or opsec
+confirm) can be auto-approved when `orchestrator.confirm_destructive` is
+false (payload → profile → default true; per-task launch context wins).
+Deny verdicts are never bypassed. The Flask Configurator, CLI and TUI
+expose the toggle; `--confirm-destructive`/`--no-confirm-destructive`
+override it per run.
+
+The Research page consumes `GET /api/loop/stream?task=<id>&follow=1` with
+EventSource for live engine events (cursor via `after`/`Last-Event-ID`,
+automatic reconnect; plain non-follow requests return one replay batch).
+
+## Local Qwen runtime profile
+
+`modules/local_llm_profile.py` resolves one validated profile for the local
+llama.cpp server (`model`, `host`, `slots`, `context_tokens`, `prompt_tokens`,
+`response_tokens`, `reserve_tokens`, `temperature`, `top_p`, `seed`,
+`enable_thinking`, `kv_cache_type`, `flash_attention`, batching and thread
+settings, `queue_timeout_sec`, `metrics_enabled`, `local_only`). Precedence is
+module defaults < YAML profile `local_llm` < payload
+`orchestrator.local_llm` < `LLAMACPP_*` launcher environment overrides.
+`scripts/lazy_llamacpp_serve.sh` consumes `server_flags()` so server flags and
+client budgets cannot drift.
+
+The Loop Console `/loop/llm` page shows the profile and runtime metrics;
+`/api/loop/configurator` includes a `local_llm` section and accepts an
+allowlisted `local_llm` patch. The CLI exposes `lazy_llm profile` and
+`lazy_llm metrics`; the Textual dashboard Config tab and POC sidebar show the
+resolved profile; `lazygui` receives it through `loop_config_changed` and
+renders the local model summary in the Loops panel.
+
+`modules/loop/llm_scheduler.py` orders in-process local slot requests by
+priority (`operator`, `planner`, `worker`, `retest`, `reporter`,
+`background`) and `modules/loop/llm_metrics.py` stores duration/token/attempt
+counters in the shared loop SQLite database. `modules/loop/prompt_builder.py`
+packs stable-first, priority-ordered prompt blocks under the profile token
+budget and records omitted block names.
+
+Per-task LLM chains support opt-in per-intent rotation: `lazy_llm bind
+<member...> --rotate --task T` (or `lazy_llm rotate on|off --task T`) spreads
+worker intents round-robin across ready members while keeping the chain as the
+failover tail. A member that answers with explicit quota exhaustion is recorded
+in the task chain's `exhausted` list and omitted from later rotations until the
+chain is rebound; `lazy_llm chain --task T` shows the active head, rotation
+state and exhausted members.
+
+HTTP providers use bounded timeouts from `modules/llm_timeouts.py`:
+`LAZYOWN_LLM_CONNECT_TIMEOUT` (default 10s),
+`LAZYOWN_LLM_RESPONSE_HEADER_TIMEOUT` (default 300s) and
+`LAZYOWN_LLM_STREAM_IDLE_TIMEOUT` (default 180s, reset per read chunk). Values
+accept plain seconds or `ms`/`s`/`m`/`h`, are clamped to 24h and fall back on
+invalid input. `lazy_llm timeouts` and the `timeouts` key of
+`GET /api/loop/llm/profile` expose the resolved budgets; the `/loop/llm` page
+renders them alongside the profile.
+
+## Passive traffic signals
+
+`modules/loop/passive_signals.py` extracts deterministic zero-LLM leads from
+recorded HTTP exchanges (CORS reflection with credentials, secret-shaped
+tokens, source maps, stack-trace/error disclosure, reflected query parameters,
+directory listings, exposed `.git`/`.env` files and open redirects). Raw
+secret values are redacted before any prompt or API response. The planner gets
+only new or severity-escalated high/medium leads per round and remembers what
+it showed; `traffic_signals` exposes the list to the worker, CLI
+(`lazy_task signals --task T`), the Flask Research page and the TUI Research
+tab. The Flask route is `GET /api/loop/task/<task_id>/signals`.
+
+Worker-free report paths enforce evidence even when a small local model skips
+prompt rules: `report_finding` auto-binds the matching recorded exchange as
+the finding proof, and `record_fact` labels a fact `observed` when its text is
+present in captured tool output.
+
+## Unlocked chains
+
+`modules/loop/chain_perceptor.py` evaluates fixed precondition -> next-hop
+rules over observed facts, declared findings and the capability ledger
+(capability bridge, LFI -> secrets/RCE, SSRF -> internal pivot, SQLi -> auth or
+exec, multi-account BOLA/IDOR, XSS -> privileged action, upload -> exec/stored
+XSS, AI/RAG/MCP surface -> prompt injection/OOB). It reads credential metadata
+(domain and usernames only, never passwords), suppresses already-open chains
+and inferred/target-response facts, and emits intents through the `chains`
+candidate provider plus a bounded planner prompt block. Operator views:
+`GET /api/loop/task/<task_id>/chains`, Research page panel, `lazy_task chains`,
+and TUI Research rows.
 
 ## Coordination, context, lessons and dreamer
 
@@ -128,3 +245,8 @@ an override can never silence a guardrail. `harness_prompts.effective` and
 
 `tests/test_c2_loop_console.py` covers route mounting, archive path containment,
 prompt/wrap-up override round-trips and the engine-mode resolver.
+`tests/test_loop_service.py` covers the service projections, SSE route and
+new pages; `tests/test_loop_action_tools.py`, `tests/test_loop_skill_registry.py`,
+`tests/test_loop_destructive.py`, `tests/test_loop_configurator.py` and
+`tests/test_loop_launch_schema.py` cover the action tools, skill packs,
+destructive gate, configurator and launch schema.

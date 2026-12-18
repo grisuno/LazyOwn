@@ -194,6 +194,63 @@ class BeaconStore:
             _log.warning("queue pop failed: %s", exc)
             return None
 
+    def peek_next(self, client_id: object) -> str | None:
+        """Return the oldest queued command without removing it.
+
+        Delivery is retried until the beacon report acknowledges it, so a
+        poll reads the head instead of popping it.
+
+        Args:
+            client_id: Raw beacon id.
+
+        Returns:
+            The head command, or None when the queue is empty or unreadable.
+        """
+        from core.atomic_store import file_lock
+
+        try:
+            path = self.queue_path(client_id)
+        except BeaconPathError:
+            return None
+        try:
+            with file_lock(path, timeout=QUEUE_LOCK_TIMEOUT_S):
+                queue = self.load_queue(client_id)
+                return queue[0] if queue else None
+        except OSError as exc:
+            _log.warning("queue peek failed: %s", exc)
+            return None
+
+    def ack(self, client_id: object, command: object) -> bool:
+        """Remove one delivered command from the queue (report acknowledged).
+
+        The beacon report echoes the executed command text, so the first
+        matching entry is dropped: a redelivered command acks exactly once.
+
+        Args:
+            client_id: Raw beacon id.
+            command: Command text echoed by the beacon report.
+
+        Returns:
+            True when an entry was removed, False otherwise.
+        """
+        from core.atomic_store import file_lock
+
+        try:
+            path = self.queue_path(client_id)
+        except BeaconPathError:
+            return False
+        text = str(command)
+        try:
+            with file_lock(path, timeout=QUEUE_LOCK_TIMEOUT_S):
+                queue = self.load_queue(client_id)
+                if text not in queue:
+                    return False
+                queue.remove(text)
+                return self.save_queue(client_id, queue)
+        except OSError as exc:
+            _log.warning("queue ack failed: %s", exc)
+            return False
+
     def recon_state_dir(self, client_id: object) -> Path:
         """Resolve the per-beacon malleable recon-state directory.
 

@@ -78,4 +78,25 @@ Reviewed: `agent/`, `server/`, `traffic/`, `knowledge/`, `sidequestion/`, `llmpo
 
 **Data licenses:** `modules/data/knowledge/` carries ATT&CK, CWE and WSTG data generated from their official sources. They keep their own terms (MITRE ATT&CK/CWE terms, OWASP CC-BY-SA-4.0), are not covered by AGPL-3.0, and ship with `NOTICE` plus the license texts.
 
-**Registration:** `lazyaddons/lazyartex.yaml` (run the ARTEX server) and `lazyaddons/lazyartex_mcp.yaml` (MCP stdio bridge). The upstream clone stays under `/tmp/opencode/ARTEX` as review material only.
+**Second review (BaaRai/ARTEX current HEAD):** reimplemented the deterministic
+zero-LLM passive traffic-signal idea as `modules/loop/passive_signals.py`
+(CORS reflection, secret patterns, source-map/error disclosure, reflected
+parameters, exposed source/config paths and open redirects; redaction,
+high/medium planner delta memory, worker `traffic_signals` tool, Flask
+`/api/loop/task/<task_id>/signals`, CLI `lazy_task signals`, Research page and
+TUI row). Also adopted the small-local-model proof discipline from
+`docs/local-models.md`: finding report tools auto-bind matching captured
+traffic as proof and fact recording marks captured-output facts `observed`
+when the model omits confidence. Reimplemented the deterministic chain
+perceptor idea as `modules/loop/chain_perceptor.py` (capability bridge, LFI/
+SSRF/SQLi/XSS/upload follow-ups, multi-account BOLA/IDOR, AI/RAG/MCP surface
+chain; open-intent and inferred-fact suppression; planner candidate provider
+plus Flask/CLI/TUI views). Ported per-intent task-chain rotation (#85) as the
+opt-in `rotate` flag + `exhausted` member ledger in `TaskStore`, `LlmPool`
+pin-first dispatch and `lazy_llm bind --rotate` / `lazy_llm rotate`. Ported
+the bounded response-header and stream-idle timeout idea as
+`modules/llm_timeouts.py` applied to HTTP LLM calls/streams (`lazy_llm
+timeouts`, `/api/loop/llm/profile`). New unique addon `lazyaddons/artex_core.yaml`
+(ARTEX upstream identity and author preserved; no name overlap with `lazyartex`/`lazyartex_mcp`/`artex*`).
+
+**Registration:** `lazyaddons/lazyartex.yaml` (run the ARTEX server) and `lazyaddons/lazyartex_mcp.yaml` (MCP stdio bridge), plus `lazyaddons/artex_core.yaml` (upstream name/author, unique addon id). The upstream clone stays under `/tmp/opencode/ARTEX` as review material only.

@@ -300,11 +300,19 @@ class WinboxCommandSet(LazyOwnCommandSet):
         print_msg((result.get("output") or "").strip())
 
     def _eventlogs(self, rest: list[str]) -> None:
-        """Query guest event logs."""
+        """Query guest event logs and feed EDR alerts into apt_distil."""
         result = winbox_gym.run_cli(["eventlogs", *rest], timeout=winbox_gym.CLI_TIMEOUT_SEC)
         if result.get("ok"):
             print_succ("winbox eventlogs: done")
-        print_msg((result.get("output") or "").strip())
+        output = (result.get("output") or "").strip()
+        print_msg(output)
+        if output:
+            try:
+                from modules.apt_distil.sources import record_winbox_eventlogs
+
+                record_winbox_eventlogs(output)
+            except Exception as exc:
+                print_warn(f"event log experience skipped: {exc}")
 
     def _net(self, rest: list[str]) -> None:
         """Control guest network containment."""

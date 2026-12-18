@@ -24,6 +24,7 @@ class AndroidCommandSet(LazyOwnCommandSet):
     """Drive an Android device or emulator through the adb client."""
 
     phase = "android"
+    category = miscellaneous_category
 
     @cmd2.with_category(miscellaneous_category)
     def do_adb(self, line: str) -> None:

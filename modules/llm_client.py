@@ -25,6 +25,8 @@ import os
 import urllib.error
 import urllib.request
 
+from modules.llm_timeouts import response_header_timeout
+
 log = logging.getLogger("llm_client")
 
 try:
@@ -82,6 +84,16 @@ class LLMClient:
         self.timeout = timeout
         self.max_tokens = max_tokens
 
+    def _request_timeout(self) -> float:
+        """Return the bounded pre-response-header timeout for urllib calls."""
+        try:
+            configured = float(self.timeout)
+            if configured > 0:
+                return min(configured, response_header_timeout())
+        except (TypeError, ValueError):
+            pass
+        return response_header_timeout()
+
     # ── Public API ─────────────────────────────────────────────────────────────
 
     def ask(
@@ -91,7 +103,8 @@ class LLMClient:
         provider: str = "auto",
         model: str | None = None,
         system: str = "You are a helpful penetration testing assistant.",
-        temperature: float = 0.7,
+        temperature: float | None = None,
+        max_tokens: int | None = None,
     ) -> str:
         """
         Send a prompt and return the text response.
@@ -115,21 +128,23 @@ class LLMClient:
         str
             The model's response text, or an error message prefixed with "[LLM error]".
         """
+        cap = self.max_tokens if max_tokens is None else max(1, int(max_tokens))
+        cloud_temperature = 0.7 if temperature is None else float(temperature)
         if provider == "groq":
-            return self._ask_groq(prompt, model or self.groq_model, system, temperature)
+            return self._ask_groq(prompt, model or self.groq_model, system, cloud_temperature, cap)
         if provider == "ollama":
             return self._ask_ollama(prompt, model or self.ollama_model)
         if provider == "llamacpp":
-            return self._ask_llamacpp(prompt, model or None, system)
+            return self._ask_llamacpp(prompt, model or None, system, temperature=temperature, max_tokens=cap)
         if provider == "auto":
             if self.api_key:
-                result = self._ask_groq(prompt, model or self.groq_model, system, temperature)
+                result = self._ask_groq(prompt, model or self.groq_model, system, cloud_temperature, cap)
                 if not result.startswith("[LLM error]"):
                     return result
             result = self._ask_ollama(prompt, model or self.ollama_model)
             if not result.startswith("[LLM error]"):
                 return result
-            result = self._ask_llamacpp(prompt, None, system)
+            result = self._ask_llamacpp(prompt, None, system, temperature=temperature, max_tokens=cap)
             if not result.startswith("[LLM error]"):
                 return result
             return "[LLM error] No LLM provider available. Set GROQ_API_KEY, start Ollama or llama.cpp."
@@ -190,6 +205,7 @@ class LLMClient:
         model: str,
         system: str,
         temperature: float,
+        max_tokens: int | None = None,
     ) -> str:
         if not self.api_key:
             return "[LLM error] GROQ_API_KEY not set."
@@ -200,7 +216,7 @@ class LLMClient:
                     {"role": "system", "content": system},
                     {"role": "user", "content": prompt},
                 ],
-                "max_tokens": self.max_tokens,
+                "max_tokens": self.max_tokens if max_tokens is None else int(max_tokens),
                 "temperature": temperature,
             }
         ).encode()
@@ -213,7 +229,7 @@ class LLMClient:
             },
         )
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+            with urllib.request.urlopen(req, timeout=self._request_timeout()) as resp:
                 data = json.loads(resp.read())
                 choice = data["choices"][0]
                 if is_refusal_stop(choice.get("finish_reason")):
@@ -244,25 +260,47 @@ class LLMClient:
             headers={"Content-Type": "application/json"},
         )
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+            with urllib.request.urlopen(req, timeout=self._request_timeout()) as resp:
                 data = json.loads(resp.read())
                 return data.get("response", "").strip()
         except Exception as exc:
             log.debug("Ollama request failed: %s", exc)
             return f"[LLM error] Ollama: {exc}"
 
-    def _ask_llamacpp(self, prompt: str, model: str | None, system: str = "") -> str:
+    def _ask_llamacpp(
+        self,
+        prompt: str,
+        model: str | None,
+        system: str = "",
+        temperature: float | None = None,
+        max_tokens: int | None = None,
+    ) -> str:
         """Ask the local llama.cpp server (OpenAI-compatible, keyless)."""
         try:
             try:
                 from modules.ai_model import LlamaCppModel
             except ModuleNotFoundError:
                 from ai_model import LlamaCppModel  # type: ignore[no-redef]
-            backend = LlamaCppModel(model=model or "local-model")
+            host = "http://127.0.0.1:8080"
+            profile_model = model or "local-model"
+            try:
+                from modules.local_llm_profile import resolve as _resolve_local
+
+                profile = _resolve_local()
+                host = profile.host
+                profile_model = model or profile.model
+            except Exception:
+                pass
+            backend = LlamaCppModel(model=profile_model, host=host)
+            kwargs: dict = {
+                "max_tokens": self.max_tokens if max_tokens is None else int(max_tokens),
+            }
+            if temperature is not None:
+                kwargs["temperature"] = float(temperature)
             text = backend.complete(
                 system or "You are a helpful penetration testing assistant.",
                 prompt,
-                max_tokens=self.max_tokens,
+                **kwargs,
             )
             if not text.strip():
                 return "[LLM error] llama.cpp returned empty reply"

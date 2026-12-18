@@ -18,15 +18,21 @@ concrete classes from new code unless a test explicitly requires it.
 
 from __future__ import annotations
 
+import inspect
 import json
 import logging
-import os
 from abc import ABC, abstractmethod
 from collections.abc import Generator
 from typing import Union
 
 import requests
 
+from modules.llm_timeouts import (
+    apply_stream_idle_timeout,
+    connect_timeout,
+    request_timeout,
+    response_header_timeout,
+)
 from modules.session_affinity import affinity_headers, affinity_kwargs
 
 logger = logging.getLogger(__name__)
@@ -60,8 +66,31 @@ def is_refusal_stop(reason: object) -> bool:
 
 
 HTTP_OK = 200
-REQUEST_CONNECT_TIMEOUT_SEC = 10.0
-REQUEST_READ_TIMEOUT_SEC = float(os.environ.get("LAZYOWN_LLM_READ_TIMEOUT_SEC", "600"))
+REQUEST_CONNECT_TIMEOUT_SEC = connect_timeout()
+REQUEST_READ_TIMEOUT_SEC = response_header_timeout()
+
+
+def _build_sdk_client(factory, **kwargs):
+    """Instantiate an SDK client, passing the bounded timeout when accepted.
+
+    Args:
+        factory: SDK client class or callable.
+        **kwargs: Constructor arguments such as ``api_key``/``base_url``.
+
+    Returns:
+        The constructed SDK client.
+    """
+    try:
+        signature = inspect.signature(factory)
+        accepts_timeout = "timeout" in signature.parameters or any(
+            parameter.kind == inspect.Parameter.VAR_KEYWORD
+            for parameter in signature.parameters.values()
+        )
+    except (TypeError, ValueError):
+        accepts_timeout = False
+    if accepts_timeout and "timeout" not in kwargs:
+        kwargs = {**kwargs, "timeout": response_header_timeout()}
+    return factory(**kwargs)
 
 
 class AIModel(ABC):
@@ -157,7 +186,7 @@ class GroqModel(AIModel):
     """
 
     def __init__(self, api_key: str, model: str = DEFAULT_GROQ_MODEL) -> None:
-        self.client = _LazyImporter.groq()(api_key=api_key)
+        self.client = _build_sdk_client(_LazyImporter.groq(), api_key=api_key)
         self.model = model
 
     def _model_chain(self) -> tuple[str, ...]:
@@ -293,7 +322,7 @@ class OllamaModel(AIModel):
             response = requests.post(
                 f"{self.host}/api/generate",
                 json={"model": self.model, "prompt": prompt, "stream": False},
-                timeout=(REQUEST_CONNECT_TIMEOUT_SEC, REQUEST_READ_TIMEOUT_SEC),
+                timeout=request_timeout(),
             )
             if response.status_code == HTTP_OK:
                 return response.json().get("response", "").strip()
@@ -314,10 +343,11 @@ class OllamaModel(AIModel):
             response = requests.post(
                 f"{self.host}/api/generate",
                 json={"model": self.model, "prompt": prompt, "stream": True},
-                timeout=(REQUEST_CONNECT_TIMEOUT_SEC, REQUEST_READ_TIMEOUT_SEC),
+                timeout=request_timeout(),
                 stream=True,
             )
             if response.status_code == HTTP_OK:
+                apply_stream_idle_timeout(response)
                 for line in response.iter_lines():
                     if not line:
                         continue
@@ -353,7 +383,9 @@ class LlamaCppModel(AIModel):
         self.host = (host or DEFAULT_LLAMACPP_HOST).rstrip("/")
         self.client = None
         try:
-            self.client = _LazyImporter.openai()(_NOAUTH_KEY, base_url=f"{self.host}/v1")
+            self.client = _build_sdk_client(
+                _LazyImporter.openai(), api_key=_NOAUTH_KEY, base_url=f"{self.host}/v1"
+            )
             try:
                 self.client.model = model
             except Exception:
@@ -361,24 +393,37 @@ class LlamaCppModel(AIModel):
         except Exception:
             self.client = None
 
-    def _chat(self, messages: list, max_tokens: int, stream: bool):
+    def _chat(self, messages: list, max_tokens: int, stream: bool, temperature: float | None = None):
         """POST one chat request; return the raw response.
 
-        Thinking is disabled: loop turns are short tool decisions where a
-        reasoning trace would burn the token budget and risk empty
-        content, while multi-turn strategy already lives in the
-        conversation, not in one block.
+        Sampling follows the resolved local profile; short tool turns keep
+        thinking disabled by default while the profile can opt into it.
         """
+        profile = None
+        try:
+            from modules.local_llm_profile import resolve as _resolve_local
+
+            profile = _resolve_local()
+        except Exception:
+            profile = None
+        resolved_temperature = temperature
+        if resolved_temperature is None:
+            resolved_temperature = float(getattr(profile, "temperature", 0.0) or 0.0)
+        payload = {
+            "model": self.model,
+            "messages": messages,
+            "max_tokens": max_tokens,
+            "stream": stream,
+            "enable_thinking": bool(getattr(profile, "enable_thinking", False)),
+            "temperature": resolved_temperature,
+        }
+        if profile is not None:
+            payload["top_p"] = float(profile.top_p)
+            payload["seed"] = int(profile.seed)
         return requests.post(
             f"{self.host}/v1/chat/completions",
-            json={
-                "model": self.model,
-                "messages": messages,
-                "max_tokens": max_tokens,
-                "stream": stream,
-                "enable_thinking": False,
-            },
-            timeout=(REQUEST_CONNECT_TIMEOUT_SEC, REQUEST_READ_TIMEOUT_SEC),
+            json=payload,
+            timeout=request_timeout(),
             stream=stream,
             headers=affinity_headers() or None,
         )
@@ -417,6 +462,7 @@ class LlamaCppModel(AIModel):
             if response.status_code != HTTP_OK:
                 yield f"Error from llama.cpp: {response.status_code}"
                 return
+            apply_stream_idle_timeout(response)
             for line in response.iter_lines():
                 if not line or not line.startswith(b"data:"):
                     continue
@@ -444,7 +490,10 @@ class LlamaCppModel(AIModel):
         """Role-aware completion through the chat endpoint."""
         try:
             response = self._chat(
-                [{"role": "system", "content": system}, {"role": "user", "content": user}], max_tokens, False
+                [{"role": "system", "content": system}, {"role": "user", "content": user}],
+                max_tokens,
+                False,
+                temperature=temperature,
             )
             if response.status_code == HTTP_OK:
                 choices = response.json().get("choices", [])
@@ -466,7 +515,7 @@ class OpenAIModel(AIModel):
     """
 
     def __init__(self, api_key: str, model: str = DEFAULT_OPENAI_MODEL) -> None:
-        self.client = _LazyImporter.openai()(api_key=api_key)
+        self.client = _build_sdk_client(_LazyImporter.openai(), api_key=api_key)
         self.model = model
 
     def generate(self, prompt: str) -> str:
@@ -546,7 +595,7 @@ class AnthropicModel(AIModel):
             kwargs["base_url"] = base_url
         if default_headers:
             kwargs["default_headers"] = dict(default_headers)
-        self.client = _LazyImporter.anthropic()(**kwargs)
+        self.client = _build_sdk_client(_LazyImporter.anthropic(), **kwargs)
         self.model = model
 
     def generate(self, prompt: str) -> str:
@@ -604,9 +653,8 @@ class DeepSeekModel(AIModel):
     """
 
     def __init__(self, api_key: str, model: str = DEFAULT_DEEPSEEK_MODEL) -> None:
-        self.client = _LazyImporter.openai()(
-            api_key=api_key,
-            base_url="https://api.deepseek.com",
+        self.client = _build_sdk_client(
+            _LazyImporter.openai(), api_key=api_key, base_url="https://api.deepseek.com"
         )
         self.model = model
 
@@ -676,9 +724,8 @@ class OpenCodeModel(AIModel):
         model: str = DEFAULT_OPENCODE_MODEL,
         base_url: str = DEFAULT_OPENCODE_BASE_URL,
     ) -> None:
-        self.client = _LazyImporter.openai()(
-            api_key=api_key,
-            base_url=base_url,
+        self.client = _build_sdk_client(
+            _LazyImporter.openai(), api_key=api_key, base_url=base_url
         )
         self.model = model
         self.base_url = base_url

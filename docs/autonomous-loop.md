@@ -89,6 +89,28 @@ firing condition and can be enabled or disabled at runtime from the
 | `swan_ensemble` | planner step when enabled and SWAN experts are available (off by default) |
 | `llm_stream` | every pool and agent LLM call: model deltas appear as throttled `[stream]` activity lines |
 
+## Local Qwen optimization
+
+The loop is tuned for a local quantized Qwen model served by llama.cpp while
+keeping cloud legs as failover. `modules/local_llm_profile.py` is the single
+runtime profile (context/prompt/response/reserve token budgets, slots,
+sampling, `enable_thinking`, quantized KV cache, batch/thread/GPU layers and
+scheduler queue timeout); `scripts/lazy_llamacpp_serve.sh` reads its
+`server_flags()` output so the server and client budgets stay matched.
+
+- `modules/loop/prompt_builder.py` assembles stable-prefix-first,
+  priority-packed prompt blocks under the resolved token budget, omitting
+  low-priority blocks by name instead of slicing commands or citations.
+- `LlmPool.complete` records per-member latency, queue time, token estimates,
+  attempts and fallback usage through `modules/loop/llm_metrics.py`, and
+  acquires local slots through the priority scheduler
+  (`modules/loop/llm_scheduler.py`).
+- `LlamaCppModel` sends profile sampling/thinking settings and `LLMClient`
+  honours the caller's `max_tokens` and temperature for local calls.
+- Offline replay benchmarks and context telemetry stay the acceptance gate
+  for prompt/budget changes; safety preflight and deterministic fallbacks are
+  unchanged.
+
 ## Auto verbs registry
 
 The loop can propose and execute the `auto_*` family (`auto_pwn`,
@@ -331,7 +353,23 @@ configured jitter and sleeper windows between techniques.
 Additional per-run flags:
 `--profile`, `--rounds`, `--workers`, `--timeout`, `--step-delay`,
 `--targets-from-file`, `--max-concurrent`, `--no-bootstrap`, `--view`,
-`--plain`.
+`--plain`, `--skills`, `--lab`/`--gym`, `--dry-run`, `--experiment` and
+`--confirm-destructive`/`--no-confirm-destructive`.
+
+### Skill packs, action tools and destructive confirmation
+
+Skill packs (`modules/loop/skills.py`) are ordered web → credentials →
+pivot → postexp → AD → beacon → labs → research; the selected subset is
+persisted per run and exposed in CLI, Flask, GUI and TUI. Worker action
+tools live in `modules/loop/action_tools.py` (`skill_plan`,
+`experiment_record`, `capture_flag`, `install_tool`, pivot helpers and
+beacon helpers including `beacon_deploy` wrapping
+`lazy_handoff.maybe_beacon_handoff`). They never bypass the guard:
+beacon deploy/tasking still runs scope, deny, sudo and guard preflight and
+installs remain allowlisted. Destructive commands that reach the confirm
+stage can be auto-approved only when `orchestrator.confirm_destructive`
+is false (default true; per-task launch context overrides; deny never
+bypassed). `--dry-run` resolves the run plan without executing.
 
 Explicit `--rounds` and `--workers` win over the profile. Without them,
 the active profile supplies both values.
@@ -705,3 +743,76 @@ runs when no model backend is available. The port lives in `modules/loop/`:
 `findings_flow`, `intercept_rules`, `llm_router` and `modules/traffic/blob_store`.
 C2 reads the same state through `lazyc2/blueprints/loop_api.py`
 (`/api/loop/tasks`, control, findings, approvals, triggers, evidence).
+
+
+## Scenario experience, EDR feedback and epochs (`apt_distil`)
+
+`modules/apt_distil/` records every finished campaign as scenario-conditioned
+experience: scenario fingerprint (gym, scenario, EDR profile, service stack,
+never the container IP), action attempts (success/failure/detection/cost),
+Beta-ranked priors and bounded planner/worker prompt blocks. `task_outcome.persist`
+feeds the ledger automatically; CTF captures and `winbox eventlogs` feed
+capture and EDR detection observations; `edr install` records the active EDR
+profile.
+
+- `apt_distil ingest <task>` — distil traffic/intents for one task.
+- `apt_distil stats [scenario] [--task T] [--json]` — ranked action priors.
+- `apt_distil block --task T` — prompt block for the task scenario.
+- `apt_distil scan <format> <path> [--target H] [--task T --apply]` — ingest nmap/httpx/nuclei/bbot.
+- `apt_distil edr <task> <profile> <activity> [--detected]` — record an EDR alert/block observation.
+- `apt_distil epochs <gym> --n N` / `gym epochs <gym> --n N --target IP` — repeated campaign learning curve
+  (wall time, commands, tokens, findings, detection alerts) persisted under `sessions/apt_distil/epochs/`.
+
+Operator surfaces: CLI `lazy_task findings|blindspots` and `lazy_blindspot --scope`
+project verification and scoped blind spots; the Loop Console Research tab and
+When a loop target belongs to an active gym, `auto_loop` binds `lab=<gym>` automatically and the terminal task is appended as an idempotent epoch in that gym's JSON ledger; no nested `gym epochs` runs are spawned. TUI Research tab show apt_distil summary, recent epoch reports, verification/POE
+findings and observation blind spots; the GUI Loops panel polls the same task
+intel and launches `gym epochs`; Flask exposes `GET /api/loop/apt-distil`,
+`GET /api/loop/task/<id>/apt-distil`, `POST /api/loop/apt-distil/scan`,
+`GET /api/loop/gyms` and dry-run `POST /api/loop/gyms/epochs` (live epochs stay
+on the CLI). The loop now auto-derives these fields when the model omits them:
+worker/planner/deterministic finding reports fill `poe_level` (L3 default) and
+verbatim `evidence_quotes` from the proof, and every `record_fact` derives
+`observation_scope` (host/path/method from the transcript, negative outcome when
+the output shows a failed/denied probe, and standard untested dimensions).
+
+Related ARTEX ports: payload `loop_goal_gate` (or `LAZYOWN_GOAL_GATE=1`) enables
+goal ambiguity checks; findings carry `poe_level`/`verification`/`fingerprint`;
+the planner sees observation blind spots and planning-progress state in the
+task brief.
+
+
+## Command surface choice (LazyOwn cmd2 vs external shell)
+
+Model worker commands now declare a `surface` in `run_command` (native tool or
+JSON text protocol):
+
+- `surface="lazyown"` — one LazyOwn cmd2/auto verb (for example
+  `apt_chain apt_ad_windows 192.168.56.10`, `atomic_tests T1001 --non-interactive`).
+  Known interactive legacy verbs (`getadusers`, `evilwinrm`, `psexec_py`, ...)
+  are refused headless with guidance to use a non-interactive external tool;
+  disabled catalog verbs name the catalog instead of looking like a missing binary.
+- `surface="shell"` — one external program invocation (`nmap`, `GetADUsers.py`,
+  `evil-winrm`, `ldapsearch`). The line is parsed with `shlex` and run with
+  `shell=False`; unquoted `; & | < > $() backticks` , control characters,
+  redirections and wrapper/interpreter programs (`sh`, `bash`, `python`,
+  `env`, `xargs`, `find`, package managers, ...) are refused. Quoted arguments
+  (LDAP filters, Windows commands, passwords with spaces) stay intact.
+
+When `surface` is omitted the tool boundary infers a known LazyOwn verb vs an
+external binary and still passes the explicit surface to the guarded execution
+path; deterministic non-model steps keep the legacy path. Target scope and the
+existing `--lhost` operator callback handling remain enforced (operator-side
+`--lhost` values are not mistaken for targets), and tool output is always
+untrusted data: injected instructions in target output are never executed.
+
+## Code-mode repair loop and cheat sheet
+
+`loop_lazymode_repair_attempts` (default `3`, bounded `0..8`, editable in the
+`lazy_orchestrator` Config tab and `payload.json`) sends a failed code-mode
+script's real error back to the model for up to N repair rounds. Each repair
+prompt includes the failed script and error and asks for a complete corrected
+script with a `# FIX:` note. Every resolved or exhausted repair is stored in
+`sessions/lazy/codemode_cheatsheet.jsonl` with a human-readable mirror at
+`sessions/lazy/codemode_cheatsheet.md`; future code-mode prompts inject the
+most relevant unique error signatures and fixes as bounded untrusted hints.

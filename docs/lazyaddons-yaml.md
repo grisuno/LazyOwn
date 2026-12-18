@@ -117,6 +117,50 @@ The curated 360-row catalogue lives in `modules/data/command_catalog.yaml`;
 `CommandCatalog._populate` is its only loader. Tests:
 `tests/test_addon_args.py`, `tests/test_placeholder_coverage.py`.
 
+## Embedded Python (`lazyexploit`)
+
+A lazyaddon can carry Python source directly in a top-level `lazyexploit`
+field. Use a YAML literal block scalar so quotes, triple quotes, `#`, braces,
+backslashes and the rest of the Python subset stay literal:
+
+```yaml
+name: demo_exploit
+description: Embedded Python probe for the target service.
+enabled: true
+os: linux
+category: 03. Exploitation
+
+lazyexploit: |
+  import sys
+  target = sys.argv[1] if len(sys.argv) > 1 else ""
+  payload = """
+  triple quotes and # are source text, not YAML syntax
+  """
+  print(f"probing {target}: {payload!r}")
+```
+
+The explicit mapping form is accepted for future extension:
+
+```yaml
+lazyexploit:
+  language: python
+  code: |
+    print("embedded python")
+```
+
+At execution LazyOwn writes the source to a traceable script named
+`sessions/lazyexploit/lazyaddon_<addon>_lazyexploit_<UTC timestamp>_<nonce>.py`
+and runs `python3 <script> [target]`; when a target is supplied it is passed
+as `sys.argv[1]`. A `sessions/lazyexploit/runs.jsonl` audit row records the
+addon, YAML path and hash, script path and source hash, command, target,
+duration, exit code and output hash. The script and audit ledger persist for
+campaign review. The embedded code is not placeholder-rendered (safe for
+Python braces and f-strings); read `payload.json` or use `sys.argv` instead.
+Code is trusted operator code and executes with the operator's privileges.
+
+When `lazyexploit` is present it takes precedence over `tool.execute_command`.
+`tool.execute_command` remains required only when no `lazyexploit` is given.
+
 ## Updates
 
 Every shipped addon declares `update: true`. Update one addon, a named

@@ -42,6 +42,7 @@ extension point for features that are too large or too specialised to live in
 | `cve_matcher.py` | Matches discovered service versions against the local NVD cache and the parquet CVE dataset. |
 | `detailed_search.py` | Full-text search across `sessions/` artefacts and the parquet knowledge bases. |
 | `lazyaddon_creator.py` | Generates `lazyaddons/*.yaml` from a GitHub URL by fetching repo metadata and inferring install/execute commands. |
+| `lazy_exploit.py` | Materializes and executes embedded addon Python declared in top-level `lazyexploit`; writes traceable `sessions/lazyexploit/lazyaddon_<name>_lazyexploit_*.py` scripts and the `runs.jsonl` audit ledger. |
 | `obs_parser.py` | Observation parser. Converts raw tool output (nmap, gobuster, etc.) into typed `Finding` objects consumed by `world_model.py`. |
 | `playbook_engine.py` | YAML playbook executor. Derives playbooks from the current world model, executes steps, and records outcomes. |
 | `world_model.py` | Engagement world model: hosts, services, credentials, phase, objectives. Serialised to `sessions/world_model.json`. |

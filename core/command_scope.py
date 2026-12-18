@@ -17,12 +17,73 @@ from __future__ import annotations
 
 import ipaddress
 import re
-from collections.abc import Callable
+import shlex
+from collections.abc import Callable, Iterable
 from urllib.parse import urlsplit
 
 _URL_RE = re.compile(r"https?://[^\s'\"<>]+", re.IGNORECASE)
 _IPV4_CIDR_RE = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}(?:/\d{1,2})?\b")
 _TRAILING_PUNCT = ".,;:)]}\"'"
+_OPERATOR_SIDE_FLAGS = frozenset(
+    {
+        "--lhost",
+        "-lhost",
+        "--callback",
+        "--callback-host",
+        "--callback-ip",
+        "--attacker",
+        "--attacker-ip",
+        "--c2-host",
+        "--c2-ip",
+        "--listen-ip",
+        "--source-ip",
+        "--bind-ip",
+        "--bind",
+    }
+)
+_OPERATOR_ASSIGN_RE = re.compile(r"^(?:--)?(?:lhost|callback_host|c2_host|attacker|bind_ip)=(\S+)$", re.IGNORECASE)
+
+
+def operator_side_values(command: str) -> set[str]:
+    """Return operator-side addresses passed via explicit listener flags.
+
+    Chain steps and exploit invocations carry both the target (``--rhost``,
+    positional host) and the operator callback address (``--lhost``,
+    ``--callback-host``, ...). The callback address is authorized by the
+    operator endpoint, not by the target task scope, so treating it as a
+    target false-blocks every chain step. Only values attached to known
+    operator-side flags are excluded here; bare hosts and target flags stay
+    enforced.
+
+    Args:
+        command: Rendered command line.
+
+    Returns:
+        Lowercased operator-side address literals found on the line.
+    """
+    text = str(command or "")
+    values: set[str] = set()
+    try:
+        tokens = shlex.split(text)
+    except ValueError:
+        tokens = text.split()
+    index = 0
+    while index < len(tokens):
+        token = str(tokens[index] or "")
+        low = token.lower()
+        if low in _OPERATOR_SIDE_FLAGS and index + 1 < len(tokens):
+            candidate = str(tokens[index + 1] or "").strip("'\"").lower()
+            if candidate:
+                values.add(candidate)
+            index += 2
+            continue
+        match = _OPERATOR_ASSIGN_RE.match(token)
+        if match:
+            candidate = str(match.group(1) or "").strip("'\"").lower()
+            if candidate:
+                values.add(candidate)
+        index += 1
+    return values
 
 
 def _clean_url(raw: str) -> str:
@@ -30,11 +91,15 @@ def _clean_url(raw: str) -> str:
     return raw.rstrip(_TRAILING_PUNCT)
 
 
-def extract_scope_targets(command: str) -> tuple[list[str], list[str]]:
+def extract_scope_targets(
+    command: str, *, ignore_hosts: Iterable[str] = ()
+) -> tuple[list[str], list[str]]:
     """Return the distinct ``(hosts, networks)`` a command references.
 
     Args:
         command: Rendered command line about to run.
+        ignore_hosts: Optional host literals to omit (operator-side callback
+            addresses already classified by ``operator_side_values``).
 
     Returns:
         Two sorted lists: single hosts (IP literals and URL hostnames) and
@@ -42,6 +107,7 @@ def extract_scope_targets(command: str) -> tuple[list[str], list[str]]:
         reported as a host. Empty lists when nothing host-like is present.
     """
     text = command or ""
+    ignored = {str(host or "").strip().strip("'\"").lower() for host in ignore_hosts or ()}
     hosts: set[str] = set()
     networks: set[str] = set()
 
@@ -68,6 +134,9 @@ def extract_scope_targets(command: str) -> tuple[list[str], list[str]]:
 
     for network in networks:
         hosts.discard(str(ipaddress.ip_network(network).network_address))
+    if ignored:
+        hosts = {host for host in hosts if host.lower() not in ignored}
+        networks = {network for network in networks if network.lower() not in ignored}
     return sorted(hosts), sorted(networks)
 
 
@@ -152,4 +221,9 @@ def payload_scope_refusal(command: str) -> str:
         return f"scope check unavailable: {exc}"[:300]
 
 
-__all__ = ["command_scope_refusal", "extract_scope_targets", "payload_scope_refusal"]
+__all__ = [
+    "command_scope_refusal",
+    "extract_scope_targets",
+    "operator_side_values",
+    "payload_scope_refusal",
+]

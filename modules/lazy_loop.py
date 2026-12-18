@@ -2810,7 +2810,9 @@ def build_prompt_context(
                 parts.append(block)
     except Exception:
         pass
-    return _mask_prompt_context("\n".join(parts)[: max(200, int(budget))])
+    from modules.loop.prompt_builder import fit_text
+
+    return _mask_prompt_context(fit_text("\n".join(parts), max(200, int(budget))))
 
 
 def _boundary_enabled() -> bool:

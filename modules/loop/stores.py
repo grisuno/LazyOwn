@@ -363,13 +363,16 @@ class TaskStore:
         """Reload the registry so concurrent store instances stay coherent."""
         self._raw = _load_json(self._path, {"seq": 0, "tasks": {}})
 
-    def set_llm_chain(self, task_id: str, members: list[dict], active: int = 0) -> dict:
+    def set_llm_chain(
+        self, task_id: str, members: list[dict], active: int = 0, rotate: bool = False
+    ) -> dict:
         """Bind a per-task LLM chain with a failover cursor.
 
         Args:
             task_id: Task to bind.
             members: Chain specs (name/model/priority dicts).
             active: Starting member index.
+            rotate: Enable per-intent round-robin head selection.
 
         Returns:
             Persisted chain state.
@@ -386,6 +389,8 @@ class TaskStore:
             state = {
                 "members": [dict(member) for member in members],
                 "active": max(0, int(active)),
+                "rotate": bool(rotate),
+                "exhausted": [],
                 "revision": int((record.get("llm") or {}).get("revision", 0)) + 1,
             }
             record["llm"] = state
@@ -398,13 +403,43 @@ class TaskStore:
         """Return the task LLM chain state (empty when unbound)."""
         self._refresh()
         record = self.get(task_id) or {}
-        return dict(record.get("llm") or {})
+        state = dict(record.get("llm") or {})
+        state.setdefault("rotate", False)
+        state.setdefault("exhausted", [])
+        return state
 
-    def advance_llm(self, task_id: str) -> dict:
+    def set_llm_rotation(self, task_id: str, enabled: bool) -> dict:
+        """Toggle per-intent rotation on a bound task chain.
+
+        Args:
+            task_id: Task whose chain is updated.
+            enabled: Whether to spread intents round-robin across members.
+
+        Returns:
+            Updated chain state (empty when unbound).
+        """
+        self._refresh()
+
+        def _toggle(payload: dict) -> dict:
+            record = payload.get("tasks", {}).get(task_id)
+            state = dict((record or {}).get("llm") or {})
+            if record is None or not state.get("members"):
+                return {}
+            state["rotate"] = bool(enabled)
+            state["revision"] = int(state.get("revision", 1)) + 1
+            record["llm"] = state
+            record["updated"] = _now()
+            return dict(state)
+
+        return self._mutate(_toggle)
+
+    def advance_llm(self, task_id: str, member: str = "") -> dict:
         """Advance the per-task active member after quota exhaustion.
 
         Args:
             task_id: Task whose chain rotates.
+            member: Member that exhausted its quota; when supplied the cursor
+                advances from that member rather than the stored active head.
 
         Returns:
             Updated chain state (empty when unbound).
@@ -417,7 +452,24 @@ class TaskStore:
             members = state.get("members") or []
             if record is None or not members:
                 return {}
-            state["active"] = (int(state.get("active", 0)) + 1) % len(members)
+            base = int(state.get("active", 0))
+            if member:
+                for index, item in enumerate(members):
+                    if str(item.get("name", "")) == str(member):
+                        base = index
+                        break
+                exhausted = [str(name) for name in state.get("exhausted", []) if str(name)]
+                if str(member) not in exhausted:
+                    exhausted.append(str(member))
+                state["exhausted"] = exhausted
+            exhausted_set = set(str(name) for name in state.get("exhausted", []))
+            next_index = (base + 1) % len(members)
+            for step in range(len(members)):
+                candidate = (base + 1 + step) % len(members)
+                if str(members[candidate].get("name", "")) not in exhausted_set:
+                    next_index = candidate
+                    break
+            state["active"] = next_index
             state["revision"] = int(state.get("revision", 1)) + 1
             record["llm"] = state
             record["updated"] = _now()
@@ -518,6 +570,54 @@ class TaskStore:
             return True
 
         return bool(self._mutate(_turbo))
+
+    def set_launch_context(self, task_id: str, context: dict) -> bool:
+        """Persist the validated launch options bound to one task.
+
+        Args:
+            task_id: Task identifier.
+            context: Launch mapping; recognized keys are ``skills``,
+                ``lab``, ``experiment`` and ``confirm_destructive``.
+
+        Returns:
+            True when the task exists and the context was written.
+        """
+
+        def _context(payload: dict) -> bool:
+            record = payload.get("tasks", {}).get(task_id)
+            if record is None:
+                return False
+            current = record.get("launch_context")
+            merged = dict(current) if isinstance(current, dict) else {}
+            raw_skills = context.get("skills")
+            if isinstance(raw_skills, (list, tuple)):
+                merged["skills"] = [str(item).strip().lower() for item in raw_skills if str(item).strip()]
+            for key in ("lab", "experiment"):
+                if key in context and context[key] is not None:
+                    merged[key] = str(context[key] or "").strip()
+            if isinstance(context.get("confirm_destructive"), bool):
+                merged["confirm_destructive"] = bool(context["confirm_destructive"])
+            record["launch_context"] = merged
+            record["updated"] = _now()
+            return True
+
+        return bool(self._mutate(_context))
+
+    def launch_context(self, task_id: str) -> dict:
+        """Return the persisted launch options for one task, or an empty dict.
+
+        Args:
+            task_id: Task identifier.
+
+        Returns:
+            Mapping with the stored launch keys.
+        """
+        try:
+            record = self.get(task_id) or {}
+        except Exception:
+            return {}
+        stored = record.get("launch_context")
+        return dict(stored) if isinstance(stored, dict) else {}
 
     def set_coverage_mode(self, task_id: str, enabled: bool) -> bool:
         """Set the per-task coverage-first exploration mode.

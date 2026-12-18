@@ -30,7 +30,7 @@ from textual import work
 from textual.app import App, ComposeResult
 from textual.containers import Horizontal, Vertical
 from textual.message import Message
-from textual.widgets import Button, Footer, Header, Input, Log, Static
+from textual.widgets import Button, DataTable, Footer, Header, Input, Log, Static, TabbedContent, TabPane
 
 from cli.killchain import PhaseProgress
 from cli.reasoning_stream import ReasoningEntry, latest_reasoning
@@ -801,6 +801,12 @@ class LazyOwnDashboard(App):
     #reasoning-panel.compact {
         display: none;
     }
+    #dashboard-tabs {
+        height: 1fr;
+    }
+    #skills-table, #options-table, #config-table, #labs-table, #research-table {
+        height: 1fr;
+    }
     """
 
     _payload_path: str = PAYLOAD_PATH
@@ -837,27 +843,430 @@ class LazyOwnDashboard(App):
 
     def compose(self) -> ComposeResult:
         yield Header()
-        yield TargetPanel(id="top-bar")
-        with Horizontal(id="main-area"):
-            with Vertical(id="left-col"):
-                yield KillChainPanel(id="kill-chain")
-                yield ConfigPanel(id="config-panel")
-            with Vertical(id="center-col"):
-                yield CommandsPanel(id="commands-panel")
-                yield OutputPanel(id="output-panel")
-                yield ReasoningPanel(id="reasoning-panel")
-            with Vertical(id="right-col"):
-                yield NextStepsPanel(id="next-steps")
-                yield ToastPanel(id="toast-panel")
-                yield OpsPanel(id="ops-panel")
-        yield HintBar(id="hint-bar")
-        yield Input(placeholder="type a LazyOwn command and press enter", id="cmd-input")
+        with TabbedContent(id="dashboard-tabs"):
+            with TabPane("Overview", id="tab-overview"):
+                yield TargetPanel(id="top-bar")
+                with Horizontal(id="main-area"):
+                    with Vertical(id="left-col"):
+                        yield KillChainPanel(id="kill-chain")
+                        yield ConfigPanel(id="config-panel")
+                    with Vertical(id="center-col"):
+                        yield CommandsPanel(id="commands-panel")
+                        yield OutputPanel(id="output-panel")
+                        yield ReasoningPanel(id="reasoning-panel")
+                    with Vertical(id="right-col"):
+                        yield NextStepsPanel(id="next-steps")
+                        yield ToastPanel(id="toast-panel")
+                        yield OpsPanel(id="ops-panel")
+                yield HintBar(id="hint-bar")
+                yield Input(placeholder="type a LazyOwn command and press enter", id="cmd-input")
+            with TabPane("Skills", id="tab-skills"):
+                yield Static("Loop skill packs (space/button toggles selected row)", id="skills-status")
+                yield DataTable(id="skills-table")
+                yield Static("select a skill row to toggle it", id="skills-detail")
+                with Horizontal():
+                    yield Button("Toggle selected", id="skills-toggle")
+                    yield Button("Refresh", id="skills-refresh")
+            with TabPane("Options", id="tab-options"):
+                yield Static("Unified loop launch options", id="options-status")
+                yield DataTable(id="options-table")
+                with Horizontal():
+                    yield Button("Refresh", id="options-refresh")
+            with TabPane("Config", id="tab-config"):
+                yield Static("Loop configuration snapshot", id="config-status")
+                yield DataTable(id="config-table")
+                with Horizontal():
+                    yield Button("Toggle confirm destructive", id="config-confirm-toggle")
+                    yield Button("Toggle harness", id="config-harness-toggle")
+                    yield Button("Refresh", id="config-refresh")
+            with TabPane("Labs", id="tab-labs"):
+                yield Static("LazyBox labs and gyms", id="labs-status")
+                yield DataTable(id="labs-table")
+                with Horizontal():
+                    yield Button("Refresh", id="labs-refresh")
+            with TabPane("Research", id="tab-research"):
+                yield Static("Research workspace", id="research-status")
+                yield DataTable(id="research-table")
+                with Horizontal():
+                    yield Button("Refresh", id="research-refresh")
         yield Footer()
 
     def on_mount(self) -> None:
         self._do_refresh()
         self.set_interval(REFRESH_INTERVAL, self._do_refresh)
+        self._refresh_skills_tab()
+        self._refresh_options_tab()
+        self._refresh_config_tab()
+        self._refresh_labs_tab()
+        self._refresh_research_tab()
         self.query_one("#cmd-input", Input).focus()
+
+    def _selected_table_key(self, table_id: str) -> str:
+        """Return the row key of the selected DataTable row, or empty."""
+        try:
+            table = self.query_one(f"#{table_id}", DataTable)
+            key = table.coordinate_to_cell_key(table.cursor_coordinate).row_key
+            return str(key.value or "")
+        except Exception:
+            return ""
+
+    def _refresh_skills_tab(self) -> None:
+        """Render loop skill packs into the Skills tab table."""
+        try:
+            table = self.query_one("#skills-table", DataTable)
+        except Exception:
+            return
+        table.clear(columns=True)
+        table.add_columns("order", "skill", "enabled", "available", "chains")
+        try:
+            from modules.loop import skills
+
+            rows = skills.list_skills()
+        except Exception:
+            rows = []
+        for row in rows:
+            table.add_row(
+                str(row.get("order", "")),
+                f"{row.get('skill_id', '')} - {row.get('label', '')}",
+                "on" if row.get("enabled") else "off",
+                "yes" if row.get("available") else "no",
+                ",".join(row.get("chains", [])[:3]),
+                key=str(row.get("skill_id", "")),
+            )
+        self._update_skills_detail(self._selected_table_key("skills-table"))
+        try:
+            self.query_one("#skills-status", Static).update(
+                f"Loop skill packs ({len(rows)}) - select a row to toggle"
+            )
+        except Exception:
+            pass
+
+    def _update_skills_detail(self, skill_id: str) -> None:
+        """Show the selected skill pack's summary and chain list."""
+        try:
+            panel = self.query_one("#skills-detail", Static)
+        except Exception:
+            return
+        if not skill_id:
+            panel.update("select a skill row to toggle it")
+            return
+        try:
+            from modules.loop import skills
+
+            row = next((item for item in skills.list_skills() if item.get("skill_id") == skill_id), None)
+        except Exception:
+            row = None
+        if row is None:
+            panel.update(f"unknown skill: {skill_id}")
+            return
+        panel.update(
+            f"{row.get('skill_id')} | enabled={row.get('enabled')} | available={row.get('available')} | "
+            f"requires_lab={row.get('requires_lab')} | requires_creds={row.get('requires_creds')} | "
+            f"phases={','.join(row.get('phases', [])) or '-'} | chains={','.join(row.get('chains', [])) or '-'}"
+        )
+
+    def _refresh_labs_tab(self) -> None:
+        """Render LazyBox lab scenarios and gym families into the Labs tab."""
+        try:
+            table = self.query_one("#labs-table", DataTable)
+        except Exception:
+            return
+        table.clear(columns=True)
+        table.add_columns("scenario", "description", "difficulty", "running", "family")
+        rows: list[dict[str, Any]] = []
+        families: list[dict[str, Any]] = []
+        try:
+            from modules import lazybox
+
+            catalogue = lazybox.catalogue()
+            rows = list(catalogue.get("scenarios") or [])
+            families = list(catalogue.get("families") or [])
+        except Exception:
+            pass
+        for row in rows:
+            table.add_row(
+                str(row.get("scenario") or row.get("name") or ""),
+                str(row.get("description") or "")[:80],
+                str(row.get("difficulty") or ""),
+                "yes" if row.get("running") else "no",
+                str(row.get("family") or row.get("source") or ""),
+                key=f"scenario:{row.get('scenario') or row.get('name') or ''}",
+            )
+        for family in families:
+            table.add_row(
+                f"family:{family.get('family') or family.get('name') or ''}",
+                str(family.get("description") or "")[:80],
+                "ready" if family.get("ready") else "not-ready",
+                "" if not family.get("challenges") else str(family.get("challenges")),
+                str(family.get("source") or ""),
+                key=f"family:{family.get('family') or family.get('name') or ''}",
+            )
+        try:
+            self.query_one("#labs-status", Static).update(
+                f"LazyBox: {len(rows)} lab scenarios, {len(families)} gym families"
+            )
+        except Exception:
+            pass
+
+    def _refresh_research_tab(self) -> None:
+        """Render the latest task's objectives, experiments, flags and pivots."""
+        try:
+            table = self.query_one("#research-table", DataTable)
+        except Exception:
+            return
+        table.clear(columns=True)
+        table.add_columns("kind", "item", "status")
+        task_id = ""
+        rows: list[tuple[str, str, str]] = []
+        try:
+            from modules.loop.service import LoopService
+
+            service = LoopService()
+            tasks = service.tasks()
+            if tasks:
+                task_id = str(tasks[0].get("task_id", "") or "")
+                if task_id:
+                    objectives = service.task_objectives(task_id)
+                    for goal in objectives.get("goals", []) or []:
+                        rows.append(("goal", str(goal.get("text", ""))[:120], str(goal.get("state", ""))))
+                    for objective in objectives.get("objectives", []) or []:
+                        rows.append(("objective", str(objective.get("text", ""))[:120], str(objective.get("status", ""))))
+            experiments = service.experiments(task_id)
+            for row in experiments.get("experiments", []) or []:
+                rows.append(("experiment", str(row.get("name", ""))[:120], str(row.get("status", ""))))
+            flags = service.flags(task_id)
+            for row in flags.get("flags", []) or []:
+                rows.append(("flag", str(row.get("flag", ""))[:120], str(row.get("source", ""))))
+            pivots = service.pivots()
+            for node in pivots.get("nodes", []) or []:
+                rows.append(("pivot", str(node.get("ip", ""))[:120], str(node.get("status", ""))))
+            if task_id:
+                signals = service.task_signals(task_id, limit=30)
+                for signal in signals.get("signals", []) or []:
+                    rows.append(
+                        (
+                            "signal",
+                            str(signal.get("kind", "")) + " " + str(signal.get("host", ""))[:80],
+                            str(signal.get("severity", "")),
+                        )
+                    )
+                chains = service.task_chains(task_id)
+                for chain in chains.get("chains", []) or []:
+                    rows.append(
+                        (
+                            "chain",
+                            str(chain.get("rule_id", "")) + " " + str(chain.get("host", ""))[:80],
+                            f"p{chain.get('priority', 0)}",
+                        )
+                    )
+                apt = service.task_apt_distil(task_id)
+                summary = apt.get("summary", {})
+                rows.append(
+                    (
+                        "apt_distil",
+                        f"scenario={summary.get('scenario_key', '')} attempts={summary.get('attempts', 0)}",
+                        f"success={summary.get('success_rate', 0.0)}",
+                    )
+                )
+                for epoch in apt.get("epochs", []) or []:
+                    rows.append(
+                        (
+                            "epoch",
+                            f"{epoch.get('gym_id', '')} x{epoch.get('epochs', 0)}",
+                            f"success={epoch.get('success_rate', 0.0)}",
+                        )
+                    )
+                for finding in service.task_findings_view(task_id).get("findings", []) or []:
+                    rows.append(
+                        (
+                            "finding",
+                            str(finding.get("text", ""))[:120],
+                            f"{finding.get('verification', '') or '-'} L{finding.get('poe_level', 0)}",
+                        )
+                    )
+                from modules.loop import observation_blindspots
+
+                for line in (observation_blindspots.planner_block(task_id) or "").splitlines():
+                    if line.strip().startswith("-"):
+                        rows.append(("blindspot", line.strip()[:120], "scoped"))
+        except Exception:
+            pass
+        try:
+            from modules.apt_distil.epochs import recent_reports
+
+            for epoch in recent_reports(limit=5):
+                rows.append(
+                    (
+                        "epoch-report",
+                        f"{epoch.get('gym_id', '')} x{epoch.get('epochs', 0)}",
+                        str(epoch.get("generated_at", ""))[:30],
+                    )
+                )
+        except Exception:
+            pass
+        for kind, item, status in rows:
+            table.add_row(kind, item, status, key=f"{kind}:{item}:{status}")
+        try:
+            self.query_one("#research-status", Static).update(
+                f"Research task {task_id or '-'}: {len(rows)} recorded item(s)"
+            )
+        except Exception:
+            pass
+
+    def _refresh_options_tab(self) -> None:
+        """Render the unified launch-option catalogue into the Options tab."""
+        try:
+            table = self.query_one("#options-table", DataTable)
+        except Exception:
+            return
+        table.clear(columns=True)
+        table.add_columns("flag", "key", "kind", "group", "description")
+        catalog: dict[str, Any] = {}
+        try:
+            from modules.loop import launch
+
+            catalog = launch.options_catalog()
+            options = catalog.get("options", [])
+        except Exception:
+            options = []
+        seen: set[tuple[str, str]] = set()
+        for spec in options:
+            marker = (str(spec.get("key", "")), str(spec.get("flag", "")))
+            if marker in seen:
+                continue
+            seen.add(marker)
+            table.add_row(
+                str(spec.get("flag", "")),
+                str(spec.get("key", "")),
+                f"{spec.get('kind', '')}/{spec.get('value_kind', '')}",
+                str(spec.get("group", "")),
+                str(spec.get("description", ""))[:70],
+                key=f"{spec.get('key', '')}:{spec.get('flag', '')}",
+            )
+        try:
+            self.query_one("#options-status", Static).update(
+                f"Unified loop launch options ({len(seen)}) - schema {catalog.get('schema', '') if options else ''}"
+            )
+        except Exception:
+            pass
+
+    def _refresh_config_tab(self) -> None:
+        """Render the loop configuration snapshot into the Config tab."""
+        try:
+            table = self.query_one("#config-table", DataTable)
+        except Exception:
+            return
+        table.clear(columns=True)
+        table.add_columns("setting", "value")
+        rows: list[tuple[str, str]] = []
+        try:
+            from modules import orchestrator_config
+            from modules.lazy_loop import loop_engine_mode
+
+            section = orchestrator_config._section() or {}
+            rows.extend(
+                [
+                    ("loop_engine", loop_engine_mode()),
+                    ("profile", orchestrator_config.active_profile()),
+                    ("harness", str(bool(section.get("harness", False))).lower()),
+                    ("confirm_destructive", str(orchestrator_config.confirm_destructive()).lower()),
+                    ("pacing.enabled", str(bool((orchestrator_config.pacing() or {}).get("enabled", True))).lower()),
+                    (
+                        "selectors.disabled",
+                        ",".join(sorted(k for k, v in (orchestrator_config.selectors() or {}).items() if not v))
+                        or "-",
+                    ),
+                ]
+            )
+            from modules.loop import skills
+
+            rows.append(("skills.disabled", ",".join(sorted(skills.disabled_skill_ids())) or "-"))
+            from modules.local_llm_profile import resolve
+            from modules.loop import llm_metrics
+
+            profile = resolve()
+            rows.extend(
+                [
+                    ("local_llm.model", profile.model),
+                    ("local_llm.host", profile.host),
+                    ("local_llm.slots", str(profile.slots)),
+                    ("local_llm.context_tokens", str(profile.context_tokens)),
+                    ("local_llm.prompt_tokens", str(profile.prompt_tokens)),
+                    ("local_llm.response_tokens", str(profile.response_tokens)),
+                    ("local_llm.kv_cache_type", profile.kv_cache_type),
+                    ("local_llm.enable_thinking", str(profile.enable_thinking).lower()),
+                    ("local_llm.metrics_enabled", str(profile.metrics_enabled).lower()),
+                ]
+            )
+            totals = (llm_metrics.summary(days=30).get("totals") or {})
+            from modules.loop import action_spec
+
+            rows.extend(
+                [
+                    ("llm_metrics.calls", str(totals.get("calls", 0))),
+                    ("llm_metrics.avg_ms", str(totals.get("avg_ms", 0))),
+                    ("llm_metrics.prompt_tokens", str(totals.get("prompt_tokens", 0))),
+                    ("actions.count", str(len(action_spec.ACTION_SPECS))),
+                ]
+            )
+        except Exception:
+            pass
+        for name, value in rows:
+            table.add_row(name, value, key=name)
+        try:
+            self.query_one("#config-status", Static).update(
+                "Loop config snapshot - buttons toggle confirm destructive / harness (writes payload)"
+            )
+        except Exception:
+            pass
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        """Handle tab action buttons (skills/options/config)."""
+        ident = str(event.button.id or "")
+        if not ident:
+            return
+        if ident == "skills-toggle":
+            skill_id = self._selected_table_key("skills-table")
+            if not skill_id:
+                return
+            try:
+                from modules.loop import skills
+
+                disabled = skill_id in skills.disabled_skill_ids()
+                summary = skills.set_enabled(skill_id, disabled)
+                self.notify(f"skill {skill_id}: {'enabled' if summary.get('enabled') else 'disabled'}", timeout=2)
+            except Exception as exc:
+                self.notify(f"skill toggle failed: {exc}", severity="error", timeout=3)
+            self._refresh_skills_tab()
+        elif ident == "skills-refresh":
+            self._refresh_skills_tab()
+        elif ident == "options-refresh":
+            self._refresh_options_tab()
+        elif ident == "config-confirm-toggle":
+            try:
+                from modules import orchestrator_config
+
+                value = orchestrator_config.set_confirm_destructive(not orchestrator_config.confirm_destructive())
+                self.notify(f"confirm_destructive: {str(value).lower()}", timeout=2)
+            except Exception as exc:
+                self.notify(f"config write failed: {exc}", severity="error", timeout=3)
+            self._refresh_config_tab()
+        elif ident == "config-harness-toggle":
+            try:
+                from modules import orchestrator_config
+
+                section = orchestrator_config._section() or {}
+                orchestrator_config.set_harness(not bool(section.get("harness", False)))
+                self.notify("harness toggled", timeout=2)
+            except Exception as exc:
+                self.notify(f"config write failed: {exc}", severity="error", timeout=3)
+            self._refresh_config_tab()
+        elif ident == "config-refresh":
+            self._refresh_config_tab()
+        elif ident == "labs-refresh":
+            self._refresh_labs_tab()
+        elif ident == "research-refresh":
+            self._refresh_research_tab()
 
     def on_input_submitted(self, event: Input.Submitted) -> None:
         """Run the typed command and clear the input.
@@ -1046,6 +1455,8 @@ class LazyOwnDashboard(App):
         self.query_one("#toast-panel", ToastPanel).update_data(payload, self._sessions_dir, width)
         self.query_one("#ops-panel", OpsPanel).update_data(world, tasks, creds, hashes, beacons, cred_lines)
         self.query_one("#hint-bar", HintBar).update_data(hints)
+        self._refresh_skills_tab()
+        self._refresh_config_tab()
 
     def _filter_commands(self, commands: list[dict]) -> list[dict]:
         """Keep only commands belonging to the phase selected by click.

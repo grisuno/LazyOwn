@@ -119,6 +119,18 @@ def persist(task_id: str) -> dict:
     """
     outcome = build(task_id)
     append_jsonl(_store_path(OUTCOMES_FILE), [outcome])
+    try:
+        from modules.apt_distil import record_task
+
+        record_task(task_id)
+    except Exception:
+        pass
+    try:
+        from modules.apt_distil.epochs import record_auto_epoch
+
+        record_auto_epoch(task_id)
+    except Exception:
+        pass
     return outcome
 
 

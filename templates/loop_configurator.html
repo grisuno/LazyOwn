@@ -1,0 +1,212 @@
+{% extends "base.html" %}
+{% block content %}
+<link rel="stylesheet" href="/static/css/loop_console.css">
+<div class="lz">
+{% include "_loop_nav.html" %}
+
+<div class="lz-hero">
+  <div>
+    <div class="lz-eyebrow">Loop configuration</div>
+    <h1>Configurator</h1>
+    <p class="lz-lead">One page for the loop launch schema, skill packs, destructive-action gate, profiles, pacing, selectors and resolved settings.</p>
+  </div>
+  <div class="lz-hero-actions">
+    <button type="button" id="lz-refresh">Refresh</button>
+  </div>
+</div>
+
+<div class="lz-row" id="lz-tabs">
+  <button type="button" class="lz-tab is-active" data-tab="config">Config</button>
+  <button type="button" class="lz-tab" data-tab="pacing">Pacing</button>
+  <button type="button" class="lz-tab" data-tab="selectors">Selectors</button>
+  <button type="button" class="lz-tab" data-tab="skills">Skills</button>
+  <button type="button" class="lz-tab" data-tab="launch">Launch options</button>
+  <button type="button" class="lz-tab" data-tab="destructive">Destructive</button>
+  <button type="button" class="lz-tab" data-tab="resolved">Resolved</button>
+  <span class="lz-tag" id="lz-msg"></span>
+</div>
+
+<div id="lz-panel-config" class="lz-tab-panel">
+  <div class="lz-panel">
+    <div class="lz-panel-head"><h2>Core</h2><button type="button" id="lz-save-config">Save config</button></div>
+    <div class="lz-field-grid">
+      <label class="lz-field">Loop engine
+        <select id="cfg-loop-engine"><option value="harness">harness</option><option value="classic">classic</option></select>
+      </label>
+      <label class="lz-field">Profile
+        <select id="cfg-profile"></select>
+      </label>
+      <label class="lz-inline-field"><input type="checkbox" id="cfg-harness"> Harness mode (local deterministic)</label>
+      <label class="lz-inline-field"><input type="checkbox" id="cfg-confirm-destructive"> Confirm destructive actions (bypass when off)</label>
+    </div>
+    <p class="muted">With confirmation off, destructive commands that reach the confirm stage (ask / opsec confirm) are recorded in the activity timeline and executed without intercept. Deny verdicts are never bypassed.</p>
+  </div>
+</div>
+
+<div id="lz-panel-pacing" class="lz-tab-panel" hidden>
+  <div class="lz-panel">
+    <div class="lz-panel-head"><h2>Pacing</h2><button type="button" id="lz-save-pacing">Save pacing</button></div>
+    <div class="lz-field-grid">
+      <label class="lz-field"><span>Enabled</span><input type="checkbox" id="pace-enabled"></label>
+      <label class="lz-field">Jitter min %<input type="number" step="0.1" id="pace-jitter_pct_min"></label>
+      <label class="lz-field">Jitter max %<input type="number" step="0.1" id="pace-jitter_pct_max"></label>
+      <label class="lz-field">Max delay sec<input type="number" step="0.1" min="0" id="pace-max_delay_sec"></label>
+      <label class="lz-field">Round sleep sec<input type="number" step="0.1" min="0" id="pace-round_sleep_sec"></label>
+    </div>
+  </div>
+</div>
+
+<div id="lz-panel-selectors" class="lz-tab-panel" hidden>
+  <div class="lz-panel">
+    <div class="lz-panel-head"><h2>Selector cascade</h2><button type="button" id="lz-save-selectors">Save selectors</button></div>
+    <div id="lz-selectors"></div>
+  </div>
+</div>
+
+<div id="lz-panel-skills" class="lz-tab-panel" hidden>
+  <div class="lz-panel">
+    <div class="lz-panel-head"><h2>Skill packs</h2><a class="lz-badge" href="/loop/skills">Open full skills page</a><button type="button" id="lz-save-skills">Save skills</button></div>
+    <div id="lz-skills"></div>
+  </div>
+</div>
+
+<div id="lz-panel-launch" class="lz-tab-panel" hidden>
+  <div class="lz-panel">
+    <div class="lz-panel-head"><h2>Launch options</h2><span class="lz-tag" id="lz-launch-schema"></span></div>
+    <div id="lz-launch-options"></div>
+  </div>
+</div>
+
+<div id="lz-panel-destructive" class="lz-tab-panel" hidden>
+  <div class="lz-panel">
+    <div class="lz-panel-head"><h2>Destructive command patterns</h2><span class="lz-tag" id="lz-destructive-schema"></span></div>
+    <div id="lz-destructive"></div>
+  </div>
+</div>
+
+<div id="lz-panel-resolved" class="lz-tab-panel" hidden>
+  <div id="lz-resolved"></div>
+</div>
+
+</div>
+<script src="/static/js/loop_console/common.js"></script>
+<script>
+(function () {
+  "use strict";
+  var state = null;
+  var paceKeys = ["enabled", "jitter_pct_min", "jitter_pct_max", "max_delay_sec", "round_sleep_sec"];
+  function el(id) { return document.getElementById(id); }
+  function tabs() {
+    Array.prototype.forEach.call(document.querySelectorAll("#lz-tabs .lz-tab"), function (btn) {
+      btn.addEventListener("click", function () {
+        var name = btn.getAttribute("data-tab");
+        Array.prototype.forEach.call(document.querySelectorAll("#lz-tabs .lz-tab"), function (other) {
+          other.classList.toggle("is-active", other === btn);
+        });
+        Array.prototype.forEach.call(document.querySelectorAll(".lz-tab-panel"), function (panel) {
+          panel.hidden = panel.id !== ("lz-panel-" + name);
+        });
+      });
+    });
+  }
+  function renderOptions(data) {
+    var launch = data.launch || {};
+    var destructive = data.destructive || {};
+    LZ.setText("lz-launch-schema", launch.schema || "");
+    LZ.setText("lz-destructive-schema", destructive.schema || "");
+    var groups = {};
+    (launch.options || []).forEach(function (spec) {
+      (groups[spec.group] || (groups[spec.group] = [])).push(spec);
+    });
+    LZ.show("lz-launch-options", Object.keys(groups).map(function (group) {
+      var rows = groups[group].map(function (spec) {
+        return "<tr><td><code>" + LZ.esc(spec.flag) + "</code>" + ((spec.aliases || []).length ? " <span class='muted'>(" + LZ.esc(spec.aliases.join(", ")) + ")</span>" : "") + "</td>" +
+          "<td>" + LZ.esc(spec.key) + "</td><td>" + LZ.esc(spec.kind) + "/" + LZ.esc(spec.value_kind) + "</td>" +
+          "<td>" + LZ.esc(spec.metavar || "") + "</td><td>" + LZ.esc(spec.description) + "</td>" +
+          "<td>" + (spec.choices && spec.choices.length ? LZ.esc(spec.choices.join("|")) : "") + "</td></tr>";
+      }).join("");
+      return "<div class='lz-panel'><h3>" + LZ.esc(group) + "</h3><table class='lz-table'><thead><tr><th>Flag</th><th>Key</th><th>Kind</th><th>Arg</th><th>Description</th><th>Choices</th></tr></thead><tbody>" + rows + "</tbody></table></div>";
+    }).join(""));
+    LZ.show("lz-destructive", "<table class='lz-table'><thead><tr><th>Pattern id</th><th>Regex</th></tr></thead><tbody>" +
+      (destructive.patterns || []).map(function (row) {
+        return "<tr><td>" + LZ.esc(row.id) + "</td><td><code>" + LZ.esc(row.regex) + "</code></td></tr>";
+      }).join("") + "</tbody></table>");
+  }
+  function render(data) {
+    state = data;
+    var cfg = data.config || {};
+    el("cfg-loop-engine").value = cfg.loop_engine || "harness";
+    el("cfg-profile").innerHTML = (cfg.profiles || []).map(function (name) {
+      return "<option value='" + LZ.esc(name) + "'" + (name === cfg.profile ? " selected" : "") + ">" + LZ.esc(name) + "</option>";
+    }).join("");
+    el("cfg-harness").checked = !!cfg.harness;
+    el("cfg-confirm-destructive").checked = !!cfg.confirm_destructive;
+    var pacing = data.pacing || {};
+    paceKeys.forEach(function (key) {
+      var input = el("pace-" + key);
+      if (!input) return;
+      if (input.type === "checkbox") input.checked = !!pacing[key];
+      else input.value = pacing[key] === undefined ? 0 : pacing[key];
+    });
+    var selectors = data.selectors || {};
+    var toggles = selectors.toggles || {};
+    LZ.show("lz-selectors", (selectors.available || []).map(function (name) {
+      var checked = toggles[name] !== false ? " checked" : "";
+      return "<label class='lz-inline-field' style='display:inline-flex;margin-right:1rem'><input type='checkbox' data-selector='" + LZ.esc(name) + "'" + checked + "> " + LZ.esc(name) + "</label>";
+    }).join(""));
+    var skills = data.skills || {};
+    LZ.show("lz-skills", (skills.skills || []).map(function (skill) {
+      var checked = skill.enabled ? " checked" : "";
+      return "<label class='lz-inline-field' style='display:inline-flex;margin-right:1rem'><input type='checkbox' data-skill='" + LZ.esc(skill.skill_id) + "'" + checked + "> " + LZ.esc(skill.order + ". " + skill.label) + "</label>";
+    }).join(""));
+    renderOptions(data);
+    var blocks = ["limits", "budget", "environment", "termination", "progress"].map(function (key) {
+      return "<div class='lz-panel'><h3>" + LZ.esc(key) + "</h3><pre>" + LZ.esc(JSON.stringify(data[key] || {}, null, 2)) + "</pre></div>";
+    }).join("");
+    LZ.show("lz-resolved", blocks);
+  }
+  function load() {
+    LZ.get("/api/loop/configurator").then(render).catch(function (e) { LZ.setText("lz-msg", e.message); });
+  }
+  function apply(body, label) {
+    LZ.post("/api/loop/configurator", body).then(function (data) {
+      render(data);
+      LZ.setText("lz-msg", label + " saved");
+    }).catch(function (e) { LZ.setText("lz-msg", e.message); });
+  }
+  document.getElementById("lz-save-config").addEventListener("click", function () {
+    apply({
+      loop_engine: el("cfg-loop-engine").value,
+      profile: el("cfg-profile").value,
+      harness: el("cfg-harness").checked,
+      confirm_destructive: el("cfg-confirm-destructive").checked
+    }, "config");
+  });
+  document.getElementById("lz-save-pacing").addEventListener("click", function () {
+    var pacing = {};
+    paceKeys.forEach(function (key) {
+      var input = el("pace-" + key);
+      pacing[key] = input.type === "checkbox" ? input.checked : Number(input.value);
+    });
+    apply({ pacing: pacing }, "pacing");
+  });
+  document.getElementById("lz-save-selectors").addEventListener("click", function () {
+    var selectors = {};
+    Array.prototype.forEach.call(document.querySelectorAll("[data-selector]"), function (box) {
+      selectors[box.getAttribute("data-selector")] = box.checked;
+    });
+    apply({ selectors: selectors }, "selectors");
+  });
+  document.getElementById("lz-save-skills").addEventListener("click", function () {
+    var skills = {};
+    Array.prototype.forEach.call(document.querySelectorAll("#lz-panel-skills [data-skill]"), function (box) {
+      skills[box.getAttribute("data-skill")] = box.checked;
+    });
+    apply({ skills: skills }, "skills");
+  });
+  document.getElementById("lz-refresh").addEventListener("click", load);
+  tabs();
+  load();
+})();
+</script>
+{% endblock %}

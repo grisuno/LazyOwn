@@ -48,6 +48,11 @@
 .lz-tab.is-active{background:#030a1c;border-color:#1e293b;color:#22d3ee}
 .lz-pane{display:none}
 .lz-pane.is-active{display:block}
+.lz-tab-panel[hidden]{display:none}
+.lz-tab-panel{display:block}
+.lz-table{width:100%;border-collapse:collapse}
+.lz-table th,.lz-table td{text-align:left;padding:6px 8px;border-bottom:1px solid #1e293b;vertical-align:top}
+.lz-table th{color:#94a3b8;font-size:11px;text-transform:uppercase;letter-spacing:.06em}
 .lz-badge{display:inline-block;border-radius:999px;padding:1px 7px;font-size:10px;border:1px solid #334155;color:#cbd5e1}
 .lz-badge.ok{border-color:#166534;color:#86efac}
 .lz-badge.warn{border-color:#92400e;color:#fcd34d}

@@ -58,6 +58,9 @@ def build(task_id: str, graph, assets=None, store=None, recent: int = RECENT_CAP
         "capabilities_required": [],
         "last_facts": [],
         "last_findings": [],
+        "apt_experience": "",
+        "observation_blindspots": "",
+        "planning_progress": "",
     }
     try:
         for goal in graph.list("goal"):
@@ -117,9 +120,29 @@ def build(task_id: str, graph, assets=None, store=None, recent: int = RECENT_CAP
                 "id": node.node_id,
                 "summary": _trunc(node.text),
                 "severity": _trunc((node.meta or {}).get("severity", ""), 40),
+                "poe_level": int((node.meta or {}).get("poe_level", 0) or 0),
+                "verification": _trunc((node.meta or {}).get("verification", ""), 40),
             }
             for node in findings[-max(1, recent) :]
         ]
+    except Exception:
+        pass
+    try:
+        from modules.apt_distil import worker_block
+
+        brief["apt_experience"] = worker_block(task_id, limit=5)
+    except Exception:
+        pass
+    try:
+        from modules.loop import observation_blindspots
+
+        brief["observation_blindspots"] = observation_blindspots.planner_block(task_id, graph=graph)
+    except Exception:
+        pass
+    try:
+        from modules.loop import planner_progress
+
+        brief["planning_progress"] = planner_progress.render(task_id)
     except Exception:
         pass
     return brief
@@ -149,6 +172,9 @@ def render(brief: dict, max_chars: int = DEFAULT_MAX_CHARS) -> str:
         "capabilities_required": brief.get("capabilities_required", []),
         "last_facts": brief.get("last_facts", []),
         "last_findings": brief.get("last_findings", []),
+        "apt_experience": brief.get("apt_experience", ""),
+        "observation_blindspots": brief.get("observation_blindspots", ""),
+        "planning_progress": brief.get("planning_progress", ""),
     }
     if not any(header.values()) and not any(derived.values()):
         return ""

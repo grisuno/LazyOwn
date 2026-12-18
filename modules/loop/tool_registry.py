@@ -12,6 +12,8 @@ import functools
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 
+from modules.loop import action_spec
+
 LANES = ("goals", "planner", "worker", "mainagent", "reporter", "retester")
 
 
@@ -267,7 +269,14 @@ DEFAULT_SEEDS: tuple[ToolSeed, ...] = (
     ),
     _seed("finish_plan", "End this planning round.", _PLANNER, summary={"type": "string", "default": ""}),
     _seed("add_hint", "Record a hint for the next planner wake.", _PLANNER, text={"type": "string"}),
-    _seed("run_command", "Execute one authorized command and return output.", _WORKER, command={"type": "string"}),
+    _seed(
+        "run_command",
+        "Execute one command on the chosen surface: lazyown (cmd2 verb) or shell (one external argv program). "
+        "All calls pass scope, guard and audit.",
+        _WORKER,
+        command={"type": "string"},
+        surface={"type": "string", "description": "lazyown (cmd2 verb) or shell (one external argv program)"},
+    ),
     _seed(
         "record_fact",
         "Write one exploration fact.",
@@ -304,8 +313,23 @@ DEFAULT_SEEDS: tuple[ToolSeed, ...] = (
         limit={"type": "integer", "default": 3},
     ),
     _seed("traffic_get", "Read one traffic record.", _WORKER, id={"type": "integer"}),
+    _seed(
+        "traffic_signals",
+        "List deterministic zero-LLM security leads from recorded HTTP traffic.",
+        _WORKER,
+        host={"type": "string", "default": ""},
+        limit={"type": "integer", "default": 30},
+    ),
     _seed("traffic_blob", "Read an oversized traffic body by hash.", _WORKER, hash={"type": "string"}),
     _seed("finish", "Finish the current worker run.", _WORKER),
+) + tuple(
+    ToolSeed(
+        key=spec["key"],
+        desc=spec["desc"],
+        schema=spec["schema"],
+        agents=tuple(spec["agents"]),
+    )
+    for spec in action_spec.seeds()
 )
 
 

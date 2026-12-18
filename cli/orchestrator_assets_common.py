@@ -25,6 +25,7 @@ CONFIG_FIELDS = (
     ConfigField("verb_timeout", "Verb timeout seconds", "300"),
     ConfigField("agent_tool_calling", "Agentic tool calling", "true"),
     ConfigField("agent_max_iterations", "Agent max iterations", "6"),
+    ConfigField("loop_lazymode_repair_attempts", "Code-mode script repair attempts", "3", kind="number"),
     ConfigField("noa_compaction", "NOA raw archiving", "false"),
     ConfigField("max_concurrent", "Max concurrent tasks", "0"),
     ConfigField("proxy_autostart", "Recorder proxy autostart", "true"),
@@ -72,6 +73,12 @@ CONFIG_FIELDS = (
         "orchestrator.affinity.prompt_cache_key", "Affinity prompt cache key (off|auto|session)", "off", kind="enum"
     ),
     ConfigField("orchestrator.behavior_check.enabled", "Banner behavior double-check", "true", kind="bool"),
+    ConfigField(
+        "orchestrator.confirm_destructive",
+        "Confirm destructive actions (bypass when off)",
+        "true",
+        kind="bool",
+    ),
     ConfigField("orchestrator.emulation.enabled", "Adversarial emulation enabled", "true", kind="bool"),
     ConfigField("orchestrator.emulation.auto_queue", "Emulation auto-queue from loop", "true", kind="bool"),
     ConfigField(

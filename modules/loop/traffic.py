@@ -24,16 +24,16 @@ from modules.loop.paths import traffic_template as _traffic_template
 from modules.loop.vocabulary import EVIDENCE_ROLES, TRAFFIC_INLINE_CUTOFF, TRAFFIC_KINDS, TRAFFIC_PREVIEW
 
 
-def _host():
-    """Return the host module for call-time lookups of shared state."""
-    from modules import lazy_loop
+def _ctx():
+    """Return the loop composition context for call-time lookups."""
+    from modules.loop.context import LoopRuntime
 
-    return lazy_loop
+    return LoopRuntime.context()
 
 
 def _store_path(name: str):
     """Return JSON store path through the host seam."""
-    return _host()._store_path(name)
+    return _ctx()._store_path(name)
 
 
 class TrafficMixin:
@@ -127,7 +127,7 @@ class TrafficMixin:
             digest: The traffic digest keying the exchange.
             body: The full, unmodified output to preserve.
         """
-        if not _host().wire_capture_enabled():
+        if not _ctx().wire_capture_enabled():
             return
         store = self._wire_store()
         if store is None:

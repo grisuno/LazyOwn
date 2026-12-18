@@ -16,6 +16,7 @@ import re
 import time
 from typing import Any
 
+from modules.loop.observation_blindspots import derive_scope
 from modules.loop.worker_agentic import WorkerAgenticMixin
 from modules.loop.worker_execution import WorkerExecutionMixin
 from modules.loop.worker_gating import WorkerGatingMixin
@@ -33,7 +34,6 @@ from modules.loop_guardrails import (
 def _host():
     """Return the host module for call-time lookups of shared state."""
     from modules import lazy_loop
-
     return lazy_loop
 
 
@@ -54,7 +54,6 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
         ephemeral: bool = True,
     ) -> None:
         """Bind worker to task collaborators.
-
         Args:
             name: Worker identity used in every activity line.
             task_id: Task the worker serves.
@@ -101,7 +100,6 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
         shell=None,
     ) -> None:
         """Point a pooled worker at the collaborators of the current round.
-
         Long-lived workers keep identity and shell sessions across rounds;
         each round hands them freshly loaded graph/log views so a stale
         in-memory generation never leaks between rounds.
@@ -127,7 +125,6 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
 
     def _prior_steps(self, intent: _host().ExplorationNode) -> tuple[list[str], str]:
         """Return commands already executed for this intent plus a transcript.
-
         Resume parity: a re-claimed intent (pause/cancel/re-drive) must
         continue where it stopped, not repeat finished tool calls.
         """
@@ -151,7 +148,6 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
 
     def _llm_ready(self) -> bool:
         """Return whether a model backend is available for this task.
-
         The agentic path is the only path when a model exists. The deterministic
         keyword expansion is a guard for offline labs and tests, not a mode.
         """
@@ -159,7 +155,6 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
             return False
         try:
             from modules.loop.llm_pool import LlmPool
-
             chain = _host().task_llm_chain(self.store, self.task_id)
             return bool(chain or LlmPool().members())
         except Exception:
@@ -202,7 +197,6 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
         intercept = _host().InterceptQueue(self.task_id)
         try:
             from modules.harness import gate as _harness_gate
-
             agentic_allowed = _harness_gate("worker_agentic")
         except Exception:
             agentic_allowed = True
@@ -264,7 +258,6 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
         try:
             _intel = _host().mediation_intel()
             _feedback = _host().mediation_feedback()
-
             _target = self._target_for(intent)
             _stack = _intel.stack_signature(self.assets)
             steps = _feedback.order_steps(steps, _stack)
@@ -344,7 +337,6 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
                 try:
                     from modules.lazy_engine import LlmPool
                     from modules.lazy_roles import role_prompt as _sage_prompt
-
                     pool = LlmPool()
                     chain = _host().task_llm_chain(self.store, self.task_id)
                     if pool.members() or chain:
@@ -588,7 +580,6 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
                 pass
         try:
             _intel = _host().mediation_intel()
-
             _stack = _intel.stack_signature(self.assets)
             for _cmd, _out in transcripts:
                 _intel.record_routing_outcome(
@@ -618,7 +609,6 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
 
     def _target_for(self, intent: _host().ExplorationNode) -> str:
         """Resolve concrete target for scope enforcement.
-
         An intent can be anchored to an asset left over from a previous
         engagement (the asset graph is global). Returning that stale anchor
         would make every command target a host outside this task's scope and
@@ -694,7 +684,6 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
         guards = getattr(self, "_execution_guards", None)
         if guards is None:
             from modules.loop.execution_guards import ExecutionGuards
-
             guards = ExecutionGuards.from_config()
             self._execution_guards = guards
         event = guards.observe_command(command, output, failed)
@@ -769,8 +758,18 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
             command output, ``blocked`` with the reason, or ``skipped``
             with the missing binary name.
         """
+        resolved_surface = str(retry_state.pop("_surface", "") or "") if isinstance(retry_state, dict) else ""
         command = _host().strip_framework_prefix(command)
         command = self._sanitize_step(intent, command)
+        if resolved_surface and resolved_surface != "auto":
+            from modules.loop.command_surface import resolve_for_step
+
+            command, resolved_surface, refusal = resolve_for_step(command, resolved_surface)
+            if refusal:
+                self.activity.emit(self.name, "block", f"surface: {refusal[:200]}", intent_id=intent.node_id)
+                return "", "blocked", refusal
+        else:
+            resolved_surface = ""
         if _host().looks_like_prose(command):
             self.activity.emit(
                 self.name,
@@ -937,6 +936,23 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
             decision.get("reason", "ask") if decision["action"] == "ask" else opsec.get("explanation", "opsec noise")
         )
         if needs_confirm and not self._auto_approve(command):
+            bypassed = False
+            try:
+                from modules.loop.destructive import bypass_confirmation
+
+                bypassed = bypass_confirmation(command, self.task_id, store=getattr(self, "store", None))
+            except Exception:
+                bypassed = False
+            if bypassed:
+                self.activity.emit(
+                    self.name,
+                    "intercept",
+                    f"confirm_destructive disabled: {command[:160]} ({confirm_reason[:120]})",
+                    intent_id=intent.node_id,
+                    tool_use_id=str(decision.get("tool_use_id", "")),
+                )
+                needs_confirm = False
+        if needs_confirm and not self._auto_approve(command):
             if self._turbo_enabled() and not decision.get("human_only"):
                 self.activity.emit(
                     self.name,
@@ -988,10 +1004,11 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
             detection_prob=detection_prob,
             step=str(intent.text or ""),
         ):
-            chained = self._run_chained(intent, command, executor, budget, intercept, retry_state)
-            if chained is not None:
-                return chained
-            output = self._run(command, executor)
+            if resolved_surface != "shell":
+                chained = self._run_chained(intent, command, executor, budget, intercept, retry_state)
+                if chained is not None:
+                    return chained
+            output = self._run(command, executor, surface=resolved_surface)
             budget.record_toolcall(self.task_id, intent.node_id)
             try:
                 from modules.outcome_attribution import classify as _classify
@@ -1018,7 +1035,7 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
                     intent_id=intent.node_id,
                 )
                 time.sleep(delay)
-                output = self._run(command, executor)
+                output = self._run(command, executor, surface=resolved_surface)
                 budget.record_toolcall(self.task_id, intent.node_id)
             if output.startswith("execution failed:") and target:
                 try:
@@ -1533,8 +1550,8 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
         useful = []
         for cmd, out in transcripts:
             raw = (out or "").strip()
-            cleaned = _host().strip_loop_ui_noise(raw).strip()
-            if not raw or not cleaned:
+            cleaned = _host().strip_loop_ui_noise(raw).strip() if raw else ""
+            if not cleaned:
                 continue
             if raw.startswith("execution failed:"):
                 continue
@@ -1554,7 +1571,7 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
             "fact",
             f"{fact_text[:600]}",
             state="done",
-            meta={"worker": self.name, "evidence": evidence[:500], "confidence": "observed"},
+            meta={"worker": self.name, "evidence": evidence[:500], "confidence": "observed", "observation_scope": derive_scope(fact_text, transcripts)},
         )
         self.graph.add_edge(intent.node_id, fact.node_id, "yields")
         wrote["facts"] = 1
@@ -1648,7 +1665,7 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
                     poc=poc[:1500],
                     vulnclass=vulnclass,
                     intent_id=intent.node_id,
-                    asset_ids=self.graph.anchors_for(intent.node_id),
+                    asset_ids=self.graph.anchors_for(intent.node_id), auto_verify=True,
                 )
             )
             self.graph.add_edge(intent.node_id, finding.node_id, "proves")

@@ -525,6 +525,7 @@ class AddonDraft:
     install_path: str = ""
     install_command: str = ""
     execute_command: str = ""
+    lazyexploit: str = ""
     upload_file: str = ""
     remote_command: str = ""
     download_file: str = ""
@@ -714,10 +715,28 @@ class AddonValidator:
                     )
                 )
         execute_command = self.draft.execute_command.strip()
-        if not execute_command:
-            issues.append(ValidationIssue("execute_command", "Execute command is required."))
-        else:
+        lazyexploit = self.draft.lazyexploit.strip()
+        if not execute_command and not lazyexploit:
+            issues.append(
+                ValidationIssue(
+                    "execute_command",
+                    "Execute command or lazyexploit Python code is required.",
+                )
+            )
+        elif execute_command:
             issues.extend(self._check_placeholders(execute_command, "execute_command"))
+        if lazyexploit:
+            try:
+                compile(
+                    self.draft.lazyexploit,
+                    f"{self.draft.name.strip() or 'addon'}_lazyexploit.py",
+                    "exec",
+                    dont_inherit=True,
+                )
+            except (SyntaxError, ValueError) as exc:
+                issues.append(
+                    ValidationIssue("lazyexploit", f"lazyexploit Python is invalid: {exc}")
+                )
         install_command = self.draft.install_command.strip()
         if install_command:
             issues.extend(self._check_placeholders(install_command, "install_command"))
@@ -911,6 +930,8 @@ class AddonYamlRenderer:
             document["trigger"] = list(draft.triggers)
         if draft.params:
             document["params"] = [param.to_dict() for param in draft.params]
+        if draft.lazyexploit.strip():
+            document["lazyexploit"] = draft.lazyexploit
         document["tool"] = self._render_tool(draft)
         document["category"] = draft.category.strip()
         if draft.module_type:
@@ -1243,6 +1264,7 @@ def parse_addon_form(form: Mapping[str, Any]) -> AddonDraft:
         install_path=_first_value(form, "install_path").strip(),
         install_command=_first_value(form, "install_command").strip(),
         execute_command=_first_value(form, "execute_command").strip(),
+        lazyexploit=_first_value(form, "lazyexploit").strip(),
         upload_file=_first_value(form, "upload_file").strip(),
         remote_command=_first_value(form, "remote_command").strip(),
         download_file=_first_value(form, "download_file").strip(),

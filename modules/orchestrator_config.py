@@ -193,7 +193,28 @@ FALLBACK_CHAINS: dict[str, Any] = {
 }
 
 FALLBACK_LOCAL_LLM: dict[str, Any] = {
+    "model": "local-model",
+    "host": "http://127.0.0.1:8080",
     "slots": 1,
+    "context_tokens": 65536,
+    "prompt_tokens": 3000,
+    "response_tokens": 1200,
+    "tool_result_tokens": 500,
+    "reserve_tokens": 512,
+    "temperature": 0.0,
+    "top_p": 0.9,
+    "seed": 0,
+    "enable_thinking": False,
+    "stream": True,
+    "flash_attention": True,
+    "kv_cache_type": "q4_0",
+    "batch_size": 512,
+    "ubatch_size": 512,
+    "threads": 8,
+    "gpu_layers": 26,
+    "parallel_requests": 1,
+    "queue_timeout_sec": 300.0,
+    "metrics_enabled": True,
     "prompt_chars": 12000,
     "min_prompt_chars": 2000,
     "local_only": False,
@@ -1281,6 +1302,32 @@ def local_llm_config() -> dict[str, Any]:
     return merged
 
 
+def set_local_llm(patch: dict[str, Any]) -> dict[str, Any]:
+    """Persist a validated local-model profile patch.
+
+    Args:
+        patch: Mapping of editable local-LLM keys to values.
+
+    Returns:
+        The resolved local-LLM profile mapping after the write.
+
+    Raises:
+        ValueError, KeyError: Forwarded from the profile validator.
+    """
+    from modules.local_llm_profile import normalize_patch
+
+    clean = normalize_patch(patch)
+    if clean:
+        payload = _payload()
+        section = dict(payload.get("orchestrator") or {})
+        local = dict(section.get("local_llm") or {})
+        local.update(clean)
+        section["local_llm"] = local
+        payload["orchestrator"] = section
+        _save(payload)
+    return local_llm_config()
+
+
 def chains_config() -> dict[str, Any]:
     """Return resolved chain-directory settings.
 
@@ -1379,6 +1426,29 @@ def edr_config() -> dict[str, Any]:
     merged["active"] = str(merged.get("active", "") or "").strip().lower()
     merged["manager_host"] = str(merged.get("manager_host", "") or "").strip()
     return merged
+
+
+def set_edr(active: str | None = None, manager_host: str | None = None) -> dict[str, Any]:
+    """Persist the active EDR profile and/or manager host in payload.json.
+
+    Args:
+        active: Catalogue key from ``edrs/``; ``None`` leaves it untouched.
+        manager_host: Default enrolment host; ``None`` leaves it untouched.
+
+    Returns:
+        The resolved EDR config after the write.
+    """
+    section = dict(_payload().get("orchestrator") or {})
+    edr = dict(section.get("edr") or {})
+    if active is not None:
+        edr["active"] = str(active or "").strip().lower()
+    if manager_host is not None:
+        edr["manager_host"] = str(manager_host or "").strip()
+    section["edr"] = edr
+    payload = _payload()
+    payload["orchestrator"] = section
+    _save(payload)
+    return edr_config()
 
 
 def worker_comms_config() -> dict[str, Any]:
@@ -1744,6 +1814,58 @@ def set_selector(name: str, enabled: bool) -> dict:
     toggles[str(name)] = bool(enabled)
     _save(payload)
     return selectors()
+
+
+FALLBACK_CONFIRM_DESTRUCTIVE = True
+_TRUTHY_VALUES = frozenset({"true", "1", "yes", "on"})
+_FALSY_VALUES = frozenset({"false", "0", "no", "off"})
+
+
+def _coerce_bool(value: Any) -> bool | None:
+    """Normalize a boolean-like config value; returns None when unknown."""
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        lowered = value.strip().lower()
+        if lowered in _TRUTHY_VALUES:
+            return True
+        if lowered in _FALSY_VALUES:
+            return False
+    return None
+
+
+def confirm_destructive() -> bool:
+    """Return whether destructive loop commands require confirmation.
+
+    Precedence: payload ``orchestrator.confirm_destructive`` >
+    YAML profile ``confirm_destructive`` > :data:`FALLBACK_CONFIRM_DESTRUCTIVE`
+    (True).
+
+    Returns:
+        True when confirmation is required (default), False to bypass it.
+    """
+    for candidate in (_section().get("confirm_destructive"), profile_config().get("confirm_destructive")):
+        resolved = _coerce_bool(candidate)
+        if resolved is not None:
+            return resolved
+    return FALLBACK_CONFIRM_DESTRUCTIVE
+
+
+def set_confirm_destructive(enabled: bool) -> bool:
+    """Persist the confirm-destructive toggle in the payload.
+
+    Args:
+        enabled: True requires confirmation, False bypasses it for
+            destructive commands that reach the confirmation stage.
+
+    Returns:
+        The effective toggle value.
+    """
+    payload = _payload()
+    section = payload.setdefault("orchestrator", {})
+    section["confirm_destructive"] = bool(enabled)
+    _save(payload)
+    return confirm_destructive()
 
 
 def stages() -> dict[str, dict]:
@@ -2293,6 +2415,7 @@ __all__ = [
     "leases_config",
     "limits",
     "local_llm_config",
+    "set_local_llm",
     "loop_intel_config",
     "overlay_config",
     "pacing",

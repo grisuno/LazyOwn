@@ -22,6 +22,77 @@ from cli.orchestrator_assets_common import (
 class ConfigModelsGuardMixin:
     """Tab controllers for Config, Models, Guard, Pacing and Harness."""
 
+    def _refresh_skills(self) -> None:
+        """Render the loop skill packs with their toggle state."""
+        try:
+            table = self.query_one("#skills-table", DataTable)
+        except Exception:
+            return
+        table.clear(columns=True)
+        table.add_columns("order", "skill", "enabled", "available", "autonomous", "chains", "triggers")
+        try:
+            from modules.loop import skills
+
+            rows = skills.list_skills()
+        except Exception:
+            return
+        for row in rows:
+            table.add_row(
+                str(row.get("order", "")),
+                f"{row.get('skill_id', '')} - {row.get('label', '')}",
+                "on" if row.get("enabled") else "off",
+                "yes" if row.get("available") else "no",
+                "yes" if row.get("autonomous") else "no",
+                ",".join(row.get("chains", [])[:4]),
+                ",".join(row.get("phases", [])[:4]),
+                key=str(row.get("skill_id", "")),
+            )
+        self._update_skills_detail(self._selected_row("skills-table"))
+
+    def _update_skills_detail(self, skill_id: str) -> None:
+        """Show one skill pack summary in the skills tab."""
+        try:
+            panel = self.query_one("#skills-detail", Static)
+        except Exception:
+            return
+        if not skill_id:
+            panel.update("select a skill row and press space to toggle it")
+            return
+        try:
+            from modules.loop import skills
+
+            row = next((item for item in skills.list_skills() if item.get("skill_id") == skill_id), None)
+        except Exception:
+            row = None
+        if row is None:
+            panel.update(f"unknown skill: {skill_id}")
+            return
+        panel.update(
+            Text(
+                f"{row.get('skill_id')} | enabled={row.get('enabled')} | available={row.get('available')} "
+                f"| requires_lab={row.get('requires_lab')} | requires_creds={row.get('requires_creds')}\n"
+                f"{row.get('summary', '')}\n"
+                f"phases: {', '.join(row.get('phases', [])) or '-'} | "
+                f"chains: {', '.join(row.get('chains', [])) or '-'} | "
+                f"commands: {', '.join(row.get('commands', [])) or '-'}"
+            )
+        )
+
+    def toggle_loop_skill(self, skill_id: str) -> bool:
+        """Flip one loop skill pack toggle and repaint the skills table."""
+        from modules.loop import skills
+
+        if skills.get_skill(skill_id) is None:
+            return False
+        disabled = skill_id in skills.disabled_skill_ids()
+        try:
+            summary = skills.set_enabled(skill_id, disabled)
+        except Exception:
+            return False
+        self._refresh_skills()
+        self._update_skills_detail(skill_id)
+        return bool(summary.get("enabled"))
+
     def _refresh_stages(self) -> None:
         """Render the pipeline stages with their firing condition."""
         try:

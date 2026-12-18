@@ -25,10 +25,18 @@ from lazygui.services.models import (
     DashboardPayload,
     EventRecord,
     Listener,
+    LoopIntel,
     Operator,
     Session,
     Topology,
 )
+
+
+def _local_engine():
+    """Return a local loop engine for read-only projections."""
+    from modules.lazy_loop import LazyLoopEngine
+
+    return LazyLoopEngine()
 
 
 class BackendStatus(StrEnum):
@@ -81,6 +89,10 @@ class Backend(QObject):
     campaign_overview_changed = Signal(object)
     loop_tasks_changed = Signal(list)
     loop_overview_changed = Signal(object)
+    loop_skills_changed = Signal(list)
+    loop_config_changed = Signal(object)
+    loop_signals_changed = Signal(list)
+    loop_intel_changed = Signal(object)
     timeline_changed = Signal(list)
 
     def __init__(self, descriptor: BackendDescriptor, parent: QObject | None = None) -> None:
@@ -88,6 +100,7 @@ class Backend(QObject):
         super().__init__(parent)
         self._descriptor = descriptor
         self._status = BackendStatus.DISCONNECTED
+        self._loop_intel = LoopIntel()
 
     @property
     def descriptor(self) -> BackendDescriptor:
@@ -190,6 +203,103 @@ class Backend(QObject):
             action: ``pause``, ``resume`` or ``stop``.
         """
         return None
+
+    def request_loop_skills(self) -> None:
+        """Fetch loop skill packs and their toggle state (teamserver only)."""
+        return None
+
+    def set_loop_skill(self, skill_id: str, enabled: bool) -> None:
+        """Toggle one loop skill pack (optional, teamserver only).
+
+        Args:
+            skill_id: Registered loop skill id.
+            enabled: Whether the pack should be enabled.
+        """
+        return None
+
+    def request_loop_config(self) -> None:
+        """Emit the local configurator snapshot when no teamserver is attached."""
+        try:
+            from modules.loop import configurator
+
+            snapshot = configurator.snapshot()
+        except Exception:
+            return
+        self.loop_config_changed.emit(snapshot)
+
+    def apply_loop_config(self, patch: dict) -> None:
+        """Apply an allowlisted configurator patch locally or via HTTP.
+
+        Args:
+            patch: Mapping accepted by ``/api/loop/configurator``.
+        """
+        try:
+            from modules.loop import configurator
+
+            snapshot = configurator.apply(dict(patch or {}))
+        except Exception as exc:
+            self._log_config_error(exc)
+            return
+        self.loop_config_changed.emit(snapshot)
+
+    def _log_config_error(self, exc: Exception) -> None:
+        """Forward a local configurator failure to the event log."""
+        try:
+            from lazygui.services.models import EventLevel, EventRecord
+
+            self.event_logged.emit(
+                EventRecord.now(level=EventLevel.WARNING, source="loop-config", message=f"Loop config write failed: {exc}")
+            )
+        except Exception:
+            pass
+
+    def request_loop_intel(self, task_id: str = "") -> None:
+        """Emit scenario experience, blind spots and epochs for one task."""
+        try:
+            from modules.lazy_engine import ExplorationGraph
+            from modules.loop import task_brief
+            from modules.loop.service import LoopService
+
+            service = LoopService()
+            wanted = str(task_id or "").strip()
+            if not wanted:
+                tasks = service.tasks()
+                wanted = str(tasks[0].get("task_id", "")) if tasks else ""
+            if not wanted:
+                return
+            engine = _local_engine()
+            apt = service.task_apt_distil(wanted)
+            brief = task_brief.build(wanted, ExplorationGraph(wanted), engine.assets, engine.store)
+            intel = LoopIntel(
+                task_id=wanted,
+                apt_experience=str(brief.get("apt_experience", "")),
+                apt_summary=dict(apt.get("summary", {}) or {}),
+                observation_blindspots=str(brief.get("observation_blindspots", "")),
+                planning_progress=str(brief.get("planning_progress", "")),
+                epochs=tuple(dict(row) for row in (apt.get("epochs", []) or []) if isinstance(row, dict)),
+            )
+        except Exception:
+            return
+        if intel != self._loop_intel:
+            self._loop_intel = intel
+            self.loop_intel_changed.emit(intel)
+
+    def request_loop_signals(self, task_id: str = "") -> None:
+        """Emit deterministic passive traffic signals for the latest task."""
+        try:
+            from modules.loop.service import LoopService
+
+            service = LoopService()
+            wanted = str(task_id or "").strip()
+            if not wanted:
+                tasks = service.tasks()
+                wanted = str(tasks[0].get("task_id", "")) if tasks else ""
+            if not wanted:
+                return
+            rows = list(service.task_signals(wanted).get("signals") or [])
+        except Exception:
+            return
+        self.loop_signals_changed.emit(rows)
 
     def request_timeline(self, limit: int = 100) -> None:
         """Fetch recent campaign-spine events (optional, teamserver only).

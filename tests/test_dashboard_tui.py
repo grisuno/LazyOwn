@@ -143,3 +143,55 @@ class TestGraphHints:
         with patch("cli.dashboard_tui._graph_hints", return_value=["do_lazynmap", "do_gobuster"]):
             result = _graph_hints()
         assert isinstance(result, list)
+
+
+def test_research_tab_renders_apt_verification_and_blindspots(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from cli.dashboard_tui import LazyOwnDashboard
+    from modules.lazy_loop import ExplorationGraph, TaskStore
+    from modules.loop import paths
+
+    class _Table:
+        def __init__(self):
+            self.rows = []
+            self.cols = []
+
+        def clear(self, columns=True):
+            self.rows = []
+
+        def add_columns(self, *cols):
+            self.cols = list(cols)
+
+        def add_row(self, *cols, key=None):
+            self.rows.append(cols)
+
+    class _Static:
+        def __init__(self):
+            self.value = ""
+
+        def update(self, value):
+            self.value = value
+
+    table, status = _Table(), _Static()
+    fake = SimpleNamespace(query_one=lambda sel, *a: table if "table" in sel else status)
+    monkeypatch.setattr("modules.apt_distil.epochs.EPOCHS_DIR", tmp_path / "epochs")
+    with paths.store_dir_override(tmp_path):
+        task = TaskStore().create("prove sql injection", "tui test")
+        graph = ExplorationGraph(task.task_id)
+        graph.add_node(
+            "fact",
+            "login negative",
+            state="done",
+            meta={"observation_scope": {"host": "app.test", "path": "/login", "untested_dimensions": ["csrf"]}},
+        )
+        graph.add_node(
+            "finding",
+            "SQLi login",
+            state="done",
+            meta={"severity": "high", "verification": "verified", "poe_level": 3, "evidence_quotes": ["uid=0"]},
+        )
+        LazyOwnDashboard._refresh_research_tab(fake)
+    kinds = {row[0] for row in table.rows}
+    assert "finding" in kinds and "blindspot" in kinds and "apt_distil" in kinds
+    assert any(row[0] == "finding" and "L3" in str(row[2]) for row in table.rows)

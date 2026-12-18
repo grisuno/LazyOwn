@@ -310,15 +310,30 @@
             </div>
             <div class="form-group mb-3">
                 <label for="execute_command" data-bs-toggle="tooltip" data-bs-placement="top"
-                    title="Main command the CLI runs. Drag the placeholders below into the box instead of typing them. Required.">
+                    title="Main command the CLI runs. Drag the placeholders below into the box instead of typing them. Required unless LazyExploit Python is provided.">
                     Execute Command
                 </label>
                 <textarea class="form-control {{ 'is-invalid' if issue_map.get('execute_command') }}" id="execute_command" name="execute_command"
-                    rows="3" data-drop-target required placeholder="python3 scanner.py -t {rhost} -p {port}">{{ draft.execute_command }}</textarea>
+                    rows="3" data-drop-target placeholder="python3 scanner.py -t {rhost} -p {port}">{{ draft.execute_command }}</textarea>
                 <small class="form-text text-muted">
                     Use single braces for placeholders, for example {rhost}.
                 </small>
                 {% for message in issue_map.get('execute_command', []) %}
+                <div class="invalid-feedback d-block">{{ message }}</div>
+                {% endfor %}
+            </div>
+            <div class="form-group mb-3">
+                <label for="lazyexploit" data-bs-toggle="tooltip" data-bs-placement="top"
+                    title="Optional embedded Python executed as a traceable script under sessions/lazyexploit/. Takes precedence over Execute Command; raw code is not placeholder-rendered.">
+                    LazyExploit (Python, optional)
+                </label>
+                <textarea class="form-control {{ 'is-invalid' if issue_map.get('lazyexploit') }}" id="lazyexploit" name="lazyexploit"
+                    rows="6" placeholder="import sys
+print(sys.argv[1] if len(sys.argv) > 1 else 'no target')">{{ draft.lazyexploit }}</textarea>
+                <small class="form-text text-muted">
+                    Raw Python source; written as lazyaddon_&lt;name&gt;_lazyexploit_&lt;timestamp&gt;.py and run with python3. Target is passed as sys.argv[1].
+                </small>
+                {% for message in issue_map.get('lazyexploit', []) %}
                 <div class="invalid-feedback d-block">{{ message }}</div>
                 {% endfor %}
             </div>
@@ -642,9 +657,10 @@
 
             document.getElementById('addon-form').addEventListener('submit', function (event) {
                 var execute = document.getElementById('execute_command');
-                if (!execute.value.trim()) {
+                var lazyexploit = document.getElementById('lazyexploit');
+                if (!execute.value.trim() && (!lazyexploit || !lazyexploit.value.trim())) {
                     event.preventDefault();
-                    alert('Execute Command is required. Drag placeholders into the box to build it.');
+                    alert('Execute Command or LazyExploit Python is required.');
                     execute.focus();
                 }
             });

@@ -1077,14 +1077,22 @@ def complete(model: str, prompt: str, max_tokens: int = 800, temperature: float 
     ask_kwargs: dict[str, Any] = {"provider": provider, "model": name, "max_tokens": max_tokens}
     if temperature is not None:
         ask_kwargs["temperature"] = float(temperature)
-    try:
-        text = str(_Client().ask(prompt[:6000], **ask_kwargs) or "")
-    except TypeError:
-        ask_kwargs.pop("temperature", None)
+    prompt_limit = 6000
+    if provider == "llamacpp":
         try:
-            text = str(_Client().ask(prompt[:6000], **ask_kwargs) or "")
+            from modules.local_llm_profile import resolve as _resolve_local
+
+            prompt_limit = max(2000, int(_resolve_local().input_char_limit()))
+        except Exception:
+            prompt_limit = 12000
+    try:
+        text = str(_Client().ask(prompt[:prompt_limit], **ask_kwargs) or "")
+    except TypeError:
+        ask_kwargs.pop("max_tokens", None)
+        try:
+            text = str(_Client().ask(prompt[:prompt_limit], **ask_kwargs) or "")
         except TypeError:
-            text = str(_Client().ask(prompt[:6000], provider=provider, model=name) or "")
+            text = str(_Client().ask(prompt[:prompt_limit], provider=provider, model=name) or "")
     if not text.strip():
         raise RuntimeError(f"{provider} leg returned empty reply")
     lowered = text.lower()

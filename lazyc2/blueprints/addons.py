@@ -21,7 +21,7 @@ from __future__ import annotations
 import logging
 import re
 import secrets
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from functools import wraps
 from typing import Any
 
@@ -223,6 +223,12 @@ def _draft_from_document(document: dict[str, Any]) -> AddonDraft:
         A draft whose YAML rendering is canonical.
     """
     tool = document.get("tool") or {}
+    raw_lazyexploit = document.get("lazyexploit")
+    if raw_lazyexploit is None:
+        raw_lazyexploit = tool.get("lazyexploit")
+    if isinstance(raw_lazyexploit, Mapping):
+        raw_lazyexploit = raw_lazyexploit.get("code", raw_lazyexploit.get("source", ""))
+    lazyexploit = str(raw_lazyexploit or "")
     params = []
     for raw_param in document.get("params") or []:
         params.append(
@@ -251,6 +257,7 @@ def _draft_from_document(document: dict[str, Any]) -> AddonDraft:
         install_path=str(tool.get("install_path", "")),
         install_command=str(tool.get("install_command", "")),
         execute_command=str(tool.get("execute_command", "")),
+        lazyexploit=lazyexploit,
         upload_file=str(tool.get("upload_file", "")),
         remote_command=str(tool.get("remote_command", "")),
         download_file=str(tool.get("download_file", "")),

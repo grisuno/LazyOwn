@@ -543,6 +543,14 @@ def start_challenge(
     if spin_lab:
         lab = _spin_scenario(chal.get("scenario", ""), notify=notify)
         lab_started = bool(lab.get("success"))
+    if lab_started and str(lab.get("ip", "") or "").strip() and not str(run.get("target", "") or "").strip():
+        try:
+            from modules.gym_registry import set_run_target
+
+            if set_run_target(str(run.get("run_id", "")), str(lab.get("ip", "")).strip()):
+                run["target"] = str(lab.get("ip", "")).strip()
+        except Exception:
+            pass
     result = {
         "success": True,
         "run_id": str(run.get("run_id", "")),

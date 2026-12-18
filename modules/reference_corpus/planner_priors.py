@@ -77,6 +77,18 @@ def _command_failed(output: str) -> bool:
     )
 
 
+def command_failed(output: str) -> bool:
+    """Public wrapper around the shared output failure classifier.
+
+    Args:
+        output: Captured command output.
+
+    Returns:
+        True when the output tail carries a terminal failure signature.
+    """
+    return _command_failed(output)
+
+
 def planner_priors_from_replay(path: Path) -> dict[str, Any]:
     """Derive tool-class yield priors from a replay index.
 

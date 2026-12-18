@@ -183,6 +183,11 @@ class EdrCommandSet(LazyOwnCommandSet):
             self._guest_exec(profile.verify_cmd, 120)
         else:
             self._guest_exec(profile.uninstall_cmd, 300)
+            if str(orchestrator_config.edr_config().get("active", "")) == profile.name:
+                try:
+                    orchestrator_config.set_edr(active="")
+                except Exception as exc:
+                    print_warn(f"could not clear active EDR profile: {exc}")
 
     def _manager(self, profile: edr_catalog.EdrProfile) -> None:
         """Deploy the manager container on the operator host.
@@ -223,7 +228,8 @@ class EdrCommandSet(LazyOwnCommandSet):
         install_cmd = edr_catalog.render_install(profile, manager_host)
         print_msg(f"Installing on the guest against {manager_host}")
         self._guest_exec(install_cmd, EDR_EXEC_TIMEOUT_SEC)
+        try:
+            orchestrator_config.set_edr(active=profile.name, manager_host=manager_host)
+        except Exception as exc:
+            print_warn(f"could not record active EDR profile: {exc}")
         print_succ(f"edr install: {profile.name} — verify with: edr status {profile.name}")
-        config = orchestrator_config.edr_config()
-        if config.get("active") != profile.name:
-            print_warn(f"Tip: set orchestrator.edr.active: {profile.name} in payload.json so auto_loop sees the EDR")

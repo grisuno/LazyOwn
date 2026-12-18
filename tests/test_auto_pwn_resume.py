@@ -165,3 +165,44 @@ def test_missing_checkpoint_is_silent(monkeypatch, tmp_path):
     engine = object.__new__(AutonomousExploitEngine)
     assert engine._load_checkpoint("10.0.0.9") == {}
     assert list(tmp_path.glob("auto_pwn_checkpoint_*")) == []
+
+def test_completed_checkpoint_starts_fresh_and_attempts_all_vectors(monkeypatch, tmp_path):
+    """A completed prior run must not hide the next run's ranked vectors."""
+    profile = TargetProfile(ip="10.0.0.9", open_ports=(445,), services=({"port": "445", "name": "smb"},))
+    candidates = [
+        ExploitCandidate(service="smb", product="smb", version="0", strategy="scan_first", confidence=0.9),
+        ExploitCandidate(
+            service="smb",
+            product="smb",
+            version="1",
+            cve_id="CVE-2011-2523",
+            exploit_path="/opt/a.py",
+            confidence=0.8,
+            strategy="vector_a",
+        ),
+        ExploitCandidate(
+            service="smb",
+            product="smb",
+            version="2",
+            cve_id="CVE-2011-2523",
+            exploit_path="/opt/b.py",
+            confidence=0.7,
+            strategy="vector_b",
+        ),
+    ]
+    fake = _FakeEngine(profile, candidates)
+    fake._bounded_execute = lambda candidate, prof, timeout=None: fake.execute_candidate(candidate, prof)
+    fake._load_checkpoint = lambda _target: {
+        "target": "10.0.0.9",
+        "attempted_cves": ["CVE-2011-2523"],
+        "completed": True,
+    }
+    monkeypatch.setattr(engine_module, "SESSIONS_DIR", tmp_path)
+    monkeypatch.setattr(AutonomousExploitEngine, "get_instance", classmethod(lambda cls: fake))
+
+    result = AutonomousExploitEngine.full_auto_pwn("10.0.0.9", cover_all=True, resume=True)
+
+    assert result["error"] == ""
+    assert fake.executed == ["scan_first", "CVE-2011-2523", "CVE-2011-2523"]
+    assert result["fresh_after_completed_checkpoint"] is True
+    assert result["resumed_skips"] == 0

@@ -622,6 +622,29 @@ def start_run(
         return {"success": True, "run": dict(run), "definition": definition}
 
 
+def set_run_target(run_id: str, target: str) -> bool:
+    """Persist the resolved target for one active gym run.
+
+    Args:
+        run_id: Active run identifier.
+        target: Target address resolved by the lab starter.
+
+    Returns:
+        True when the run existed and state was persisted.
+    """
+    clean_target = str(target or "").strip()[:255]
+    clean_id = str(run_id or "").strip()
+    if not clean_id or not clean_target:
+        return False
+    with _STATE_LOCK:
+        state = read_state()
+        run = state["active"].get(clean_id)
+        if not isinstance(run, dict) or str(run.get("target", "") or "").strip():
+            return False
+        run["target"] = clean_target
+        return bool(write_state(state))
+
+
 def _matches(run: dict[str, Any], selector: str) -> bool:
     """Return True when a selector matches a run id, challenge id or name."""
     needle = str(selector or "").strip().lower()
@@ -658,6 +681,119 @@ def get_active_runs(selector: str = "", operator: str = "") -> list[dict[str, An
         rows.append(row)
     rows.sort(key=lambda item: float(item.get("started_at", 0)))
     return rows
+
+
+def _scenario_targets(scenario: str, payload: Any = None) -> list[str]:
+    """Return the known target addresses for one gym scenario.
+
+    Args:
+        scenario: Scenario identifier from the gym definition.
+        payload: Optional payload mapping override.
+
+    Returns:
+        Deduplicated target addresses; empty when the scenario has no
+        locally resolvable address.
+    """
+    name = str(scenario or "").strip()
+    if not name:
+        return []
+    values: list[str] = []
+    if name == "ad-training-lab":
+        try:
+            from modules import ad_training_lab
+
+            cfg = ad_training_lab.config(payload if payload else None)
+            guest = str(cfg.get("guest_ip", "") or "").strip()
+            if guest:
+                values.append(guest)
+            workstation = cfg.get("workstation") or {}
+            ws_ip = str(workstation.get("guest_ip", "") or "").strip()
+            if ws_ip and workstation.get("enabled", True):
+                values.append(ws_ip)
+        except Exception:
+            return values
+        return list(dict.fromkeys(values))
+    if name == "winbox":
+        try:
+            from modules import winbox_gym
+
+            ip = str(winbox_gym.vm_ip() or "").strip()
+            if ip:
+                values.append(ip)
+        except Exception:
+            return []
+        return values
+    try:
+        from modules import lab_runtime
+
+        info = lab_runtime.LAB_SCENARIOS.get(name)
+        if isinstance(info, dict) and not info.get("vm_backend"):
+            ip = str(lab_runtime.container_ip(lab_runtime.container_name(name)) or "").strip()
+            if ip:
+                values.append(ip)
+    except Exception:
+        return []
+    return values
+
+
+def run_targets(run: dict[str, Any], payload: Any = None) -> list[str]:
+    """Return every target address associated with one active gym run.
+
+    Args:
+        run: Active run mapping.
+        payload: Optional payload mapping override.
+
+    Returns:
+        Deduplicated target values, explicit run target first.
+    """
+    values: list[str] = []
+    explicit = str(run.get("target", "") or "").strip()
+    if explicit:
+        values.append(explicit)
+    scenario = ""
+    try:
+        definition = load_definitions().get(str(run.get("challenge_id", "") or "")) or {}
+        scenario = str(definition.get("scenario", "") or "")
+    except Exception:
+        scenario = ""
+    values.extend(_scenario_targets(scenario, payload=payload))
+    cleaned: list[str] = []
+    seen: set[str] = set()
+    for value in values:
+        key = str(value or "").strip().lower()
+        if key and key not in seen:
+            seen.add(key)
+            cleaned.append(str(value).strip())
+    return cleaned
+
+
+def active_run_for_target(target: str, *, operator: str = "", payload: Any = None) -> dict[str, Any]:
+    """Resolve the unique active gym run that owns one target address.
+
+    Args:
+        target: Target IP or hostname.
+        operator: Optional operator filter.
+        payload: Optional payload mapping override.
+
+    Returns:
+        The matching active run, or an empty mapping when none or when
+        multiple active gyms claim the same target.
+    """
+    needle = str(target or "").strip().lower()
+    if not needle:
+        return {}
+    try:
+        runs = get_active_runs(operator=operator)
+    except Exception:
+        return {}
+    matches: list[dict[str, Any]] = []
+    for run in runs:
+        targets = {value.lower() for value in run_targets(run, payload=payload)}
+        if needle in targets:
+            matches.append(run)
+    if len(matches) == 1:
+        return matches[0]
+    return {}
 
 
 def select_run(
@@ -767,6 +903,7 @@ __all__ = [
     "GYMS_DIR",
     "GYM_DIR",
     "STATE_KEY",
+    "active_run_for_target",
     "create_definition",
     "definition_path",
     "delete_definition",
@@ -776,8 +913,10 @@ __all__ = [
     "normalize_operator",
     "pop_run",
     "read_state",
+    "run_targets",
     "scan_definitions",
     "select_run",
+    "set_run_target",
     "slugify",
     "start_run",
     "state_summary",

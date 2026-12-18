@@ -28,7 +28,9 @@ from lazygui.services.models import (
     GraphEdge,
     GraphNode,
     Listener,
+    LoopIntel,
     LoopOverview,
+    LoopSkill,
     LoopTask,
     Operator,
     Session,
@@ -89,6 +91,10 @@ class TeamserverBackend(Backend):
         self._campaign_overview: dict[str, Any] = {}
         self._loop_tasks: tuple[LoopTask, ...] = ()
         self._loop_overview: LoopOverview = LoopOverview()
+        self._loop_skills: tuple[LoopSkill, ...] = ()
+        self._loop_config: dict[str, Any] = {}
+        self._loop_signals: list[dict[str, Any]] = []
+        self._loop_intel: LoopIntel = LoopIntel()
         self._timeline: tuple[TimelineEvent, ...] = ()
         self._last_payload: dict[str, Any] = {}
         self._busy_lock = threading.Lock()
@@ -686,9 +692,13 @@ class TeamserverBackend(Backend):
     # --- Loop board and campaign timeline -----------------------------------
 
     def _poll_loops(self) -> None:
-        """Refresh the loop task board and its aggregate counters."""
+        """Refresh the loop task board, counters, skill packs and config."""
         self.request_loop_tasks()
         self.request_loop_overview()
+        self.request_loop_skills()
+        self.request_loop_config()
+        self.request_loop_signals()
+        self.request_loop_intel()
 
     def request_campaigns(self) -> None:
         """Fetch the campaign explorer snapshot and emit it when it changed."""
@@ -764,6 +774,128 @@ class TeamserverBackend(Backend):
             self._poll_loops()
         else:
             self._emit_event(EventLevel.WARNING, f"Loop task {task_id}: {action} rejected")
+
+    def request_loop_skills(self) -> None:
+        """Fetch loop skill packs and emit them when their state changed."""
+        try:
+            payload = self._http_get_json("/api/loop/skills")
+        except Exception:
+            return
+        raw = payload.get("skills", []) if isinstance(payload, Mapping) else []
+        skills = tuple(
+            LoopSkill(
+                skill_id=str(row.get("skill_id", "")),
+                label=str(row.get("label", "")),
+                order=int(row.get("order", 0) or 0),
+                summary=str(row.get("summary", "")),
+                enabled=bool(row.get("enabled", False)),
+                available=bool(row.get("available", True)),
+                requires_lab=bool(row.get("requires_lab", False)),
+                requires_creds=bool(row.get("requires_creds", False)),
+                autonomous=bool(row.get("autonomous", True)),
+                phases=tuple(str(item) for item in (row.get("phases") or [])),
+                chains=tuple(str(item) for item in (row.get("chains") or [])),
+                commands=tuple(str(item) for item in (row.get("commands") or [])),
+                evidence_kinds=tuple(str(item) for item in (row.get("evidence_kinds") or [])),
+            )
+            for row in raw
+            if isinstance(row, Mapping)
+        )
+        if skills != self._loop_skills:
+            self._loop_skills = skills
+            self.loop_skills_changed.emit(list(skills))
+
+    def set_loop_skill(self, skill_id: str, enabled: bool) -> None:
+        """Toggle one loop skill pack on the teamserver, then refresh state.
+
+        Args:
+            skill_id: Registered loop skill id.
+            enabled: Whether the pack should be enabled.
+        """
+        try:
+            self._http_post_json("/api/loop/skills", {"skill_id": skill_id, "enabled": bool(enabled)})
+        except Exception as exc:
+            self._emit_event(EventLevel.WARNING, f"Skill toggle failed: {exc}")
+            return
+        self._emit_event(EventLevel.INFO, f"Loop skill {skill_id}: {'enabled' if enabled else 'disabled'}")
+        self.request_loop_skills()
+
+    def request_loop_signals(self, task_id: str = "") -> None:
+        """Fetch passive traffic signals for the latest loop task."""
+        wanted = str(task_id or "").strip()
+        if not wanted and self._loop_tasks:
+            wanted = str(self._loop_tasks[0].task_id or "")
+        if not wanted:
+            return
+        try:
+            payload = self._http_get_json(f"/api/loop/task/{wanted}/signals")
+        except Exception:
+            return
+        if not isinstance(payload, Mapping):
+            return
+        rows = [dict(row) for row in (payload.get("signals") or []) if isinstance(row, Mapping)]
+        if rows != self._loop_signals:
+            self._loop_signals = rows
+            self.loop_signals_changed.emit(rows)
+
+    def request_loop_intel(self, task_id: str = "") -> None:
+        """Fetch scenario experience, blind spots and epoch reports."""
+        wanted = str(task_id or "").strip()
+        if not wanted and self._loop_tasks:
+            wanted = str(self._loop_tasks[0].task_id or "")
+        if not wanted:
+            return
+        try:
+            apt = self._http_get_json(f"/api/loop/task/{wanted}/apt-distil")
+            brief = self._http_get_json(f"/api/tasks/{wanted}/brief")
+        except Exception:
+            return
+        if not isinstance(apt, Mapping) or not isinstance(brief, Mapping):
+            return
+        body = brief.get("brief") if isinstance(brief.get("brief"), Mapping) else {}
+        summary = apt.get("summary") if isinstance(apt.get("summary"), Mapping) else {}
+        epochs = apt.get("epochs") if isinstance(apt.get("epochs"), list) else []
+        intel = LoopIntel(
+            task_id=wanted,
+            apt_experience=str(body.get("apt_experience", "")),
+            apt_summary=dict(summary),
+            observation_blindspots=str(body.get("observation_blindspots", "")),
+            planning_progress=str(body.get("planning_progress", "")),
+            epochs=tuple(dict(row) for row in epochs if isinstance(row, Mapping)),
+        )
+        if intel != self._loop_intel:
+            self._loop_intel = intel
+            self.loop_intel_changed.emit(intel)
+
+    def request_loop_config(self) -> None:
+        """Fetch the loop configurator snapshot and emit it when it changed."""
+        try:
+            payload = self._http_get_json("/api/loop/configurator")
+        except Exception:
+            return
+        if not isinstance(payload, Mapping):
+            return
+        snapshot = dict(payload)
+        if snapshot != self._loop_config:
+            self._loop_config = snapshot
+            self.loop_config_changed.emit(snapshot)
+
+    def apply_loop_config(self, patch: dict) -> None:
+        """Apply an allowlisted configurator patch and refresh the snapshot.
+
+        Args:
+            patch: Mapping accepted by ``/api/loop/configurator``.
+        """
+        try:
+            payload = self._http_post_json("/api/loop/configurator", dict(patch or {}))
+        except Exception as exc:
+            self._emit_event(EventLevel.WARNING, f"Loop config write failed: {exc}")
+            return
+        if isinstance(payload, Mapping):
+            snapshot = dict(payload)
+            self._loop_config = snapshot
+            self.loop_config_changed.emit(snapshot)
+            self._poll_loops()
 
     def request_timeline(self, limit: int = 100) -> None:
         """Fetch recent campaign events and emit them when they changed.

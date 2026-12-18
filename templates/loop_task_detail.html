@@ -154,12 +154,14 @@
   }
 
   function findingTable(rows) {
-    return "<table><thead><tr><th>#</th><th>Severity</th><th>Status</th><th>Summary</th><th></th></tr></thead><tbody>" +
+    return "<table><thead><tr><th>#</th><th>Severity</th><th>Status</th><th>Verify</th><th>POE</th><th>Quotes</th><th>Summary</th><th></th></tr></thead><tbody>" +
       (rows || []).map(function (f) {
         return "<tr><td>#" + LZ.esc(f.id) + "</td><td><span class='lz-badge " + LZ.sevClass(f.severity) + "'>" + LZ.esc(f.severity || "?") +
-          "</span></td><td>" + LZ.esc(f.status || "") + "</td><td>" + LZ.esc(f.text || f.summary || "") + "</td>" +
+          "</span></td><td>" + LZ.esc(f.status || "") + "</td><td>" + LZ.esc(f.verification || "") + "</td><td>L" +
+          LZ.esc(f.poe_level || 0) + "</td><td>" + LZ.esc((f.evidence_quotes || []).length) + "</td><td>" +
+          LZ.esc(f.text || f.summary || "") + "</td>" +
           "<td><button data-finding='" + LZ.esc(f.id) + "'>detail</button></td></tr>";
-      }).join("") || "<tr><td colspan='5' class='muted'>No findings.</td></tr>" + "</tbody></table>";
+      }).join("") || "<tr><td colspan='8' class='muted'>No findings.</td></tr>" + "</tbody></table>";
   }
 
   function loadFindings() {
@@ -269,7 +271,10 @@
         "<h3>Closed</h3>" + ledger(hyp.closed, ["Id", "Hypothesis"]) + "</div>" +
         "<div class='lz-panel'><h2>Capabilities</h2><h3>Held</h3>" + ledger(caps.held, ["Id", "Holder", "Verb", "Object"]) +
         "<h3>Required</h3>" + ledger(caps.required, ["Id", "Holder", "Verb", "Object"]) +
-        "<h3>Closed</h3>" + ledger(caps.closed, ["Id", "Holder", "Verb", "Object"]) + "</div>");
+        "<h3>Closed</h3>" + ledger(caps.closed, ["Id", "Holder", "Verb", "Object"]) + "</div>" +
+        "<div class='lz-panel'><h2>Apt experience</h2><div class='lz-pre'>" + LZ.esc(brief.apt_experience || "none") + "</div></div>" +
+        "<div class='lz-panel'><h2>Observation blind spots</h2><div class='lz-pre'>" + LZ.esc(brief.observation_blindspots || "none") + "</div></div>" +
+        "<div class='lz-panel'><h2>Planning progress</h2><div class='lz-pre'>" + LZ.esc(brief.planning_progress || "none") + "</div></div>");
     }).catch(function (e) { LZ.error("pane-coordination", e); });
   }
 

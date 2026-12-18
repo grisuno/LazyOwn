@@ -54,6 +54,20 @@ class TestCommandQueue:
         assert store.pop_next("b1") == "id"
         assert store.pop_next("b1") is None
 
+    def test_pop_next_is_explicit_removal(self, tmp_path):
+        """pop_next drops the command; the poll path no longer uses it.
+
+        The TLA+ model tla/BeaconLifecycle.tla finds the loss window of
+        pop-before-execute (a crash after the pop loses the command), so
+        send_command retains commands with peek_next/ack instead
+        (tests/test_beacon_redelivery.py). pop_next stays for callers that
+        accept at-most-once delivery.
+        """
+        store = _store(tmp_path)
+        assert store.enqueue("b1", "whoami") is True
+        assert store.pop_next("b1") == "whoami"
+        assert store.pop_next("b1") is None
+
     def test_enqueue_creates_sanitized_file(self, tmp_path):
         store = _store(tmp_path)
         assert store.enqueue("../b1", "id") is True

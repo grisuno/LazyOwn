@@ -161,6 +161,13 @@ class DashboardPanel(Static):
             yield Label(" Session ", id="dash-session-label")
             yield Label(datetime.now().strftime("%H:%M:%S"), id="dash-time")
             yield Label("0 cmds", id="dash-cmd-count")
+            yield Label("─" * 20, id="dash-sep5")
+            yield Label(" Labs ", id="dash-labs-label")
+            yield Label("—", id="dash-labs")
+            yield Label(" Research ", id="dash-research-label")
+            yield Label("—", id="dash-research")
+            yield Label(" Model ", id="dash-model-label")
+            yield Label("—", id="dash-model")
 
     def refresh_data(self, backend: ShellBackend, cmd_count: int = 0) -> None:
         """Pull latest state from the LIVE shell params (not stale disk file)."""
@@ -190,6 +197,56 @@ class DashboardPanel(Static):
         self.query_one("#dash-aliases-count", Label).update(f"  {len(aliases)} loaded")
         self.query_one("#dash-cmd-count", Label).update(f"  {cmd_count} cmds")
         self.query_one("#dash-time", Label).update(datetime.now().strftime("%H:%M:%S"))
+        self.query_one("#dash-labs", Label).update(f"  {self._labs_summary()}")
+        self.query_one("#dash-research", Label).update(f"  {self._research_summary()}")
+        self.query_one("#dash-model", Label).update(f"  {self._model_summary()}")
+
+    @staticmethod
+    def _labs_summary() -> str:
+        """Return a compact lab/gym count for the live sidebar."""
+        try:
+            from modules import lazybox
+
+            rows = lazybox.cached_scenario_rows()
+            families = lazybox.cached_family_rows()
+            return f"{len(rows)} labs, {len(families)} gyms"
+        except Exception:
+            return "unavailable"
+
+    @staticmethod
+    def _research_summary() -> str:
+        """Return a compact experiment/flag/signal count for the live sidebar."""
+        try:
+            from modules.loop import action_tools
+
+            experiments = len(action_tools.list_experiments(limit=200).get("experiments", []))
+            flags = len(action_tools.list_flags(limit=200).get("flags", []))
+            signals = 0
+            try:
+                from modules.loop.service import LoopService
+
+                service = LoopService()
+                tasks = service.tasks()
+                if tasks:
+                    signals = int(service.task_signals(str(tasks[0].get("task_id", "")), limit=100).get("count", 0))
+            except Exception:
+                signals = 0
+            return f"{experiments} exp, {flags} flags, {signals} signals"
+        except Exception:
+            return "unavailable"
+
+    @staticmethod
+    def _model_summary() -> str:
+        """Return the local Qwen profile and metric count for the sidebar."""
+        try:
+            from modules.local_llm_profile import resolve
+            from modules.loop import llm_metrics
+
+            profile = resolve()
+            calls = int((llm_metrics.summary(days=30).get("totals") or {}).get("calls", 0))
+            return f"{profile.model} ctx={profile.context_tokens} calls={calls}"
+        except Exception:
+            return "unavailable"
 
 
 class PluginBrowser(Static):
@@ -364,9 +421,16 @@ class LazyOwnTUI(App):
         text-align: center;
     }
 
-    #dash-aliases-count, #dash-cmd-count, #dash-time {
+    #dash-aliases-count, #dash-cmd-count, #dash-time,
+    #dash-labs, #dash-research, #dash-model {
         color: $text;
         text-align: center;
+    }
+
+    #dash-labs-label, #dash-research-label, #dash-model-label {
+        text-style: bold;
+        color: $text-muted;
+        margin-top: 1;
     }
 
     #plugin-list { height: 1fr; }

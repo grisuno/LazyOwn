@@ -17,7 +17,6 @@ import json
 import os
 import queue
 import re
-import shlex
 import socket
 import ssl
 import subprocess
@@ -30,6 +29,17 @@ from pathlib import Path
 
 from core.autonomous import autonomous_mode
 from core.terminal_guard import TerminalGuard
+from modules.loop.launch import (
+    BUDGET_KEYS as _BUDGET_KEYS_SPEC,
+)
+from modules.loop.launch import (
+    BUDGET_TO_ENGINE as _BUDGET_TO_ENGINE,
+)
+from modules.loop.launch import (
+    ENGAGEMENT_MODES,
+    parse_launch_args,
+    render_option_tokens,
+)
 from modules.loop_limits import DEFAULT_ROUNDS, DEFAULT_WORKERS, MAX_ROUNDS, MAX_WORKERS
 from utils import print_error, print_msg, print_warn
 
@@ -145,6 +155,11 @@ class LoopRunConfig:
     replay: bool = False
     replay_index: str = ""
     replay_executor: object = field(default=None, compare=False, repr=False)
+    skills: tuple[str, ...] = ()
+    lab: str = ""
+    experiment: str = ""
+    dry_run: bool = False
+    confirm_destructive: bool | None = None
 
     def clamped(self) -> LoopRunConfig:
         """Clamp numeric knobs to the supported operating range."""
@@ -174,6 +189,10 @@ FLAG_VALUES = (
     "--targets-from-file",
     "--max-concurrent",
     "--mode",
+    "--skills",
+    "--lab",
+    "--gym",
+    "--experiment",
 )
 FLAG_TOGGLES = (
     "--no-bootstrap",
@@ -186,16 +205,12 @@ FLAG_TOGGLES = (
     "--turbo",
     "--coverage",
     "--dreamer",
+    "--dry-run",
+    "--confirm-destructive",
+    "--no-confirm-destructive",
 )
-_BUDGET_KEYS = ("rounds", "toolcalls", "findings", "timeout_sec")
-_BUDGET_MINIMUMS = {"rounds": 1, "toolcalls": 1, "findings": 1, "timeout_sec": 60.0}
-_BUDGET_TO_ENGINE = {
-    "rounds": "max_rounds",
-    "toolcalls": "max_toolcalls",
-    "findings": "max_findings",
-}
-ENGAGEMENT_MODES = ("pentest", "redteam", "ctf")
-_MODE_HINT = "pentest stops the loop when exploitability is proven; redteam keeps compromising; ctf chases flags"
+_BUDGET_KEYS = _BUDGET_KEYS_SPEC
+_BUDGET_TO_ENGINE = _BUDGET_TO_ENGINE
 
 
 def _to_int(raw: str, default: int) -> int:
@@ -218,7 +233,8 @@ def parse_loop_line(line: str) -> LoopRunConfig:
     """Parse one loop command line into a :class:`LoopRunConfig`.
 
     Shared by ``lazy_loop`` and ``auto_loop`` so both accept the exact
-    same flags and defaults.
+    same flags and defaults. The declarative table lives in
+    :mod:`modules.loop.launch`.
 
     Args:
         line: Raw command line after the verb.
@@ -229,137 +245,38 @@ def parse_loop_line(line: str) -> LoopRunConfig:
     Raises:
         ValueError: Empty line, unknown flag value or unbalanced quotes.
     """
-    raw = (line or "").strip()
-    if not raw:
-        raise ValueError("usage")
-    parts = shlex.split(raw)
-    target = ""
-    task_id = ""
-    profile = ""
-    rounds = DEFAULT_ROUNDS
-    workers = DEFAULT_WORKERS
-    rounds_set = False
-    workers_set = False
-    timeout = 0.0
-    step_delay = 0.0
-    sandbox = ""
-    targets_file = ""
-    max_concurrent = 0
-    no_bootstrap = False
-    no_preflight = False
-    progress = True
-    view = False
-    budget: dict[str, float] = {}
-    budget_confirm = False
-    phishing_fallback = False
-    turbo = False
-    coverage_mode = False
-    dreamer_mode = False
-    mode = ""
-    goal_parts: list[str] = []
-    idx = 0
-    while idx < len(parts):
-        token = parts[idx]
-        if token == "--sandbox":
-            nxt = parts[idx + 1] if idx + 1 < len(parts) else ""
-            if nxt and not nxt.startswith("--"):
-                sandbox = nxt
-                idx += 2
-            else:
-                sandbox = "default"
-                idx += 1
-            continue
-        if token in FLAG_VALUES:
-            if idx + 1 >= len(parts):
-                raise ValueError(f"missing value for {token}")
-            value = parts[idx + 1]
-            if token == "--target":
-                target = value
-            elif token == "--task":
-                task_id = value
-            elif token == "--profile":
-                profile = value
-            elif token == "--targets-from-file":
-                targets_file = value
-            elif token == "--max-concurrent":
-                max_concurrent = _to_int(value, 0)
-            elif token in ("--rounds", "--max-steps"):
-                rounds = _to_int(value, DEFAULT_ROUNDS)
-                rounds_set = True
-            elif token == "--workers":
-                workers = _to_int(value, DEFAULT_WORKERS)
-                workers_set = True
-            elif token == "--timeout":
-                timeout = _to_float(value, 0.0)
-            elif token == "--step-delay":
-                step_delay = _to_float(value, 0.0)
-            elif token == "--mode":
-                known = str(value or "").strip().lower()
-                if known not in ENGAGEMENT_MODES:
-                    raise ValueError(f"--mode accepts {'/'.join(ENGAGEMENT_MODES)} ({_MODE_HINT})")
-                mode = known
-            elif token == "--budget":
-                for chunk in str(value).split(","):
-                    key, _, raw_value = chunk.strip().partition("=")
-                    if key not in _BUDGET_KEYS or raw_value in ("", None):
-                        raise ValueError(f"--budget accepts {'/'.join(_BUDGET_KEYS)}=N pairs (got {chunk!r})")
-                    parsed = float(raw_value)
-                    clamped = max(_BUDGET_MINIMUMS[key], parsed)
-                    if clamped != parsed:
-                        print_warn(f"[!] budget {key}={parsed:g} below the usable floor; clamped to {clamped:g}")
-                    budget[key] = clamped
-            idx += 2
-            continue
-        if token in FLAG_TOGGLES:
-            if token == "--no-bootstrap":
-                no_bootstrap = True
-            elif token == "--no-preflight":
-                no_preflight = True
-            elif token == "--view":
-                view = True
-            elif token == "--budget-confirm":
-                budget_confirm = True
-            elif token == "--fallback-phish":
-                phishing_fallback = True
-            elif token == "--turbo":
-                turbo = True
-            elif token == "--coverage":
-                coverage_mode = True
-            elif token == "--dreamer":
-                dreamer_mode = True
-            else:
-                progress = False
-            idx += 1
-            continue
-        if token.startswith("--"):
-            raise ValueError(f"unknown flag: {token}")
-        goal_parts.append(token)
-        idx += 1
+    parsed = parse_launch_args(line)
+    options = parsed.options
     return LoopRunConfig(
-        goal=" ".join(goal_parts),
-        task_id=task_id,
-        target=target,
-        profile=profile,
-        rounds=rounds,
-        workers=workers,
-        rounds_set=rounds_set,
-        workers_set=workers_set,
-        timeout=timeout,
-        step_delay=step_delay,
-        sandbox=sandbox,
-        no_bootstrap=no_bootstrap,
-        no_preflight=no_preflight,
-        progress=progress,
-        view=view,
-        budget=budget,
-        budget_confirm=budget_confirm,
-        phishing_fallback=phishing_fallback,
-        targets_file=targets_file,
-        max_concurrent=max_concurrent,
-        mode=mode,
-        turbo=turbo,
-        coverage=coverage_mode,
-        dreamer=dreamer_mode,
+        goal=parsed.goal,
+        task_id=str(options.get("task_id", "") or ""),
+        target=str(options.get("target", "") or ""),
+        profile=str(options.get("profile", "") or ""),
+        rounds=int(options.get("rounds", DEFAULT_ROUNDS) or DEFAULT_ROUNDS),
+        workers=int(options.get("workers", DEFAULT_WORKERS) or DEFAULT_WORKERS),
+        rounds_set="rounds" in options,
+        workers_set="workers" in options,
+        timeout=float(options.get("timeout", 0.0) or 0.0),
+        step_delay=float(options.get("step_delay", 0.0) or 0.0),
+        sandbox=str(options.get("sandbox", "") or ""),
+        no_bootstrap=bool(options.get("no_bootstrap", False)),
+        no_preflight=bool(options.get("no_preflight", False)),
+        progress=bool(options.get("progress", True)),
+        view=bool(options.get("view", False)),
+        budget=dict(options.get("budget", {}) or {}),
+        budget_confirm=bool(options.get("budget_confirm", False)),
+        phishing_fallback=bool(options.get("phishing_fallback", False)),
+        targets_file=str(options.get("targets_file", "") or ""),
+        max_concurrent=int(options.get("max_concurrent", 0) or 0),
+        mode=str(options.get("mode", "") or ""),
+        turbo=bool(options.get("turbo", False)),
+        coverage=bool(options.get("coverage", False)),
+        dreamer=bool(options.get("dreamer", False)),
+        skills=tuple(options.get("skills", ()) or ()),
+        lab=str(options.get("lab", "") or ""),
+        experiment=str(options.get("experiment", "") or ""),
+        dry_run=bool(options.get("dry_run", False)),
+        confirm_destructive=options.get("confirm_destructive"),
     )
 
 
@@ -412,9 +329,10 @@ def build_executor(
 
     Every branch is stdin-detached: shell verbs cannot prompt (input is
     suppressed by the autonomous context), custom tools run through the
-    streaming runner, and raw bash goes through ``execute_streaming``
-    with ``stdin=DEVNULL`` and its own process group so Ctrl+C and time
-    limits always kill the child, never the operator's terminal.
+    streaming runner, raw bash goes through ``execute_streaming`` and the
+    model-chosen ``shell`` surface runs validated argv with ``shell=False``
+    and its own process group so Ctrl+C and time limits always kill the
+    child, never the operator's terminal.
 
     Sudo availability is gated once, in worker gating
     (``modules.loop.worker_gating``), before a command reaches this
@@ -433,62 +351,40 @@ def build_executor(
 
         return resolve_alias(shell, command)
 
-    def _dispatch(command: str) -> str:
-        text = str(command or "")
-        if cancelled.get("flag"):
-            return "execution failed: cancelled by operator"
-        stream(f">>> {text[:200]}")
-        verb_timeout = config.verb_timeout
-        if _resolve_alias(text).startswith("auto_pwn"):
-            verb_timeout = max(
-                verb_timeout,
-                AUTO_PWN_MIN_TIMEOUT_SEC,
-                config.timeout if config.timeout > 0 else 0.0,
-            )
-        if text.startswith("custom tool "):
-            try:
-                from modules.custom_tools import run_custom_tool_line
+    from modules.loop.executor_surface import ExecutorSurface
 
-                return run_custom_tool_line(text, on_output=stream)
-            except Exception as exc:
-                return f"execution failed: {exc}"
-        try:
-            from modules.auto_registry import (
-                execute_shell_verb,
-                execute_streaming,
-                is_routable_command,
-            )
-        except Exception as exc:
-            return f"execution failed: {exc}"
-        if shell is not None and is_routable_command(text):
-            if sandbox_task_id:
-                try:
-                    from modules.lazy_sandbox import exec_command as _sandbox_exec
+    dispatcher = ExecutorSurface(
+        shell,
+        stream=stream,
+        cancelled=cancelled,
+        verb_timeout=config.verb_timeout,
+        auto_pwn_timeout=max(
+            config.verb_timeout,
+            AUTO_PWN_MIN_TIMEOUT_SEC,
+            config.timeout if config.timeout > 0 else 0.0,
+        ),
+        resolve_alias=_resolve_alias,
+        sandbox_task_id=sandbox_task_id,
+        sandbox_image=sandbox_image,
+    )
 
-                    stream(f"[sandbox] {text[:200]}")
-                    return _sandbox_exec(sandbox_task_id, text, timeout_sec=verb_timeout, image=sandbox_image)
-                except Exception as exc:
-                    return f"execution failed: {exc}"
-            try:
-                return execute_shell_verb(shell, text, timeout_sec=verb_timeout, on_output=stream)
-            except Exception as exc:
-                return f"execution failed: {exc}"
-        return execute_streaming(text, on_output=stream, timeout_sec=verb_timeout)
+    def _dispatch(command: str, surface: str = "") -> str:
+        return dispatcher.dispatch(command, surface)
 
     guard_on = _spray_guard_enabled()
 
-    def _executor(command: str) -> str:
+    def _run_guarded(command: str, surface: str = "") -> str:
         started = time.monotonic()
         if not guard_on:
             try:
-                outcome = _dispatch(command)
+                outcome = _dispatch(command, surface)
             except Exception as exc:
                 outcome = f"execution failed: {exc}"
         else:
             allowed, note = _spray_guard(command)
             if allowed:
                 try:
-                    outcome = _dispatch(command)
+                    outcome = _dispatch(command, surface)
                 except Exception as exc:
                     outcome = f"execution failed: {exc}"
                 _spray_observe(command, outcome)
@@ -506,6 +402,13 @@ def build_executor(
                 pass
         return outcome
 
+    def _executor(command: str) -> str:
+        return _run_guarded(command)
+
+    def _execute_surface(command: str, surface: str = "auto") -> str:
+        return _run_guarded(command, surface)
+
+    _executor.execute_surface = _execute_surface
     return _executor
 
 
@@ -1273,6 +1176,50 @@ def _bootstrap(scan_target: str, executor: Callable[[str], str]) -> None:
         print_warn(f"[!] lazyhebb unavailable: {exc}")
 
 
+def _dry_run_summary(config: LoopRunConfig) -> dict:
+    """Return the launch preview for ``--dry-run`` without executing.
+
+    Args:
+        config: Parsed run configuration.
+
+    Returns:
+        Machine-readable dry-run summary plus printed operator lines.
+    """
+    from modules.loop import skills as loop_skills
+
+    enabled = list(config.skills) or list(loop_skills.enabled_skill_ids(lab=config.lab))
+    print_msg("[*] dry-run: no command will execute")
+    print_msg(
+        f"[*] target={config.target or '-'} goal={config.goal[:120] or '-'} "
+        f"rounds={config.rounds} workers={config.workers} timeout={config.timeout:g}"
+    )
+    print_msg(f"[*] skills={','.join(enabled) or '-'} lab={config.lab or '-'} experiment={config.experiment or '-'}")
+    flags = render_option_tokens(
+        {
+            "skills": list(config.skills),
+            "lab": config.lab,
+            "experiment": config.experiment,
+            "dry_run": False,
+            "confirm_destructive": config.confirm_destructive,
+        }
+    )
+    if flags:
+        print_msg("[*] additive flags: " + " ".join(flags))
+    return {
+        "task_id": config.task_id,
+        "dry_run": True,
+        "cancelled": False,
+        "target": config.target,
+        "goal": config.goal,
+        "skills": enabled,
+        "lab": config.lab,
+        "experiment": config.experiment,
+        "rounds": config.rounds,
+        "workers": config.workers,
+        "mode": config.mode,
+    }
+
+
 def _apply_budget(engine, task_id: str, budget: dict) -> None:
     """Persist per-task budget caps before orchestration begins.
 
@@ -1326,6 +1273,21 @@ def _apply_task_switches(engine, task_id: str, config: LoopRunConfig) -> None:
             print_msg("[*] dreamer consolidation enabled for this task")
         except Exception as exc:
             print_warn(f"[!] dreamer not applied: {exc}")
+    context = {
+        key: value
+        for key, value in {
+            "skills": list(config.skills),
+            "lab": config.lab,
+            "experiment": config.experiment,
+            "confirm_destructive": config.confirm_destructive,
+        }.items()
+        if value not in (None, "", [])
+    }
+    if context:
+        try:
+            engine.store.set_launch_context(task_id, context)
+        except Exception as exc:
+            print_warn(f"[!] launch context not persisted: {exc}")
 
 
 def _budget_declined(config: LoopRunConfig) -> bool:
@@ -1875,8 +1837,10 @@ def run_loop(shell, params: dict, config: LoopRunConfig) -> dict:
     Returns:
         Orchestrator summary from the configured run.
     """
+    from modules.loop.gym_context import apply_active_gym_context
     from modules.orchestrator_config import applied_environment
 
+    apply_active_gym_context(config, params)
     with applied_environment(config.profile):
         return _run_loop(shell, params, config)
 
@@ -1949,6 +1913,8 @@ def _run_loop(shell, params: dict, config: LoopRunConfig) -> dict:
     except Exception:
         pass
     _prepare_engine(engine, shell, config, params)
+    if config.dry_run:
+        return _dry_run_summary(config)
     if not config.replay:
         _start_proxy(engine, params)
         _start_browser_sync(params)
@@ -2259,6 +2225,13 @@ def run_loop_command(shell, params: dict, line: str, verb: str) -> dict:
         else:
             print_error(_LOOP_USAGE.format(verb=verb))
         return {"error": str(exc)}
+    if config.skills:
+        from modules.loop import skills as loop_skills
+
+        unknown = [item for item in config.skills if item not in loop_skills.skill_ids()]
+        if unknown:
+            print_error(f"{verb}: unknown skill(s): {', '.join(unknown)}")
+            return {"error": f"unknown skill(s): {', '.join(unknown)}"}
     explicit_targets: list[str] = []
     if config.targets_file:
         try:
@@ -2275,7 +2248,13 @@ def run_loop_command(shell, params: dict, line: str, verb: str) -> dict:
         return {"error": "no goal, task or target"}
     if explicit_targets:
         bind_target_authority(shell, explicit_targets)
-    return run_loop(shell, dict(params or {}), config)
+    from modules.loop import skills as loop_skills
+    from modules.loop.gym_context import apply_active_gym_context
+
+    apply_active_gym_context(config, params)
+
+    with loop_skills.run_scope(skills=config.skills, lab=config.lab, experiment=config.experiment):
+        return run_loop(shell, dict(params or {}), config)
 
 
 __all__ = [

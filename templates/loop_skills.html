@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block content %}
+<link rel="stylesheet" href="/static/css/loop_console.css">
+<div class="lz">
+{% include "_loop_nav.html" %}
+
+<div class="lz-hero">
+  <div>
+    <div class="lz-eyebrow">Loop skills</div>
+    <h1>Skill packs</h1>
+    <p class="lz-lead">Operator-toggleable capabilities in confirmed improvement order: web &rarr; credentials &rarr; pivot &rarr; postexp &rarr; ad &rarr; beacon &rarr; labs &rarr; research. Labs/gyms only activate inside a lab context.</p>
+  </div>
+  <div class="lz-hero-actions">
+    <button type="button" id="lz-refresh">Refresh</button>
+  </div>
+</div>
+
+<div class="lz-row"><span class="muted" id="lz-summary"></span><span class="lz-tag" id="lz-msg"></span></div>
+<div id="lz-skills" class="lz-grid"></div>
+</div>
+<script src="/static/js/loop_console/common.js"></script>
+<script>
+(function () {
+  "use strict";
+  function chips(items, cls) {
+    return (items || []).map(function (item) { return "<span class='" + (cls || "lz-badge") + "'>" + LZ.esc(item) + "</span>"; }).join(" ");
+  }
+  function render(data) {
+    LZ.setText("lz-summary", (data.enabled || []).length + " of " + (data.skills || []).length + " packs enabled" + (data.lab_active ? " (lab context active)" : ""));
+    var html = (data.skills || []).map(function (skill) {
+      var unavailable = skill.available === false;
+      var checked = skill.enabled ? " checked" : "";
+      var disabled = unavailable ? " disabled" : "";
+      var meta = [];
+      if (skill.requires_creds) meta.push("needs creds");
+      if (skill.requires_lab) meta.push("lab context only");
+      if (skill.autonomous === false) meta.push("guidance only");
+      return "<div class='lz-panel'>" +
+        "<div class='lz-panel-head'><h2>" + LZ.esc(skill.order) + ". " + LZ.esc(skill.label) + "</h2>" +
+        "<label class='lz-inline-field'><input type='checkbox' data-skill='" + LZ.esc(skill.skill_id) + "'" + checked + disabled + "> enabled</label></div>" +
+        "<p>" + LZ.esc(skill.summary) + "</p>" +
+        (meta.length ? "<div class='lz-row'>" + chips(meta, "lz-tag") + "</div>" : "") +
+        "<div class='lz-row'><span class='muted'>phases:</span> " + (chips(skill.phases) || "<span class='muted'>any</span>") + "</div>" +
+        "<div class='lz-row'><span class='muted'>chains:</span> " + (chips(skill.chains, "lz-badge") || "<span class='muted'>none</span>") + "</div>" +
+        "<div class='lz-row'><span class='muted'>commands:</span> " + (chips(skill.commands, "lz-badge") || "<span class='muted'>none</span>") + "</div>" +
+        "<div class='lz-row'><span class='muted'>evidence:</span> " + (chips(skill.evidence_kinds, "lz-badge") || "<span class='muted'>none</span>") + "</div>" +
+        (unavailable ? "<div class='muted'>Requires a lab context (--lab &lt;name&gt; or payload lab/gym).</div>" : "") +
+        "</div>";
+    }).join("");
+    LZ.show("lz-skills", html || "<div class='muted'>No skill packs registered.</div>");
+    Array.prototype.forEach.call(document.querySelectorAll("[data-skill]"), function (box) {
+      box.addEventListener("change", function () {
+        var id = box.getAttribute("data-skill");
+        LZ.post("/api/loop/skills", { skill_id: id, enabled: box.checked }).then(function (res) {
+          LZ.setText("lz-msg", id + ": " + (box.checked ? "enabled" : "disabled"));
+          render(res);
+        }).catch(function (e) { box.checked = !box.checked; LZ.setText("lz-msg", e.message); });
+      });
+    });
+  }
+  function load() {
+    LZ.get("/api/loop/skills").then(render).catch(function (e) { LZ.setText("lz-msg", e.message); });
+  }
+  document.getElementById("lz-refresh").addEventListener("click", load);
+  load();
+})();
+</script>
+{% endblock %}

@@ -152,7 +152,7 @@ class LazyCommandSet(LazyOwnCommandSet):
 
     @cmd2.with_category(ai_category)
     def do_lazy_task(self, line):
-        """Create/list/show/brief/outcome/questions/answer/pause/resume/delete/spawn/queue/limit/drain tasks. Usage: lazy_task create <goal> | lazy_task list | lazy_task brief|outcome|questions [--task T] [--json] | lazy_task answer <q-id> <text> [--browser] | lazy_task show|pause|resume|delete [--task T] | lazy_task spawn <goal> --from t0001[,t0002] | lazy_task limit [N] | lazy_task queue | lazy_task drain"""
+        """Create/list/show/brief/outcome/chains/signals/questions/answer/pause/resume/delete/spawn/queue/limit/drain tasks. Usage: lazy_task create <goal> | lazy_task list | lazy_task brief|findings|blindspots|outcome|chains|signals|questions [--task T] [--json] | lazy_task answer <q-id> <text> [--browser] | lazy_task show|pause|resume|delete [--task T] | lazy_task spawn <goal> --from t0001[,t0002] | lazy_task limit [N] | lazy_task queue | lazy_task drain"""
         args = shlex.split(line) if line.strip() else []
         if args and args[0] == "brief":
             task_id = self._require_task(args)
@@ -164,6 +164,83 @@ class LazyCommandSet(LazyOwnCommandSet):
             engine = _engine()
             brief = task_brief.build(task_id, ExplorationGraph(task_id), engine.assets, engine.store)
             print_msg(json.dumps(brief, indent=2, default=str)[:8000])
+            return
+        if args and args[0] == "chains":
+            task_id = self._require_task(args)
+            if not task_id:
+                return
+            from modules.lazy_engine import ExplorationGraph
+            from modules.loop import chain_perceptor
+
+            if "--json" in args:
+                print_msg(
+                    json.dumps(chain_perceptor.query_graph(ExplorationGraph(task_id)), indent=2, default=str)[:12000]
+                )
+                return
+            rows = chain_perceptor.perceive(ExplorationGraph(task_id))
+            if not rows:
+                print_msg("[*] no unlocked chains from current evidence.")
+                return
+            for chain in rows:
+                print_msg(f"  [{chain.rule_id} p{chain.priority}] {chain.host or 'hostless'} :: {chain.next_action}")
+            return
+        if args and args[0] == "signals":
+            task_id = self._require_task(args)
+            if not task_id:
+                return
+            from modules.loop import passive_signals
+
+            host = extract_flag(args, "--host") or ""
+            limit_raw = extract_flag(args, "--limit") or "30"
+            try:
+                limit = max(1, min(100, int(limit_raw)))
+            except ValueError:
+                limit = 30
+            payload = passive_signals.query_task(task_id, host=host, limit=limit)
+            if "--json" in args:
+                print_msg(json.dumps(payload, indent=2, default=str)[:12000])
+                return
+            rows = payload.get("signals") or []
+            if not rows:
+                print_msg("[*] no passive traffic signals recorded for this task.")
+                return
+            for row in rows:
+                print_msg(
+                    f"  [{row.get('severity')}] {row.get('kind')} {row.get('method')} "
+                    f"{row.get('host')}{row.get('template')} param={row.get('param')} :: {row.get('detail')}"
+                )
+            return
+        if args and args[0] == "findings":
+            task_id = self._require_task(args)
+            if not task_id:
+                return
+            try:
+                rows = _engine().task_findings(task_id)
+            except Exception as exc:
+                print_error(f"findings unavailable: {exc}")
+                return
+            if "--json" in args:
+                print_msg(json.dumps(rows, indent=2, default=str)[:12000])
+                return
+            if not rows:
+                print_msg("[*] no findings recorded for this task.")
+                return
+            for row in rows:
+                quotes = len(row.get("evidence_quotes") or [])
+                print_msg(
+                    f"  #{row.get('id')} [{row.get('severity')}] status={row.get('status')} "
+                    f"verify={row.get('verification') or '-'} POE=L{row.get('poe_level', 0)} "
+                    f"quotes={quotes} :: {str(row.get('text', ''))[:140]}"
+                )
+            return
+        if args and args[0] == "blindspots":
+            task_id = self._require_task(args)
+            if not task_id:
+                return
+            from modules.loop import observation_blindspots
+
+            block = observation_blindspots.planner_block(task_id)
+            print_msg(block or "[*] no scoped observation blind spots recorded.")
             return
         if args and args[0] == "outcome":
             task_id = self._require_task(args)
@@ -508,6 +585,27 @@ class LazyCommandSet(LazyOwnCommandSet):
                 return
             print_msg(f"[*] {entry['name']} :: {entry['path']}")
             print_msg(entry["excerpt"][:2000])
+            return
+        if args[0] == "packs":
+            from modules.loop import skills as loop_skills
+
+            for row in loop_skills.list_skills():
+                mark = "[x]" if row.get("enabled") else "[ ]"
+                print_msg(
+                    f"  {mark} {int(row.get('order', 0)):>2}. {row['skill_id']}: {row['label']} "
+                    f"(available={'yes' if row.get('available') else 'no'}, chains={','.join(row.get('chains', [])[:3]) or '-'})"
+                )
+            return
+        if args[0] in ("enable", "disable") and len(args) >= 2:
+            from modules.loop import skills as loop_skills
+
+            try:
+                summary = loop_skills.set_enabled(args[1], args[0] == "enable")
+            except KeyError as exc:
+                print_error(str(exc))
+                return
+            state = "enabled" if summary.get("enabled") else "disabled"
+            print_msg(f"[*] skill {summary.get('skill')}: {state}")
             return
         task_id = self._require_task(args)
         if not task_id:
@@ -954,10 +1052,16 @@ class LazyCommandSet(LazyOwnCommandSet):
 
     @cmd2.with_category(ai_category)
     def do_lazy_blindspot(self, line):
-        """Review graph blindspots into hints. Usage: lazy_blindspot [--task T]"""
+        """Review graph blindspots into hints or list scoped observation blind spots. Usage: lazy_blindspot [--scope] [--task T]"""
         args = shlex.split(line) if line.strip() else []
         task_id = self._require_task(args)
         if not task_id:
+            return
+        if "--scope" in args:
+            from modules.loop import observation_blindspots
+
+            block = observation_blindspots.planner_block(task_id)
+            print_msg(block or "[blindspot] no scoped observation blind spots.")
             return
         try:
             result = _engine().blindspot_review(task_id)
@@ -2532,11 +2636,32 @@ class LazyCommandSet(LazyOwnCommandSet):
                 return
             tool = data.get("tool", {}) or {}
             template = str(tool.get("execute_command", "") or "").strip()
-            if not template:
-                print_error(f"Addon '{name}' has no execute_command.")
+            from modules.lazy_exploit import LazyExploitError, has_lazyexploit, resolve_target_tokens, run_lazyexploit
+
+            embedded = has_lazyexploit(data)
+            if not embedded and not template:
+                print_error(f"Addon '{name}' has no execute_command or lazyexploit.")
                 return
             shell = self._resolve_shell()
             params = dict(getattr(shell, "params", {}) or {}) if shell is not None else {}
+            if embedded:
+                target = resolve_target_tokens(args[2:], params)
+                print_msg(f"[*] lazy_addon run {name}: lazyexploit")
+                try:
+                    result = run_lazyexploit(
+                        name,
+                        data,
+                        target=target,
+                        execute=_run_command,
+                        source_path=path,
+                    )
+                except LazyExploitError as exc:
+                    print_error(f"Addon '{name}' failed: {exc}")
+                    return
+                print_msg(f"[*] lazyexploit script: {result.script_path}")
+                print_msg(f"[*] lazyexploit audit: {result.audit_path}")
+                print_msg(str(result.output)[:3000] or "[*] lazyexploit finished with no output.")
+                return
             flag_target = extract_flag(args, "--target")
             target = flag_target or params.get("rhost", "")
             if not flag_target:
@@ -2745,7 +2870,7 @@ class LazyCommandSet(LazyOwnCommandSet):
 
     @cmd2.with_category(ai_category)
     def do_lazy_llm(self, line):
-        """LLM chain: list|add <name> [model] [--priority N]|priority <name> <N>|remove <name>|usage|health|reset [name]|context [N]|record [on|off]|raw [--limit N]|conformance [--role R]|bind <member...> --task T|chain --task T|failover --task T. Usage: lazy_llm ..."""
+        """LLM chain: list|add <name> [model] [--priority N]|priority <name> <N>|remove <name>|usage|health|reset [name]|context [N]|record [on|off]|raw [--limit N]|conformance [--role R]|profile [key=value ...]|timeouts|metrics [--days N]|bind <member...> [--rotate] --task T|chain --task T|rotate <on|off> --task T|failover --task T. Usage: lazy_llm ..."""
         args = shlex.split(line) if line.strip() else []
         if not args:
             print_error("Usage: lazy_llm list|add|remove|usage|health|reset [name] ...")
@@ -2806,6 +2931,56 @@ class LazyCommandSet(LazyOwnCommandSet):
                 print_error("context budget must be an integer")
                 return
             print_msg(f"[+] context budget = {budget} chars")
+        elif args[0] == "profile":
+            from modules.local_llm_profile import EDITABLE, public, save_patch
+
+            pairs = {}
+            for item in args[1:]:
+                if "=" not in item:
+                    print_error(f"Usage: lazy_llm profile [{ '|'.join(sorted(EDITABLE)) }=value ...]")
+                    return
+                key, _, value = item.partition("=")
+                pairs[key.strip()] = value.strip()
+            try:
+                data = save_patch(pairs) if pairs else public()
+            except (KeyError, ValueError) as exc:
+                print_error(str(exc))
+                return
+            for key in sorted(data):
+                if key == "server_flags":
+                    continue
+                print_msg(f"  {key} = {data[key]}")
+            print_msg("  server_flags = " + " ".join(str(flag) for flag in data.get("server_flags", [])))
+        elif args[0] == "timeouts":
+            from modules.llm_timeouts import timeout_summary
+
+            summary = timeout_summary()
+            print_msg(
+                f"  connect={summary['connect_sec']:g}s "
+                f"response_header={summary['response_header_sec']:g}s "
+                f"stream_idle={summary['stream_idle_sec']:g}s"
+            )
+        elif args[0] == "metrics":
+            from modules.loop import llm_metrics
+
+            days = 30
+            raw_days = extract_flag(args, "--days")
+            if raw_days:
+                try:
+                    days = max(1, int(raw_days))
+                except ValueError:
+                    days = 30
+            report = llm_metrics.summary(days=days)
+            totals = report.get("totals") or {}
+            print_msg(
+                f"  calls={totals.get('calls', 0)} ok={totals.get('ok', 0)} avg_ms={totals.get('avg_ms', 0)} "
+                f"prompt_tokens={totals.get('prompt_tokens', 0)} output_tokens={totals.get('output_tokens', 0)}"
+            )
+            for row in report.get("by_member", []) or []:
+                print_msg(
+                    f"  {row.get('member')} [{row.get('model')}]: calls={row.get('calls')} ok={row.get('ok')} "
+                    f"avg_ms={row.get('avg_ms')} fallback={row.get('fallback')}"
+                )
         elif args[0] == "record":
             rest = [a for a in args[1:] if not a.startswith("--")]
             if not rest:
@@ -2844,32 +3019,50 @@ class LazyCommandSet(LazyOwnCommandSet):
                 print_msg(f"  {member}: {marks}")
             for role_name, member in (summary.get("affinity") or {}).items():
                 print_msg(f"  affinity {role_name} -> {member or 'none'}")
-        elif args[0] in ("bind", "chain", "failover"):
+        elif args[0] in ("bind", "chain", "rotate", "failover"):
             task_id = self._require_task(args)
             if not task_id:
-                print_error("Usage: lazy_llm bind <member...> --task T | chain --task T | failover --task T")
+                print_error(
+                    "Usage: lazy_llm bind <member...> [--rotate] --task T | chain --task T | "
+                    "rotate <on|off> --task T | failover --task T"
+                )
                 return
             engine = _engine()
             if args[0] == "bind":
                 rest = [a for a in args[1:] if not a.startswith("--")]
                 if not rest:
-                    print_error("Usage: lazy_llm bind <name[:model]> [...] --task T")
+                    print_error("Usage: lazy_llm bind <name[:model]> [...] [--rotate] --task T")
                     return
                 members = []
                 for spec in rest:
                     name, _, model = spec.partition(":")
                     members.append({"name": name[:120], "model": (model or name)[:120], "priority": 0})
-                state = engine.store.set_llm_chain(task_id, members)
-                print_msg(f"[+] {task_id} chain bound ({len(state['members'])} members, active={state['active']}).")
+                state = engine.store.set_llm_chain(task_id, members, rotate="--rotate" in args)
+                print_msg(
+                    f"[+] {task_id} chain bound ({len(state['members'])} members, active={state['active']}, "
+                    f"rotate={'on' if state.get('rotate') else 'off'})."
+                )
                 return
             if args[0] == "chain":
                 state = engine.store.llm_state(task_id)
                 if not state.get("members"):
                     print_msg("[*] no per-task chain (global pool applies).")
                     return
+                print_msg(f"[*] rotation: {'on' if state.get('rotate') else 'off'}")
                 for index, member in enumerate(state["members"]):
                     marker = "*" if index == int(state.get("active", 0)) else " "
                     print_msg(f" {marker} {index + 1}. {member.get('name')} :: {member.get('model', '')}")
+                return
+            if args[0] == "rotate":
+                rest = [a for a in args[1:] if not a.startswith("--")]
+                if not rest or rest[0] not in ("on", "off"):
+                    print_error("Usage: lazy_llm rotate on|off --task T")
+                    return
+                state = engine.store.set_llm_rotation(task_id, rest[0] == "on")
+                if not state:
+                    print_msg("[*] no per-task chain to rotate (bind members first).")
+                    return
+                print_msg(f"[+] {task_id} per-intent rotation {'on' if state.get('rotate') else 'off'}")
                 return
             state = engine.store.advance_llm(task_id)
             if not state:
@@ -2883,7 +3076,8 @@ class LazyCommandSet(LazyOwnCommandSet):
         else:
             print_error(
                 "Usage: lazy_llm list|add|remove|priority <name> <N>|usage|health|reset [name]|context [N]|conformance [--role R]|"
-                "bind <member...> --task T|chain --task T|failover --task T"
+                "profile [key=value ...]|timeouts|metrics [--days N]|bind <member...> [--rotate] --task T|chain --task T|"
+                "rotate <on|off> --task T|failover --task T"
             )
 
     @cmd2.with_category(ai_category)

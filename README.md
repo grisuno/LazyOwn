@@ -600,3 +600,10 @@ AI agents: Read `readmenator-wiki/index.md` first for the big picture, then `rea
 Developers: Read `KNOWLEDGE_BASE.md` for full architecture reference, open `readmenator-maps/index.html` for the visual gallery.
 <!-- /readmenator-kb-link -->
 
+<!-- testme-footer -->
+
+---
+
+Tested with [TestMe](https://github.com/grisuno/testme)
+
+<!-- /testme-footer -->

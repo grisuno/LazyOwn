@@ -373,6 +373,57 @@ def first_checkin(rt: BeaconRuntime, client_id: str) -> None:
         logging.debug("[killchain] GET advance failed: %s", exc)
 
 
+REDELIVERY_TIMEOUT_SEC = 300.0
+
+# per-client last delivery: (command, monotonic time, attempt count)
+_LAST_DELIVERY: dict[str, tuple[str, float, int]] = {}
+_clock: Callable[[], float] = time.monotonic
+
+
+def _redelivery_timeout(rt: BeaconRuntime) -> float:
+    """Seconds before an unacknowledged command is delivered again.
+
+    Args:
+        rt: Active beacon runtime.
+
+    Returns:
+        The configured timeout, or :data:`REDELIVERY_TIMEOUT_SEC`.
+    """
+    configured = getattr(rt.config, "beacon_redelivery_timeout_sec", None)
+    try:
+        timeout = float(configured) if configured is not None else REDELIVERY_TIMEOUT_SEC
+    except (TypeError, ValueError):
+        return REDELIVERY_TIMEOUT_SEC
+    return timeout if timeout > 0 else REDELIVERY_TIMEOUT_SEC
+
+
+def _may_deliver(rt: BeaconRuntime, client_id: str, command: str) -> bool:
+    """Rate-limit delivery of the queue head to one per timeout window.
+
+    The head stays queued until the report acks it (never lost), but it is
+    not handed out on every poll either: a beacon that crashed or lost its
+    report gets it again only after the timeout, which bounds duplicate
+    execution to that window.
+
+    Args:
+        rt: Active beacon runtime.
+        client_id: Beacon client id.
+        command: Queue head about to be delivered.
+
+    Returns:
+        True when this poll may deliver the command.
+    """
+    now = _clock()
+    previous = _LAST_DELIVERY.get(client_id)
+    if previous and previous[0] == command and now - previous[1] < _redelivery_timeout(rt):
+        return False
+    attempt = previous[2] + 1 if previous and previous[0] == command else 1
+    _LAST_DELIVERY[client_id] = (command, now, attempt)
+    if attempt > 1:
+        logging.info("Redelivering command to %s (attempt %d)", client_id, attempt)
+    return True
+
+
 def send_command(rt: BeaconRuntime, client_id: str) -> Response:
     """Serve the next queued command to a beacon (the ``/command/`` handler).
 
@@ -406,12 +457,10 @@ def send_command(rt: BeaconRuntime, client_id: str) -> Response:
         encrypted_response = rt.encrypt_for(client_id, b"")
         return Response(encrypted_response, mimetype="application/octet-stream")
 
-    queue = rt.store.load_queue(client_id)
-    if queue:
-        command = rt.store.pop_next(client_id)
-        if command:
-            encrypted_command = rt.encrypt_for(client_id, command.encode())
-            return Response(encrypted_command)
+    command = rt.store.peek_next(client_id)
+    if command and _may_deliver(rt, client_id, command):
+        encrypted_command = rt.encrypt_for(client_id, command.encode())
+        return Response(encrypted_command)
 
     logging.info(f"No command for client {client_id}")
     encrypted_response = rt.encrypt_for(client_id, b"")
@@ -923,6 +972,10 @@ def receive_result(rt: BeaconRuntime, client_id: str) -> Any:
         sanitized_client_id = rt.sanitize_id(client_id)
         if not sanitized_client_id or sanitized_client_id != client_id:
             return jsonify({"status": "error", "message": "Invalid client_id format"}), 400
+
+        if rt.store.ack(sanitized_client_id, command):
+            _LAST_DELIVERY.pop(client_id, None)
+            logging.info("Acked command for %s: %s", client_id, command[:80])
 
         try:
             allowed_directory_abs = os.path.abspath(rt.allowed_directory)

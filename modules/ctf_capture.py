@@ -491,16 +491,30 @@ def capture(
     store_record(record, sessions_dir=sessions_dir)
     log.info("CTF capture %s -> %s", vuln_id, record["status"])
     if record["status"] == "captured":
-        _publish_capture_outcome(record)
+        _publish_capture_outcome(record, sessions_dir=sessions_dir)
+    else:
+        _record_capture_experience(record, sessions_dir=sessions_dir)
     return record
 
 
-def _publish_capture_outcome(record: dict) -> None:
-    """Fan the captured path out to the outcome bus listeners.
+def _record_capture_experience(record: dict, sessions_dir: str | Path | None = None) -> None:
+    """Persist one capture outcome into the apt_distil experience ledger."""
+    try:
+        from modules.apt_distil.sources import record_ctf_capture
+
+        record_ctf_capture(record, sessions_dir=sessions_dir)
+    except Exception as exc:
+        log.debug("ctf_capture experience skipped: %s", exc)
+
+
+def _publish_capture_outcome(record: dict, sessions_dir: str | Path | None = None) -> None:
+    """Fan the captured path out to the outcome bus and experience ledger.
 
     Args:
         record: The stored CTF record.
+        sessions_dir: Sessions root override for isolated runs.
     """
+    _record_capture_experience(record, sessions_dir=sessions_dir)
     try:
         from modules.outcome_bus import record_event
 

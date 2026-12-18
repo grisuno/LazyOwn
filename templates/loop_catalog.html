@@ -5,6 +5,8 @@
 {% include "_loop_nav.html" %}
 <h1>Tool catalogue</h1>
 <div class="lz-row"><span class="muted" id="lz-meta"></span><button class="primary" id="lz-refresh">Refresh</button></div>
+<div class="lz-panel"><h2>Worker action tools</h2><table><thead><tr><th>Action</th><th>Preflight</th><th>Effects</th><th>Summary</th></tr></thead><tbody id="lz-actions"></tbody></table></div>
+<div class="lz-panel"><h2>Enabled shell verbs and addon triggers</h2><table><thead><tr><th>Command</th><th>Phase</th><th>Source</th><th>Summary</th></tr></thead><tbody id="lz-verbs"></tbody></table></div>
 <div id="lz-agents"></div>
 <div class="lz-panel">
   <h2>Bind a tool</h2>
@@ -29,6 +31,16 @@
         return "<div class='lz-panel'><h2>" + LZ.esc(agent) + "</h2>" + (tools || "<span class='muted'>no bound tools</span>") + "</div>";
       }).join("");
       LZ.show("lz-agents", panels || "<div class='muted'>No bindings.</div>");
+      var actions = (d.actions && d.actions.actions) || [];
+      LZ.show("lz-actions", actions.map(function (a) {
+        return "<tr><td><code>" + LZ.esc(a.key) + "</code></td><td>" + LZ.esc(a.preflight || "none") +
+          "</td><td>" + LZ.esc((a.effects || []).join(", ")) + "</td><td>" + LZ.esc(a.summary) + "</td></tr>";
+      }).join("") || "<tr><td colspan='4' class='muted'>No action tools declared.</td></tr>");
+      var verbs = d.verbs || [];
+      LZ.show("lz-verbs", verbs.map(function (v) {
+        return "<tr><td><code>" + LZ.esc(v.name) + "</code></td><td>" + LZ.esc(v.phase || "-") +
+          "</td><td>" + LZ.esc(v.source || "-") + "</td><td>" + LZ.esc(v.description || "") + "</td></tr>";
+      }).join("") || "<tr><td colspan='4' class='muted'>No enabled verbs in the catalog.</td></tr>");
     }).catch(function (e) { LZ.setText("lz-msg", e.message); });
   }
   function mutate(action) {

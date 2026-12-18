@@ -1044,7 +1044,7 @@ verbs:
       and converts HTML entities to plain text.
     source: addon
   addon:davtest:
-    enabled: false
+    enabled: true
     phase: enum
     risk: safe
     description: 'davtest WebDAV server probe against the assigned URL: uploads test'
@@ -1780,14 +1780,14 @@ verbs:
     description: Headless netcat listener, the non-interactive listen surface of the
     source: addon
   addon:nemesiis_check:
-    enabled: false
+    enabled: true
     phase: enum
     risk: safe
     description: External ASP.NET/IIS exposure scan for NemesIIS (CVE-2026-142748)
       plus an
     source: addon
   addon:nemesiis_poc:
-    enabled: false
+    enabled: true
     phase: exploit
     risk: safe
     description: Unauthenticated RCE check for NemesIIS (CVE-2026-142748) against
@@ -5412,7 +5412,7 @@ verbs:
       parameter.
     source: cli
   iis_webdav_upload_asp:
-    enabled: false
+    enabled: true
     phase: c2
     risk: safe
     description: (CVE-2017-7269). Vulnerable using the module iis_webdav_upload_asp
@@ -5735,7 +5735,7 @@ verbs:
     description: LazyAdaptive policy inspector.
     source: cli
   lazy_addon:
-    enabled: false
+    enabled: true
     phase: uncategorized
     risk: safe
     description: 'Addon trigger runner: list [service]|run <name> [--target T]|update
@@ -6989,7 +6989,7 @@ verbs:
     description: Show graph neighbors of a node or command from the graphify graph.
     source: cli
   nemesiis_check:
-    enabled: false
+    enabled: true
     phase: enum
     risk: safe
     description: External ASP.NET/IIS exposure scan for NemesIIS (CVE-2026-142748)
@@ -6997,7 +6997,7 @@ verbs:
       writing evi
     source: cli
   nemesiis_poc:
-    enabled: false
+    enabled: true
     phase: exploit
     risk: safe
     description: 'Unauthenticated RCE check for NemesIIS (CVE-2026-142748) against

@@ -1709,6 +1709,24 @@ SCHEMA: dict[str, FieldSpec] = {
             min_value=1,
         ),
         _spec(
+            "loop_lazymode_repair_attempts",
+            FieldKind.INT,
+            3,
+            "Model-driven repair rounds for a failed code-mode script.",
+            long_help=(
+                "When the lazymode runner returns a syntax or runtime error, "
+                "the worker sends the real error and the failed script back "
+                "to the model and asks for a corrected complete script. This "
+                "knob controls how many repair rounds follow the initial call "
+                "(default 3, bounded 0..8). Each resolved repair is recorded "
+                "in the sessions/lazy code-mode cheat sheet and injected into "
+                "future code-mode prompts."
+            ),
+            example="3",
+            category="ai",
+            min_value=0,
+        ),
+        _spec(
             "loop_lazymode_max_vectors",
             FieldKind.INT,
             4,

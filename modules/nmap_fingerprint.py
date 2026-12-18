@@ -128,22 +128,8 @@ class ServiceInfo:
         return FALLBACK_COMMANDS
 
 
-def parse_nmap_xml(path: str) -> list[ServiceInfo]:
-    """Extract open services from a nmap XML file.
-
-    Args:
-        path: Path to the .nmap.xml file.
-
-    Returns:
-        One :class:`ServiceInfo` per open TCP/UDP port found; parse
-        errors yield an empty list so a torn file never aborts a run.
-    """
+def _services_from_root(root) -> list[ServiceInfo]:
     services: list[ServiceInfo] = []
-    try:
-        tree = ET.parse(path)
-        root = tree.getroot()
-    except (ET.ParseError, OSError):
-        return services
     for host in root.findall("host"):
         for port_el in host.findall("ports/port"):
             state_el = port_el.find("state")
@@ -161,6 +147,41 @@ def parse_nmap_xml(path: str) -> list[ServiceInfo]:
                 )
             )
     return services
+
+
+def parse_nmap_xml_text(text: str) -> list[ServiceInfo]:
+    """Extract open services from nmap XML text without touching disk.
+
+    Args:
+        text: Raw nmap XML document.
+
+    Returns:
+        One :class:`ServiceInfo` per open port; malformed XML yields an empty list.
+    """
+    if not str(text or "").strip():
+        return []
+    try:
+        root = ET.fromstring(text)
+    except (ET.ParseError, ValueError):
+        return []
+    return _services_from_root(root)
+
+
+def parse_nmap_xml(path: str) -> list[ServiceInfo]:
+    """Extract open services from a nmap XML file.
+
+    Args:
+        path: Path to the .nmap.xml file.
+
+    Returns:
+        One :class:`ServiceInfo` per open TCP/UDP port found; parse
+        errors yield an empty list so a torn file never aborts a run.
+    """
+    try:
+        text = open(path, encoding="utf-8", errors="replace").read()
+    except OSError:
+        return []
+    return parse_nmap_xml_text(text)
 
 
 def find_nmap_xml(rhost: str, sessions_dir: str = "sessions", include_vulns: bool = False) -> list[str]:

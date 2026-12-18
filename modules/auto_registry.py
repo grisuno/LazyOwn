@@ -70,6 +70,14 @@ def auto_verb_target(command: str) -> str:
     if first == "lazy_poc":
         candidate = parts[3] if len(parts) >= 4 and parts[1] == "run" and "=" not in parts[3] else ""
         return candidate if candidate and _looks_like_target(candidate) else ""
+    if first == "apt_chain":
+        try:
+            from modules.chain_loop import parse_chain_invocation
+
+            _chain, chain_target, _extra = parse_chain_invocation(command)
+            return chain_target if chain_target and _looks_like_target(chain_target) else ""
+        except Exception:
+            return ""
     candidate = parts[1]
     if candidate.startswith("-"):
         return ""
@@ -713,10 +721,28 @@ def iter_tool_triggers() -> list[tuple[str, list[str]]]:
     return out
 
 
+def _addon_operator_enabled(name: str) -> bool:
+    """Return True when the addon pseudo-verb is enabled in the catalog.
+
+    Args:
+        name: Addon name without the ``addon:`` prefix.
+
+    Returns:
+        True only when the operator catalog marks ``addon:<name>`` enabled.
+    """
+    try:
+        from modules.verb_catalog import catalog_enabled
+
+        return bool(catalog_enabled(f"addon:{str(name or '').strip()}"))
+    except Exception:
+        return False
+
+
 def addon_hits_for(service_text: str, limit: int = 50) -> list[tuple[str, str]]:
     """Rank addon/tool names matching one service value.
 
-    Specific trigger matches rank before ``all`` wildcards so generic
+    Operator-enabled addon triggers rank before disabled ones, then
+    specific trigger matches rank before ``all`` wildcards so generic
     packs never crowd out service-tailored modules.
     """
     tokens = service_tokens(service_text)
@@ -734,8 +760,14 @@ def addon_hits_for(service_text: str, limit: int = 50) -> list[tuple[str, str]]:
             generic.append((toolname, "tool"))
         elif any(t in tokens for t in lowered):
             specific.append((toolname, "tool"))
-    specific.sort()
-    generic.sort()
+
+    def _rank(item: tuple[str, str]) -> tuple[int, str, str]:
+        name, source = item
+        enabled = source == "lazyaddon" and _addon_operator_enabled(name)
+        return (0 if enabled else 1, source, name)
+
+    specific.sort(key=_rank)
+    generic.sort(key=_rank)
     return (specific + generic)[: max(1, limit)]
 
 
@@ -1326,24 +1358,30 @@ def cancel_running_commands() -> int:
     return killed
 
 
-def execute_streaming(command: str, on_output=None, timeout_sec: float = DEFAULT_SHELL_TIMEOUT_SEC) -> str:
-    """Run a bash command streaming lines while capturing the output.
+def _stream_process(
+    label: str,
+    spec,
+    *,
+    shell: bool,
+    on_output=None,
+    timeout_sec: float = DEFAULT_SHELL_TIMEOUT_SEC,
+) -> str:
+    """Stream one child process, kill its group on timeout, return output.
 
     Args:
-        command: Shell command line (pipes/redirects allowed, gated by
-            the guard, scope and constraint layers before it gets here).
-        on_output: Optional callback receiving each output line live.
-        timeout_sec: Hard timeout; the process is killed on expiry.
+        label: Human-readable command shown in timeout diagnostics.
+        spec: Command string (when ``shell=True``) or argv sequence.
+        shell: Whether ``spec`` is a shell command string.
+        on_output: Optional callback receiving each line without newline.
+        timeout_sec: Hard wall-clock timeout.
 
     Returns:
-        Full captured output, or a TIMEOUT/error transcript line.
+        Combined output or a TIMEOUT/error transcript line.
     """
-    if not (command or "").strip():
-        return ""
     try:
-        process = subprocess.Popen(  # noqa: S602 - loop commands are guard-gated
-            command,
-            shell=True,
+        process = subprocess.Popen(  # noqa: S602 - shell path is guard-gated; argv path uses shell=False
+            spec,
+            shell=shell,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             stdin=subprocess.DEVNULL,
@@ -1395,8 +1433,49 @@ def execute_streaming(command: str, on_output=None, timeout_sec: float = DEFAULT
         except Exception:
             pass
     if timed_out["flag"]:
-        return f"{SHELL_TIMEOUT_MESSAGE}: command exceeded {int(timeout_sec)}s: {command[:120]}"
+        return f"{SHELL_TIMEOUT_MESSAGE}: command exceeded {int(timeout_sec)}s: {label[:120]}"
     return "".join(chunks)
+
+
+def execute_streaming(command: str, on_output=None, timeout_sec: float = DEFAULT_SHELL_TIMEOUT_SEC) -> str:
+    """Run a bash command streaming lines while capturing the output.
+
+    Args:
+        command: Shell command line (pipes/redirects allowed, gated by
+            the guard, scope and constraint layers before it gets here).
+        on_output: Optional callback receiving each output line live.
+        timeout_sec: Hard timeout; the process is killed on expiry.
+
+    Returns:
+        Full captured output, or a TIMEOUT/error transcript line.
+    """
+    if not (command or "").strip():
+        return ""
+    return _stream_process(command, command, shell=True, on_output=on_output, timeout_sec=timeout_sec)
+
+
+def execute_argv_streaming(argv, on_output=None, timeout_sec: float = DEFAULT_SHELL_TIMEOUT_SEC) -> str:
+    """Run one argv sequence with ``shell=False`` and stream its output.
+
+    The model-chosen shell surface enters here after
+    :mod:`modules.loop.command_surface` has parsed and validated the line;
+    no shell expansion, pipeline, redirect or wrapper ever reaches the host.
+
+    Args:
+        argv: Non-empty program and arguments sequence.
+        on_output: Optional callback receiving each output line live.
+        timeout_sec: Hard timeout; the process group is killed on expiry.
+
+    Returns:
+        Full captured output, or a TIMEOUT/error transcript line.
+    """
+    tokens = [str(token) for token in (argv or ())]
+    if not tokens or not tokens[0].strip():
+        return ""
+    if any("\x00" in token for token in tokens):
+        return "execution failed: shell surface refused: null byte in argument"
+    label = shlex.join(tokens)
+    return _stream_process(label, tokens, shell=False, on_output=on_output, timeout_sec=timeout_sec)
 
 
 __all__ = [
@@ -1414,6 +1493,7 @@ __all__ = [
     "binary_available",
     "build_command",
     "cancel_running_commands",
+    "execute_argv_streaming",
     "execute_shell_verb",
     "execute_streaming",
     "is_routable_command",

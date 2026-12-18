@@ -15,6 +15,7 @@ import re
 import threading
 from pathlib import Path
 
+from modules.loop import finding_fingerprint, finding_verification
 from modules.loop.evidence import extract_quote
 from modules.loop.finding_class import class_for_finding
 from modules.loop.vocabulary import SEV_RANK
@@ -75,8 +76,15 @@ class FindingService:
         intent_id: int = 0,
         asset_ids: list[int] | None = None,
         traffic_refs: list[str] | None = None,
+        poe_level: int = 0,
+        evidence_quotes: list[str] | None = None,
+        auto_verify: bool = False,
     ) -> _host().ExplorationNode:
         """Register a finding with severity/evidence/dedupe like report_finding."""
+        if auto_verify:
+            poe_level, evidence_quotes = finding_verification.derive_fields(
+                poe_level, evidence_quotes, [summary, poc]
+            )
         text = f"{name.strip()} :: {(summary or poc)[:400]}".strip(" :")
         if not text:
             raise ValueError("finding name is required")
@@ -121,28 +129,39 @@ class FindingService:
             initial_state, initial_level = lazy_findings.severity_tier(sev)
         except Exception:
             initial_state, initial_level = "hypothesis", "identified"
-        node = self.graph.add_node(
-            "finding",
-            text[:600],
-            state="pending",
-            meta={
-                "name": name[:200],
-                "summary": summary[:1000],
-                "poc": poc[:2000],
-                "severity": sev,
-                "vulnclass": (vulnclass or "")[:80],
-                "technique_id": technique,
-                "outcome_class": declared_class,
-                "vstate": initial_state,
-                "level": initial_level,
-                "status": "pending",
-                "sig": self.graph.finding_signature(text),
-                "evidence_version": 1,
-                "report": "",
-                "quote": extract_quote(f"{summary} {poc}"),
-                "traffic_refs": list(traffic_refs or []),
-            },
+        fingerprint = finding_fingerprint.finding_fingerprint(
+            vulnclass or declared_class,
+            text,
+            asset_ids=list(asset_ids or []),
+            name=name,
+            summary=summary,
+            evidence=poc,
         )
+        verification = finding_verification.assess(
+            poe_level,
+            evidence_quotes or [],
+            [summary, poc],
+        )
+        meta = {
+            "name": name[:200],
+            "summary": summary[:1000],
+            "poc": poc[:2000],
+            "severity": sev,
+            "vulnclass": (vulnclass or "")[:80],
+            "technique_id": technique,
+            "outcome_class": declared_class,
+            "vstate": initial_state,
+            "level": initial_level,
+            "status": "pending",
+            "sig": self.graph.finding_signature(text),
+            "evidence_version": 1,
+            "report": "",
+            "quote": extract_quote(f"{summary} {poc}"),
+            "traffic_refs": list(traffic_refs or []),
+            "fingerprint": fingerprint,
+        }
+        finding_verification.attach(meta, verification)
+        node = self.graph.add_node("finding", text[:600], state="pending", meta=meta)
         if intent_id:
             self.graph.add_edge(int(intent_id), node.node_id, "proves")
         for asset_id in asset_ids or []:

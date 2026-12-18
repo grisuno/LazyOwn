@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block content %}
+<link rel="stylesheet" href="/static/css/loop_console.css">
+<div class="lz">
+{% include "_loop_nav.html" %}
+<h1>Labs and gyms</h1>
+<div class="lz-row">
+  <span class="muted" id="lz-labs-total">Loading...</span>
+  <button class="primary" id="lz-labs-refresh">Refresh</button>
+</div>
+<div class="lz-panel">
+  <h2>Lab scenarios</h2>
+  <table>
+    <thead><tr><th>Scenario</th><th>Description</th><th>Difficulty</th><th>Running</th><th>Family</th></tr></thead>
+    <tbody id="lz-scenarios"><tr><td colspan="5" class="muted">Loading...</td></tr></tbody>
+  </table>
+</div>
+<div class="lz-panel">
+  <h2>Gym families</h2>
+  <table>
+    <thead><tr><th>Family</th><th>Source</th><th>Ready</th><th>Challenges</th><th>Description</th></tr></thead>
+    <tbody id="lz-families"><tr><td colspan="5" class="muted">Loading...</td></tr></tbody>
+  </table>
+</div>
+</div>
+<script src="/static/js/loop_console/common.js"></script>
+<script>
+(function () {
+  "use strict";
+  function load() {
+    LZ.get("/api/loop/labs").then(function (d) {
+      var scenarios = (d.scenarios || []).map(function (s) {
+        return "<tr><td>" + LZ.esc(s.scenario || s.name || "") + "</td><td>" + LZ.esc(s.description || "") +
+          "</td><td>" + LZ.esc(s.difficulty || "") + "</td><td>" +
+          (s.running ? "<span class='lz-badge ok'>yes</span>" : "<span class='lz-badge'>no</span>") +
+          "</td><td>" + LZ.esc(s.family || s.source || "") + "</td></tr>";
+      }).join("");
+      LZ.show("lz-scenarios", scenarios || "<tr><td colspan='5' class='muted'>No lab scenarios.</td></tr>");
+      var families = (d.families || []).map(function (f) {
+        return "<tr><td>" + LZ.esc(f.family || f.name || "") + "</td><td>" + LZ.esc(f.source || "") +
+          "</td><td>" + (f.ready ? "<span class='lz-badge ok'>yes</span>" : "<span class='lz-badge warn'>no</span>") +
+          "</td><td>" + LZ.esc(f.challenges || f.count || "") + "</td><td>" + LZ.esc(f.description || "") + "</td></tr>";
+      }).join("");
+      LZ.show("lz-families", families || "<tr><td colspan='5' class='muted'>No gym families.</td></tr>");
+      var totals = d.totals || {};
+      LZ.setText("lz-labs-total", (totals.scenarios || (d.scenarios || []).length) + " labs, " +
+        (totals.families || (d.families || []).length) + " families");
+    }).catch(function (e) {
+      LZ.show("lz-scenarios", "<tr><td colspan='5' class='text-danger'>" + LZ.esc(e.message) + "</td></tr>");
+    });
+  }
+  document.getElementById("lz-labs-refresh").addEventListener("click", load);
+  load();
+})();
+</script>
+{% endblock %}

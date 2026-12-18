@@ -4,8 +4,10 @@
     "lazyown.py",
     "cli/commands/active_directory.py",
     "cli/commands/ai.py",
+    "cli/commands/android.py",
     "cli/commands/anti_forensics.py",
     "cli/commands/applocker_bypass.py",
+    "cli/commands/apt_distil.py",
     "cli/commands/audit.py",
     "cli/commands/automation.py",
     "cli/commands/bitm.py",
@@ -102,6 +104,7 @@
     "cli/commands/resource_scripting.py",
     "cli/commands/retry_ops.py",
     "cli/commands/scan.py",
+    "cli/commands/scopesentry.py",
     "cli/commands/security.py",
     "cli/commands/session_ops.py",
     "cli/commands/shellsys.py",
@@ -118,9 +121,11 @@
   "source_sha256": {
     "lazyown.py": "cbfdf931279cabe2a985fe0b44a8199bc4e35a5eec4a6f4c66c0b155a29d9864",
     "cli/commands/active_directory.py": "ce9005f612864c2cd2968611928317b8ac175a221d5b61cf8f4495a70dc440fd",
-    "cli/commands/ai.py": "d6b33baaad5541bc6b608e2ed0e5c58689ff170eb6cfe4f7881b186962f4cc12",
+    "cli/commands/ai.py": "54f6f733d22e66240264bef9525d114a01bc5967ece7378698d4c26a0063ab09",
+    "cli/commands/android.py": "dea78467f8aa4b2f1effcac6661d9a0da19120a4afd8d1ce78b9f7c460cadbc9",
     "cli/commands/anti_forensics.py": "8aa4e0ceaa3c58c24f884dc828edd4557288108825331c600f1143074591b791",
     "cli/commands/applocker_bypass.py": "b8338d5a39be0d9424409d9e5e2dc83f966a1ec4bf829bdf380c471fcea7ec40",
+    "cli/commands/apt_distil.py": "849080050d9ccb461f4cf94bb89836000b445736235ed29315b0a6d3be3f2d8c",
     "cli/commands/audit.py": "14c827d8cedb5d8993f7c02f2dc85fb62161a511bfdc926e15a5ab500f79b0aa",
     "cli/commands/automation.py": "5b973734c0da676a6b21ac6d5367816dc1c2a19aa7da4275f121d543cde89988",
     "cli/commands/bitm.py": "254d77ee1ff099769a0639f90c25e2e9329b74624341cb52849c64fde65880cc",
@@ -150,14 +155,14 @@
     "cli/commands/diagnostics.py": "8174252e4dbf185cf78a4b9184a4d6cf6ed8d4273c9eaa8e7eac2a5c165d1a56",
     "cli/commands/dns_exfil.py": "7abc320df3aba2fdabc1601e4ee5f473b5e71d226f5561c8afb190de69d4dc89",
     "cli/commands/dpapi.py": "77336f297f732a628c6f7f1b116632b0108d4fc914e8a23b1e9cb4225ba21ba8",
-    "cli/commands/edr.py": "e9c6c1148d64dda8901a73f43ace8133ab27b8f602e47a0023f0d598f15d6256",
+    "cli/commands/edr.py": "421132116e3106c6ea719da733ef0206bf78ac8246ea73100e1a7ae2558cd080",
     "cli/commands/edr_detect.py": "bf4950ddb62228f63fed84fee5b5662051f1230229dfea642ec03269a85775e6",
     "cli/commands/encoding.py": "030b4a1bd068bc161e7685d1011bdc420d116ec0f025a36dad7c9d4a2fa0a7f1",
     "cli/commands/enum.py": "87d2d1fc4abcfb4483a0e87827ecee632bba9574cfe3306a35d4c863c234760d",
     "cli/commands/estorides.py": "8f34ae1b021447d59b70fd5cf7b730a179cca3b57d752de0653657e32e697c2f",
     "cli/commands/evasive_payload.py": "4baddb2157121733419873d54b4676a649199a50af56578265708b6ce6774498",
     "cli/commands/exfiltration.py": "2511a2562904b0a150509a6cc53d744a0c1e856276e87abb8cf9cc0ee46368b9",
-    "cli/commands/exploit.py": "1944f7cb4b41a1b4555060bc9f1a999684cbab795cacab875346c3fd07f8c734",
+    "cli/commands/exploit.py": "a1977b3d5d7ff51020ef556c5823f0e1be5c583c50d769bae4959e5d600e0ddc",
     "cli/commands/exploitdb.py": "407063f813231b43cadcd003464e1a791dc1a660b23ec7df2372c67262a751f0",
     "cli/commands/exploitgym.py": "365c98a1002f589c8d2143f605e0ed8d6d8668417fe14a5b1f8fd475d4398831",
     "cli/commands/exposure_autofire.py": "d3993337a4967326583ba72b19ca34ee50c173bea2135bb6b3378e2eea4c5ad2",
@@ -165,7 +170,7 @@
     "cli/commands/exposure_inventory.py": "9061415bb349cf259b3cc99c481ecad9025a73e3851d3819f72010f653646afc",
     "cli/commands/exposure_sentinel.py": "3d73a3d6655d373e636f164196f85da3afee5dcdf0a62f1da5d23b53982544e4",
     "cli/commands/exposure_timeline.py": "5927d89f5275516085b8639f413888508f130fa6f51b86d2b308f49f2f5be458",
-    "cli/commands/feeds.py": "7970ab6b7956b374998a0ded64a955e884539f6b9bee3178579f91abac0e4cbe",
+    "cli/commands/feeds.py": "80e18c855cc80e0ee34f977b9ef757e965bcc25b2f3ebf869f6a1aa25606e69c",
     "cli/commands/golden_paths.py": "8ec2324e99a1734b3c8307925ee40e6c2f0e37171f21eb63a5fe877e5d1e44e2",
     "cli/commands/gym_matrix.py": "88d161a0db74bc4c1224385d1238c632f7f1f9e13a0f5cc96f237bd82f80c987",
     "cli/commands/help_ui.py": "eaa10623e6bf82e9c3ba660912b7f8998f7cbf5ef4c7be92087f299b1f3c0c7b",
@@ -181,7 +186,7 @@
     "cli/commands/lazy_poc.py": "9fc77b9b85cc310675a9e61a50f761b78487482a0a7fcae50ccf335ae5b4c40b",
     "cli/commands/lazyloop.py": "661aafd0c89b4580f05b378dbdc04ee5521009e21634bac7480a7bf2bf141f86",
     "cli/commands/lazymode.py": "04bae970fadef06c94f5969a443ab1d1c094208db64679d9893502f3f43d2b0f",
-    "cli/commands/lazyops.py": "8efdf6fa8af8349fc9e5e25b7bfddc8e9f3e64e76fdb2e519365bfbec00d49d2",
+    "cli/commands/lazyops.py": "1f653969e9bc2a222e69c14a61ad8c663408ddd0bb58c60ddd1cd0e94f54bc90",
     "cli/commands/loop_audit.py": "23573e02ef4c2e8e24ccffd4781bcb856cc79a49b49f2033b1ac8bdd085120b5",
     "cli/commands/marketplace.py": "368573cd71b61825ecbae968f2000bad5e75055ac2f72bcaa611b685ed8b0d51",
     "cli/commands/masquerade.py": "fff936a04e7bd6f4cb2bca38cd2a240b2c63252eb90a1b497552942df3ece5b4",
@@ -203,10 +208,10 @@
     "cli/commands/postexp.py": "87d829806b6c7774c1a297b7444f9b6774f5bf8517bc7df3233533542a8323fc",
     "cli/commands/privilege_escalation.py": "a2cc45b1472f174ded0266d492bf4892bba05955481343708c4f1e8f805532ca",
     "cli/commands/prompt_packs.py": "0840ddd1313256cfb56c0cc18d375078c977d405772166f92d300d582c29ee52",
-    "cli/commands/purple_team.py": "1b50ccf334dd6e7afb87a606a80437f14abb9013bd3518a80eb4d05fb4670af1",
+    "cli/commands/purple_team.py": "164d6a35e28736c290ec99388bda7c1d5c9c729259dbb0f1cd46947aa7dbf990",
     "cli/commands/pwn.py": "a8b2a9da16f51acf753cc5bfdbb821abdc38ca09ef38717ad73c6eed2d8ba49b",
     "cli/commands/recon.py": "0cc2ab0cd53f67959c6d1bcd506c303ecee712eac21bdb3606fedb8d791fbb82",
-    "cli/commands/redteam_gym.py": "a6abe6390418049b0240233bab85faa4ad9e440aebe54c926180d3c582db6791",
+    "cli/commands/redteam_gym.py": "4a22a0f6d6f2dad65e0fddd946fa9c31c0529f5c2528dc72cb24eb4e5b92a573",
     "cli/commands/reference_corpus.py": "bba7cb4af513e78da2fe406c568320036dc8a477218659b94ce62efc03549685",
     "cli/commands/reference_corpus_bench.py": "78d82e176de1c8da30f283cb32556a4622ae9ea65f8519ad1e7671f0183f2752",
     "cli/commands/reference_corpus_import.py": "c8f98f50fd18b83b2c2a513e209565fe82251a1cb2cd6e573b2b9eb2b57579fa",
@@ -217,6 +222,7 @@
     "cli/commands/resource_scripting.py": "d5ae946b5a429043c6fe4e781fd6f14eed3b7d3bf8bb650595e8bb1c40a44bba",
     "cli/commands/retry_ops.py": "596f94a7c679905f0405463bdba668dcba5f5a8610d2ca1dd73aa32af8f5917f",
     "cli/commands/scan.py": "6bc7d155a2268b44b7db88d2805d9d2c2f06f36af4aaddc143a5c972ab4fb827",
+    "cli/commands/scopesentry.py": "4e47652ce777458d9d8ef28383250994f4b6802e26d86e8ec2997dc8a56b7b21",
     "cli/commands/security.py": "ce382f771b7b7ddc5cec4e2089bc9c58591876c7f56a81bf07b9b771ba42a2e1",
     "cli/commands/session_ops.py": "03b6f04c95721b84fedb9828011c8bc6f78ec7d0902aba14edca124a1984ee70",
     "cli/commands/shellsys.py": "383509dcc16e7b54a1cf41019934fd49bdb886d14aa2bc19ef0bad99d863619f",
@@ -228,11 +234,11 @@
     "cli/commands/ux.py": "3707156f3afd8e03ebb896e9118818088401db76b6ca5f63679c6e4af137bacf",
     "cli/commands/verb_admin.py": "a8a3e29349b6f9d0d73250858e06852d1c0bc337ecd94bba5170f97846ded898",
     "cli/commands/voidbox_gym.py": "02e3bcc3629546ad784185ddaebdf4ec93f2e149e003ec5459022567b5d53747",
-    "cli/commands/winbox_gym.py": "9cf60c6a80526452f5e13880cc8d4b80a59d5be515cabc18f3f1e4e20f455910"
+    "cli/commands/winbox_gym.py": "2cbfedc771147a4a846dd8646ad1cccb2aab2e8dd27cca14717083393c5ffda4"
   },
   "totals": {
-    "method_definitions": 1151,
-    "unique_commands": 1142,
+    "method_definitions": 1160,
+    "unique_commands": 1151,
     "duplicates": 9,
     "phases": 15,
     "categories": 30
@@ -269,6 +275,7 @@
       "do_auto_populate",
       "do_autopivot",
       "do_aws_privesc",
+      "do_bedrock_gateway",
       "do_c2_deploy",
       "do_c2_dns",
       "do_c2_exec",
@@ -360,6 +367,7 @@
       "do_kerberos_ticket",
       "do_lazy_adaptive",
       "do_lazy_addon",
+      "do_lazy_affinity",
       "do_lazy_agent",
       "do_lazy_archive",
       "do_lazy_ask",
@@ -374,6 +382,8 @@
       "do_lazy_constraint",
       "do_lazy_context",
       "do_lazy_deviations",
+      "do_lazy_diff_identity",
+      "do_lazy_discovery",
       "do_lazy_dispatch",
       "do_lazy_dreamer",
       "do_lazy_enrich",
@@ -390,6 +400,7 @@
       "do_lazy_intent",
       "do_lazy_intent_delete",
       "do_lazy_kill",
+      "do_lazy_knowledge",
       "do_lazy_llm",
       "do_lazy_loop",
       "do_lazy_mode",
@@ -511,9 +522,11 @@
       "do_PyinMemoryPE",
       "do_acknowledgearp",
       "do_acknowledgeicmp",
+      "do_adb",
       "do_addalias",
       "do_addhosts",
       "do_aliass",
+      "do_apt_distil",
       "do_assign",
       "do_back",
       "do_banner",
@@ -703,6 +716,7 @@
       "do_run",
       "do_scans",
       "do_scope",
+      "do_scopesentry",
       "do_search",
       "do_setoolkit",
       "do_sh",
@@ -1394,6 +1408,7 @@
       "do_agent_honeypot",
       "do_artex",
       "do_artex_assets",
+      "do_artex_core",
       "do_artex_findings",
       "do_artex_guard",
       "do_artex_llm",
@@ -1418,15 +1433,6 @@
     ]
   },
   "category_to_commands": {
-    "Audit": [
-      "do_audit_complete_keys",
-      "do_form",
-      "do_fz",
-      "do_grep_log",
-      "do_hygiene_audit",
-      "do_reload_addons",
-      "do_status_tail"
-    ],
     "12. Miscellaneous": [
       "do_EOF",
       "do_FreeDom",
@@ -1436,9 +1442,11 @@
       "do_PyinMemoryPE",
       "do_acknowledgearp",
       "do_acknowledgeicmp",
+      "do_adb",
       "do_addalias",
       "do_addhosts",
       "do_aliass",
+      "do_apt_distil",
       "do_assign",
       "do_back",
       "do_banner",
@@ -1628,6 +1636,7 @@
       "do_run",
       "do_scans",
       "do_scope",
+      "do_scopesentry",
       "do_search",
       "do_setoolkit",
       "do_sh",
@@ -1668,6 +1677,15 @@
       "do_vulnbot_groq",
       "do_whoami",
       "do_wizard"
+    ],
+    "Audit": [
+      "do_audit_complete_keys",
+      "do_form",
+      "do_fz",
+      "do_grep_log",
+      "do_hygiene_audit",
+      "do_reload_addons",
+      "do_status_tail"
     ],
     "08. Lateral Movement": [
       "do_ATTPwn",
@@ -2334,6 +2352,7 @@
       "do_agent_honeypot",
       "do_artex",
       "do_artex_assets",
+      "do_artex_core",
       "do_artex_findings",
       "do_artex_guard",
       "do_artex_llm",
@@ -2659,8 +2678,19 @@
       "duplicate_of": null
     },
     {
+      "name": "do_bedrock_gateway",
+      "line": 81,
+      "summary": "Inspect the Bedrock gateway configuration.",
+      "category": null,
+      "phase": "uncategorized",
+      "source_file": "cli/commands/ai.py",
+      "class_name": "AiCommandSet",
+      "community": null,
+      "duplicate_of": null
+    },
+    {
       "name": "do_ask",
-      "line": 80,
+      "line": 120,
       "summary": "Ask the AI a question with current session context pre-loaded.",
       "category": null,
       "phase": "uncategorized",
@@ -2671,7 +2701,7 @@
     },
     {
       "name": "do_groq",
-      "line": 168,
+      "line": 208,
       "summary": "Generate a single-line command through the Groq backend.",
       "category": null,
       "phase": "uncategorized",
@@ -2682,7 +2712,7 @@
     },
     {
       "name": "do_poolcheck",
-      "line": 199,
+      "line": 239,
       "summary": "Prove the LLM failover pool order with one live prompt.",
       "category": null,
       "phase": "uncategorized",
@@ -2693,7 +2723,7 @@
     },
     {
       "name": "do_ai_playbook",
-      "line": 256,
+      "line": 296,
       "summary": "Generate an offensive playbook from Nmap CSV + KB + Ollama.",
       "category": null,
       "phase": "uncategorized",
@@ -2704,7 +2734,7 @@
     },
     {
       "name": "do_ai_toggle",
-      "line": 363,
+      "line": 403,
       "summary": "Toggle the in-process AI assistant on or off.",
       "category": null,
       "phase": "uncategorized",
@@ -2715,12 +2745,23 @@
     },
     {
       "name": "do_llm_budget",
-      "line": 380,
+      "line": 420,
       "summary": "Show the LLM daily cost budget, per call token cap, and current spend.",
       "category": null,
       "phase": "uncategorized",
       "source_file": "cli/commands/ai.py",
       "class_name": "AiCommandSet",
+      "community": null,
+      "duplicate_of": null
+    },
+    {
+      "name": "do_adb",
+      "line": 30,
+      "summary": "Android Debug Bridge client.",
+      "category": "12. Miscellaneous",
+      "phase": "misc",
+      "source_file": "cli/commands/android.py",
+      "class_name": "AndroidCommandSet",
       "community": null,
       "duplicate_of": null
     },
@@ -2864,6 +2905,17 @@
       "phase": "uncategorized",
       "source_file": "cli/commands/applocker_bypass.py",
       "class_name": "AppLockerBypassCommandSet",
+      "community": null,
+      "duplicate_of": null
+    },
+    {
+      "name": "do_apt_distil",
+      "line": 21,
+      "summary": "Scenario experience ledger: ingest|stats|block|edr|epochs|clear.",
+      "category": "12. Miscellaneous",
+      "phase": "misc",
+      "source_file": "cli/commands/apt_distil.py",
+      "class_name": "AptDistilCommandSet",
       "community": null,
       "duplicate_of": null
     },
@@ -6213,7 +6265,7 @@
     },
     {
       "name": "do_unicode_WAFbypass",
-      "line": 2137,
+      "line": 2139,
       "summary": "We open a Netcat listener on port 443 and attempt to exploit NodeJS deserialization by sending the",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -6224,7 +6276,7 @@
     },
     {
       "name": "do_sqli_mssql_test",
-      "line": 2192,
+      "line": 2194,
       "summary": "Initiates a reverse MSSQL shell by starting an HTTP server to handle incoming connections and exfiltrate data.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -6235,7 +6287,7 @@
     },
     {
       "name": "do_pyoracle2",
-      "line": 2230,
+      "line": 2232,
       "summary": "Executes the pyOracle2 tool for performing padding oracle attacks.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -6246,7 +6298,7 @@
     },
     {
       "name": "do_lfi",
-      "line": 2312,
+      "line": 2314,
       "summary": "Exploits a potential Local File Inclusion (LFI) vulnerability by crafting",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -6257,7 +6309,7 @@
     },
     {
       "name": "do_greatSCT",
-      "line": 2354,
+      "line": 2356,
       "summary": "Executes the GreatSCT tool for generating payloads that bypass antivirus and application whitelisting solutions.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -6268,7 +6320,7 @@
     },
     {
       "name": "do_sqsh",
-      "line": 2399,
+      "line": 2401,
       "summary": "Executes the Impacket sqsh tool for manipulating ownership of Active Directory objects.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -6279,7 +6331,7 @@
     },
     {
       "name": "do_jwt_tool",
-      "line": 2444,
+      "line": 2446,
       "summary": "Uses the jwt_tool to analyze, tamper, or exploit JSON Web Tokens (JWTs).",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -6290,7 +6342,7 @@
     },
     {
       "name": "do_filtering",
-      "line": 2488,
+      "line": 2490,
       "summary": "Applies various filtering techniques to the given command line by modifying each character or word appropriately.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -6301,7 +6353,7 @@
     },
     {
       "name": "do_lol",
-      "line": 2514,
+      "line": 2516,
       "summary": "Exploits a target by injecting a malicious payload and collecting admin information.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -6312,7 +6364,7 @@
     },
     {
       "name": "do_utf",
-      "line": 2599,
+      "line": 2601,
       "summary": "Encode a given payload into UTF-16 escape sequences.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -6323,7 +6375,7 @@
     },
     {
       "name": "do_digdug",
-      "line": 2643,
+      "line": 2645,
       "summary": "Executes Dig Dug to inflate the size of an executable file, leveraging pre-configured settings",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -6334,7 +6386,7 @@
     },
     {
       "name": "do_sshexploit",
-      "line": 2701,
+      "line": 2703,
       "summary": "Exploits OpenSSH vulnerability CVE-2023-38408 via the PKCS#11 feature of the ssh-agent.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -6345,7 +6397,7 @@
     },
     {
       "name": "do_excelntdonut",
-      "line": 2770,
+      "line": 2772,
       "summary": "Generates an Excel 4.0 (XLM) macro from a provided C# source file using EXCELntDonut.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -6356,7 +6408,7 @@
     },
     {
       "name": "do_ntpdate",
-      "line": 2826,
+      "line": 2828,
       "summary": "Synchronizes the system clock with a specified NTP server.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -6367,7 +6419,7 @@
     },
     {
       "name": "do_adcs_check",
-      "line": 2850,
+      "line": 2852,
       "summary": "Check Active Directory Certificate Services for ESC1-ESC8 vulnerabilities.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -6378,7 +6430,7 @@
     },
     {
       "name": "do_chain",
-      "line": 2909,
+      "line": 2911,
       "summary": "Run autonomous exploitation chain: recon -> vuln -> exploit -> post-exploit.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -6389,7 +6441,7 @@
     },
     {
       "name": "do_exploit_recommend",
-      "line": 3035,
+      "line": 3037,
       "summary": "AI-powered exploit recommendation — matches discovered services to CVEs.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -7292,7 +7344,7 @@
     {
       "name": "do_lazy_task",
       "line": 154,
-      "summary": "Create/list/show/brief/pause/resume/delete/spawn/queue/limit/drain tasks. Usage: lazy_task create <goal> | lazy_task list | lazy_task brief [--task T] | lazy_t…",
+      "summary": "Create/list/show/brief/outcome/chains/signals/questions/answer/pause/resume/delete/spawn/queue/limit/drain tasks. Usage: lazy_task create <goal> | lazy_task li…",
       "category": null,
       "phase": "uncategorized",
       "source_file": "cli/commands/lazyops.py",
@@ -7302,7 +7354,7 @@
     },
     {
       "name": "do_lazy_graph",
-      "line": 287,
+      "line": 432,
       "summary": "Show planner-facing graph overview. Usage: lazy_graph [--task T]",
       "category": null,
       "phase": "uncategorized",
@@ -7313,7 +7365,7 @@
     },
     {
       "name": "do_lazy_context",
-      "line": 316,
+      "line": 461,
       "summary": "Render prompt context or size telemetry. Usage: lazy_context [--task T] [--budget N] | lazy_context --telemetry [--task T] [--days N]",
       "category": null,
       "phase": "uncategorized",
@@ -7323,9 +7375,31 @@
       "duplicate_of": null
     },
     {
+      "name": "do_lazy_knowledge",
+      "line": 498,
+      "summary": "Offline ATT&CK/CWE/WSTG lookup. Usage: lazy_knowledge <attack|cwe|wstg> <query> [--limit N]",
+      "category": null,
+      "phase": "uncategorized",
+      "source_file": "cli/commands/lazyops.py",
+      "class_name": "LazyCommandSet",
+      "community": null,
+      "duplicate_of": null
+    },
+    {
+      "name": "do_lazy_discovery",
+      "line": 528,
+      "summary": "Show discovery coverage artifacts. Usage: lazy_discovery [--host H] [--task T]",
+      "category": null,
+      "phase": "uncategorized",
+      "source_file": "cli/commands/lazyops.py",
+      "class_name": "LazyCommandSet",
+      "community": null,
+      "duplicate_of": null
+    },
+    {
       "name": "do_lazy_skill",
-      "line": 353,
-      "summary": "Skills: list|show <name>|preview|inject <name...>|clear|auto on|off|mirror [name]|register-hermes. Usage: lazy_skill ... [--task T]",
+      "line": 546,
+      "summary": "Skills: list|show <name>|gaps|usage|preview|inject <name...>|clear|auto on|off|mirror [name]|register-hermes. Usage: lazy_skill ... [--task T] [--limit N]",
       "category": null,
       "phase": "uncategorized",
       "source_file": "cli/commands/lazyops.py",
@@ -7335,7 +7409,7 @@
     },
     {
       "name": "do_lazy_workspace",
-      "line": 437,
+      "line": 674,
       "summary": "Confined workspace files: list [path]|read <path>|write <path> <text>|mkdir <path>|rm <path>|path. Usage: lazy_workspace ...",
       "category": null,
       "phase": "uncategorized",
@@ -7346,7 +7420,7 @@
     },
     {
       "name": "do_lazy_selfupdate",
-      "line": 490,
+      "line": 727,
       "summary": "Self-update: check [--branch B]|apply [--yes] [--branch B]. Usage: lazy_selfupdate ...",
       "category": null,
       "phase": "uncategorized",
@@ -7357,7 +7431,7 @@
     },
     {
       "name": "do_lazy_planner",
-      "line": 518,
+      "line": 755,
       "summary": "Planner: hypotheses|capabilities|continuations|brief or one wakeup. Usage: lazy_planner [subcommand] [--task T]",
       "category": null,
       "phase": "uncategorized",
@@ -7368,7 +7442,7 @@
     },
     {
       "name": "do_lazy_frontier",
-      "line": 570,
+      "line": 816,
       "summary": "Show the pending intent queue or the coverage frontier. Usage: lazy_frontier [coverage] [--task T] [--top N]",
       "category": null,
       "phase": "uncategorized",
@@ -7379,7 +7453,7 @@
     },
     {
       "name": "do_lazy_worker",
-      "line": 597,
+      "line": 843,
       "summary": "Claim ONE intent and execute it with real tools. Usage: lazy_worker [--task T] [--intent N]",
       "category": null,
       "phase": "uncategorized",
@@ -7390,7 +7464,7 @@
     },
     {
       "name": "do_lazy_trace",
-      "line": 637,
+      "line": 883,
       "summary": "Worker trace exchange. Usage: lazy_trace list|search <q>|search-all <q>|get <intent>|steps <intent> [--q Q]|step <intent> <n> [--task T]",
       "category": null,
       "phase": "uncategorized",
@@ -7401,7 +7475,7 @@
     },
     {
       "name": "do_lazy_broadcast",
-      "line": 690,
+      "line": 936,
       "summary": "Exploration timeline. Usage: lazy_broadcast [--task T] [--kind K] [--q Q] [--asc] [--page N] [--limit N]",
       "category": null,
       "phase": "uncategorized",
@@ -7412,7 +7486,7 @@
     },
     {
       "name": "do_lazy_commander",
-      "line": 725,
+      "line": 971,
       "summary": "Allocate work slices across the task fleet. Usage: lazy_commander [--minutes N] [--slices N] [--workers N]",
       "category": null,
       "phase": "uncategorized",
@@ -7423,7 +7497,7 @@
     },
     {
       "name": "do_lazy_deviations",
-      "line": 773,
+      "line": 1019,
       "summary": "List planned-versus-actual deviations. Usage: lazy_deviations [scope] [--limit N] [--md]",
       "category": null,
       "phase": "uncategorized",
@@ -7434,8 +7508,8 @@
     },
     {
       "name": "do_lazy_blindspot",
-      "line": 808,
-      "summary": "Review graph blindspots into hints. Usage: lazy_blindspot [--task T]",
+      "line": 1054,
+      "summary": "Review graph blindspots into hints or list scoped observation blind spots. Usage: lazy_blindspot [--scope] [--task T]",
       "category": null,
       "phase": "uncategorized",
       "source_file": "cli/commands/lazyops.py",
@@ -7445,7 +7519,7 @@
     },
     {
       "name": "do_lazy_dreamer",
-      "line": 834,
+      "line": 1086,
       "summary": "Dreamer memory consolidation: list|show <id>|run [--force]|approve <id> [--candidates N,N]|reject <id>. Usage: lazy_dreamer ... [--task T]",
       "category": null,
       "phase": "uncategorized",
@@ -7456,7 +7530,7 @@
     },
     {
       "name": "do_lazy_hint",
-      "line": 870,
+      "line": 1122,
       "summary": "Inject steering hint. Usage: lazy_hint <text> [--task T]",
       "category": null,
       "phase": "uncategorized",
@@ -7467,7 +7541,7 @@
     },
     {
       "name": "do_lazy_intent",
-      "line": 882,
+      "line": 1134,
       "summary": "Inject high-priority intent. Usage: lazy_intent <summary> [--task T] [--priority N]",
       "category": null,
       "phase": "uncategorized",
@@ -7478,7 +7552,7 @@
     },
     {
       "name": "do_lazy_intent_delete",
-      "line": 907,
+      "line": 1159,
       "summary": "Delete an intent. Usage: lazy_intent_delete <id> --reason <text> [--hard] [--task T] [--yes]",
       "category": null,
       "phase": "uncategorized",
@@ -7489,7 +7563,7 @@
     },
     {
       "name": "do_lazy_goal",
-      "line": 950,
+      "line": 1202,
       "summary": "Goals: list|set <t1;t2>|edit <id> <text>|delete <id>|prove <goal> <evidence> <reason>|met <reason>. Usage: lazy_goal ... [--task T]",
       "category": null,
       "phase": "uncategorized",
@@ -7500,7 +7574,7 @@
     },
     {
       "name": "do_lazy_constraint",
-      "line": 989,
+      "line": 1241,
       "summary": "Constraints: add <allow|deny> <text> | list. Usage: lazy_constraint ... [--task T]",
       "category": null,
       "phase": "uncategorized",
@@ -7511,7 +7585,7 @@
     },
     {
       "name": "do_lazy_scope",
-      "line": 1007,
+      "line": 1259,
       "summary": "Scope: add <kind> <value> [reason] | list. Usage: lazy_scope ... [--task T]",
       "category": null,
       "phase": "uncategorized",
@@ -7522,7 +7596,7 @@
     },
     {
       "name": "do_lazy_todo",
-      "line": 1025,
+      "line": 1277,
       "summary": "Serial chain todos: add <text> | done <id> | list. Usage: lazy_todo ... [--task T]",
       "category": null,
       "phase": "uncategorized",
@@ -7533,7 +7607,7 @@
     },
     {
       "name": "do_lazy_asset",
-      "line": 1047,
+      "line": 1299,
       "summary": "Assets: add <kind> <value> | list [kind] | scoped [--kind K] | coverage | untested. Usage: lazy_asset ...",
       "category": null,
       "phase": "uncategorized",
@@ -7544,7 +7618,7 @@
     },
     {
       "name": "do_lazy_enrich",
-      "line": 1088,
+      "line": 1340,
       "summary": "Enrich asset with DNS/HTTP. Usage: lazy_enrich <host-or-url>",
       "category": null,
       "phase": "uncategorized",
@@ -7555,7 +7629,7 @@
     },
     {
       "name": "do_lazy_traffic",
-      "line": 1100,
+      "line": 1352,
       "summary": "Traffic: list|search <q>|search-host <host> [--port P]|get <digest>|body <digest>|blob <digest> [--part req|resp] [--offset N] [--length N]|search-body <q>|tem…",
       "category": null,
       "phase": "uncategorized",
@@ -7565,8 +7639,30 @@
       "duplicate_of": null
     },
     {
+      "name": "do_lazy_diff_identity",
+      "line": 1592,
+      "summary": "Compare two captured exchanges from different sessions. Usage: lazy_diff_identity <baseline-digest> <comparison-digest> [--task T] [--json]",
+      "category": null,
+      "phase": "uncategorized",
+      "source_file": "cli/commands/lazyops.py",
+      "class_name": "LazyCommandSet",
+      "community": null,
+      "duplicate_of": null
+    },
+    {
+      "name": "do_lazy_affinity",
+      "line": 1622,
+      "summary": "Provider session-affinity policy preview. Usage: lazy_affinity [key] [--json]",
+      "category": null,
+      "phase": "uncategorized",
+      "source_file": "cli/commands/lazyops.py",
+      "class_name": "LazyCommandSet",
+      "community": null,
+      "duplicate_of": null
+    },
+    {
       "name": "do_lazy_guard",
-      "line": 1321,
+      "line": 1646,
       "summary": "Guard gate: check <cmd> | rule-add <pattern> <allow|ask|deny> [reason] [--kind regex|argv_prefix] | rule-del <p> | judge on|off [--fail allow|deny] | judge fai…",
       "category": null,
       "phase": "uncategorized",
@@ -7577,7 +7673,7 @@
     },
     {
       "name": "do_lazy_finding",
-      "line": 1428,
+      "line": 1753,
       "summary": "Findings: list [--full] [--limit N]|report <name> :: <summary>|status <id> <st>|update <id> <text>|context <id>. Usage: lazy_finding ... [--task T] [--severity…",
       "category": null,
       "phase": "uncategorized",
@@ -7588,7 +7684,7 @@
     },
     {
       "name": "do_lazy_retest",
-      "line": 1493,
+      "line": 1818,
       "summary": "Retest finding to reproduced/fixed/inconclusive. Usage: lazy_retest <finding_id> [--task T] [--note TEXT]",
       "category": null,
       "phase": "uncategorized",
@@ -7599,7 +7695,7 @@
     },
     {
       "name": "do_lazy_steer",
-      "line": 1512,
+      "line": 1837,
       "summary": "Mid-run correction. Usage: lazy_steer <intent> <message> [--task T]",
       "category": null,
       "phase": "uncategorized",
@@ -7610,7 +7706,7 @@
     },
     {
       "name": "do_lazy_kill",
-      "line": 1524,
+      "line": 1849,
       "summary": "Terminate running intent. Usage: lazy_kill <intent> [--task T]",
       "category": null,
       "phase": "uncategorized",
@@ -7621,7 +7717,7 @@
     },
     {
       "name": "do_lazy_pause",
-      "line": 1536,
+      "line": 1861,
       "summary": "Pause task loops. Usage: lazy_pause [--task T]",
       "category": null,
       "phase": "uncategorized",
@@ -7632,7 +7728,7 @@
     },
     {
       "name": "do_lazy_resume",
-      "line": 1546,
+      "line": 1871,
       "summary": "Resume paused task. Usage: lazy_resume [--task T]",
       "category": null,
       "phase": "uncategorized",
@@ -7643,7 +7739,7 @@
     },
     {
       "name": "do_lazy_report",
-      "line": 1556,
+      "line": 1881,
       "summary": "Export severity-ranked report. Usage: lazy_report [--task T] [--format md|json|csv] [--out PATH]",
       "category": null,
       "phase": "uncategorized",
@@ -7654,7 +7750,7 @@
     },
     {
       "name": "do_lazy_runtime",
-      "line": 1573,
+      "line": 1898,
       "summary": "Show/set loop runtime: budgets, deadline, abort cause, heartbeat, settlement text. Usage: lazy_runtime show [--task T] | lazy_runtime budget <max_toolcalls> <m…",
       "category": null,
       "phase": "uncategorized",
@@ -7665,7 +7761,7 @@
     },
     {
       "name": "do_lazy_payload_keys",
-      "line": 1620,
+      "line": 1945,
       "summary": "Show worker tool defaults injected into every probe. Usage: lazy_payload_keys [tool]",
       "category": null,
       "phase": "uncategorized",
@@ -7676,7 +7772,7 @@
     },
     {
       "name": "do_lazy_fact",
-      "line": 1632,
+      "line": 1957,
       "summary": "Facts: list [query] [--hot|--cold]|add <text>. Usage: lazy_fact ... [--task T]",
       "category": null,
       "phase": "uncategorized",
@@ -7687,7 +7783,7 @@
     },
     {
       "name": "do_lazy_node",
-      "line": 1660,
+      "line": 1985,
       "summary": "Full node detail. Usage: lazy_node <id> [--task T]",
       "category": null,
       "phase": "uncategorized",
@@ -7698,7 +7794,7 @@
     },
     {
       "name": "do_lazy_evidence",
-      "line": 1680,
+      "line": 2005,
       "summary": "Evidence vault and frozen package.",
       "category": null,
       "phase": "uncategorized",
@@ -7709,7 +7805,7 @@
     },
     {
       "name": "do_lazy_ask",
-      "line": 1747,
+      "line": 2072,
       "summary": "Bounded side question over task context. Usage: lazy_ask <question> [--task T] [--session S] | lazy_ask history [--task T] [--session S]",
       "category": null,
       "phase": "uncategorized",
@@ -7720,7 +7816,7 @@
     },
     {
       "name": "do_lazy_agent",
-      "line": 1901,
+      "line": 2226,
       "summary": "Main agent with full tool calling (native backend or opencode). Usage: lazy_agent new [--title T]|list|show <sid>|say <prompt...> [--session S] [--continue] [-…",
       "category": null,
       "phase": "uncategorized",
@@ -7731,7 +7827,7 @@
     },
     {
       "name": "do_lazy_company",
-      "line": 2002,
+      "line": 2327,
       "summary": "Company scope: add <name> [scope]|list|match <value>. Usage: lazy_company ...",
       "category": null,
       "phase": "uncategorized",
@@ -7742,7 +7838,7 @@
     },
     {
       "name": "do_lazy_tool",
-      "line": 2024,
+      "line": 2349,
       "summary": "Tool catalog: list [agent]|bind|unbind <agent> <tool>|custom-add <name> <command|script|http> <target> [--desc D] [--method M] [--body B] [--timeout S] [--trig…",
       "category": null,
       "phase": "uncategorized",
@@ -7753,7 +7849,7 @@
     },
     {
       "name": "do_lazy_verb",
-      "line": 2096,
+      "line": 2421,
       "summary": "Loop verb admin: list [--phase P] [--q Q]|enable|disable <verb>|add <verb> --keywords K [--phase P] [--no-target] [--desc D]|remove <verb>|full-cli [on|off]. U…",
       "category": null,
       "phase": "uncategorized",
@@ -7764,7 +7860,7 @@
     },
     {
       "name": "do_lazy_stage",
-      "line": 2194,
+      "line": 2519,
       "summary": "Loop stage admin: list|enable|disable <stage>|reset. Usage: lazy_stage ...",
       "category": null,
       "phase": "uncategorized",
@@ -7775,7 +7871,7 @@
     },
     {
       "name": "do_lazy_mode",
-      "line": 2222,
+      "line": 2547,
       "summary": "Engagement mode + findings/progress admin. Usage: lazy_mode [<pentest|redteam|ctf>] [progress|findings]",
       "category": null,
       "phase": "uncategorized",
@@ -7786,7 +7882,7 @@
     },
     {
       "name": "do_lazy_addon",
-      "line": 2248,
+      "line": 2573,
       "summary": "Addon trigger runner: list [service]|run <name> [--target T]|update [name|--all] [--dry-run].",
       "category": null,
       "phase": "uncategorized",
@@ -7797,7 +7893,7 @@
     },
     {
       "name": "do_lazy_notify",
-      "line": 2379,
+      "line": 2704,
       "summary": "Notify channels: list|add <log|webhook|file|slack|email> <target> [--min S] [--to a] [--from f] [--user u] [--pass p] [--no-tls]|remove <n>|test [severity]. Us…",
       "category": null,
       "phase": "uncategorized",
@@ -7808,7 +7904,7 @@
     },
     {
       "name": "do_lazy_trigger",
-      "line": 2427,
+      "line": 2752,
       "summary": "Scheduler triggers: list|add <kind> [every_sec]|remove <id>|on <id>|off <id>|seed|policy|addons|sync. Usage: lazy_trigger add <kind> [every_sec] [--agent ROLE]…",
       "category": null,
       "phase": "uncategorized",
@@ -7819,7 +7915,7 @@
     },
     {
       "name": "do_lazy_llm",
-      "line": 2526,
+      "line": 2851,
       "summary": "LLM chain: list|add <name> [model] [--priority N]|priority <name> <N>|remove <name>|usage|health|reset [name]|context [N]|record [on|off]|raw [--limit N]|confo…",
       "category": null,
       "phase": "uncategorized",
@@ -7830,7 +7926,7 @@
     },
     {
       "name": "do_lazy_compact",
-      "line": 2669,
+      "line": 3063,
       "summary": "Compaction: minor|major [--threshold N]|unfolded [--limit N]|overview|noa|expand <digest>. Usage: lazy_compact ... [--task T]",
       "category": null,
       "phase": "uncategorized",
@@ -7841,7 +7937,7 @@
     },
     {
       "name": "do_lazy_status",
-      "line": 2741,
+      "line": 3135,
       "summary": "Full task status. Usage: lazy_status [--task T]",
       "category": null,
       "phase": "uncategorized",
@@ -7852,7 +7948,7 @@
     },
     {
       "name": "do_lazy_overview",
-      "line": 2765,
+      "line": 3159,
       "summary": "Alias of lazy_graph. Usage: lazy_overview [--task T]",
       "category": null,
       "phase": "uncategorized",
@@ -7863,7 +7959,7 @@
     },
     {
       "name": "do_lazy_archive",
-      "line": 2770,
+      "line": 3164,
       "summary": "Task snapshots: save [--task T]|list|stats|restore <path>. Usage: lazy_archive ...",
       "category": null,
       "phase": "uncategorized",
@@ -7874,7 +7970,7 @@
     },
     {
       "name": "do_lazy_template",
-      "line": 2801,
+      "line": 3195,
       "summary": "Goal templates: list|add <name> <goal>|use <name>|remove <name>. Usage: lazy_template ...",
       "category": null,
       "phase": "uncategorized",
@@ -7885,7 +7981,7 @@
     },
     {
       "name": "do_lazy_category",
-      "line": 2832,
+      "line": 3226,
       "summary": "Task labels: set <name> [--task T]|list [name]. Usage: lazy_category ...",
       "category": null,
       "phase": "uncategorized",
@@ -7896,7 +7992,7 @@
     },
     {
       "name": "do_lazy_chat",
-      "line": 2853,
+      "line": 3247,
       "summary": "Task conversation: say <text>|log|clear|sessions. Usage: lazy_chat ... [--task T] [--session S]",
       "category": null,
       "phase": "uncategorized",
@@ -7907,7 +8003,7 @@
     },
     {
       "name": "do_lazy_scheduler",
-      "line": 2886,
+      "line": 3280,
       "summary": "Scheduler state: show|run. Usage: lazy_scheduler ... [--task T]",
       "category": null,
       "phase": "uncategorized",
@@ -7918,7 +8014,7 @@
     },
     {
       "name": "do_lazy_gate",
-      "line": 2913,
+      "line": 3307,
       "summary": "Asset gate: list|check <target>|block-add <kind> <pattern> [note]|block-del <id>|allow-add <kind> <pattern> [note]|allow-del <id>. Usage: lazy_gate ... [--task…",
       "category": null,
       "phase": "uncategorized",
@@ -7929,7 +8025,7 @@
     },
     {
       "name": "do_lazy_loop",
-      "line": 2958,
+      "line": 3352,
       "summary": "Run the single orchestrator: auto-invokes scope/asset/enrich/planner/frontier/worker/guard/traffic/finding/retest/compact/trace. Usage: lazy_loop [--target T] …",
       "category": null,
       "phase": "uncategorized",
@@ -7940,7 +8036,7 @@
     },
     {
       "name": "do_lazy_sandbox",
-      "line": 2965,
+      "line": 3359,
       "summary": "Per-task Docker sandbox: status [--task T]|up --task T [--image I]|down --task T|build|exec --task T <verb...>. Usage: lazy_sandbox ...",
       "category": null,
       "phase": "uncategorized",
@@ -7951,7 +8047,7 @@
     },
     {
       "name": "do_lazy_install",
-      "line": 3028,
+      "line": 3422,
       "summary": "Capability installer: <tool> [--dry-run]|on|off|list. Usage: lazy_install ...",
       "category": null,
       "phase": "uncategorized",
@@ -7962,7 +8058,7 @@
     },
     {
       "name": "do_lazy_pacing",
-      "line": 3066,
+      "line": 3460,
       "summary": "Show or set loop pacing knobs. Usage: lazy_pacing [list|set <key> <value>]",
       "category": null,
       "phase": "uncategorized",
@@ -7973,7 +8069,7 @@
     },
     {
       "name": "do_loop_trace",
-      "line": 3113,
+      "line": 3507,
       "summary": "Standalone interactive HTML trace of one autonomous run.",
       "category": null,
       "phase": "uncategorized",
@@ -10085,7 +10181,7 @@
     },
     {
       "name": "do_purple_sync",
-      "line": 410,
+      "line": 411,
       "summary": "Stream offensive actions to a local Elastic/Splunk SIEM.",
       "category": null,
       "phase": "uncategorized",
@@ -10096,7 +10192,7 @@
     },
     {
       "name": "do_detect_rule",
-      "line": 530,
+      "line": 532,
       "summary": "Synthesize the matching Sigma/YARA rule for an offensive action.",
       "category": null,
       "phase": "uncategorized",
@@ -10635,7 +10731,7 @@
     },
     {
       "name": "do_gym_ms2",
-      "line": 175,
+      "line": 232,
       "summary": "Metasploitable 2 gym catalogue: list|chains|validate|info <vuln>|chain <vuln>.",
       "category": "12. Miscellaneous",
       "phase": "misc",
@@ -11477,6 +11573,17 @@
       "phase": "enum",
       "source_file": "cli/commands/scan.py",
       "class_name": "ScanMigratedCommandSet",
+      "community": null,
+      "duplicate_of": null
+    },
+    {
+      "name": "do_scopesentry",
+      "line": 35,
+      "summary": "ScopeSentry attack-surface-management sync.",
+      "category": "12. Miscellaneous",
+      "phase": "misc",
+      "source_file": "cli/commands/scopesentry.py",
+      "class_name": "ScopeSentryCommandSet",
       "community": null,
       "duplicate_of": null
     },
@@ -12774,6 +12881,17 @@
       "category": "16. Artificial Intelligence",
       "phase": "ai",
       "source_file": "lazyaddons/artex_assets.yaml",
+      "class_name": "YamlAddon",
+      "community": null,
+      "duplicate_of": null
+    },
+    {
+      "name": "do_artex_core",
+      "line": 1,
+      "summary": "ARTEX: autonomous multi-agent pentest platform (planner + workers + dual asset/exploration graphs + recording proxy + approval guard). First run builds the Go b",
+      "category": "16. Artificial Intelligence",
+      "phase": "ai",
+      "source_file": "lazyaddons/artex_core.yaml",
       "class_name": "YamlAddon",
       "community": null,
       "duplicate_of": null

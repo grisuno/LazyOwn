@@ -125,3 +125,29 @@ def test_worker_command_in_scope_without_hosts(tmp_path, monkeypatch):
         engine.store,
     )
     assert worker._command_in_scope("id") is True
+
+
+def test_worker_command_in_scope_ignores_operator_callback_lhost(tmp_path, monkeypatch):
+    """Given a chain step with --lhost, When checked, Then the target stays enforced."""
+    import modules.lazy_loop as loop
+
+    engine = _patched_engine(tmp_path, monkeypatch)
+    task_id = engine.create_task("worker lhost check")["task_id"]
+    engine.store.add_scope(task_id, "ip", "10.1.2.5", "test")
+    graph = loop.ExplorationGraph(task_id)
+    worker = loop.Worker(
+        "worker-1",
+        task_id,
+        engine.assets,
+        graph,
+        loop.ActivityLog(task_id),
+        loop.TrafficLog(task_id),
+        loop.Guard(task_id),
+        engine.store,
+    )
+    chain_step = (
+        "python3 modules/atomic_exploit_bridge.py run --id win_smb_signing_enum "
+        "--rhost 10.1.2.5 --lhost 10.9.9.9 --lport 4444 --feed"
+    )
+    assert worker._command_in_scope(chain_step) is True
+    assert worker._command_in_scope("nmap --lhost 10.9.9.9 10.9.9.8") is False

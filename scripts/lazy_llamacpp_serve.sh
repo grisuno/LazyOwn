@@ -62,11 +62,17 @@ fi
 [[ -x "$BIN" ]] || { echo "ERROR: $BIN missing. Build first with: bash scripts/lazy_llamacpp_setup.sh"; exit 1; }
 [[ -f "$MODEL" ]] || { echo "ERROR: model missing: $MODEL. Run: bash scripts/lazy_llamacpp_setup.sh"; exit 1; }
 
+PROFILE_FLAGS_RAW="$(PYTHONPATH="$ROOT" python3 -c 'from modules.local_llm_profile import server_flags_from_env; print(server_flags_from_env())' 2>/dev/null || true)"
+if [[ -n "$PROFILE_FLAGS_RAW" ]]; then
+    eval "PROFILE_FLAGS=($PROFILE_FLAGS_RAW)"
+else
+    PROFILE_FLAGS=(-fa on --alias local-model -np 1 -c "$CTX" -ngl "$GPU_LAYERS"
+        --cache-type-k q4_0 --cache-type-v q4_0 -t "$THREADS" -b 512 -ub 512)
+fi
+
 echo "Starting llama-server ($HOST:$PORT, ngl=$GPU_LAYERS, ctx=$CTX)..."
-nohup "$BIN" --jinja -fa on --alias local-model \
-    -m "$MODEL" -ngl "$GPU_LAYERS" -np 1 -c "$CTX" \
-    --cache-type-k q4_0 --cache-type-v q4_0 \
-    -t "$THREADS" -b 512 -ub 512 \
+nohup "$BIN" "${PROFILE_FLAGS[@]}" \
+    -m "$MODEL" \
     --port "$PORT" --host "$HOST" \
     > "$ADDON_DIR/llama-server.log" 2>&1 &
 echo $! > "$PIDFILE"

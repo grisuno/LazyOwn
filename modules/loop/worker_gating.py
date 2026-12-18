@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import re
-
 
 class WorkerGatingMixin:
     """Scope, operating-system and privilege gates for a loop worker.
@@ -181,14 +179,13 @@ class WorkerGatingMixin:
         """
         if self._replay_active():
             return True
+        from core.command_scope import extract_scope_targets, operator_side_values
         from modules.lazy_loop import scope_allows_network
 
         text = command or ""
-        networks = set(re.findall(r"\b(?:\d{1,3}\.){3}\d{1,3}/\d{1,2}\b", text))
-        targets = set(re.findall(r"\b(?:\d{1,3}\.){3}\d{1,3}\b", text))
+        ignored = operator_side_values(text)
+        targets, networks = extract_scope_targets(text, ignore_hosts=ignored)
         for network in networks:
-            base = network.split("/", 1)[0]
-            targets.discard(base)
             allowed, reason = scope_allows_network(self.task_id, self.store, network)
             if not allowed:
                 self.activity.emit(
@@ -198,7 +195,6 @@ class WorkerGatingMixin:
                     intent_id=0,
                 )
                 return False
-        targets.update(re.findall(r"https?://[^\s'\"]+", text))
         if not targets:
             return True
         return all(self._scope_allows_target(target) for target in targets)

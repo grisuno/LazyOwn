@@ -23,6 +23,7 @@ class ScopeSentryCommandSet(LazyOwnCommandSet):
     """Sync ScopeSentry ASM assets into the LazyOwn asset graph."""
 
     phase = "recon"
+    category = miscellaneous_category
 
     def _config(self):
         """Resolve the ScopeSentry connection from the shell payload."""

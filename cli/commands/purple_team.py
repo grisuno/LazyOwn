@@ -403,6 +403,7 @@ def _build_sync_parser() -> Cmd2ArgumentParser:
 
 
 class PurpleSyncCommandSet(LazyOwnCommandSet):
+    category = _CATEGORY
     """SIEM telemetry commands for the purple team loop."""
 
     @with_argparser(_build_sync_parser())
@@ -523,6 +524,7 @@ CATEGORY_CHOICES = (
 
 
 class DetectionSynthCommandSet(LazyOwnCommandSet):
+    category = _CATEGORY
     """Offensive action to defensive detection rule (Sigma + YARA)."""
 
     @with_argparser(_build_detect_rule_parser())

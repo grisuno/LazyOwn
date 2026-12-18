@@ -103,6 +103,11 @@ LOOP_OPTION_KEYS = frozenset(
         "turbo",
         "coverage",
         "dreamer",
+        "skills",
+        "lab",
+        "experiment",
+        "dry_run",
+        "confirm_destructive",
     }
 )
 
@@ -347,6 +352,13 @@ def validate_loop_options(raw: object, repo_root: Path | str) -> dict[str, Any]:
     ):
         if _as_bool(raw.get(flag, False)):
             out[flag] = True
+    from modules.loop.launch import normalize_web_options
+
+    try:
+        out.update(normalize_web_options(raw))
+    except ValueError as exc:
+        field_name = str(exc).split(" ", 1)[0] or "options"
+        raise LoopValidationError(field_name, str(exc)) from exc
     return out
 
 
@@ -555,6 +567,9 @@ def _loop_command(spec: LoopSpec) -> str:
             parts.extend(["--max-concurrent", str(int(options["max_concurrent"]))])
         if options.get("targets_file"):
             parts.extend(["--targets-from-file", shlex.quote(str(options["targets_file"]))])
+        from modules.loop.launch import render_option_tokens
+
+        parts.extend(render_option_tokens(options))
         parts.append(shlex.quote(spec.goal))
         return " ".join(parts)
     if spec.kind == KIND_LAZY_NMAP:

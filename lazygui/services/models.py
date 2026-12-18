@@ -202,6 +202,37 @@ class LoopOverview:
 
 
 @dataclass(frozen=True, slots=True)
+class LoopIntel:
+    """Scenario experience, blind spots and epochs for one loop task."""
+
+    task_id: str = ""
+    apt_experience: str = ""
+    apt_summary: Mapping[str, Any] = field(default_factory=dict)
+    observation_blindspots: str = ""
+    planning_progress: str = ""
+    epochs: tuple[Mapping[str, Any], ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class LoopSkill:
+    """One loop skill pack from the operator-configurable registry."""
+
+    skill_id: str
+    label: str
+    order: int
+    summary: str = ""
+    enabled: bool = False
+    available: bool = True
+    requires_lab: bool = False
+    requires_creds: bool = False
+    autonomous: bool = True
+    phases: tuple[str, ...] = ()
+    chains: tuple[str, ...] = ()
+    commands: tuple[str, ...] = ()
+    evidence_kinds: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
 class TimelineEvent:
     """One campaign-spine event rendered in the timeline panel."""
 

@@ -268,7 +268,7 @@ def build_toolset(planner, created: list, existing: set[str]) -> dict:
                 return 0, "rejected: duplicate intent (same summary, assets and lineage)"
         from modules.loop.duplicate_intent import find_duplicate
 
-        duplicate = find_duplicate(text, aids, pids, intents)
+        duplicate = find_duplicate(text, aids, pids, intents) if (aids or not pids) else None
         if duplicate is not None:
             planner.activity.emit(
                 "planner",
@@ -660,7 +660,13 @@ def build_toolset(planner, created: list, existing: set[str]) -> dict:
 
         return discovery_gate.render(planner.graph, host)
 
-    def report_finding(name: str = "", evidence: str = "", severity: str = "medium") -> str:
+    def report_finding(
+        name: str = "",
+        evidence: str = "",
+        severity: str = "medium",
+        poe_level: int = 0,
+        evidence_quotes: list[str] | None = None,
+    ) -> str:
         """Record a finding the planner itself confirmed during assessment."""
         proof = str(evidence or "").strip()
         if not proof:
@@ -673,6 +679,9 @@ def build_toolset(planner, created: list, existing: set[str]) -> dict:
             poc=proof,
             severity=severity,
             intent_id=0,
+            poe_level=poe_level,
+            evidence_quotes=evidence_quotes or [],
+            auto_verify=True,
         )
         finding.meta["status"] = "identified"
         finding.meta["evidence"] = proof[:2000]
@@ -834,6 +843,8 @@ def one_shot_plan(planner, pool, members, tools, coverage_block: str, todo_block
             f"Assets: {[(asset.kind, asset.value) for asset in scoped][:20]}\n"
             f"Open/running intents: {overview.get('intents', [])}\n"
             f"Facts: {overview.get('facts', 0)} Findings: {overview.get('findings', 0)}\n"
+            f"{getattr(planner, '_passive_block', '')}\n"
+            f"{getattr(planner, '_chains_block', '')}\n"
         )
         from modules.loop.boundary import data_rules_tail
 
@@ -921,7 +932,8 @@ def agentic_plan(planner, goals, existing: set[str], triggers) -> list:
         f"Open intents already queued: {', '.join(sorted(existing)[:12]) or '(none)'}\n"
         f"Just-finished intents (read their facts before planning):\n{finished_block}\n"
         f"Shared todolist (persisted across wakes):\n{todo_block}\n"
-        f"Situation:\n{context[:2800]}\n{coverage_block}\n"
+        f"Situation:\n{context[:2800]}\n{getattr(planner, '_passive_block', '')}\n"
+        f"{getattr(planner, '_chains_block', '')}\n{coverage_block}\n"
         "Plan the next step. Intents are exploration directions, never commands. Keep the serial "
         "attack chain in todo_write and dispatch only the next step whose prerequisite facts exist. "
         "Most wakes dispatch zero. If all goals are proven, prove_goal and finish_plan." + stalled_lead
@@ -950,6 +962,15 @@ def agentic_plan(planner, goals, existing: set[str], triggers) -> list:
         )
     except Exception:
         return created
+    try:
+        from modules.loop import planner_progress
+
+        if created:
+            planner_progress.record_created(planner.task_id, len(created))
+        else:
+            planner_progress.record_empty_round(planner.task_id, "agentic planner queued no intent")
+    except Exception:
+        pass
     if created:
         planner.activity.emit(
             "planner", "agentic", f"LLM planner queued {len(created)} intent(s) in {result.get('turns', 0)} turn(s)"

@@ -1,0 +1,46 @@
+{
+ "schema": "lazyown.parametrize_corpus/v1",
+ "stats": {
+  "files": 734,
+  "parametrized_tests": 31,
+  "rows": 135,
+  "witnesses": 4,
+  "symbolic_rows": 131
+ },
+ "functions": {
+  "modules.loop.command_sanitize._host_from_token": [
+   {
+    "args": [
+     "10.0.0.5"
+    ],
+    "path": [],
+    "expected": "10.0.0.5",
+    "test": "test_host_from_token_rejects_non_hosts"
+   },
+   {
+    "args": [
+     "-p"
+    ],
+    "path": [],
+    "expected": "",
+    "test": "test_host_from_token_rejects_non_hosts"
+   },
+   {
+    "args": [
+     "80,443"
+    ],
+    "path": [],
+    "expected": "",
+    "test": "test_host_from_token_rejects_non_hosts"
+   },
+   {
+    "args": [
+     "not a host"
+    ],
+    "path": [],
+    "expected": "",
+    "test": "test_host_from_token_rejects_non_hosts"
+   }
+  ]
+ }
+}

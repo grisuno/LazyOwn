@@ -169,6 +169,44 @@ class EventStore:
             results.append(item)
         return results
 
+    def events_after(
+        self, after_id: int = 0, task_id: str = "", kind: str = "", limit: int = 200
+    ) -> list[dict[str, Any]]:
+        """Return engine events newer than ``after_id`` oldest-first.
+
+        Used by the live SSE surface to poll incrementally without losing
+        rows written between polls.
+
+        Args:
+            after_id: Exclusive row id cursor.
+            task_id: Optional task filter.
+            kind: Optional event-kind filter.
+            limit: Maximum rows returned, clamped to 1..1000.
+
+        Returns:
+            Event mappings with decoded payloads ordered by ascending id.
+        """
+        sql = "SELECT * FROM engine_events WHERE id > ?"
+        params: list[Any] = [int(after_id or 0)]
+        if task_id:
+            sql += " AND task_id = ?"
+            params.append(task_id)
+        if kind:
+            sql += " AND kind = ?"
+            params.append(kind)
+        sql += " ORDER BY id ASC LIMIT ?"
+        params.append(max(1, min(1000, int(limit or 200))))
+        rows = self._conn().execute(sql, params).fetchall()
+        results: list[dict[str, Any]] = []
+        for row in rows:
+            item = dict(row)
+            try:
+                item["payload"] = json.loads(item.get("payload") or "{}")
+            except Exception:
+                item["payload"] = {}
+            results.append(item)
+        return results
+
     def post_message(self, task_id: str, worker: str, kind: str, body: str) -> int:
         """Publish one worker message for other workers to read.
 

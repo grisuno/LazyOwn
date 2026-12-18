@@ -53,6 +53,8 @@ class Planner:
         self.todos = _host().TodoStore(task_id)
         self._planning_wait = ""
         self._agentic_available = False
+        self._passive_block = ""
+        self._chains_block = ""
 
     def _coverage_pct(self) -> float | None:
         """Return scoped-asset coverage percentage, or ``None`` when unknown."""
@@ -324,6 +326,22 @@ class Planner:
         existing = {n.text for n in self.graph.list("intent")}
         agentic_ran = False
         self._planning_wait = ""
+        self._passive_block = ""
+        self._chains_block = ""
+        try:
+            from modules.loop import passive_signals
+
+            self._passive_block = passive_signals.planner_block(self.task_id)
+        except Exception:
+            self._passive_block = ""
+        try:
+            from modules.loop import chain_perceptor
+
+            self._chains_block = chain_perceptor.render_block(
+                chain_perceptor.perceive(self.graph, credentials=self._chain_credentials())
+            )
+        except Exception:
+            self._chains_block = ""
         pre_token = _host().token_guard(self.task_id)
         self._agentic_available = False
         if pre_token.get("action") != "deterministic_only" and self._agentic_enabled():
@@ -839,6 +857,59 @@ class Planner:
         except Exception:
             return ""
 
+    def _chain_credentials(self) -> list[dict]:
+        """Return credential metadata rows for deterministic chain perception."""
+        try:
+            from modules.loop.context import LoopRuntime
+            from modules.world_model import read_state_dict
+
+            raw = read_state_dict(LoopRuntime.context().SESSIONS_DIR / "world_model.json") or {}
+            rows = []
+            for item in raw.get("credentials", []) or []:
+                if not isinstance(item, dict):
+                    continue
+                rows.append(
+                    {
+                        "domain": item.get("domain", "") or item.get("host", ""),
+                        "host": item.get("host", ""),
+                        "username": item.get("username", "") or item.get("user", ""),
+                    }
+                )
+            return rows
+        except Exception:
+            return []
+
+    def _chain_candidates(self) -> list[tuple[str, list[int], list[int], int]]:
+        """Turn deterministic unlocked chains into planner intent candidates."""
+        try:
+            from modules.loop import chain_perceptor
+        except Exception:
+            return []
+        chains = chain_perceptor.perceive(self.graph, credentials=self._chain_credentials())
+        if not chains:
+            return []
+        existing = {str(node.text or "").strip().lower() for node in self.graph.list("intent")}
+        out: list[tuple[str, list[int], list[int], int]] = []
+        assets_by_value: dict[str, int] = {}
+        try:
+            for node in self.assets.list():
+                value = str(getattr(node, "value", "") or "").strip().lower()
+                if value and value not in assets_by_value:
+                    assets_by_value[value] = int(getattr(node, "asset_id", 0) or 0)
+        except Exception:
+            pass
+        for chain in chains:
+            summary = chain.next_action.strip()
+            if not summary:
+                continue
+            if not summary.lower().startswith(("chain ", "run ", "test ")):
+                summary = f"chain {summary}"
+            if summary.lower() in existing:
+                continue
+            asset_ids = [assets_by_value[chain.host]] if chain.host in assets_by_value else []
+            out.append((summary, asset_ids, list(chain.evidence_node_ids), int(chain.priority)))
+        return out
+
     def _lateral_candidates(self) -> list[tuple[str, list[int], list[int], int]]:
         """Propose host-bound lateral movement from world-model evidence.
 
@@ -1030,10 +1101,10 @@ class Planner:
                 )
         except Exception:
             pass
-        out.extend(self._objective_candidates())
-        out.extend(self._continuation_candidates())
-        out.extend(self._selector_candidates())
-        out.extend(self._lateral_candidates())
+        from modules.loop.candidate_provider import default_providers
+
+        for provider in default_providers():
+            out.extend(provider.collect(self))
         try:
             from modules.loop.planner_bridge import bridge_candidates_for_task
 
@@ -1435,6 +1506,7 @@ class Planner:
                 pass
             prompt = (
                 f"Goal: {(record.get('goal', ''))[:300]}\n{context}\n"
+                f"{self._passive_block}\n{self._chains_block}\n"
                 f"Constraints: {_host().constraint_block(record.get('constraints', []), scope='planner')[:400]}\n"
                 "Propose up to 3 next probe intents, one per line, no bullets."
             )

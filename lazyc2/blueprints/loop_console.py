@@ -13,8 +13,10 @@ stores (``LazyLoopEngine``, ``SideQuestions``, ``TaskArchive``,
 
 from __future__ import annotations
 
+import json
 import logging
 import re
+import time
 from pathlib import Path
 from typing import Any
 
@@ -47,6 +49,62 @@ def _engine():
     from modules.lazy_loop import LazyLoopEngine
 
     return LazyLoopEngine()
+
+
+def _loop_service():
+    """Return a fresh read-only loop service for one request."""
+    from modules.loop.service import LoopService
+
+    return LoopService()
+
+
+def _int_query(name: str, default: int, low: int = 0, high: int = 1000) -> int:
+    """Parse one bounded integer query argument with a fallback."""
+    try:
+        value = int(request.args.get(name, default) or default)
+    except (TypeError, ValueError):
+        value = default
+    return max(low, min(high, value))
+
+
+def _bool_query(name: str) -> bool:
+    """Return whether a query flag is truthy."""
+    return str(request.args.get(name, "") or "").strip().lower() in ("1", "true", "yes", "on")
+
+
+def _sse_stream(service: Any, *, after_id: int, task_id: str, kind: str, follow: bool, once: bool, poll_sec: float, max_sec: float):
+    """Yield SSE frames for loop engine events from a cursor.
+
+    Replays stored events first. When ``follow`` is enabled and ``once`` is
+    false, polls for new events until ``max_sec`` elapses or the client
+    disconnects.
+    """
+    cursor = max(0, int(after_id or 0))
+    started = time.monotonic()
+    yield "retry: 3000\n"
+    yield ": connected\n\n"
+    poll = max(0.05, min(5.0, float(poll_sec or 0.5)))
+    duration = max(0.0, float(max_sec or 0.0))
+    last_ping = started
+    while True:
+        rows = service.events(cursor, task_id=task_id, kind=kind, limit=500)
+        for row in rows:
+            row_id = int(row.get("id", 0) or 0)
+            if row_id > cursor:
+                cursor = row_id
+            payload = json.dumps(row, default=str)
+            yield f"id: {cursor}\nevent: loop\ndata: {payload}\n\n"
+        if once or not follow:
+            yield "event: done\ndata: {}\n\n"
+            return
+        if duration and time.monotonic() - started >= duration:
+            yield "event: done\ndata: {}\n\n"
+            return
+        now = time.monotonic()
+        if now - last_ping >= 15.0:
+            last_ping = now
+            yield ": keepalive\n\n"
+        time.sleep(poll)
 
 
 def _store_dir() -> Path:
@@ -122,6 +180,18 @@ def loop_traffic_page():
 def loop_assets_page():
     """Render the asset graph explorer."""
     return render_template("loop_assets.html")
+
+
+@loop_console_bp.route("/loop/labs", methods=["GET"])
+def loop_labs_page():
+    """Render the labs and gyms catalogue page."""
+    return render_template("loop_labs.html")
+
+
+@loop_console_bp.route("/loop/research", methods=["GET"])
+def loop_research_page():
+    """Render the experiments, flags and pivots research page."""
+    return render_template("loop_research.html", task_id=_task())
 
 
 @loop_console_bp.route("/loop/agents", methods=["GET"])
@@ -529,6 +599,315 @@ def api_task_coverage(task_id: str):
 
 
 # --------------------------------------------------------------------------
+# Task plan, capabilities, web, identity, objectives
+# --------------------------------------------------------------------------
+
+
+@loop_console_bp.route("/api/loop/task/<task_id>/plan", methods=["GET"])
+def api_loop_task_plan(task_id: str):
+    """Return the planner view for one loop task."""
+    try:
+        return jsonify(_loop_service().task_plan(str(task_id))), 200
+    except KeyError:
+        return jsonify({"error": "unknown task"}), 404
+    except Exception as exc:
+        _log.warning("task plan unavailable: %s", exc)
+        return jsonify({"error": "task plan unavailable"}), 500
+
+
+@loop_console_bp.route("/api/loop/task/<task_id>/capabilities", methods=["GET"])
+def api_loop_task_capabilities(task_id: str):
+    """Return the capability ledger for one loop task."""
+    try:
+        return jsonify(_loop_service().task_capabilities(str(task_id))), 200
+    except KeyError:
+        return jsonify({"error": "unknown task"}), 404
+    except Exception as exc:
+        _log.warning("task capabilities unavailable: %s", exc)
+        return jsonify({"error": "task capabilities unavailable"}), 500
+
+
+@loop_console_bp.route("/api/loop/task/<task_id>/web", methods=["GET"])
+def api_loop_task_web(task_id: str):
+    """Return scoped web-facing assets for one loop task."""
+    try:
+        return jsonify(_loop_service().task_web(str(task_id))), 200
+    except KeyError:
+        return jsonify({"error": "unknown task"}), 404
+    except Exception as exc:
+        _log.warning("task web surface unavailable: %s", exc)
+        return jsonify({"error": "task web surface unavailable"}), 500
+
+
+@loop_console_bp.route("/api/loop/task/<task_id>/identity", methods=["GET"])
+def api_loop_task_identity(task_id: str):
+    """Return identity exchange evidence or diff two captured exchanges."""
+    baseline = str(request.args.get("baseline", "") or "")
+    comparison = str(request.args.get("comparison", "") or "")
+    try:
+        return jsonify(_loop_service().task_identity(str(task_id), baseline, comparison)), 200
+    except KeyError as exc:
+        return jsonify({"error": str(exc) or "unknown task"}), 404
+    except (ValueError, PermissionError) as exc:
+        return jsonify({"error": str(exc)}), 400
+    except Exception as exc:
+        _log.warning("task identity unavailable: %s", exc)
+        return jsonify({"error": "task identity unavailable"}), 500
+
+
+@loop_console_bp.route("/api/loop/task/<task_id>/objectives", methods=["GET"])
+def api_loop_task_objectives(task_id: str):
+    """Return graph goals and queued objectives for one loop task."""
+    try:
+        return jsonify(_loop_service().task_objectives(str(task_id))), 200
+    except KeyError:
+        return jsonify({"error": "unknown task"}), 404
+    except Exception as exc:
+        _log.warning("task objectives unavailable: %s", exc)
+        return jsonify({"error": "task objectives unavailable"}), 500
+
+
+# --------------------------------------------------------------------------
+# Pivots, labs, experiments, flags and live engine stream
+# --------------------------------------------------------------------------
+
+
+@loop_console_bp.route("/api/loop/pivots", methods=["GET"])
+def api_loop_pivots():
+    """Return recorded pivot nodes, chains and next suggestion."""
+    try:
+        return jsonify(_loop_service().pivots()), 200
+    except Exception as exc:
+        _log.warning("loop pivots unavailable: %s", exc)
+        return jsonify({"error": "pivots unavailable"}), 500
+
+
+@loop_console_bp.route("/api/loop/labs", methods=["GET"])
+def api_loop_labs():
+    """Return the LazyBox labs and gyms catalogue."""
+    try:
+        return jsonify(_loop_service().labs()), 200
+    except Exception as exc:
+        _log.warning("loop labs unavailable: %s", exc)
+        return jsonify({"error": "labs unavailable"}), 500
+
+
+@loop_console_bp.route("/api/loop/apt-distil", methods=["GET"])
+def api_loop_apt_distil():
+    """Return scenario experience, prompt block and recent gym epochs.
+
+    Query params: ``task`` (optional task scope), ``scenario``, ``edr`` and
+    ``limit`` (recent epoch reports).
+
+    Returns:
+        JSON projection with ``summary``, ``block`` and ``epochs``.
+    """
+    task_id = _task()
+    scenario = str(request.args.get("scenario", "") or "").strip()
+    edr = str(request.args.get("edr", "") or "").strip()
+    limit = _int_query("limit", 10, 1, 50)
+    try:
+        payload = _loop_service().apt_distil(
+            task_id=task_id, scenario_key=scenario, edr_profile=edr, limit=limit
+        )
+    except KeyError:
+        return jsonify({"error": "unknown task"}), 404
+    except Exception as exc:
+        _log.warning("apt_distil unavailable: %s", exc)
+        return jsonify({"error": "apt_distil unavailable"}), 500
+    return jsonify(payload), 200
+
+
+@loop_console_bp.route("/api/loop/task/<task_id>/apt-distil", methods=["GET"])
+def api_task_apt_distil(task_id: str):
+    """Return scenario experience scoped to one task."""
+    scenario = str(request.args.get("scenario", "") or "").strip()
+    edr = str(request.args.get("edr", "") or "").strip()
+    limit = _int_query("limit", 10, 1, 50)
+    try:
+        payload = _loop_service().task_apt_distil(
+            str(task_id), scenario_key=scenario, edr_profile=edr, limit=limit
+        )
+    except KeyError:
+        return jsonify({"error": "unknown task"}), 404
+    except Exception as exc:
+        _log.warning("task apt_distil unavailable: %s", exc)
+        return jsonify({"error": "task apt_distil unavailable"}), 500
+    return jsonify(payload), 200
+
+
+@loop_console_bp.route("/api/loop/apt-distil/scan", methods=["POST"])
+@csrf_guard
+def api_apt_distil_scan():
+    """Parse scan output and optionally apply it to one task graph.
+
+    Body: ``{"format": "auto|nmap|httpx|nuclei|bbot", "text": "...",
+    "target": "", "task": "", "apply": bool}``. Text is bounded to 2 MiB.
+    """
+    from modules.loop import scan_ingest
+
+    data = _body()
+    text = str(data.get("text", "") or "")
+    if not text.strip():
+        return jsonify({"error": "text is required"}), 400
+    if len(text) > 2_000_000:
+        return jsonify({"error": "text too large (2 MiB max)"}), 413
+    fmt = str(data.get("format", "auto") or "auto").strip().lower()
+    target = str(data.get("target", "") or "").strip()
+    task_id = str(data.get("task", "") or "").strip()
+    try:
+        parsed = scan_ingest.parse_text(text, format_name=fmt, target=target)
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    applied = {}
+    if task_id and bool(data.get("apply", True)):
+        engine = _engine()
+        if engine.store.get(task_id) is None:
+            return jsonify({"error": "unknown task"}), 404
+        try:
+            applied = scan_ingest.apply_to_task(task_id, parsed)
+        except Exception as exc:
+            _log.warning("scan apply failed: %s", exc)
+            return jsonify({"error": "scan apply failed"}), 500
+    return (
+        jsonify(
+            {
+                "format": parsed.get("format"),
+                "assets": len(parsed.get("assets", []) or []),
+                "facts": len(parsed.get("facts", []) or []),
+                "findings": len(parsed.get("findings", []) or []),
+                "applied": applied,
+                "parsed": parsed,
+            }
+        ),
+        200,
+    )
+
+
+@loop_console_bp.route("/api/loop/gyms", methods=["GET"])
+def api_loop_gyms():
+    """Return the gym catalogue and recent persisted epoch reports."""
+    from modules import redteam_gym
+    from modules.apt_distil.epochs import recent_reports
+
+    try:
+        definitions = redteam_gym.reload_challenge_definitions()
+    except Exception as exc:
+        _log.warning("gym catalogue unavailable: %s", exc)
+        definitions = {}
+    rows = [
+        {
+            "id": str(row.get("id", key)),
+            "name": str(row.get("name", "")),
+            "scenario": str(row.get("scenario", "")),
+            "chain": str(row.get("chain", "")),
+            "objective": str(row.get("objective", "")),
+            "difficulty": str(row.get("difficulty", "")),
+        }
+        for key, row in (definitions or {}).items()
+        if isinstance(row, dict)
+    ]
+    return jsonify({"gyms": rows, "epochs": recent_reports(limit=_int_query("limit", 10, 1, 50))}), 200
+
+
+@loop_console_bp.route("/api/loop/gyms/epochs", methods=["POST"])
+@csrf_guard
+def api_loop_gym_epochs():
+    """Run a dry-run gym-epoch learning curve through the shared runner.
+
+    Body: ``{"gym_id": "...", "count": 2}``. Live runs execute local chains
+    and therefore stay on the CLI (``gym epochs <id> --target IP``); this
+    route serves safe dry-run previews and persists the report.
+    """
+    from modules.apt_distil.epochs import run_gym_epochs
+
+    data = _body()
+    gym_id = str(data.get("gym_id", "") or "").strip()
+    if not gym_id:
+        return jsonify({"error": "gym_id is required"}), 400
+    if bool(data.get("dry_run", True)) is False:
+        return jsonify({"error": "live gym epochs must run from the CLI: gym epochs <id> --target IP"}), 400
+    try:
+        count = max(1, min(50, int(data.get("count", 3) or 3)))
+    except (TypeError, ValueError):
+        count = 3
+    report = run_gym_epochs(gym_id, count=count, dry_run=True)
+    if report.get("error"):
+        return jsonify({"error": str(report["error"])}), 400
+    return jsonify({"report": report}), 200
+
+
+@loop_console_bp.route("/api/loop/experiments", methods=["GET"])
+def api_loop_experiments():
+    """Return recorded loop experiments (optional ``task`` and ``limit``)."""
+    try:
+        limit = _int_query("limit", 50, 1, 200)
+        return jsonify(_loop_service().experiments(_task(), limit=limit)), 200
+    except Exception as exc:
+        _log.warning("loop experiments unavailable: %s", exc)
+        return jsonify({"error": "experiments unavailable"}), 500
+
+
+@loop_console_bp.route("/api/loop/flags", methods=["GET"])
+def api_loop_flags():
+    """Return captured flags (optional ``task`` and ``limit``)."""
+    try:
+        limit = _int_query("limit", 50, 1, 200)
+        return jsonify(_loop_service().flags(_task(), limit=limit)), 200
+    except Exception as exc:
+        _log.warning("loop flags unavailable: %s", exc)
+        return jsonify({"error": "flags unavailable"}), 500
+
+
+@loop_console_bp.route("/api/loop/stream", methods=["GET"])
+def api_loop_stream():
+    """Stream loop engine events as SSE.
+
+    Query parameters: ``after`` / ``after_id`` cursor, ``task``, ``kind``,
+    ``follow=1`` for continuous polling, ``once=1`` for replay only,
+    ``poll`` seconds (clamped) and ``max_sec`` duration. Defaults to one
+    replay batch so plain JSON clients and tests never block; EventSource
+    clients pass ``follow=1``.
+    """
+    last_event = str(request.headers.get("Last-Event-ID", "") or "")
+    raw_after = request.args.get("after", request.args.get("after_id", last_event))
+    try:
+        after_id = max(0, int(str(raw_after or 0) or 0))
+    except (TypeError, ValueError):
+        after_id = 0
+    follow = _bool_query("follow") and not _bool_query("once")
+    try:
+        poll_sec = float(request.args.get("poll", 0.5) or 0.5)
+    except (TypeError, ValueError):
+        poll_sec = 0.5
+    try:
+        max_sec = float(request.args.get("max_sec", 3600) or 3600)
+    except (TypeError, ValueError):
+        max_sec = 3600.0
+    service = _loop_service()
+    stream = _sse_stream(
+        service,
+        after_id=after_id,
+        task_id=_task(),
+        kind=str(request.args.get("kind", "") or "").strip(),
+        follow=follow,
+        once=not follow,
+        poll_sec=poll_sec,
+        max_sec=max_sec,
+    )
+    return Response(
+        stream,
+        status=200,
+        mimetype="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+            "Connection": "keep-alive",
+        },
+    )
+
+
+# --------------------------------------------------------------------------
 # Traffic
 # --------------------------------------------------------------------------
 
@@ -553,6 +932,35 @@ def api_traffic_har():
         mimetype="application/json",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
+
+
+@loop_console_bp.route("/api/loop/task/<task_id>/signals", methods=["GET"])
+def api_task_signals(task_id: str):
+    """Return deterministic passive traffic leads for one task."""
+    try:
+        limit = max(1, min(100, int(request.args.get("limit", "30") or 30)))
+    except (TypeError, ValueError):
+        limit = 30
+    try:
+        payload = _loop_service().task_signals(
+            str(task_id), host=str(request.args.get("host", "") or ""), limit=limit
+        )
+    except KeyError:
+        return jsonify({"error": "unknown task"}), 404
+    except Exception as exc:
+        _log.warning("passive signals failed: %s", exc)
+        return jsonify({"error": "passive signals unavailable"}), 500
+    return jsonify(payload), 200
+
+
+@loop_console_bp.route("/api/loop/task/<task_id>/chains", methods=["GET"])
+def api_task_chains(task_id: str):
+    """Return deterministic unlocked chains for one task."""
+    try:
+        payload = _loop_service().task_chains(str(task_id))
+    except KeyError:
+        return jsonify({"error": "unknown task"}), 404
+    return jsonify(payload), 200
 
 
 @loop_console_bp.route("/api/loop/task/<task_id>/traffic", methods=["GET"])
@@ -1125,6 +1533,48 @@ def api_llm_retry():
     return jsonify({"cleared": cleared, "member_id": member_id}), 200
 
 
+def _llm_profile_payload() -> dict[str, Any]:
+    """Return resolved local-model profile, runtime metrics and scheduler."""
+    from modules.llm_timeouts import timeout_summary
+    from modules.local_llm_profile import public as local_public
+    from modules.loop import llm_metrics, llm_scheduler
+
+    try:
+        days = max(1, int(request.args.get("days", "30") or 30))
+    except (TypeError, ValueError):
+        days = 30
+    return {
+        "profile": local_public(),
+        "metrics": llm_metrics.summary(days=days, task_id=str(request.args.get("task", "") or "")),
+        "scheduler": llm_scheduler.summary(),
+        "timeouts": timeout_summary(),
+    }
+
+
+@loop_console_bp.route("/api/loop/llm/profile", methods=["GET"])
+def api_llm_profile():
+    """Return the local-Qwen runtime profile, metrics and scheduler state."""
+    return jsonify(_llm_profile_payload()), 200
+
+
+@loop_console_bp.route("/api/loop/llm/profile", methods=["POST"])
+@csrf_guard
+def api_llm_profile_set():
+    """Validate and persist editable local-model profile keys."""
+    from modules.local_llm_profile import save_patch
+
+    body = _body()
+    patch = body.get("profile") if isinstance(body.get("profile"), dict) else body
+    try:
+        save_patch(patch)
+    except (KeyError, ValueError) as exc:
+        return jsonify({"error": str(exc).strip("'")}), 400
+    except Exception as exc:
+        _log.warning("local LLM profile write failed: %s", exc)
+        return jsonify({"error": "local LLM profile write failed"}), 500
+    return jsonify(_llm_profile_payload()), 200
+
+
 @loop_console_bp.route("/api/llm/context/summary", methods=["GET"])
 def api_llm_context_summary():
     """Return size-only LLM context telemetry grouped by lane and model."""
@@ -1296,6 +1746,38 @@ def api_loop_triggers_set():
     return jsonify({"trigger": item}), 201
 
 
+def _enabled_verb_rows(limit: int = 300) -> list[dict[str, Any]]:
+    """Return enabled shell verbs and addon triggers for the Flask catalogue.
+
+    Args:
+        limit: Maximum rows returned.
+
+    Returns:
+        List of compact verb rows; empty when the catalog is unavailable.
+    """
+    try:
+        from modules import verb_catalog
+
+        rows: list[dict[str, Any]] = []
+        for name, entry in sorted(verb_catalog.entries().items()):
+            if not entry.get("enabled"):
+                continue
+            rows.append(
+                {
+                    "name": name,
+                    "phase": str(entry.get("phase", "") or ""),
+                    "source": str(entry.get("source", "") or ""),
+                    "risk": str(entry.get("risk", "") or ""),
+                    "description": str(entry.get("description", "") or "")[:160],
+                }
+            )
+            if len(rows) >= max(1, int(limit or 300)):
+                break
+        return rows
+    except Exception:
+        return []
+
+
 @loop_console_bp.route("/api/loop/catalog", methods=["GET"])
 def api_catalog():
     """Return tool bindings, lane names and the command catalogue size."""
@@ -1310,12 +1792,16 @@ def api_catalog():
         commands = len(json.loads(index.read_text(encoding="utf-8")))
     except Exception:
         commands = 0
+    from modules.loop import action_spec
+
     return (
         jsonify(
             {
                 "bindings": bindings,
                 "agents": ["goals", "planner", "worker", "mainagent", "reporter", "retester"],
                 "commands": commands,
+                "actions": action_spec.catalogue(),
+                "verbs": _enabled_verb_rows(),
             }
         ),
         200,

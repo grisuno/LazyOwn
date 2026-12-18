@@ -4,7 +4,7 @@
 rotation, health/backoff registry, local-model gating, raw exchange logging
 and the quota/error replies. Configuration constants, shared locks and the
 logging handle stay owned by the host module and resolve through
-``_host()`` at call time, so live payload patches keep working.
+``_ctx()`` at call time, so live payload patches keep working.
 
 ``modules.lazy_loop`` re-exports the class under its historical name.
 """
@@ -17,11 +17,11 @@ from modules.loop.vocabulary import LLM_EMPTY_RETRIES, RAW_LOG_TASK_LIMIT
 from modules.session_affinity import affinity_scope
 
 
-def _host():
-    """Return the host module for call-time lookups of shared state."""
-    from modules import lazy_loop
+def _ctx():
+    """Return the loop composition context for call-time lookups."""
+    from modules.loop.context import LoopRuntime
 
-    return lazy_loop
+    return LoopRuntime.context()
 
 
 class LlmPool:
@@ -43,8 +43,8 @@ class LlmPool:
 
     def __init__(self) -> None:
         """Load member list and usage ledger paths."""
-        self._path = _host()._store_path("llm_pool.json")
-        self._usage = _host()._store_path("llm_usage.json")
+        self._path = _ctx()._store_path("llm_pool.json")
+        self._usage = _ctx()._store_path("llm_usage.json")
         try:
             from modules.llm_pool import shared_registry as _shared
 
@@ -59,11 +59,11 @@ class LlmPool:
         name, so existing operators gain the leg without losing edits.
         """
         try:
-            payload = _host()._load_json(self._path, {"members": []})
+            payload = _ctx()._load_json(self._path, {"members": []})
             members = payload.get("members") or []
             if not members:
                 payload["members"] = [dict(spec) for spec in self.DEFAULT_MEMBERS]
-                _host()._save_json(self._path, payload)
+                _ctx()._save_json(self._path, payload)
                 return
             known = {str(item.get("name", "")) for item in members if isinstance(item, dict)}
             missing = [dict(spec) for spec in self.DEFAULT_MEMBERS if spec["name"] not in known]
@@ -72,14 +72,14 @@ class LlmPool:
             members.extend(missing)
             members.sort(key=lambda item: -int(item.get("priority", 0)))
             payload["members"] = members
-            _host()._save_json(self._path, payload)
+            _ctx()._save_json(self._path, payload)
         except Exception:
             pass
 
     def members(self) -> list[dict]:
         """Return configured chain in order, seeding defaults on first use."""
         self._seed_defaults()
-        rows = list(_host()._load_json(self._path, {"members": []}).get("members", []))
+        rows = list(_ctx()._load_json(self._path, {"members": []}).get("members", []))
         if self._local_only():
             rows = [member for member in rows if LlmPool._is_local_member(member)]
         return rows
@@ -115,34 +115,80 @@ class LlmPool:
             from modules import orchestrator_config
 
             return int(
-                orchestrator_config.local_llm_config().get("prompt_chars", _host().LLM_DEFAULT_PROMPT_CHARS)
-                or _host().LLM_DEFAULT_PROMPT_CHARS
+                orchestrator_config.local_llm_config().get("prompt_chars", _ctx().LLM_DEFAULT_PROMPT_CHARS)
+                or _ctx().LLM_DEFAULT_PROMPT_CHARS
             )
         except ImportError:
-            return _host().LLM_DEFAULT_PROMPT_CHARS
+            return _ctx().LLM_DEFAULT_PROMPT_CHARS
+
+    @staticmethod
+    def _profile():
+        """Return the resolved local model profile or None when unavailable."""
+        try:
+            from modules.local_llm_profile import resolve
+
+            return resolve()
+        except Exception:
+            return None
+
+    def _record_metric(
+        self,
+        *,
+        name: str,
+        model_spec: str,
+        ok: bool,
+        started: float,
+        queue_ms: float,
+        prompt: str,
+        reply: str,
+        attempts: int,
+        fallback: bool,
+        task_id: str = "",
+        error: str = "",
+    ) -> None:
+        """Persist one best-effort runtime metric row for a member call."""
+        try:
+            from modules.loop import llm_metrics, prompt_builder
+
+            llm_metrics.record(
+                task_id=task_id,
+                lane="planner",
+                member=name,
+                model=model_spec,
+                ok=ok,
+                elapsed_ms=(time.monotonic() - started) * 1000,
+                queue_ms=queue_ms,
+                prompt_tokens=prompt_builder.estimate_tokens(prompt),
+                output_tokens=prompt_builder.estimate_tokens(reply),
+                attempts=attempts,
+                fallback=fallback,
+                error=error,
+            )
+        except Exception:
+            pass
 
     def add_member(self, name: str, model: str = "", priority: int = 0) -> dict:
         """Append a chain member backed by llm_factory at call time."""
-        payload = _host()._load_json(self._path, {"members": []})
+        payload = _ctx()._load_json(self._path, {"members": []})
         item = {"name": name[:120], "model": (model or name)[:120], "priority": int(priority)}
         payload.setdefault("members", []).append(item)
         payload["members"].sort(key=lambda m: -int(m.get("priority", 0)))
-        _host()._save_json(self._path, payload)
+        _ctx()._save_json(self._path, payload)
         return item
 
     def remove_member(self, name: str) -> bool:
         """Drop a chain member."""
-        payload = _host()._load_json(self._path, {"members": []})
+        payload = _ctx()._load_json(self._path, {"members": []})
         before = len(payload.get("members", []))
         payload["members"] = [m for m in payload["members"] if m.get("name") != name]
         if len(payload["members"]) != before:
-            _host()._save_json(self._path, payload)
+            _ctx()._save_json(self._path, payload)
             return True
         return False
 
     def set_priority(self, name: str, priority: int) -> bool:
         """Change one member's failover rank, keeping the rest untouched."""
-        payload = _host()._load_json(self._path, {"members": []})
+        payload = _ctx()._load_json(self._path, {"members": []})
         touched = False
         for member in payload.get("members", []):
             if isinstance(member, dict) and member.get("name") == name:
@@ -150,18 +196,18 @@ class LlmPool:
                 touched = True
         if touched:
             payload["members"].sort(key=lambda m: -int(m.get("priority", 0)))
-            _host()._save_json(self._path, payload)
+            _ctx()._save_json(self._path, payload)
         return touched
 
     def usage(self) -> dict:
         """Return per-member call ledger like llm_usage."""
-        return _host()._load_json(self._usage, {"calls": []})
+        return _ctx()._load_json(self._usage, {"calls": []})
 
     def _record(self, member: str, ok: bool, text: str = "") -> None:
         """Append one ledger row like llmrec capture."""
         payload = self.usage()
-        payload.setdefault("calls", []).append({"ts": _host()._now(), "member": member, "ok": ok, "text": text[:500]})
-        _host()._save_json(self._usage, payload)
+        payload.setdefault("calls", []).append({"ts": _ctx()._now(), "member": member, "ok": ok, "text": text[:500]})
+        _ctx()._save_json(self._usage, payload)
 
     def record_call(self, member: str, ok: bool, text: str = "") -> None:
         """Append one ledger row for external failover callers.
@@ -195,11 +241,11 @@ class LlmPool:
         """
         if not chain:
             return chain
-        payload = _host()._load_json(self._path, {"members": []})
+        payload = _ctx()._load_json(self._path, {"members": []})
         tick = int(payload.get("rr", 0) or 0)
         payload["rr"] = tick + 1
         try:
-            _host()._save_json(self._path, payload)
+            _ctx()._save_json(self._path, payload)
         except Exception:
             pass
         rotated: list[dict] = []
@@ -224,7 +270,7 @@ class LlmPool:
         """
         if len(chain) < 2:
             return chain
-        _ai = _host().mediation_telemetry()
+        _ai = _ctx().mediation_telemetry()
         if _ai is None:
             return chain
         names = [str(member.get("name", "")) for member in chain]
@@ -258,7 +304,7 @@ class LlmPool:
         """Feed one member outcome to the MoE store and the RL trainer."""
         if not member:
             return
-        _ai = _host().mediation_telemetry()
+        _ai = _ctx().mediation_telemetry()
         if _ai is None:
             return
         try:
@@ -279,6 +325,7 @@ class LlmPool:
         temperature: float | None = None,
         honor_routing: bool = True,
         intent_id: int = 0,
+        priority: int | str | None = None,
     ) -> str:
         """Fail over across members; empty string when no backend answers.
 
@@ -314,24 +361,52 @@ class LlmPool:
         chain = list(members) if members else self.members()
         if task_id and honor_routing:
             try:
-                state = _host().TaskStore().llm_state(task_id)
+                state = _ctx().TaskStore().llm_state(task_id)
                 if state.get("members"):
-                    chain = list(state["members"])
-                    active = int(state.get("active", 0)) % max(1, len(chain))
-                    chain = chain[active:] + chain[:active]
+                    members_state = list(state["members"])
+                    exhausted = {str(name) for name in (state.get("exhausted") or [])}
+                    ready = [
+                        member
+                        for member in members_state
+                        if str(member.get("name", "")) not in exhausted
+                    ] or members_state
+                    chain = ready
+                    active = int(state.get("active", 0)) % max(1, len(members_state))
+                    active_name = str(members_state[active].get("name", ""))
+                    for index, member in enumerate(chain):
+                        if str(member.get("name", "")) == active_name:
+                            active = index
+                            break
+                    else:
+                        active = active % max(1, len(chain))
+                    if state.get("rotate"):
+                        offset = max(0, int(intent_id or 0))
+                        pin = (active + offset) % max(1, len(chain))
+                        chain = chain[pin:] + chain[:pin]
+                    else:
+                        chain = chain[active:] + chain[:active]
             except Exception:
                 pass
         chain = self._rotated_chain(chain) if honor_routing else list(chain)
         live_log = None
         if task_id:
             try:
-                live_log = _host().ActivityLog(task_id)
+                live_log = _ctx().ActivityLog(task_id)
             except Exception:
                 live_log = None
         chain = self._reorder_with_ai(chain, live_log) if honor_routing else list(chain)
         if self._local_only():
             chain = [member for member in chain if self._is_local_member(member)]
         attempted = ""
+        first_member = str(chain[0].get("name", "")) if chain else ""
+        profile = self._profile()
+        prompt_limit = self._prompt_limit()
+        if profile is not None:
+            try:
+                prompt_limit = min(prompt_limit, int(profile.input_char_limit()))
+            except Exception:
+                pass
+        prompt_text = prompt[:prompt_limit]
         delta_seen = {"chars": 0}
         affinity_key = f"{task_id}:{intent_id or 'planner'}" if task_id else ""
 
@@ -366,8 +441,9 @@ class LlmPool:
             attempts = 0
             last_error = ""
             streamed_text = False
-            max_attempts = max(tries + 1, _host().LLM_CONNECT_RETRIES, _host().LLM_MEMBER_RETRIES)
+            max_attempts = max(tries + 1, _ctx().LLM_CONNECT_RETRIES, _ctx().LLM_MEMBER_RETRIES)
             call_started = time.monotonic()
+            member_started = call_started
             if live_log is not None:
                 live_log.emit(
                     "llm",
@@ -390,11 +466,16 @@ class LlmPool:
                     from contextlib import nullcontext
 
                     local_slot = None
+                    scheduler_slot = nullcontext()
                     if str(model_spec).startswith("llamacpp:"):
-                        gate = _host()._local_llm_gate()
-                        local_slot = gate.acquire() if gate is not None else _host()._LOCAL_LLM_LOCK
-                    prompt_text = prompt[: self._prompt_limit()]
+                        from modules.loop.llm_scheduler import shared_scheduler
+
+                        timeout = float(getattr(profile, "queue_timeout_sec", 300.0) or 300.0) if profile else 300.0
+                        scheduler_slot = shared_scheduler().acquire(priority, timeout=timeout, label=name)
+                        gate = _ctx()._local_llm_gate()
+                        local_slot = gate.acquire(timeout=timeout) if gate is not None else _ctx()._LOCAL_LLM_LOCK
                     with (
+                        scheduler_slot,
                         local_slot if local_slot is not None else nullcontext(),
                         affinity_scope(affinity_key),
                     ):
@@ -429,9 +510,9 @@ class LlmPool:
                                 "llm",
                                 "retry",
                                 f"{name} attempt {attempts} failed: {last_error}; "
-                                f"retrying in {_host().LLM_CONNECT_BACKOFF_SEC}s",
+                                f"retrying in {_ctx().LLM_CONNECT_BACKOFF_SEC}s",
                             )
-                        time.sleep(_host().LLM_CONNECT_BACKOFF_SEC)
+                        time.sleep(_ctx().LLM_CONNECT_BACKOFF_SEC)
                         continue
                     self._record(name, False, last_error)
                     if self._health is not None and self._breaker_active():
@@ -441,9 +522,22 @@ class LlmPool:
                             pass
                     if live_log is not None:
                         live_log.emit("llm", "fail", f"{name}: {last_error}")
+                    self._record_metric(
+                        name=name,
+                        model_spec=model_spec,
+                        ok=False,
+                        started=member_started,
+                        queue_ms=0.0,
+                        prompt=prompt_text,
+                        reply="",
+                        attempts=attempts,
+                        fallback=bool(first_member and name != first_member),
+                        task_id=task_id,
+                        error=last_error,
+                    )
                     text = ""
                     break
-                if text.strip() and not _host()._llm_error_reply(text):
+                if text.strip() and not _ctx()._llm_error_reply(text):
                     break
                 if attempt + 1 < max_attempts:
                     last_error = "empty reply" if not text.strip() else "error reply"
@@ -452,12 +546,12 @@ class LlmPool:
                             "llm",
                             "retry",
                             f"{name} attempt {attempts} {last_error}; retrying in "
-                            f"{_host().model_error_backoff(attempts):g}s before failover",
+                            f"{_ctx().model_error_backoff(attempts):g}s before failover",
                         )
-                    time.sleep(_host().model_error_backoff(attempts))
+                    time.sleep(_ctx().model_error_backoff(attempts))
                     continue
                 break
-            if not _host()._llm_error_reply(text):
+            if not _ctx()._llm_error_reply(text):
                 self._record(name, True, text[:200])
                 self._record_raw(name, prompt, text, True, task_id=task_id, model_spec=model_spec)
                 if self._health is not None:
@@ -483,22 +577,47 @@ class LlmPool:
                         name, len(prompt or ""), len(text or ""), task_id=task_id, intent_id=intent_id
                     )
                 except Exception as exc:
-                    _host()._LOG.warning("token ledger charge failed (%s); budget may under-count", exc)
+                    _ctx()._LOG.warning("token ledger charge failed (%s); budget may under-count", exc)
+                self._record_metric(
+                    name=name,
+                    model_spec=model_spec,
+                    ok=True,
+                    started=member_started,
+                    queue_ms=0.0,
+                    prompt=prompt_text,
+                    reply=text,
+                    attempts=attempts,
+                    fallback=bool(first_member and name != first_member),
+                    task_id=task_id,
+                )
                 return text
             reason = "empty reply" if not text.strip() else "error reply"
             if live_log is not None:
                 live_log.emit("llm", "fail", f"{name}: {reason} after {attempts} attempt(s)")
             self._record(name, False, f"{reason} x{attempts}: {text[:160]}")
             self._record_raw(name, prompt, text, False, task_id=task_id, model_spec=model_spec)
+            self._record_metric(
+                name=name,
+                model_spec=model_spec,
+                ok=False,
+                started=member_started,
+                queue_ms=0.0,
+                prompt=prompt_text,
+                reply=text,
+                attempts=attempts,
+                fallback=bool(first_member and name != first_member),
+                task_id=task_id,
+                error=reason,
+            )
             if self._health is not None:
                 try:
                     self._health.report_failure(name, f"{reason}: {text[:200]}")
                 except Exception:
                     pass
-            if task_id and _host()._llm_quota_reply(text):
+            if task_id and _ctx()._llm_quota_reply(text):
                 try:
-                    state = _host().TaskStore().advance_llm(task_id)
-                    _host().ActivityLog(task_id).emit(
+                    state = _ctx().TaskStore().advance_llm(task_id, name)
+                    _ctx().ActivityLog(task_id).emit(
                         "planner",
                         "llm-failover",
                         f"{name}: quota exhausted; chain advances to member "
@@ -549,24 +668,24 @@ class LlmPool:
 
     def context_budget(self) -> int:
         """Return the prompt context character budget (default 2000)."""
-        payload = _host()._load_json(self._path, {"members": []})
+        payload = _ctx()._load_json(self._path, {"members": []})
         return max(200, min(20000, int(payload.get("context_chars", 2000) or 2000)))
 
     def record_raw(self) -> bool:
         """Return whether raw prompt/response recording is enabled."""
-        payload = _host()._load_json(self._path, {"members": []})
+        payload = _ctx()._load_json(self._path, {"members": []})
         return bool(payload.get("record_raw", False))
 
     def set_record_raw(self, enabled: bool) -> bool:
         """Toggle raw prompt/response recording in the pool ledger."""
-        payload = _host()._load_json(self._path, {"members": []})
+        payload = _ctx()._load_json(self._path, {"members": []})
         payload["record_raw"] = bool(enabled)
-        _host()._save_json(self._path, payload)
+        _ctx()._save_json(self._path, payload)
         return bool(payload["record_raw"])
 
     def raw_entries(self, limit: int = 10) -> list[dict]:
         """Return the most recent raw LLM exchanges."""
-        return _host()._read_jsonl(_host()._store_path("llm_raw.jsonl"), max(1, int(limit)))
+        return _ctx()._read_jsonl(_ctx()._store_path("llm_raw.jsonl"), max(1, int(limit)))
 
     def raw_entries_for_task(self, task_id: str, limit: int = RAW_LOG_TASK_LIMIT) -> list[dict]:
         """Return the most recent raw LLM exchanges recorded for one task.
@@ -585,7 +704,7 @@ class LlmPool:
             Matching entries, oldest first, newest-filtered order.
         """
         matches: list[dict] = []
-        for entry in reversed(_host()._read_jsonl(_host()._store_path("llm_raw.jsonl"), _host().RAW_LOG_SCAN_LINES)):
+        for entry in reversed(_ctx()._read_jsonl(_ctx()._store_path("llm_raw.jsonl"), _ctx().RAW_LOG_SCAN_LINES)):
             if str(entry.get("task_id", "")) == str(task_id):
                 matches.append(entry)
                 if len(matches) >= max(1, int(limit)):
@@ -609,7 +728,7 @@ class LlmPool:
         if not self.record_raw():
             return
         entry = {
-            "ts": _host()._now(),
+            "ts": _ctx()._now(),
             "member": member,
             "model": model_spec,
             "task_id": task_id,
@@ -617,7 +736,7 @@ class LlmPool:
             "prompt": (prompt or "")[:8000],
             "reply": (reply or "")[:8000],
         }
-        _host()._append_jsonl(_host()._store_path("llm_raw.jsonl"), [entry])
+        _ctx()._append_jsonl(_ctx()._store_path("llm_raw.jsonl"), [entry])
 
     def set_context_budget(self, chars: int) -> int:
         """Persist the prompt context character budget.
@@ -628,7 +747,7 @@ class LlmPool:
         Returns:
             The stored budget.
         """
-        payload = _host()._load_json(self._path, {"members": []})
+        payload = _ctx()._load_json(self._path, {"members": []})
         payload["context_chars"] = max(200, min(20000, int(chars or 2000)))
-        _host()._save_json(self._path, payload)
+        _ctx()._save_json(self._path, payload)
         return int(payload["context_chars"])

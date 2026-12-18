@@ -1,0 +1,166 @@
+{% extends "base.html" %}
+{% block content %}
+<link rel="stylesheet" href="/static/css/loop_console.css">
+<div class="lz">
+{% include "_loop_nav.html" %}
+<h1>Research workspace</h1>
+<div class="lz-row">
+  <input id="lz-task" class="lz-fill" placeholder="task id (t0001)" value="{{ task_id or '' }}">
+  <button class="primary" id="lz-load">Load</button>
+</div>
+<div class="lz-panel">
+  <h2>Scenario experience (apt_distil)</h2>
+  <div id="lz-apt" class="muted">Enter a task id.</div>
+  <h3>Recent gym epochs</h3>
+  <div id="lz-epochs" class="muted">No epoch reports loaded.</div>
+</div>
+<div class="lz-panel">
+  <h2>Scoped observation blind spots</h2>
+  <div id="lz-blindspots" class="muted">Enter a task id.</div>
+</div>
+<div class="lz-panel">
+  <h2>Objectives</h2>
+  <div id="lz-objectives" class="muted">Enter a task id.</div>
+</div>
+<div class="lz-panel">
+  <h2>Web surface</h2>
+  <table>
+    <thead><tr><th>#</th><th>Kind</th><th>Value</th><th>Tested</th></tr></thead>
+    <tbody id="lz-web"><tr><td colspan="4" class="muted">Enter a task id.</td></tr></tbody>
+  </table>
+</div>
+<div class="lz-panel">
+  <h2>Passive traffic signals</h2>
+  <table>
+    <thead><tr><th>Severity</th><th>Kind</th><th>Host</th><th>Method</th><th>Template</th><th>Param</th><th>Detail</th></tr></thead>
+    <tbody id="lz-signals"><tr><td colspan="7" class="muted">Enter a task id.</td></tr></tbody>
+  </table>
+</div>
+<div class="lz-panel">
+  <h2>Unlocked chains</h2>
+  <div id="lz-chains" class="muted">Enter a task id.</div>
+</div>
+<div class="lz-row">
+  <div class="lz-panel lz-fill">
+    <h2>Experiments</h2>
+    <div id="lz-experiments" class="muted">No experiments loaded.</div>
+  </div>
+  <div class="lz-panel lz-fill">
+    <h2>Captured flags</h2>
+    <div id="lz-flags" class="muted">No flags loaded.</div>
+  </div>
+</div>
+<div class="lz-panel">
+  <h2>Pivots</h2>
+  <pre id="lz-pivots" class="lz-pre">Loading...</pre>
+</div>
+<div class="lz-panel">
+  <h2>Live engine events</h2>
+  <pre id="lz-stream" class="lz-pre">No live events.</pre>
+</div>
+</div>
+<script src="/static/js/loop_console/common.js"></script>
+<script>
+(function () {
+  "use strict";
+  var task = LZ.taskFromUrl("");
+  var input = document.getElementById("lz-task");
+  if (!input.value) { input.value = task; }
+  var stream = null;
+  function connectStream(taskId) {
+    if (stream) { stream.close(); stream = null; }
+    var el = document.getElementById("lz-stream");
+    if (!taskId || !window.EventSource) { return; }
+    var url = "/api/loop/stream?task=" + encodeURIComponent(taskId) + "&follow=1&after=0";
+    stream = new EventSource(url);
+    stream.addEventListener("loop", function (event) {
+      var line = event.data;
+      try { line = JSON.stringify(JSON.parse(event.data)); } catch (err) { /* raw frame */ }
+      var current = el.textContent === "No live events." ? "" : el.textContent + "\n";
+      el.textContent = (current + line).split("\n").slice(-200).join("\n");
+    });
+    stream.addEventListener("done", function () {
+      if (stream) { stream.close(); stream = null; }
+    });
+    stream.onerror = function () {
+      if (stream) { stream.close(); stream = null; }
+      setTimeout(function () { if (document.getElementById("lz-task").value.trim() === taskId) { connectStream(taskId); } }, 3000);
+    };
+  }
+  window.addEventListener("beforeunload", function () { if (stream) { stream.close(); } });
+  function loadPivots() {
+    LZ.get("/api/loop/pivots").then(function (d) {
+      LZ.setText("lz-pivots", JSON.stringify(d, null, 2));
+    }).catch(function (e) { LZ.setText("lz-pivots", "Error: " + e.message); });
+  }
+  function load() {
+    task = input.value.trim();
+    if (!task) { return; }
+    var q = "?task=" + encodeURIComponent(task);
+    LZ.get("/api/loop/apt-distil?task=" + encodeURIComponent(task)).then(function (d) {
+      var rows = (d.epochs || []).map(function (e) {
+        return "<div><b>" + LZ.esc(e.gym_id) + "</b> epochs=" + LZ.esc(e.epochs) + " success=" + LZ.esc(e.success_rate) +
+          " avg_wall=" + LZ.esc(e.avg_wall_seconds) + "s <span class='muted'>" + LZ.esc(e.generated_at || "") + "</span></div>";
+      }).join("");
+      LZ.show("lz-apt", "<pre class='lz-pre'>" + LZ.esc(d.block || JSON.stringify(d.summary || {}, null, 2)) + "</pre>");
+      LZ.show("lz-epochs", rows || "No epoch reports.");
+    }).catch(function (e) { LZ.show("lz-apt", "<span class='text-danger'>" + LZ.esc(e.message) + "</span>"); });
+    LZ.get("/api/tasks/" + encodeURIComponent(task) + "/brief").then(function (d) {
+      LZ.show("lz-blindspots", "<pre class='lz-pre'>" + LZ.esc(((d.brief || {}).observation_blindspots) || "none") + "</pre>");
+    }).catch(function (e) { LZ.show("lz-blindspots", "<span class='text-danger'>" + LZ.esc(e.message) + "</span>"); });
+    LZ.get("/api/loop/task/" + encodeURIComponent(task) + "/objectives").then(function (d) {
+      var goals = (d.goals || []).map(function (g) {
+        return "<div><span class='lz-badge'>goal</span> " + LZ.esc(g.state) + " " + LZ.esc(g.text) + "</div>";
+      }).join("");
+      var rows = (d.objectives || []).map(function (o) {
+        return "<div><span class='lz-badge " + LZ.sevClass(o.priority || "") + "'>" + LZ.esc(o.priority || "") +
+          "</span> " + LZ.esc(o.text || "") + " <span class='muted'>" + LZ.esc(o.status || "") + "</span></div>";
+      }).join("");
+      LZ.show("lz-objectives", goals + rows || "No goals or objectives.");
+    }).catch(function (e) { LZ.show("lz-objectives", "<span class='text-danger'>" + LZ.esc(e.message) + "</span>"); });
+    LZ.get("/api/loop/task/" + encodeURIComponent(task) + "/web").then(function (d) {
+      var rows = (d.targets || []).map(function (t) {
+        return "<tr><td>" + LZ.esc(t.asset_id) + "</td><td>" + LZ.esc(t.kind) + "</td><td>" + LZ.esc(t.value) +
+          "</td><td>" + (t.tested ? "<span class='lz-badge ok'>yes</span>" : "<span class='lz-badge warn'>no</span>") + "</td></tr>";
+      }).join("");
+      LZ.show("lz-web", rows || "<tr><td colspan='4' class='muted'>No web assets.</td></tr>");
+    }).catch(function (e) { LZ.show("lz-web", "<tr><td colspan='4' class='text-danger'>" + LZ.esc(e.message) + "</td></tr>"); });
+    LZ.get("/api/loop/task/" + encodeURIComponent(task) + "/chains").then(function (d) {
+      var rows = (d.chains || []).map(function (c) {
+        return "<div><span class='lz-badge'>" + LZ.esc(c.rule_id) + "</span> p" + LZ.esc(c.priority) +
+          " <b>" + LZ.esc(c.host || 'hostless') + "</b> " + LZ.esc(c.next_action) + "</div>";
+      }).join("");
+      LZ.show("lz-chains", rows || "No unlocked chains from current evidence.");
+    }).catch(function (e) { LZ.show("lz-chains", "<span class='text-danger'>" + LZ.esc(e.message) + "</span>"); });
+    LZ.get("/api/loop/task/" + encodeURIComponent(task) + "/signals" + q).then(function (d) {
+      var rows = (d.signals || []).map(function (s) {
+        return "<tr><td><span class='lz-badge " + LZ.sevClass(s.severity) + "'>" + LZ.esc(s.severity) +
+          "</span></td><td>" + LZ.esc(s.kind) + "</td><td>" + LZ.esc(s.host) + "</td><td>" + LZ.esc(s.method) +
+          "</td><td><code>" + LZ.esc(s.template) + "</code></td><td>" + LZ.esc(s.param) +
+          "</td><td>" + LZ.esc(s.detail) + "</td></tr>";
+      }).join("");
+      LZ.show("lz-signals", rows || "<tr><td colspan='7' class='muted'>No passive traffic signals.</td></tr>");
+    }).catch(function (e) { LZ.show("lz-signals", "<tr><td colspan='7' class='text-danger'>" + LZ.esc(e.message) + "</td></tr>"); });
+    LZ.get("/api/loop/experiments" + q).then(function (d) {
+      var rows = (d.experiments || []).map(function (x) {
+        return "<div><b>" + LZ.esc(x.name) + "</b> <span class='lz-badge'>" + LZ.esc(x.status) + "</span> " +
+          LZ.esc(x.hypothesis || "") + " <span class='muted'>" + LZ.esc(x.outcome || "") + "</span></div>";
+      }).join("");
+      LZ.show("lz-experiments", rows || "No experiments.");
+    }).catch(function (e) { LZ.show("lz-experiments", "<span class='text-danger'>" + LZ.esc(e.message) + "</span>"); });
+    LZ.get("/api/loop/flags" + q).then(function (d) {
+      var rows = (d.flags || []).map(function (f) {
+        return "<div><code>" + LZ.esc(f.flag) + "</code> <span class='muted'>" + LZ.esc(f.source || "") + "</span></div>";
+      }).join("");
+      LZ.show("lz-flags", rows || "No captured flags.");
+    }).catch(function (e) { LZ.show("lz-flags", "<span class='text-danger'>" + LZ.esc(e.message) + "</span>"); });
+  }
+  document.getElementById("lz-load").addEventListener("click", function () {
+    load();
+    connectStream(task);
+  });
+  loadPivots();
+  if (task) { load(); connectStream(task); }
+})();
+</script>
+{% endblock %}

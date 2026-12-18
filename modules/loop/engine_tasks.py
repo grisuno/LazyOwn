@@ -17,9 +17,11 @@ class EngineTaskMixin:
 
     def create_task(self, goal: str, description: str = "") -> dict:
         """Create task, decompose goals, register scope, return summary."""
+        from modules import goal_gate
         from modules.lazy_loop import ActivityLog, ExplorationGraph, _payload_scope_items
         from modules.loop.goal_agent import decompose_with_agent
 
+        goal_gate.check(goal)
         task = self.store.create(goal, description)
         graph = ExplorationGraph(task.task_id)
         ActivityLog(task.task_id).emit("engine", "decompose", f"decomposing goal into verifiable goals: {goal[:160]}")
@@ -228,6 +230,9 @@ class EngineTaskMixin:
                     "status": str(meta.get("status", "")),
                     "evidence_version": int(meta.get("evidence_version", 0) or 0),
                     "report_chars": len(str(meta.get("report", "") or "")),
+                    "poe_level": int(meta.get("poe_level", 0) or 0),
+                    "verification": str(meta.get("verification", "")),
+                    "evidence_quotes": list(meta.get("evidence_quotes", []) or [])[:10],
                 }
             )
         return rows

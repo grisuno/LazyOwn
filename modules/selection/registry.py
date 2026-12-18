@@ -29,6 +29,7 @@ from modules.selection.module import ModuleSelector
 from modules.selection.parquet import ParquetSelector
 from modules.selection.playbook import PlaybookSelector
 from modules.selection.poc import PoCSelector
+from modules.selection.skill_pack import SkillPackSelector
 from modules.selection.technique import TechniqueSelector
 from modules.selection.technique_chain import TechniqueChainSelector
 
@@ -79,6 +80,7 @@ def all_selectors() -> list[Selector]:
         BloodhoundSelector(),
         HorusEyeSelector(),
         CredentialSpraySelector(),
+        SkillPackSelector(),
         PlaybookSelector(),
         AdversarySelector(),
         IntelSelector(),

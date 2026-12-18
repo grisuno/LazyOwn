@@ -296,6 +296,13 @@ class LazyOrchestratorApp(OrchestratorAssetsMixin, App[None]):
                         yield Button("Save harness", id="harness-save", variant="primary")
                         yield Button("Warm restart", id="harness-restart", variant="warning")
                         yield Button("Re-arm", id="harness-rearm", variant="default")
+            with TabPane("Skills", id="tab-skills"):
+                with Vertical():
+                    yield DataTable(id="skills-table")
+                    yield Static(
+                        "loop skill packs in improvement order; select a row and press space to toggle",
+                        id="skills-detail",
+                    )
         yield Footer()
 
     def on_mount(self) -> None:
@@ -315,6 +322,7 @@ class LazyOrchestratorApp(OrchestratorAssetsMixin, App[None]):
         self._refresh_guard()
         self._load_guardrails_into_form()
         self._refresh_harness()
+        self._refresh_skills()
         self.set_interval(POLL_SEC, self._poll_now)
 
     def toggle_stage(self, name: str) -> bool:
@@ -588,6 +596,7 @@ class LazyOrchestratorApp(OrchestratorAssetsMixin, App[None]):
         self._refresh_params()
         self._refresh_guard()
         self._load_payload_into_form()
+        self._refresh_skills()
 
     def action_seed_triggers(self) -> None:
         """Seed triggers from config/orchestrator.yaml."""
@@ -765,6 +774,10 @@ class LazyOrchestratorApp(OrchestratorAssetsMixin, App[None]):
             name = self._selected_row("bofs-table")
             if name:
                 self.stage_bof_file(name)
+        elif tab == "tab-skills":
+            name = self._selected_row("skills-table")
+            if name:
+                self.toggle_loop_skill(name)
 
     def action_save_config(self) -> None:
         """Save the form values (keyboard shortcut)."""

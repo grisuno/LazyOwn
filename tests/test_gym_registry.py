@@ -166,3 +166,44 @@ def test_legacy_active_files_are_imported_once(sandbox, monkeypatch):
     assert len(runs) == 1 and runs[0]["operator"] == "old"
     assert gym_registry.stop_runs("first_blood_web")["count"] == 1
     assert gym_registry.get_active_runs() == []
+
+
+def test_active_run_for_target_resolves_scenario_addresses(sandbox, monkeypatch):
+    from modules import ad_training_lab, gym_registry
+    from modules import redteam_gym as gym
+
+    monkeypatch.setattr(
+        ad_training_lab,
+        "config",
+        lambda payload=None: {
+            "guest_ip": "192.168.56.10",
+            "workstation": {"enabled": True, "guest_ip": "192.168.56.50"},
+        },
+    )
+    started = gym.start_challenge("ad-training-lab", spin_lab=False)
+    assert started["success"] is True
+    assert gym_registry.run_targets(gym_registry.get_active_runs()[0]) == ["192.168.56.10", "192.168.56.50"]
+    dc = gym_registry.active_run_for_target("192.168.56.10")
+    ws = gym_registry.active_run_for_target("192.168.56.50")
+    assert dc["run_id"] == started["run_id"] == ws["run_id"]
+    assert gym_registry.active_run_for_target("10.9.9.9") == {}
+
+
+def test_apply_active_gym_context_binds_unset_lab(monkeypatch):
+    from modules import gym_registry
+    from modules.lazy_runner import LoopRunConfig
+    from modules.loop.gym_context import apply_active_gym_context
+
+    monkeypatch.setattr(
+        gym_registry,
+        "active_run_for_target",
+        lambda target, **kwargs: (
+            {"challenge_id": "ad-training-lab", "run_id": "gym0001"} if target == "192.168.56.10" else {}
+        ),
+    )
+    cfg = LoopRunConfig(target="192.168.56.10")
+    bound = apply_active_gym_context(cfg, {})
+    assert cfg.lab == "ad-training-lab" and bound["run_id"] == "gym0001"
+    assert apply_active_gym_context(cfg, {}) == {}
+    explicit = LoopRunConfig(target="192.168.56.10", lab="manual-gym")
+    assert apply_active_gym_context(explicit, {}) == {} and explicit.lab == "manual-gym"

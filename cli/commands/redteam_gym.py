@@ -51,6 +51,8 @@ class RedTeamGymCommandSet(LazyOwnCommandSet):
                 catalogue (metasploitable|ad_lab|winbox), re-verify every
                 not-yet-captured vector against sessions/ evidence and score
                 them in one scoreboard (sessions/ctf/scoreboard.json)
+            gym epochs <challenge_id> [--n N] [--target IP] [--rounds N] [--dry-run]
+                - run the same gym N times, record epoch metrics/experience
             gym leaderboard|top [top_n]           - show top players
             gym hint [run_id]                     - hint for an active gym
             gym cleanup on|off|status             - keep gym machines alive
@@ -89,6 +91,8 @@ class RedTeamGymCommandSet(LazyOwnCommandSet):
             self._gym_submit(rest)
         elif action == "collect":
             self._gym_collect(rest)
+        elif action == "epochs":
+            self._gym_epochs(rest)
         elif action in ("status", "active"):
             self._gym_status(rest)
         elif action == "stop":
@@ -170,6 +174,59 @@ class RedTeamGymCommandSet(LazyOwnCommandSet):
         print_msg(render_scoreboard(report))
         path = save_scoreboard(report)
         print_msg(f"scoreboard written to {path}")
+
+    def _gym_epochs(self, rest: list[str]) -> None:
+        """Run repeated epochs for one gym and print the learning curve."""
+        from modules.apt_distil.epochs import render_summary, run_gym_epochs
+
+        gym_id = ""
+        target = ""
+        count = 3
+        rounds = 0
+        dry_run = False
+        index = 0
+        while index < len(rest):
+            token = rest[index]
+            if token == "--target" and index + 1 < len(rest):
+                target = rest[index + 1]
+                index += 2
+                continue
+            if token == "--n" and index + 1 < len(rest):
+                try:
+                    count = max(1, min(50, int(rest[index + 1])))
+                except ValueError:
+                    count = 3
+                index += 2
+                continue
+            if token == "--rounds" and index + 1 < len(rest):
+                try:
+                    rounds = max(0, int(rest[index + 1]))
+                except ValueError:
+                    rounds = 0
+                index += 2
+                continue
+            if token == "--dry-run":
+                dry_run = True
+                index += 1
+                continue
+            if not gym_id and not token.startswith("--"):
+                gym_id = token
+            index += 1
+        if not gym_id:
+            print_error("Usage: gym epochs <challenge_id> [--n N] [--target IP] [--rounds N] [--dry-run]")
+            return
+        report = run_gym_epochs(
+            gym_id,
+            count=count,
+            target=target,
+            shell=self._resolve_shell(),
+            rounds=rounds,
+            dry_run=dry_run,
+        )
+        if report.get("error"):
+            print_error(str(report["error"]))
+            return
+        print_msg(render_summary(report))
 
     @cmd2.with_category(miscellaneous_category)
     def do_gym_ms2(self, line):

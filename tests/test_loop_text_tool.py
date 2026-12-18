@@ -391,3 +391,66 @@ def test_parse_text_tool_accepts_fenced_array_in_prose():
     reply = 'Next step:\n```json\n[{"command": "nmap -sT 10.0.0.5", "reason": "recon"}]\n```'
     parsed = wa._parse_text_tool(reply)
     assert parsed == {"tool": "run_command", "command": "nmap -sT 10.0.0.5", "why": ""}
+
+
+def test_parse_text_tool_preserves_surface_and_blocks_unsafe_shell(monkeypatch):
+    parsed = wa._parse_text_tool(
+        '{"tool": "run_command", "surface": "shell", "command": "nmap -sV 10.0.0.5", "why": "recon"}'
+    )
+    assert parsed["surface"] == "shell"
+    worker = _Worker(
+        [
+            json.dumps(
+                {
+                    "tool": "run_command",
+                    "surface": "shell",
+                    "command": "nmap 10.0.0.5; id",
+                    "why": "bad",
+                }
+            ),
+            json.dumps({"tool": "finish", "summary": "done"}),
+        ]
+    )
+    monkeypatch.setattr("modules.lazy_loop.LlmPool", lambda *a, **k: worker._pool)
+    outcome = {"facts": 0, "state": "done"}
+    claimed = worker._text_tool_try(
+        _Intent(),
+        outcome,
+        [],
+        executor=None,
+        budget=_Budget(),
+        intercept=None,
+        retry_state={"model_errors": 0},
+    )
+    assert claimed is False
+    assert worker.executed == []
+    assert any("surface" in row["text"] or "shell syntax" in row["text"] for row in worker.activity.rows)
+
+
+def test_text_tool_allows_adaptive_retries_with_new_arguments(monkeypatch):
+    """A previous attempt in the same intent must not block refined probes."""
+    worker = _Worker(
+        [
+            json.dumps({"tool": "run_command", "surface": "shell", "command": "nmap -sV -p 445 10.0.0.5", "why": "banner"}),
+            json.dumps({"tool": "run_command", "surface": "shell", "command": "nmap --script smb-os-discovery -p 445 10.0.0.5", "why": "os"}),
+            json.dumps({"tool": "run_command", "surface": "shell", "command": "nxc smb 10.0.0.5 -u Administrator -p pw", "why": "auth"}),
+            json.dumps({"tool": "run_command", "surface": "shell", "command": "nxc ldap 10.0.0.5 -u Administrator -p pw -d redlab.local", "why": "ldap"}),
+            json.dumps({"tool": "finish", "summary": "done"}),
+        ]
+    )
+    monkeypatch.setattr("modules.lazy_loop.LlmPool", lambda *a, **k: worker._pool)
+    outcome = {"facts": 0, "state": "done"}
+    claimed = worker._text_tool_try(
+        _Intent(),
+        outcome,
+        [],
+        executor=None,
+        budget=_Budget(),
+        intercept=None,
+        retry_state={"model_errors": 0},
+    )
+    assert claimed is True
+    assert len(worker.executed) == 4
+    assert worker.executed[0] != worker.executed[1]
+    assert "nxc ldap" in worker.executed[-1]
+    assert not any("skipped already-attempted family" in row["text"] for row in worker.activity.rows)

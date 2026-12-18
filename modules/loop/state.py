@@ -22,11 +22,11 @@ from pathlib import Path
 from modules.loop.vocabulary import ENGINE_DEFAULT_MAX_ROUNDS, EXPLORATION_TERMINAL_STATES, INTENT_OPEN_STATES
 
 
-def _host():
-    """Return the host module for call-time lookups of shared state."""
-    from modules import lazy_loop
+def _ctx():
+    """Return the loop composition context for call-time lookups."""
+    from modules.loop.context import LoopRuntime
 
-    return lazy_loop
+    return LoopRuntime.context()
 
 
 def _now() -> float:
@@ -359,17 +359,17 @@ class AssetGraph:
 class Frontier:
     """Pending-intent queue; workers claim exactly one intent each."""
 
-    def __init__(self, graph: _host().ExplorationGraph) -> None:
+    def __init__(self, graph: _ctx().ExplorationGraph) -> None:
         """Bind frontier to a task graph."""
         self.graph = graph
         self._lock = threading.Lock()
 
-    def pending(self) -> list[_host().ExplorationNode]:
+    def pending(self) -> list[_ctx().ExplorationNode]:
         """Return pending intents ordered by priority then id."""
         items = [n for n in self.graph.list("intent") if n.state in INTENT_OPEN_STATES]
         return sorted(items, key=lambda n: (-n.priority, n.node_id))
 
-    def claim_next(self) -> _host().ExplorationNode | None:
+    def claim_next(self) -> _ctx().ExplorationNode | None:
         """Atomically claim highest-priority pending intent (cross-process CAS)."""
         with self._lock:
             self.graph.reload()
@@ -712,7 +712,7 @@ class Budget:
         used["rounds"] = int(used.get("rounds", 0)) + 1
         findings = 0
         try:
-            findings = len(_host().ExplorationGraph(task_id).list("finding"))
+            findings = len(_ctx().ExplorationGraph(task_id).list("finding"))
         except Exception:
             findings = 0
         used["findings"] = findings

@@ -94,3 +94,34 @@ def test_configured_timeout_overrides_the_default(tmp_path, monkeypatch):
     assert service.send_command(rt, "b1").get_data(as_text=True) == "id"
     clock.now += 6
     assert service.send_command(rt, "b1").get_data(as_text=True) == "id"
+
+
+def test_id_capable_client_gets_a_stable_envelope_id(tmp_path, monkeypatch):
+    clock = _Clock()
+    monkeypatch.setattr(service, "_clock", clock)
+    monkeypatch.setattr(service, "_LAST_DELIVERY", {})
+    monkeypatch.setattr(service, "_ID_CAPABLE", {"b1"})
+    rt = _runtime(tmp_path)
+    assert rt.store.enqueue("b1", "whoami") is True
+
+    first = service.send_command(rt, "b1").get_data(as_text=True)
+    assert first.startswith("LZID:")
+    delivery_id, _, inner = first[5:].partition(":")
+    assert inner == "whoami"
+
+    clock.now += service.REDELIVERY_TIMEOUT_SEC + 1
+    second = service.send_command(rt, "b1").get_data(as_text=True)
+    assert second == first
+
+    assert rt.store.ack("b1", "whoami") is True
+    assert rt.store.peek_next("b1") is None
+
+
+def test_legacy_client_never_gets_an_envelope(tmp_path, monkeypatch):
+    clock = _Clock()
+    monkeypatch.setattr(service, "_clock", clock)
+    monkeypatch.setattr(service, "_LAST_DELIVERY", {})
+    monkeypatch.setattr(service, "_ID_CAPABLE", set())
+    rt = _runtime(tmp_path)
+    assert rt.store.enqueue("b1", "whoami") is True
+    assert service.send_command(rt, "b1").get_data(as_text=True) == "whoami"

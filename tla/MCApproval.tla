@@ -1,0 +1,4 @@
+---- MODULE MCApproval ----
+EXTENDS ChainApproval
+
+====

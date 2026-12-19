@@ -43,12 +43,12 @@ def module_slice(module_path: str, *function_names: str) -> str:
             constants[node.targets[0].id] = node
         elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.value is not None:
             constants[node.target.id] = node
-    missing = [name for name in function_names if name not in table]
+    missing = [name for name in function_names if name not in table and name not in constants]
     assert not missing, f"{module_path} does not define {missing}"
     selected = list(function_names)
     pending = [
         child.id
-        for name in function_names
+        for name in function_names if name in table
         for child in ast.walk(table[name])
         if isinstance(child, ast.Name) and isinstance(child.ctx, ast.Load) and child.id in constants
     ]
@@ -60,7 +60,7 @@ def module_slice(module_path: str, *function_names: str) -> str:
         for child in ast.walk(constants[constant]):
             if isinstance(child, ast.Name) and isinstance(child.ctx, ast.Load) and child.id in constants:
                 pending.append(child.id)
-    ordered = [constants[name] for name in selected if name in constants]
+    ordered = sorted((constants[name] for name in selected if name in constants), key=lambda node: node.lineno)
     ordered += [table[name] for name in selected if name in table]
     chunks = ["".join(lines[node.lineno - 1:node.end_lineno]) for node in ordered]
     return "\n\n".join(chunk.rstrip("\n") for chunk in chunks) + "\n"

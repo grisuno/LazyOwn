@@ -375,8 +375,10 @@ def first_checkin(rt: BeaconRuntime, client_id: str) -> None:
 
 REDELIVERY_TIMEOUT_SEC = 300.0
 
-# per-client last delivery: (command, monotonic time, attempt count)
-_LAST_DELIVERY: dict[str, tuple[str, float, int]] = {}
+# per-client last delivery: (command, monotonic time, attempt count, delivery id)
+_LAST_DELIVERY: dict[str, tuple[str, float, int, str]] = {}
+# clients whose reports carried a cmd_id field: they understand envelopes
+_ID_CAPABLE: set[str] = set()
 _clock: Callable[[], float] = time.monotonic
 
 
@@ -397,7 +399,7 @@ def _redelivery_timeout(rt: BeaconRuntime) -> float:
     return timeout if timeout > 0 else REDELIVERY_TIMEOUT_SEC
 
 
-def _may_deliver(rt: BeaconRuntime, client_id: str, command: str) -> bool:
+def _may_deliver(rt: BeaconRuntime, client_id: str, command: str) -> str | None:
     """Rate-limit delivery of the queue head to one per timeout window.
 
     The head stays queued until the report acks it (never lost), but it is
@@ -411,17 +413,22 @@ def _may_deliver(rt: BeaconRuntime, client_id: str, command: str) -> bool:
         command: Queue head about to be delivered.
 
     Returns:
-        True when this poll may deliver the command.
+        The delivery id when this poll may deliver the command, else None.
+        A redelivery keeps the original id so the beacon can skip it.
     """
     now = _clock()
     previous = _LAST_DELIVERY.get(client_id)
     if previous and previous[0] == command and now - previous[1] < _redelivery_timeout(rt):
-        return False
-    attempt = previous[2] + 1 if previous and previous[0] == command else 1
-    _LAST_DELIVERY[client_id] = (command, now, attempt)
+        return None
+    if previous and previous[0] == command:
+        attempt, delivery_id = previous[2] + 1, previous[3]
+    else:
+        attempt = 1
+        delivery_id = hashlib.sha256(f"{client_id}:{command}:{now:.6f}".encode()).hexdigest()[:16]
+    _LAST_DELIVERY[client_id] = (command, now, attempt, delivery_id)
     if attempt > 1:
         logging.info("Redelivering command to %s (attempt %d)", client_id, attempt)
-    return True
+    return delivery_id
 
 
 def send_command(rt: BeaconRuntime, client_id: str) -> Response:
@@ -458,8 +465,10 @@ def send_command(rt: BeaconRuntime, client_id: str) -> Response:
         return Response(encrypted_response, mimetype="application/octet-stream")
 
     command = rt.store.peek_next(client_id)
-    if command and _may_deliver(rt, client_id, command):
-        encrypted_command = rt.encrypt_for(client_id, command.encode())
+    delivery_id = _may_deliver(rt, client_id, command) if command else None
+    if command and delivery_id is not None:
+        payload = f"LZID:{delivery_id}:{command}" if client_id in _ID_CAPABLE else command
+        encrypted_command = rt.encrypt_for(client_id, payload.encode())
         return Response(encrypted_command)
 
     logging.info(f"No command for client {client_id}")
@@ -973,6 +982,8 @@ def receive_result(rt: BeaconRuntime, client_id: str) -> Any:
         if not sanitized_client_id or sanitized_client_id != client_id:
             return jsonify({"status": "error", "message": "Invalid client_id format"}), 400
 
+        if "cmd_id" in data:
+            _ID_CAPABLE.add(client_id)
         if rt.store.ack(sanitized_client_id, command):
             _LAST_DELIVERY.pop(client_id, None)
             logging.info("Acked command for %s: %s", client_id, command[:80])

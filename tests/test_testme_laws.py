@@ -19,6 +19,8 @@ from __future__ import annotations
 from tests._testme_laws import check_law, module_slice
 
 BOF_DELIVERY_MODULE = "modules/bof_delivery.py"
+BOUNDARY_MODULE = "modules/loop/boundary.py"
+DETECTION_MAP_MODULE = "modules/detection_map.py"
 DEADLINE_MODULE = "modules/loop/deadline.py"
 OS_INFER_MODULE = "modules/lazy_osinfer.py"
 OPS_COMMANDS_MODULE = "cli/ops_commands.py"
@@ -196,4 +198,98 @@ def test_merge_os_unknown_stays() -> None:
         "merge_os('', '') == ''",
         MERGE_OS_PROOF.format(name=name),
         module_slice(OS_INFER_MODULE, "merge_os"),
+    )
+
+
+
+def test_boundary_code_tail_stable() -> None:
+    """The code-owned rule tail is exactly the module constant."""
+    check_law(
+        "boundary_code_tail_stable",
+        "True",
+        "code_tail() == CODE_TAIL",
+        "rfl",
+        module_slice(BOUNDARY_MODULE, "code_tail"),
+    )
+
+
+def test_boundary_content_rules_appended_once() -> None:
+    """Rules already present in the body are not appended twice."""
+    check_law(
+        "boundary_content_rules_once",
+        "True",
+        "content_rules_tail('body' + CONTENT_RULES) == ''",
+        "rfl",
+        module_slice(BOUNDARY_MODULE, "content_rules_tail"),
+    )
+
+def test_detection_unknown_capability_empty() -> None:
+    """An unmapped capability has no detection artifact."""
+    check_law(
+        "detection_unknown_empty",
+        "True",
+        "detection_for('does-not-exist') == ''",
+        "rfl",
+        module_slice(DETECTION_MAP_MODULE, "detection_for"),
+    )
+
+
+def test_phase_labels_known_entries() -> None:
+    """The canonical phase labels for recon, privesc and c2."""
+    source = module_slice("cli/phase_labels.py", "PHASE_LABELS")
+    for name, expected in (
+        ("recon", "Reconnaissance"),
+        ("privesc", "Privilege Escalation"),
+        ("c2", "Command & Control"),
+    ):
+        check_law(
+            f"phase_label_{name}",
+            "True",
+            f'PHASE_LABELS["{name}"] == "{expected}"',
+            "rfl",
+            source,
+        )
+
+
+def test_plugin_tiers_constants() -> None:
+    """The tier constants are the documented strings."""
+    source = module_slice("cli/plugin_tiers.py", "TIER_OFFICIAL", "TIER_COMMUNITY", "TIER_EXPERIMENTAL")
+    for name, expected in (
+        ("TIER_OFFICIAL", "official"),
+        ("TIER_COMMUNITY", "community"),
+        ("TIER_EXPERIMENTAL", "experimental"),
+    ):
+        check_law(f"tier_{name.lower()}", "True", f'{name} == "{expected}"', "rfl", source)
+
+
+def test_plugin_tiers_manifest_wins() -> None:
+    """A manifest tier overrides the metadata tier."""
+    check_law(
+        "tier_manifest_wins",
+        "True",
+        'tier_of("x", {"x": TIER_OFFICIAL}, TIER_EXPERIMENTAL) == TIER_OFFICIAL',
+        "rfl",
+        module_slice("cli/plugin_tiers.py", "tier_of"),
+    )
+
+
+def test_plugin_tiers_metadata_without_manifest() -> None:
+    """Without a manifest entry the metadata tier is used."""
+    check_law(
+        "tier_metadata_used",
+        "True",
+        'tier_of("x", {}, TIER_EXPERIMENTAL) == TIER_EXPERIMENTAL',
+        "rfl",
+        module_slice("cli/plugin_tiers.py", "tier_of"),
+    )
+
+
+def test_plugin_tiers_default_is_community() -> None:
+    """An unknown plugin defaults to the community tier."""
+    check_law(
+        "tier_default_community",
+        "True",
+        'tier_of("unknown", {}, "") == TIER_COMMUNITY',
+        "rfl",
+        module_slice("cli/plugin_tiers.py", "tier_of"),
     )

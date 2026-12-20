@@ -185,8 +185,8 @@ cli/command_index.json.</p>
 <li><a href="#01-reconnaissance">01. Reconnaissance</a> (48
 commands)</li>
 <li><a href="#02-scanning-&amp;-enumeration">02. Scanning &amp;
-Enumeration</a> (105 commands)</li>
-<li><a href="#03-exploitation">03. Exploitation</a> (129 commands)</li>
+Enumeration</a> (106 commands)</li>
+<li><a href="#03-exploitation">03. Exploitation</a> (131 commands)</li>
 <li><a href="#04-post-exploitation">04. Post-Exploitation</a> (65
 commands)</li>
 <li><a href="#05-persistence">05. Persistence</a> (33 commands)</li>
@@ -199,13 +199,13 @@ commands)</li>
 <li><a href="#09-data-exfiltration">09. Data Exfiltration</a> (37
 commands)</li>
 <li><a href="#10-command-&amp;-control">10. Command &amp; Control</a>
-(72 commands)</li>
-<li><a href="#11-reporting">11. Reporting</a> (30 commands)</li>
-<li><a href="#12-miscellaneous">12. Miscellaneous</a> (239
+(73 commands)</li>
+<li><a href="#11-reporting">11. Reporting</a> (31 commands)</li>
+<li><a href="#12-miscellaneous">12. Miscellaneous</a> (242
 commands)</li>
 <li><a href="#13-diagnostics">13. Diagnostics</a> (3 commands)</li>
-<li><a href="#uncategorized">Uncategorized</a> (247 commands)</li>
-<li><a href="#ai">Ai</a> (22 commands)</li>
+<li><a href="#uncategorized">Uncategorized</a> (265 commands)</li>
+<li><a href="#ai">Ai</a> (25 commands)</li>
 </ul>
 <hr />
 <h2 id="reconnaissance">01. Reconnaissance</h2>
@@ -770,6 +770,12 @@ with optional SSL.</p>
 <code>cli/commands/recon.py</code></p>
 <p>Performs network scanning using <code>nbtscan</code> to discover
 NetBIOS names and addresses in a specified range.</p>
+<h3 id="nemesiis_check"><code>nemesiis_check</code></h3>
+<p><strong>Phase:</strong> enum | <strong>Source:</strong>
+<code>lazyaddons/nemesiis_check.yaml</code></p>
+<p>External ASP.NET/IIS exposure scan for NemesIIS (CVE-2026-142748)
+plus an IIS/HTTPERR log hunter. Runs nemesiis_exposure.py against
+http://{target}, writing evi</p>
 <h3 id="net_rpc_addmem"><code>net_rpc_addmem</code></h3>
 <p><strong>Phase:</strong> enum | <strong>Source:</strong>
 <code>cli/commands/scan.py</code></p>
@@ -1095,6 +1101,10 @@ targets.</p>
 <code>cli/commands/exploit.py</code></p>
 <p>Executes the autobloody tool for automating Active Directory
 privilege escalation paths.</p>
+<h3 id="beacon_mutate"><code>beacon_mutate</code></h3>
+<p><strong>Phase:</strong> exploit | <strong>Source:</strong>
+<code>cli/commands/beacon_mutation.py</code></p>
+<p>Run and manage sandboxed beacon mutation recipes.</p>
 <h3 id="cacti_exploit"><code>cacti_exploit</code></h3>
 <p><strong>Phase:</strong> exploit | <strong>Source:</strong>
 <code>cli/commands/exploit.py</code></p>
@@ -1174,7 +1184,7 @@ Designed for red team operatio</p>
 <h3 id="edr"><code>edr</code></h3>
 <p><strong>Phase:</strong> exploit | <strong>Source:</strong>
 <code>cli/commands/edr.py</code></p>
-<p>Manage free-tier EDRs on the lab guest (edrs/ YAML catalogue).</p>
+<p>Manage YAML-catalogued EDRs on any Windows or Docker gym machine.</p>
 <h3 id="entropia"><code>entropia</code></h3>
 <p><strong>Phase:</strong> exploit | <strong>Source:</strong>
 <code>lazyaddons/entropia.yaml</code></p>
@@ -1419,6 +1429,12 @@ on 127.0.0.1:18650) an</p>
 <p>MySQL 26.7.0 JSON Duality DEFINER SQLi lab (Abraxas Labs, CVSS 8.1
 High, CWE-89). Loopback docker lab (mysql:26.7.0, 127.0.0.1:18640)
 proving a DEFINER subquery</p>
+<h3 id="nemesiis_poc"><code>nemesiis_poc</code></h3>
+<p><strong>Phase:</strong> exploit | <strong>Source:</strong>
+<code>lazyaddons/nemesiis_poc.yaml</code></p>
+<p>Unauthenticated RCE check for NemesIIS (CVE-2026-142748) against IIS
++ ASP.NET Framework: one GET request; a hit prints
+NEMESIIS-RCE:<hostname> in the body or t</p>
 <h3 id="ntpdate"><code>ntpdate</code></h3>
 <p><strong>Phase:</strong> exploit | <strong>Source:</strong>
 <code>cli/commands/exploit.py</code></p>
@@ -2821,9 +2837,7 @@ reports.</p>
 <h3 id="automsf"><code>automsf</code></h3>
 <p><strong>Phase:</strong> c2 | <strong>Source:</strong>
 <code>cli/commands/command_and_control.py</code></p>
-<p>Try to check if Vulnerable using the module passed by argument of
-lazyown example automsf exploit/windows/iis/iis_webdav_upload_asp to use
-in metasploit</p>
+<p>Run one or more Metasploit modules against the target.</p>
 <h3 id="beacon"><code>beacon</code></h3>
 <p><strong>Phase:</strong> c2 | <strong>Source:</strong>
 <code>lazyaddons/beacon.yaml</code></p>
@@ -2955,6 +2969,11 @@ abilities). First-time setup: start the server once with the
 <p><strong>Phase:</strong> c2 | <strong>Source:</strong>
 <code>cli/commands/command_and_control.py</code></p>
 <p>Turn one autonomous-loop trace into a reusable chain YAML.</p>
+<h3 id="dirtywrap"><code>dirtywrap</code></h3>
+<p><strong>Phase:</strong> c2 | <strong>Source:</strong>
+<code>lazyaddons/dirtywrap.yaml</code></p>
+<p>dirtywrap is an extensible privesc linux explpoit It overwrites the
+page-cache pages of a root-owned setuid binary</p>
 <h3 id="dns_beacon"><code>dns_beacon</code></h3>
 <p><strong>Phase:</strong> c2 | <strong>Source:</strong>
 <code>lazyaddons/dns_beacon.yaml</code></p>
@@ -3226,6 +3245,12 @@ from network scans, clo</p>
 <p><strong>Phase:</strong> report | <strong>Source:</strong>
 <code>cli/commands/report.py</code></p>
 <p>Display or manage vulnerabilities.</p>
+<h3 id="whitewraith"><code>whitewraith</code></h3>
+<p><strong>Phase:</strong> report | <strong>Source:</strong>
+<code>lazyaddons/whitewraith.yaml</code></p>
+<p>WhiteWraith: compile-on-victim differential detection harness. Runs C
+tasking in memory through CVM interpreter, CVM JIT and native ELF
+profiles, records a sign</p>
 <h2 id="miscellaneous">12. Miscellaneous</h2>
 <h3 id="eof"><code>EOF</code></h3>
 <p><strong>Phase:</strong> misc | <strong>Source:</strong>
@@ -3267,6 +3292,10 @@ parameter.</p>
 <code>cli/commands/nethelpers.py</code></p>
 <p>Configures the system to respond to ICMP echo requests by setting a
 kernel parameter.</p>
+<h3 id="adb"><code>adb</code></h3>
+<p><strong>Phase:</strong> misc | <strong>Source:</strong>
+<code>cli/commands/android.py</code></p>
+<p>Android Debug Bridge client.</p>
 <h3 id="addalias"><code>addalias</code></h3>
 <p><strong>Phase:</strong> misc | <strong>Source:</strong>
 <code>cli/commands/misc.py</code></p>
@@ -3281,6 +3310,10 @@ address to a domain name.</p>
 <p><strong>Phase:</strong> misc | <strong>Source:</strong>
 <code>cli/commands/misc.py</code></p>
 <p>Prints all configured aliases and their associated commands.</p>
+<h3 id="apt_distil"><code>apt_distil</code></h3>
+<p><strong>Phase:</strong> misc | <strong>Source:</strong>
+<code>cli/commands/apt_distil.py</code></p>
+<p>Scenario experience ledger: ingest|stats|block|edr|epochs|clear.</p>
 <h3 id="assign"><code>assign</code></h3>
 <p><strong>Phase:</strong> misc | <strong>Source:</strong>
 <code>cli/commands/session_ops.py</code></p>
@@ -4099,6 +4132,10 @@ extension.</p>
 <code>cli/commands/session_ops.py</code></p>
 <p>Manage the authorized engagement scope and the scope-guard
 posture.</p>
+<h3 id="scopesentry"><code>scopesentry</code></h3>
+<p><strong>Phase:</strong> misc | <strong>Source:</strong>
+<code>cli/commands/scopesentry.py</code></p>
+<p>ScopeSentry attack-surface-management sync.</p>
 <h3 id="search"><code>search</code></h3>
 <p><strong>Phase:</strong> misc | <strong>Source:</strong>
 <code>cli/commands/module_manager.py</code></p>
@@ -4426,6 +4463,10 @@ lazy_loop).</p>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
 <code>cli/commands/cloud_attacks.py</code></p>
 <p>AWS privilege escalation and enumeration.</p>
+<h3 id="bedrock_gateway"><code>bedrock_gateway</code></h3>
+<p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
+<code>cli/commands/ai.py</code></p>
+<p>Inspect the Bedrock gateway configuration.</p>
 <h3 id="c2_deploy"><code>c2_deploy</code></h3>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
 <code>cli/commands/c2_session.py</code></p>
@@ -4605,6 +4646,66 @@ Hashcat.</p>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
 <code>cli/commands/cloud_attacks.py</code></p>
 <p>Cross-cloud identity federation attacks.</p>
+<h3 id="cve_attack"><code>cve_attack</code></h3>
+<p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
+<code>lazyaddons/cve_attack.yaml</code></p>
+<p>MITRE ATT&amp;CK (Enterprise, Mobile, ICS) techniques and mitigations
+plus the Center for Threat-Informed Defense KEV -&gt; ATT&amp;CK
+mappings. Syncs into sessions/feeds/</p>
+<h3 id="cve_epss"><code>cve_epss</code></h3>
+<p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
+<code>lazyaddons/cve_epss.yaml</code></p>
+<p>FIRST EPSS: the daily probability (0..1) and percentile that a CVE is
+exploited in the next 30 days. Syncs into sessions/feeds/epss.json and
+feeds `lazyfeed int</p>
+<h3 id="cve_exploitdb"><code>cve_exploitdb</code></h3>
+<p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
+<code>lazyaddons/cve_exploitdb.yaml</code></p>
+<p>Exploit-DB (OffSec) public exploit archive index, mapped to CVEs
+through its <code>codes</code> column. Syncs into
+sessions/feeds/exploitdb.json and contributes runnable/s</p>
+<h3 id="cve_kev"><code>cve_kev</code></h3>
+<p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
+<code>lazyaddons/cve_kev.yaml</code></p>
+<p>CISA Known Exploited Vulnerabilities (KEV) catalog: every
+vulnerability with confirmed in-the-wild exploitation, its ransomware
+use, due date and required actio</p>
+<h3 id="cve_metasploit"><code>cve_metasploit</code></h3>
+<p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
+<code>lazyaddons/cve_metasploit.yaml</code></p>
+<p>Rapid7 Metasploit Framework module metadata: every module with its
+CVE references, platform, rank, default remote port and target list.
+Syncs into sessions/feed</p>
+<h3 id="cve_mitre"><code>cve_mitre</code></h3>
+<p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
+<code>lazyaddons/cve_mitre.yaml</code></p>
+<p>MITRE CWE (weaknesses) and CAPEC (attack patterns) catalogs. Turns a
+bare “CWE-89” into the explanation layer: root cause, consequences,
+detection, mitigations</p>
+<h3 id="cve_nuclei"><code>cve_nuclei</code></h3>
+<p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
+<code>lazyaddons/cve_nuclei.yaml</code></p>
+<p>ProjectDiscovery nuclei-templates CVE index: one detection template
+per CVE with severity, CVSS and description. Syncs into
+sessions/feeds/nuclei.json and adds</p>
+<h3 id="cve_nvd"><code>cve_nvd</code></h3>
+<p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
+<code>lazyaddons/cve_nvd.yaml</code></p>
+<p>NIST NVD 2.0 JSON feeds: the CVE corpus with CVSS vectors, CWE ids,
+CPE product/version ranges and references. Syncs into
+sessions/feeds/nvd.json. Only the `mod</p>
+<h3 id="cve_osv"><code>cve_osv</code></h3>
+<p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
+<code>lazyaddons/cve_osv.yaml</code></p>
+<p>OSV.dev bulk exports per ecosystem: GitHub Security Advisories and
+each language ecosystem database, adding affected packages with their
+fixed versions and advi</p>
+<h3 id="cve_pocgithub"><code>cve_pocgithub</code></h3>
+<p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
+<code>lazyaddons/cve_pocgithub.yaml</code></p>
+<p>nomi-sec PoC-in-GitHub index: public proof-of-concept repositories
+per CVE, parsed from the upstream README. Syncs into
+sessions/feeds/pocgithub.json and stages</p>
 <h3 id="cve_search"><code>cve_search</code></h3>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
 <code>cli/commands/cve_local.py</code></p>
@@ -4613,6 +4714,12 @@ Hashcat.</p>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
 <code>cli/commands/cve_local.py</code></p>
 <p>Refresh the local NVD/Exploit-DB snapshot for instant searches.</p>
+<h3 id="cve_vulhub"><code>cve_vulhub</code></h3>
+<p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
+<code>lazyaddons/cve_vulhub.yaml</code></p>
+<p>Vulhub: ready-made docker-compose labs reproducing one CVE each, with
+a README write-up of the exploitation. Syncs into
+sessions/feeds/vulhub.json and registers</p>
 <h3 id="dacl_abuse"><code>dacl_abuse</code></h3>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
 <code>cli/commands/active_directory.py</code></p>
@@ -4779,6 +4886,11 @@ persistence.</p>
 <code>cli/commands/lazyops.py</code></p>
 <p>Addon trigger runner: list [service]|run <name> [–target T]|update
 [name|–all] [–dry-run].</p>
+<h3 id="lazy_affinity"><code>lazy_affinity</code></h3>
+<p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
+<code>cli/commands/lazyops.py</code></p>
+<p>Provider session-affinity policy preview. Usage: lazy_affinity [key]
+[–json]</p>
 <h3 id="lazy_agent"><code>lazy_agent</code></h3>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
 <code>cli/commands/lazyops.py</code></p>
@@ -4803,8 +4915,8 @@ coverage | untested. Usage: lazy_asset …</p>
 <h3 id="lazy_blindspot"><code>lazy_blindspot</code></h3>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
 <code>cli/commands/lazyops.py</code></p>
-<p>Review graph blindspots into hints. Usage: lazy_blindspot [–task
-T]</p>
+<p>Review graph blindspots into hints or list scoped observation blind
+spots. Usage: lazy_blindspot [–scope] [–task T]</p>
 <h3 id="lazy_broadcast"><code>lazy_broadcast</code></h3>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
 <code>cli/commands/lazyops.py</code></p>
@@ -4843,19 +4955,35 @@ lazy_constraint … [–task T]</p>
 <h3 id="lazy_context"><code>lazy_context</code></h3>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
 <code>cli/commands/lazyops.py</code></p>
-<p>Render the bounded prompt context the planner/worker LLMs receive.
-Usage: lazy_context [–task T] [–budget N]</p>
+<p>Render prompt context or size telemetry. Usage: lazy_context [–task
+T] [–budget N] | lazy_context –telemetry [–task T] [–days N]</p>
 <h3 id="lazy_deviations"><code>lazy_deviations</code></h3>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
 <code>cli/commands/lazyops.py</code></p>
 <p>List planned-versus-actual deviations. Usage: lazy_deviations [scope]
 [–limit N] [–md]</p>
+<h3 id="lazy_diff_identity"><code>lazy_diff_identity</code></h3>
+<p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
+<code>cli/commands/lazyops.py</code></p>
+<p>Compare two captured exchanges from different sessions. Usage:
+lazy_diff_identity <baseline-digest> <comparison-digest> [–task T]
+[–json]</p>
+<h3 id="lazy_discovery"><code>lazy_discovery</code></h3>
+<p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
+<code>cli/commands/lazyops.py</code></p>
+<p>Show discovery coverage artifacts. Usage: lazy_discovery [–host H]
+[–task T]</p>
 <h3 id="lazy_dispatch"><code>lazy_dispatch</code></h3>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
 <code>cli/commands/lazyops.py</code></p>
 <p>Dispatch one detached task to an external agent: opencode|hermes [–in
 DIR] [–resume S] [–max-turns N] [–run-budget S] [–timeout S]
 &lt;task…&gt;. Usage: lazy_dispatch …</p>
+<h3 id="lazy_dreamer"><code>lazy_dreamer</code></h3>
+<p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
+<code>cli/commands/lazyops.py</code></p>
+<p>Dreamer memory consolidation: list|show <id>|run [–force]|approve
+<id> [–candidates N,N]|reject <id>. Usage: lazy_dreamer … [–task T]</p>
 <h3 id="lazy_enrich"><code>lazy_enrich</code></h3>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
 <code>cli/commands/lazyops.py</code></p>
@@ -4879,7 +5007,8 @@ lazy_finding … [–task T] [–severity S] [–vulnclass C]</p>
 <h3 id="lazy_frontier"><code>lazy_frontier</code></h3>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
 <code>cli/commands/lazyops.py</code></p>
-<p>Show pending intent queue. Usage: lazy_frontier [–task T]</p>
+<p>Show the pending intent queue or the coverage frontier. Usage:
+lazy_frontier [coverage] [–task T] [–top N]</p>
 <h3 id="lazy_gate"><code>lazy_gate</code></h3>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
 <code>cli/commands/lazyops.py</code></p>
@@ -4900,7 +5029,7 @@ T]</p>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
 <code>cli/commands/lazyops.py</code></p>
 Guard gate: check <cmd> | rule-add <pattern> &lt;allow|ask|deny&gt;
-[reason] | rule-del
+[reason] [–kind regex|argv_prefix] | rule-del
 <p>
 <div class="line-block">judge on|off [–fail allow|deny] | judge fail
 &lt;allow|deny&gt; | judge | audit [–action A] [–source S] [–q Q]
@@ -4930,13 +5059,20 @@ Inject high-priority intent. Usage: lazy_intent
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
 <code>cli/commands/lazyops.py</code></p>
 <p>Terminate running intent. Usage: lazy_kill <intent> [–task T]</p>
+<h3 id="lazy_knowledge"><code>lazy_knowledge</code></h3>
+<p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
+<code>cli/commands/lazyops.py</code></p>
+<p>Offline ATT&amp;CK/CWE/WSTG lookup. Usage: lazy_knowledge
+&lt;attack|cwe|wstg&gt; <query> [–limit N]</p>
 <h3 id="lazy_llm"><code>lazy_llm</code></h3>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
 <code>cli/commands/lazyops.py</code></p>
 <p>LLM chain: list|add <name> [model] [–priority N]|priority <name>
 <N>|remove <name>|usage|health|reset [name]|context [N]|record
-[on|off]|raw [–limit N]|conformance [–role R]|bind &lt;member…&gt; –task
-T|chain –task T|failover –task T. Usage: lazy_llm …</p>
+[on|off]|raw [–limit N]|conformance [–role R]|profile [key=value
+…]|timeouts|metrics [–days N]|bind &lt;member…&gt; [–rotate] –task
+T|chain –task T|rotate &lt;on|off&gt; –task T|failover –task T. Usage:
+lazy_llm …</p>
 <h3 id="lazy_loop"><code>lazy_loop</code></h3>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
 <code>cli/commands/lazyops.py</code></p>
@@ -4988,8 +5124,8 @@ lazy_payload_keys [tool]</p>
 <h3 id="lazy_planner"><code>lazy_planner</code></h3>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
 <code>cli/commands/lazyops.py</code></p>
-<p>Run one planner wakeup (emits 0..N intents). Usage: lazy_planner
-[–task T]</p>
+<p>Planner: hypotheses|capabilities|continuations|brief or one wakeup.
+Usage: lazy_planner [subcommand] [–task T]</p>
 <h3 id="lazy_poc"><code>lazy_poc</code></h3>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
 <code>cli/commands/lazy_poc.py</code></p>
@@ -5037,8 +5173,9 @@ lazy_selfupdate …</p>
 <h3 id="lazy_skill"><code>lazy_skill</code></h3>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
 <code>cli/commands/lazyops.py</code></p>
-<p>Skills: list|show <name>|preview|inject &lt;name…&gt;|clear|auto
-on|off|mirror [name]|register-hermes. Usage: lazy_skill … [–task T]</p>
+<p>Skills: list|show <name>|gaps|usage|preview|inject
+&lt;name…&gt;|clear|auto on|off|mirror [name]|register-hermes. Usage:
+lazy_skill … [–task T] [–limit N]</p>
 <h3 id="lazy_stage"><code>lazy_stage</code></h3>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
 <code>cli/commands/lazyops.py</code></p>
@@ -5056,8 +5193,10 @@ T]</p>
 <h3 id="lazy_task"><code>lazy_task</code></h3>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
 <code>cli/commands/lazyops.py</code></p>
-<p>Create/list/show/pause/resume/delete/spawn/queue/limit/drain tasks.
-Usage: lazy_task create <goal> | lazy_task list | lazy_task
+<p>Create/list/show/brief/outcome/chains/signals/questions/answer/pause/resume/delete/spawn/queue/limit/drain
+tasks. Usage: lazy_task create <goal> | lazy_task list | lazy_task
+brief|findings|blindspots|outcome|chains|signals|questions [–task T]
+[–json] | lazy_task answer <q-id> <text> [–browser] | lazy_task
 show|pause|resume|delete [–task T] | lazy_task spawn <goal> –from
 t0001[,t0002] | lazy_task limit [N] | lazy_task queue | lazy_task
 drain</p>
@@ -5092,8 +5231,9 @@ B] [–timeout S] [–trigger http,https]|custom-list|custom-rm
 <digest> [–role R] [–note N]|evidence <finding>|export
 <path>|archive|clear|start [–port P] [–upstream
 H:P]|stop|status|ca|trust|ingest|recorder-export <zip> [–task
-T]|recorder-import <zip>|recorder-inbox|recorder-gc [–days N]. Usage:
-lazy_traffic … [–task T] [–limit N]</p>
+T]|recorder-import <zip>|recorder-inbox|recorder-gc [–days N]|har-export
+<path> [–task T] [–limit N] [–include-secrets]. Usage: lazy_traffic …
+[–task T] [–limit N]</p>
 <h3 id="lazy_trigger"><code>lazy_trigger</code></h3>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
 <code>cli/commands/lazyops.py</code></p>
@@ -5118,6 +5258,10 @@ fact|hint|intent] [–task T]; list|remove|on|off|seed|policy|addons|sync
 <code>cli/commands/lazyops.py</code></p>
 <p>Confined workspace files: list [path]|read <path>|write <path>
 <text>|mkdir <path>|rm <path>|path. Usage: lazy_workspace …</p>
+<h3 id="lazyfeed"><code>lazyfeed</code></h3>
+<p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
+<code>cli/commands/feeds.py</code></p>
+<p>Operate the vulnerability feed library.</p>
 <h3 id="ligolo_agent_headless"><code>ligolo_agent_headless</code></h3>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
 <code>lazyaddons/ligolo_agent_headless.yaml</code></p>
@@ -5471,6 +5615,12 @@ history. First run builds ./a</p>
 <p>Read ARTEX v0.3.12 asset graph coverage in English. Needs artex up
 and assign url http://127.0.0.1:8787. Shows asset counts. Sync
 ScopeSentry via POST /api/sync</p>
+<h3 id="artex_core"><code>artex_core</code></h3>
+<p><strong>Phase:</strong> ai | <strong>Source:</strong>
+<code>lazyaddons/artex_core.yaml</code></p>
+<p>ARTEX: autonomous multi-agent pentest platform (planner + workers +
+dual asset/exploration graphs + recording proxy + approval guard). First
+run builds the Go b</p>
 <h3 id="artex_findings"><code>artex_findings</code></h3>
 <p><strong>Phase:</strong> ai | <strong>Source:</strong>
 <code>lazyaddons/artex_findings.yaml</code></p>
@@ -5530,6 +5680,18 @@ lazy_llamacpp_setup (builds llam</p>
 <p>Metasploitable2 smoke lab for the Lazy autonomous loop. First time:
 lazy_msf_lab setup (unzips the operator-provided
 metasploitable-linux-2.0.0.zip into externa</p>
+<h3 id="lazyartex"><code>lazyartex</code></h3>
+<p><strong>Phase:</strong> ai | <strong>Source:</strong>
+<code>lazyaddons/lazyartex.yaml</code></p>
+<p>LazyArtex: autonomous multi-agent pentest platform (Go backend with
+an embedded web UI and a traffic recording proxy). The agents decompose
+a goal, run real too</p>
+<h3 id="lazyartex_mcp"><code>lazyartex_mcp</code></h3>
+<p><strong>Phase:</strong> ai | <strong>Source:</strong>
+<code>lazyaddons/lazyartex_mcp.yaml</code></p>
+<p>LazyArtex MCP bridge: builds and runs the MCP stdio server exposing a
+running ARTEX instance (tasks, coverage, findings, reports) to MCP
+clients. First run clon</p>
 <h3 id="lazygraph"><code>lazygraph</code></h3>
 <p><strong>Phase:</strong> ai | <strong>Source:</strong>
 <code>lazyaddons/lazygraph.yaml</code></p>

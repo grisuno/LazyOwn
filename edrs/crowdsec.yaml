@@ -1,0 +1,25 @@
+name: crowdsec
+description: 'CrowdSec Security Engine Windows agent — free/open-source
+  behavioural detection (log parsers, scenarios, decisions). The MSI installs
+  the service; local scenarios ban offending IPs without a paid console.'
+author: LazyOwn RedTeam
+version: '1.0'
+enabled: true
+platform: windows
+free_tier: true
+agent_url: https://github.com/crowdsecurity/crowdsec/releases/download/v1.8.3/crowdsec_1.8.3.msi
+agent_installer: crowdsec.msi
+install_cmd: msiexec.exe /i C:\Windows\Temp\crowdsec.msi /q
+service: CrowdSec
+processes:
+- crowdsec.exe
+verify_cmd: sc query CrowdSec
+uninstall_cmd: msiexec.exe /x C:\Windows\Temp\crowdsec.msi /q
+detect_cmd: cscli decisions list 2>nul || echo NO_CROWDSEC
+detect_patterns:
+- 'crowdsec|CrowdSec|decision|ban'
+- 'scenario|parser|overflow'
+notes: 'Detection visibility: log-based scenarios (SSH/RDP/IIS/WinRM),
+  local decisions and remediation IPsets. Register log sources with
+  `cscli collections install`/acquisition config for the gym services you
+  expose; local engine mode needs no manager container.'

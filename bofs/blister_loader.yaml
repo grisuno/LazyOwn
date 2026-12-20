@@ -1,0 +1,19 @@
+name: blister_loader
+description: >-
+  Install and start the Blister kernel driver from a URL or local .sys path:
+  optionally downloads the driver, creates the kernel service, starts it and
+  reports the state. Supports load,status,stop,unload modes.
+author: LazyOwn RedTeam
+url: https://github.com/otterpwn/blister
+source_file: bof/blister_loader/blister_loader.c
+client: beacon
+platform: windows
+category: privilege_escalation
+client_artifact: bof/blister_loader/blister_loader.x64.o
+required_args: []
+optional_args:
+  - mode
+  - driver_url_or_path
+  - service_name
+mitre_technique: T1014
+enabled: true

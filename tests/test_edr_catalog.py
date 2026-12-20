@@ -52,6 +52,25 @@ class TestCatalog:
         assert wazuh.manager_image
         assert "WAZUH_MANAGER" in wazuh.install_cmd
 
+    def test_repo_catalog_loads_windows_and_linux_profiles(self) -> None:
+        catalog = load_catalog(REPO_ROOT / "edrs")
+        for name in (
+            "sysmon",
+            "osquery",
+            "crowdsec",
+            "wazuh-linux",
+            "osquery-linux",
+            "crowdsec-linux",
+            "clamav-linux",
+            "suricata-linux",
+            "auditd-linux",
+        ):
+            assert name in catalog
+        assert catalog["wazuh-linux"].platform == "linux"
+        assert catalog["wazuh-linux"].manager_ports == ("1514:1514", "1515:1515")
+        assert catalog["clamav-linux"].agent_url == "builtin://clamav"
+        assert catalog["sysmon"].platform == "windows"
+
     def test_get_unknown_is_none(self, catalog_dir: Path) -> None:
         assert get("ghost", catalog_dir) is None
 

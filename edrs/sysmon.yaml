@@ -1,0 +1,27 @@
+name: sysmon
+description: 'Microsoft Sysmon telemetry sensor — free Sysinternals driver.
+  Records process creation, network connections, file/registry events and
+  image loads to the Sysmon Operational log. Pair with an EDR or SIEM to
+  turn telemetry into detections; install is unattended.'
+author: LazyOwn RedTeam
+version: '1.0'
+enabled: true
+platform: windows
+free_tier: true
+agent_url: https://live.sysinternals.com/Sysmon64.exe
+agent_installer: Sysmon64.exe
+install_cmd: C:\Windows\Temp\Sysmon64.exe -accepteula -i
+service: Sysmon64
+processes:
+- Sysmon64.exe
+- Sysmon.exe
+verify_cmd: sc query Sysmon64
+uninstall_cmd: C:\Windows\Temp\Sysmon64.exe -u
+detect_cmd: wevtutil qe Microsoft-Windows-Sysmon/Operational /c:10 /f:text 2>nul || echo NO_SYSMON
+detect_patterns:
+- 'Microsoft-Windows-Sysmon|ProcessCreate|NetworkConnect|FileCreate|RegistryEvent'
+- 'Sysmon64|Sysmon'
+notes: 'Detection visibility: Sysmon Event ID 1 process create, 3 network
+  connect, 11/23 file and 12-14 registry telemetry. Default config is applied
+  by `-i`; for richer coverage upload a Sysmon config with `Sysmon64.exe -c`.
+  Rotate before the next EDR with `edr uninstall sysmon`.'

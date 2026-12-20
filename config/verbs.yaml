@@ -4311,7 +4311,7 @@ verbs:
     enabled: false
     phase: exploit
     risk: safe
-    description: Manage free-tier EDRs on the lab guest (edrs/ YAML catalogue).
+    description: Manage EDRs on Windows gym machines (edrs/ YAML catalogue).
     source: cli
   edr_detect:
     enabled: false

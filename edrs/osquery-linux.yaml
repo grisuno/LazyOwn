@@ -1,0 +1,20 @@
+name: osquery-linux
+description: osquery Linux agent for Docker gyms — free SQL endpoint telemetry. Installs the Linux DEB and starts osqueryd in daemon mode directly (no systemd required) inside the container.
+author: LazyOwn RedTeam
+version: '1.0'
+enabled: true
+platform: linux
+free_tier: true
+agent_url: https://github.com/osquery/osquery/releases/download/5.24.1/osquery_5.24.1-1.linux_amd64.deb
+agent_installer: osquery.deb
+install_cmd: (dpkg -i /tmp/osquery.deb || (apt-get update && apt-get install -f -y)); (osqueryd --daemonize --pidfile=/tmp/osquery.pid || true)
+service: osqueryd
+processes:
+- osqueryd
+verify_cmd: for f in /proc/[0-9]*/comm; do IFS= read -r n < "$f" || continue; [ "$n" = "osqueryd" ] && { echo RUNNING; exit 0; }; done; echo STOPPED
+uninstall_cmd: for f in /proc/[0-9]*/comm; do IFS= read -r n < "$f" || continue; [ "$n" = "osqueryd" ] && { p=${f#/proc/}; kill "${p%/comm}" 2>/dev/null || true; }; done; dpkg -r osquery || apt-get remove -y osquery
+detect_cmd: osqueryi "select name, pid from processes limit 5;" 2>/dev/null || echo NO_OSQUERY
+detect_patterns:
+- osquery|osqueryd
+- processes|socket_events|file_events
+notes: 'Detection visibility: process, socket, file, package and container tables. Runs in a plain Docker container as root; no kernel module or systemd dependency. Default install is telemetry-only: osqueryd event publishers stay disabled in ordinary containers (auditctl denied, BPF tracefs unavailable), so process_events needs a host-level audit/eBPF setup. Query locally with `osqueryi`.'

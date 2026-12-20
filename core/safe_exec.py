@@ -247,6 +247,7 @@ def safe_run_argv(
     check: bool = False,
     input_data: str | None = None,
     extra_env: Mapping[str, str] | None = None,
+    cwd: str | None = None,
 ) -> subprocess.CompletedProcess[str]:
     """Execute a command via subprocess without shell interpretation.
 
@@ -262,6 +263,7 @@ def safe_run_argv(
         input_data: Optional stdin content.
         extra_env: Optional environment additions merged over the parent
             environment (values are verbatim overrides, never trimmed).
+        cwd: Optional working directory for the child process.
 
     Returns:
         CompletedProcess result.
@@ -289,6 +291,7 @@ def safe_run_argv(
         text=True,
         start_new_session=group,
         env=env,
+        cwd=cwd,
     )
     try:
         stdout, stderr = _communicate_group_managed(process, timeout, input_data, group)

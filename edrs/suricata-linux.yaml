@@ -1,0 +1,20 @@
+name: suricata-linux
+description: Suricata network sensor for Linux Docker gyms — free/open-source IDS/IPS. Installs the distro package and starts Suricata on eth0 to detect exploit, scan and beacon traffic signatures inside the lab network.
+author: LazyOwn RedTeam
+version: '1.0'
+enabled: true
+platform: linux
+free_tier: true
+agent_url: builtin://suricata
+agent_installer: suricata
+install_cmd: apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y suricata && (suricata -D -i eth0 || true)
+service: suricata
+processes:
+- suricata
+verify_cmd: for f in /proc/[0-9]*/comm; do IFS= read -r n < "$f" || continue; [ "$n" = "suricata" ] && { echo RUNNING; exit 0; }; done; echo STOPPED
+uninstall_cmd: for f in /proc/[0-9]*/comm; do IFS= read -r n < "$f" || continue; [ "$n" = "suricata" ] && { p=${f#/proc/}; kill "${p%/comm}" 2>/dev/null || true; }; done; apt-get remove --purge -y suricata || true
+detect_cmd: tail -n 20 /var/log/suricata/eve.json 2>/dev/null || echo NO_SURICATA
+detect_patterns:
+- '"event_type":"alert"|signature|signature_id'
+- suricata
+notes: 'Detection visibility: network IDS signatures, flow/HTTP/DNS/TLS metadata in eve.json. Network sensor rather than kernel EDR; needs raw packet access (Docker default NET_RAW is usually present, add `--cap-add=NET_ADMIN` for IPS mode). Update rules with `suricata-update`.'

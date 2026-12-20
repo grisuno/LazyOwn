@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -79,9 +80,7 @@ def test_apply_unified_diff_and_patch_hash_guard(tmp_path):
     source.write_text(original, encoding="utf-8")
     digest = hashlib.sha256(original.encode()).hexdigest()
     diff = "--- a/gen_beacon.sh\n+++ b/gen_beacon.sh\n@@ -1,3 +1,3 @@\n line one\n-line two\n+line TWO\n line three\n"
-    recipe = _recipe(
-        patches=[{"path": "gen_beacon.sh", "sha256": digest, "diff": diff}]
-    )
+    recipe = _recipe(patches=[{"path": "gen_beacon.sh", "sha256": digest, "diff": diff}])
     patched = recipes.apply_patches(tmp_path, recipe.patches)
     assert patched == ["gen_beacon.sh"]
     assert source.read_text(encoding="utf-8") == "line one\nline TWO\nline three\n"
@@ -98,7 +97,7 @@ def test_inject_nonce_changes_generated_script_only(tmp_path):
     )
     recipes.inject_build_nonce(tmp_path, "0123456789abcdef")
     text = script.read_text(encoding="utf-8")
-    assert text.count('LZ_BUILD_NONCE') == 2
+    assert text.count("LZ_BUILD_NONCE") == 2
     assert "0123456789abcdef" in text
     with pytest.raises(RecipeValidationError):
         recipes.inject_build_nonce(tmp_path, "not-hex")
@@ -115,21 +114,21 @@ def test_sandbox_builds_without_touching_live_tree(tmp_path):
                 "set -euo pipefail\n"
                 "cat > /dev/null <<'SRC'\n"
                 "#define PSAPI_VERSION 2\n"
-                "#define C2_PATH L\"/s/beacon_windows.enc\"\n"
+                '#define C2_PATH L"/s/beacon_windows.enc"\n'
                 "SRC\n"
                 "OUT=beacon.exe\n"
                 "CID=lazyown_auto\n"
                 "while [ $# -gt 0 ]; do\n"
-                "  case \"$1\" in\n"
-                "    --output) OUT=\"$2\"; shift 2;;\n"
-                "    --client-id) CID=\"$2\"; shift 2;;\n"
+                '  case "$1" in\n'
+                '    --output) OUT="$2"; shift 2;;\n'
+                '    --client-id) CID="$2"; shift 2;;\n'
                 "    *) shift;;\n"
                 "  esac\n"
                 "done\n"
                 "printf 'MZ' > \"$OUT\"\n"
                 "printf 'STUB' > stub.exe\n"
                 "printf 'ENC' > beacon.enc\n"
-                "printf '{\"name\":\"%s\",\"runtime_client_id\":true}' \"$CID\" > \"implant_config_${CID}.json\"\n"
+                'printf \'{"name":"%s","runtime_client_id":true}\' "$CID" > "implant_config_${CID}.json"\n'
             )
         else:
             content = f"# {name}\n"
@@ -439,9 +438,7 @@ def test_oracle_dwell_window_and_snapshot_defaults(tmp_path):
     oracle._wait_dwell(lambda _text: None)
     assert sleeps == [12.0]
     assert LabOracle(target="192.168.56.10", sessions_dir=tmp_path, payload={}).dwell_sec == DEFAULT_DWELL_SEC
-    assert LabOracle(
-        target="192.168.56.10", sessions_dir=tmp_path, payload={DWELL_FLAG: 7}
-    ).dwell_sec == 7.0
+    assert LabOracle(target="192.168.56.10", sessions_dir=tmp_path, payload={DWELL_FLAG: 7}).dwell_sec == 7.0
     assert oracle._snapshot_enabled(SimpleNamespace(transport="winbox")) is True
     assert oracle._snapshot_enabled(SimpleNamespace(transport="docker")) is False
     opt_out = LabOracle(
@@ -802,3 +799,624 @@ def test_matrix_rows_collect_sensor_configuration_dimensions(tmp_path):
     assert rows[0]["state"] == "telemetry_only"
     assert rows[0]["run_id"] == "run_matrix"
     assert matrix_rows(store, "missing") == []
+
+
+def test_oracle_matrix_row_records_configuration_scope_and_promotion_fields(tmp_path, monkeypatch):
+    from modules.beacon_mutation.matrix import promotable_row, promotion_gaps
+
+    winbox = FakeLabWinBox()
+    oracle = _configure_oracle(tmp_path, monkeypatch, winbox, _oracle_profile())
+    decision = oracle.evaluate(_candidate(tmp_path / "schema"), log=lambda _text: None)
+    matrix = decision.matrix
+    assert matrix["measurement_class"] == "oracle_measured"
+    assert matrix["oracle_scope"] == "lab_only"
+    assert matrix["runtime"] == "winbox"
+    assert matrix["detection_surface"] == "unknown"
+    assert matrix["telemetry_recorded"] is True
+    assert matrix["checkin_passed"] is True
+    assert matrix["beacon_loop_ok"] is True
+    assert matrix["beacon_loop_verdict"] == "success"
+    assert matrix["ground_truth_configured"] is False
+    assert matrix["measured_at"]
+    assert "dwell_sec" in matrix
+    assert promotion_gaps(matrix) == []
+    assert promotable_row(matrix) is True
+
+
+def test_inconclusive_oracle_row_is_never_promotable(tmp_path, monkeypatch):
+    from modules.beacon_mutation.matrix import promotable_row, promotion_gaps
+
+    winbox = FakeLabWinBox(canary_detected=False)
+    oracle = _configure_oracle(tmp_path, monkeypatch, winbox, _oracle_profile())
+    decision = oracle.evaluate(_candidate(tmp_path / "inconclusive"), log=lambda _text: None)
+    assert decision.verdict == "inconclusive"
+    assert "canary_passed" in promotion_gaps(decision.matrix)
+    assert promotable_row(decision.matrix) is False
+
+
+def test_oracle_rejects_profile_with_unresolved_tenant_placeholders(tmp_path, monkeypatch):
+    from modules.edr_catalog import EdrProfile
+
+    profile = EdrProfile(
+        name="falcon",
+        description="trial",
+        platform="windows",
+        agent_url="https://your-tenant.example/agent.msi",
+        agent_installer="falcon.msi",
+        install_cmd="msiexec /i falcon.msi CID=<paste-your-trial-CID>",
+        service="CSFalconService",
+        verify_cmd="sc query CSFalconService",
+        uninstall_cmd="msiexec /x falcon.msi",
+        telemetry_cmd="query",
+        telemetry_patterns=("event",),
+        telemetry_health_cmd="health",
+        telemetry_health_patterns=("RUNNING",),
+        canary_patterns=("EICAR",),
+    )
+    oracle = _configure_oracle(tmp_path, monkeypatch, FakeLabWinBox(), profile)
+    decision = oracle.evaluate(_candidate(tmp_path / "placeholder"), log=lambda _text: None)
+    assert decision.accepted is False
+    assert decision.verdict == "inconclusive"
+    assert any("placeholder" in reason for reason in decision.reasons)
+    assert decision.matrix["verdict"] == "inconclusive"
+
+
+def _schema_matrix(**overrides):
+    row = {
+        "technique": "beacon_mutate",
+        "sensor": "defender",
+        "platform": "windows",
+        "version": "1.0",
+        "policy": "defender-default",
+        "cloud_connectivity": "saas",
+        "runtime": "winbox",
+        "measured_at": "2026-12-20T10:00:00+00:00",
+        "measurement_class": "oracle_measured",
+        "oracle_scope": "lab_only",
+        "state": "absent",
+        "verdict": "clean",
+        "accepted": True,
+        "detected": False,
+        "blocked": False,
+        "telemetry_verified": True,
+        "telemetry_recorded": True,
+        "canary_passed": True,
+        "ground_truth_configured": False,
+        "ground_truth_observed": False,
+        "checkin_passed": True,
+        "beacon_loop_ok": True,
+        "beacon_loop_verdict": "success",
+        "detection_surface": "unknown",
+        "dwell_sec": 20.0,
+    }
+    row.update(overrides)
+    return row
+
+
+def test_matrix_collection_summary_and_markdown_promotion(tmp_path):
+    from modules.beacon_mutation.matrix import (
+        collect_matrix_rows,
+        filter_promotable,
+        promotable_row,
+        promotion_gaps,
+        render_markdown,
+        summarize_rows,
+    )
+
+    reports_dir = tmp_path / "reports"
+    reports_dir.mkdir()
+    record_one = {
+        "candidate_id": "cand_01",
+        "attempt_index": 1,
+        "recipe_id": "windows_lab_baseline",
+        "decision": {
+            "accepted": False,
+            "reasons": ["EDR detected the candidate (alerted)"],
+            "matrix": _schema_matrix(
+                state="alerted",
+                verdict="alerted",
+                detected=True,
+                measured_at="2026-12-20T10:00:00+00:00",
+                checkin_passed=True,
+                beacon_loop_ok=False,
+            ),
+        },
+    }
+    record_two = {
+        "candidate_id": "cand_02",
+        "attempt_index": 2,
+        "recipe_id": "windows_lab_baseline",
+        "decision": {
+            "accepted": True,
+            "reasons": [],
+            "matrix": _schema_matrix(measured_at="2026-12-20T10:00:30+00:00"),
+        },
+    }
+    legacy = {
+        "candidate_id": "cand_03",
+        "recipe_id": "legacy",
+        "decision": {
+            "accepted": False,
+            "reasons": [],
+            "matrix": {"sensor": "legacy", "state": "absent", "verdict": "clean"},
+        },
+    }
+    malformed = {"candidate_id": "bad", "decision": {"matrix": "not-a-mapping"}}
+    (reports_dir / "run_one.jsonl").write_text(
+        "\n".join(json.dumps(record) for record in (record_one, record_two, legacy, malformed)) + "\n",
+        encoding="utf-8",
+    )
+    rows = collect_matrix_rows(reports_dir, "run_one")
+    assert [row["candidate_id"] for row in rows] == ["cand_01", "cand_02", "cand_03"]
+    assert rows[0]["attempt_index"] == 1
+    assert rows[1]["run_id"] == "run_one"
+    assert rows[2]["measurement_class"] == "catalogue"
+    assert promotable_row(rows[2]) is False
+    assert "measurement_class" in promotion_gaps(rows[2])
+
+    published = filter_promotable(rows)
+    assert [row["candidate_id"] for row in published] == ["cand_01", "cand_02"]
+    summary = summarize_rows(published)
+    assert len(summary) == 1
+    assert summary[0]["attempts"] == 2
+    assert summary[0]["accepted"] is True
+    assert summary[0]["candidate_id"] == "cand_02"
+    assert summary[0]["time_to_evasion_s"] == 30.0
+
+    table = render_markdown(rows)
+    assert "| technique | sensor |" in table
+    assert "cand_03" not in table
+    assert "2026-12-20T10:00:30+00:00" in table
+
+
+def test_promotion_gate_requires_clean_evidence_and_configuration():
+    from modules.beacon_mutation.matrix import promotable_row, promotion_gaps
+
+    assert promotable_row(_schema_matrix()) is True
+    assert "checkin_passed" in promotion_gaps(_schema_matrix(checkin_passed=False))
+    assert "beacon_loop_ok" in promotion_gaps(_schema_matrix(beacon_loop_ok=False))
+    assert "ground_truth_observed" in promotion_gaps(
+        _schema_matrix(ground_truth_configured=True, ground_truth_observed=False)
+    )
+    assert "runtime" in promotion_gaps(_schema_matrix(runtime="unknown"))
+    assert "measurement_class" in promotion_gaps(_schema_matrix(measurement_class="catalogue"))
+
+
+def test_cli_matrix_flags_emit_scope_summary_and_promotable_markdown(tmp_path, capsys):
+    from cli.commands.beacon_mutation import BeaconMutationCommandSet
+
+    store = RecipeStore(root=tmp_path / "state", seeds_dir=tmp_path / "seeds")
+    store.reports_dir.mkdir(parents=True, exist_ok=True)
+    records = [
+        {
+            "candidate_id": "cand_01",
+            "attempt_index": 1,
+            "recipe_id": "r",
+            "decision": {
+                "accepted": False,
+                "reasons": [],
+                "matrix": _schema_matrix(
+                    state="alerted",
+                    verdict="alerted",
+                    detected=True,
+                    checkin_passed=True,
+                    beacon_loop_ok=False,
+                    measured_at="2026-12-20T10:00:00+00:00",
+                ),
+            },
+        },
+        {
+            "candidate_id": "cand_02",
+            "attempt_index": 2,
+            "recipe_id": "r",
+            "decision": {
+                "accepted": True,
+                "reasons": [],
+                "matrix": _schema_matrix(
+                    measured_at="2026-12-20T10:00:30+00:00",
+                ),
+            },
+        },
+        {
+            "candidate_id": "cand_03",
+            "recipe_id": "legacy",
+            "decision": {"accepted": False, "reasons": [], "matrix": {"sensor": "legacy"}},
+        },
+    ]
+    (store.reports_dir / "run_cli.jsonl").write_text(
+        "\n".join(json.dumps(record) for record in records) + "\n",
+        encoding="utf-8",
+    )
+    command = BeaconMutationCommandSet()
+    command._matrix(store, ["run_cli", "--summary"])
+    summary_out = capsys.readouterr().out
+    assert '"attempts": 2' in summary_out
+    assert '"time_to_evasion_s": 30.0' in summary_out
+    assert '"oracle_scope": "lab_only"' in summary_out
+    assert "technique_invariant_detections" in summary_out
+
+    command._matrix(store, ["run_cli", "--markdown", "--published"])
+    markdown_out = capsys.readouterr().out
+    assert "| technique | sensor |" in markdown_out
+    assert "legacy" not in markdown_out
+    assert "cand_03" not in markdown_out
+
+    command._matrix(store, ["run_cli", "--published"])
+    published_out = capsys.readouterr().out
+    assert "cand_01" in published_out
+    assert "cand_02" in published_out
+    assert "legacy" not in published_out
+
+
+def test_oracle_records_declared_detection_surface_or_unknown(tmp_path, monkeypatch):
+    winbox = FakeLabWinBox()
+    profile = _oracle_profile(matrix={"detection_surface": "process_behavior"})
+    oracle = _configure_oracle(tmp_path, monkeypatch, winbox, profile)
+    decision = oracle.evaluate(_candidate(tmp_path / "surface"), log=lambda _text: None)
+    assert decision.matrix["detection_surface"] == "process_behavior"
+
+    profile_bad = _oracle_profile(matrix={"detection_surface": "made_up"})
+    oracle_bad = _configure_oracle(tmp_path, monkeypatch, FakeLabWinBox(), profile_bad)
+    decision_bad = oracle_bad.evaluate(_candidate(tmp_path / "surface_bad"), log=lambda _text: None)
+    assert decision_bad.matrix["detection_surface"] == "unknown"
+
+
+def test_linux_recipe_target_params_and_randomization():
+    recipe = _recipe(
+        id="bsb_recipe",
+        target="blackwraith",
+        params={
+            "compile_on_victim": True,
+            "self_delete": False,
+            "anti_debug": False,
+            "wipe_env": False,
+            "seal_state": True,
+            "masq": "[kworker/0:1]",
+            "binary_name": "beacon",
+            "sleep_base_ms": 7000,
+            "min_jitter_pct": 10,
+            "max_jitter_pct": 30,
+        },
+    )
+    assert recipe.target == "blacksandbeacon"
+    assert recipe.params["masq"] == "[kworker/0:1]"
+    assert recipe.params["compile_on_victim"] is True
+    rendered = render_recipe(recipe, seed="deadbeef")
+    assert "xor_key_hex" not in rendered.params
+    assert rendered.env == {}
+    assert rendered.params["client_id_suffix"] == rendered.nonce[:6]
+    with pytest.raises(RecipeValidationError):
+        _recipe(target="plan9")
+    with pytest.raises(RecipeValidationError):
+        _recipe(target="blacksandbeacon", params={"binary_name": "../evil"})
+    with pytest.raises(RecipeValidationError):
+        _recipe(target="blacksandbeacon", params={"masq": ""})
+
+
+def _fake_bsb_source(root: Path) -> Path:
+    live = root / "external" / ".exploit" / "blacksandbeacon"
+    for directory in ("include", "beacons/v4", "bof", "config"):
+        (live / directory).mkdir(parents=True, exist_ok=True)
+    (live / "Makefile").write_text(
+        "beacon-bw:\n\tmkdir -p build\n\tprintf '\\177ELF' > build/beacon-bw\n",
+        encoding="utf-8",
+    )
+    (live / "beacons" / "v4" / "beacon.c").write_text(
+        '#define BSB_BUILD_NONCE "0000000000000000"\nint main(void){return 0;}\n',
+        encoding="utf-8",
+    )
+    (live / "include" / "bw_pipeline.c").write_text("/* pipeline */\n", encoding="utf-8")
+    (live / "include" / "config.c").write_text("/* config */\n", encoding="utf-8")
+    (live / "bof" / "keep.txt").write_text("bof", encoding="utf-8")
+    (live / "config" / "config.example.json").write_text("{}", encoding="utf-8")
+    return live
+
+
+def test_linux_sandbox_builds_with_config_and_keeps_live_tree(tmp_path):
+    live_root = tmp_path / "repo"
+    live = _fake_bsb_source(live_root)
+    live_sessions = tmp_path / "sessions"
+    live_sessions.mkdir()
+    (live_sessions / "key.aes").write_text("ab" * 32, encoding="utf-8")
+    store = RecipeStore(root=tmp_path / "state", seeds_dir=tmp_path / "seeds")
+    builder = SandboxBuilder(live_root=live_root, store=store, build_timeout_s=30)
+    recipe = _recipe(
+        id="bsb_build",
+        target="blacksandbeacon",
+        params={
+            "binary_name": "beacon",
+            "compile_on_victim": True,
+            "seal_state": True,
+            "masq": "[kworker/0:1]",
+            "sleep_base_ms": 8000,
+            "max_jitter_pct": 25,
+        },
+    )
+    payload = {
+        "c2_bind_address": "127.0.0.1",
+        "c2_port": 4444,
+        "http_port": 8080,
+        "beacon_http_transport": True,
+        "beacon_client_id": "bsb_x",
+    }
+    original = (live / "beacons" / "v4" / "beacon.c").read_text(encoding="utf-8")
+    candidate = builder.prepare(recipe, payload, live_sessions, "run_linux", "cand01", seed="deadbeef")
+    assert candidate.platform == "linux"
+    assert candidate.target == "blacksandbeacon"
+    assert candidate.beacon_path.is_file()
+    assert candidate.beacon_path.read_bytes().startswith(b"\x7fELF")
+    assert candidate.config_path is not None and candidate.config_path.is_file()
+    assert candidate.stub_path is None and candidate.encrypted_path is None
+    assert set(candidate.hashes()) == {"beacon", "config.json"}
+    config = json.loads(candidate.config_path.read_text(encoding="utf-8"))
+    assert config["c2"]["client_id"] == candidate.client_id
+    assert config["c2"]["url"] == "http://127.0.0.1:8080"
+    assert config["stealth"] == {
+        "masq": "[kworker/0:1]",
+        "self_delete": False,
+        "anti_debug": False,
+        "wipe_env": False,
+        "seal_state": True,
+        "compile_in_memory": True,
+    }
+    assert config["timing"]["sleep_seconds"] == 8
+    assert config["timing"]["jitter_percent"] == 25
+    assert (live / "beacons" / "v4" / "beacon.c").read_text(encoding="utf-8") == original
+    patched = (candidate.source_dir / "beacons" / "v4" / "beacon.c").read_text(encoding="utf-8")
+    assert candidate.nonce in patched
+    from modules.beacon_kinds import kind_for
+
+    assert kind_for(candidate.client_id, live_sessions) == "bsb"
+
+
+def _linux_candidate(tmp_path: Path) -> CandidateArtifacts:
+    candidate = _candidate(tmp_path)
+    candidate.beacon_path.write_bytes(b"\x7fELF" + b"\x00" * 64)
+    if candidate.config_path is not None:
+        candidate.config_path.write_text(
+            json.dumps({"c2": {"client_id": candidate.client_id}, "crypto": {"mode": "cfb"}}),
+            encoding="utf-8",
+        )
+    return replace(
+        candidate,
+        stub_path=None,
+        encrypted_path=None,
+        output_name="beacon",
+        platform="linux",
+        target="blacksandbeacon",
+    )
+
+
+class FakeLinuxGuest:
+    def __init__(
+        self,
+        *,
+        health_ok: bool = True,
+        canary_detected: bool = True,
+        candidate_detected: bool = False,
+        candidate_alert: bool = False,
+    ):
+        self.health_ok = health_ok
+        self.canary_detected = canary_detected
+        self.candidate_detected = candidate_detected
+        self.candidate_alert = candidate_alert
+        self.canary_active = False
+        self.candidate_active = False
+        self.uploaded: list[tuple[str, str]] = []
+        self.commands: list[str] = []
+
+    def exec(self, machine, command, timeout_s=120, payload=None, *args, **kwargs):
+        self.commands.append(command)
+        if command.startswith("mkdir -p"):
+            return True, ""
+        if "printf" in command and "lz_canary" in command:
+            self.canary_active = True
+            return True, ""
+        if command == "canary_cleanup" or command.startswith("rm -f /tmp/lz_canary"):
+            self.canary_active = False
+            return True, ""
+        if command == "detect":
+            if self.canary_active and self.canary_detected:
+                return True, "Notice lz_canary_exec"
+            if self.candidate_active and self.candidate_alert:
+                return True, "Notice blacksand"
+            return True, "NO_ALERTS"
+        if command == "telemetry":
+            if self.canary_active and self.canary_detected:
+                return True, "event processName lz_canary_exec"
+            if self.candidate_active and self.candidate_detected:
+                return True, "event processName blacksand"
+            return True, "NO_ALERTS"
+        if command == "health":
+            return (True, "FALCO_READY") if self.health_ok else (True, "NO_FALCO")
+        if command == "verify":
+            return True, "RUNNING"
+        if "nohup env BSB_CONFIG=" in command:
+            self.candidate_active = True
+            return True, "123"
+        if "rm -rf /tmp/lzmut_" in command:
+            self.candidate_active = False
+            return True, ""
+        return True, "ok"
+
+    def upload(self, machine, local, guest_path, payload=None, *args, **kwargs):
+        self.uploaded.append((str(local), guest_path))
+        return True, "uploaded"
+
+
+def _linux_profile(**overrides):
+    profile = SimpleNamespace(
+        name="falco-linux",
+        platform="linux",
+        version="0.38",
+        policy="falco-default-rules",
+        cloud_connectivity="local",
+        verify_cmd="verify",
+        detect_cmd="detect",
+        detect_patterns=("Notice",),
+        block_patterns=(),
+        telemetry_cmd="telemetry",
+        telemetry_patterns=("lz_canary|blacksand|Notice",),
+        telemetry_health_cmd="health",
+        telemetry_health_patterns=("FALCO_READY",),
+        canary_cmd="",
+        canary_patterns=("lz_canary",),
+        canary_mode="telemetry",
+        canary_cleanup_cmd="canary_cleanup",
+        ground_truth_cmd="",
+        ground_truth_patterns=(),
+        matrix={"sensor_tier": "runtime-ebpf"},
+    )
+    for key, value in overrides.items():
+        setattr(profile, key, value)
+    return profile
+
+
+def _configure_linux_oracle(tmp_path, monkeypatch, guest, profile):
+    from modules import edr_targets
+
+    machine = SimpleNamespace(
+        id="lab-docker",
+        name="lab-docker",
+        ip="172.17.0.2",
+        transport="docker",
+        platform="linux",
+        to_mapping=lambda: {"id": "lab-docker", "transport": "docker", "platform": "linux"},
+    )
+    oracle = LabOracle(
+        target="172.17.0.2",
+        sessions_dir=tmp_path / "sessions",
+        payload={"rhost": "172.17.0.2"},
+        edr_name=profile.name,
+        machine=machine,
+        dwell_sec=0,
+    )
+    monkeypatch.setattr(oracle, "_edr_profile", lambda: profile)
+    monkeypatch.setattr(oracle, "_wait_checkin", lambda candidate, log: {"ok": True, "client_id": candidate.client_id})
+    monkeypatch.setattr(
+        oracle,
+        "_run_beacon_loop",
+        lambda candidate, log: {
+            "verdict": "success",
+            "rounds_run": 1,
+            "records_seen": 2,
+            "commands_queued": ["id"],
+            "notes": [],
+        },
+    )
+    monkeypatch.setattr(edr_targets, "guest_exec", guest.exec)
+    monkeypatch.setattr(edr_targets, "guest_upload", guest.upload)
+    return oracle
+
+
+def test_linux_oracle_accepts_clean_candidate_and_promotes_linux_row(tmp_path, monkeypatch):
+    from modules.beacon_mutation.matrix import promotable_row
+
+    guest = FakeLinuxGuest()
+    oracle = _configure_linux_oracle(tmp_path, monkeypatch, guest, _linux_profile())
+    decision = oracle.evaluate(_linux_candidate(tmp_path / "linux_ok"), log=lambda _text: None)
+    assert decision.accepted is True
+    assert decision.verdict == "clean"
+    assert decision.state == "absent"
+    assert decision.canary_passed is True
+    assert decision.telemetry_verified is True
+    assert decision.matrix["platform"] == "linux"
+    assert decision.matrix["runtime"] == "docker"
+    assert decision.matrix["sensor"] == "falco-linux"
+    assert decision.matrix["checkin_passed"] is True
+    assert decision.matrix["beacon_loop_ok"] is True
+    assert promotable_row(decision.matrix) is True
+    assert guest.canary_active is False
+    assert guest.candidate_active is False
+    uploaded_paths = [path for _local, path in guest.uploaded]
+    assert any(path.endswith("/beacon") for path in uploaded_paths)
+    assert any(path.endswith("/config.json") for path in uploaded_paths)
+    launch = next(command for command in guest.commands if "nohup env BSB_CONFIG=" in command)
+    assert "/tmp/lzmut_lazyown_auto_x" in launch
+    assert any("rm -rf /tmp/lzmut_lazyown_auto_x" in command for command in guest.commands)
+
+
+def test_linux_oracle_health_failure_is_inconclusive_and_never_launches(tmp_path, monkeypatch):
+    guest = FakeLinuxGuest(health_ok=False)
+    oracle = _configure_linux_oracle(tmp_path, monkeypatch, guest, _linux_profile())
+    decision = oracle.evaluate(_linux_candidate(tmp_path / "linux_health"), log=lambda _text: None)
+    assert decision.accepted is False
+    assert decision.verdict == "inconclusive"
+    assert decision.state == "inconclusive"
+    assert any("telemetry liveness" in reason for reason in decision.reasons)
+    assert guest.candidate_active is False
+    assert guest.uploaded == []
+
+
+def test_linux_oracle_silent_canary_is_inconclusive_and_never_launches(tmp_path, monkeypatch):
+    guest = FakeLinuxGuest(canary_detected=False)
+    oracle = _configure_linux_oracle(tmp_path, monkeypatch, guest, _linux_profile())
+    decision = oracle.evaluate(_linux_candidate(tmp_path / "linux_canary"), log=lambda _text: None)
+    assert decision.accepted is False
+    assert decision.verdict == "inconclusive"
+    assert decision.canary_passed is False
+    assert any("positive control" in reason for reason in decision.reasons)
+    assert guest.candidate_active is False
+    assert guest.uploaded == []
+
+
+def test_linux_oracle_telemetry_only_is_not_promoted(tmp_path, monkeypatch):
+    from modules.beacon_mutation.matrix import promotable_row
+
+    guest = FakeLinuxGuest(candidate_detected=True)
+    oracle = _configure_linux_oracle(tmp_path, monkeypatch, guest, _linux_profile())
+    decision = oracle.evaluate(_linux_candidate(tmp_path / "linux_telemetry"), log=lambda _text: None)
+    assert decision.accepted is False
+    assert decision.state == "telemetry_only"
+    assert decision.verdict == "telemetry_only"
+    assert any("telemetry observed" in reason for reason in decision.reasons)
+    assert promotable_row(decision.matrix) is False or decision.matrix["verdict"] == "telemetry_only"
+
+
+def test_mutation_engine_selects_linux_recipe_and_passes_platform_hint(tmp_path, monkeypatch):
+    store = RecipeStore(root=tmp_path / "state", seeds_dir=tmp_path / "seeds")
+    store.seeds_dir.mkdir(parents=True)
+    from modules.beacon_mutation.recipes import save_recipe
+
+    save_recipe(
+        _recipe(
+            id="linux_seed",
+            target="blacksandbeacon",
+            params={"compile_on_victim": True, "binary_name": "beacon"},
+        ),
+        store.seeds_dir / "linux_seed.yaml",
+    )
+    save_recipe(_recipe(id="windows_seed"), store.seeds_dir / "windows_seed.yaml")
+    captured = {}
+
+    class FakeBuilder:
+        def prepare(self, recipe, payload, sessions_dir, run_id, candidate_id, seed=None):
+            captured["recipe"] = recipe
+            captured["payload"] = dict(payload)
+            return _candidate(tmp_path / f"{run_id}_{candidate_id}")
+
+    class FakeOracle:
+        def evaluate(self, candidate, log, baseline=None):
+            return OracleDecision(accepted=False, reasons=("test",))
+
+    def factory(**kwargs):
+        captured["oracle_payload"] = dict(kwargs["payload"])
+        return FakeOracle()
+
+    monkeypatch.setattr("modules.beacon_mutation.service.SandboxBuilder", lambda store=None: FakeBuilder())
+    engine = MutationEngine(
+        store=store,
+        builder=FakeBuilder(),
+        oracle_factory=factory,
+        log=lambda _text: None,
+        max_candidates=1,
+    )
+    report = engine.run(
+        target="172.17.0.2",
+        payload={"rhost": "172.17.0.2"},
+        sessions_dir=tmp_path / "sessions",
+        edr_name="falco-linux",
+    )
+    assert report.candidates and report.candidates[0]["recipe_id"] == "linux_seed"
+    assert captured["recipe"].target == "blacksandbeacon"
+    assert captured["oracle_payload"]["_edr_platform"] == "linux"

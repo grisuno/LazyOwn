@@ -7,6 +7,18 @@
 
 Docker support for running LazyOwn in an isolated container. Built and tested on Python 3.12 (slim-bookworm).
 
+## Measurement scope
+
+This container is for running the framework, not for publishing detection
+coverage. EDR measurements come only from recorded rows in
+[`docs/edr-coverage-matrix.md`](../docs/edr-coverage-matrix.md), produced by the
+fail-closed oracle ([`docs/beacon-mutation.md`](../docs/beacon-mutation.md)):
+positive control, live telemetry, dwell, independent ground truth where
+configured and explicit configuration dimensions. A container default
+without host audit/eBPF capabilities is a telemetry gap, not proof that a
+Linux sensor cannot detect a behavior. Public claims stay scoped to the
+recorded sensor/version/policy/connectivity/runtime row.
+
 ## Directory structure
 
 | File | Purpose |

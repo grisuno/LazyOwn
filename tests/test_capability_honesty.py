@@ -5,7 +5,13 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-from core.claims import check_matrix_contract, check_matrix_paths, find_unbacked_claims
+from core.claims import (
+    PUBLIC_CLAIM_DOCS,
+    check_matrix_contract,
+    check_matrix_paths,
+    find_absolute_claims,
+    find_unbacked_claims,
+)
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -89,3 +95,40 @@ class TestCapabilityClaims:
 
     def test_lint_accepts_linked_evidence(self):
         assert find_unbacked_claims("We are the first C2 that does this ([proof](docs/x.md)).") == []
+
+    def test_lint_flags_absolute_claim_even_with_generic_link(self):
+        rows = find_unbacked_claims("The beacon is undetectable ([proof](docs/x.md)).")
+        assert rows and rows[0]["absolute"] is True
+        assert rows[0]["claim"].lower() == "undetectable"
+
+    def test_lint_flags_every_absolute_evasion_phrase(self):
+        for phrase in (
+            "indetectable en cualquier EDR",
+            "bypasses all EDR",
+            "evades all sensors",
+            "zero detections",
+            "never detected",
+            "100% undetected",
+        ):
+            rows = find_absolute_claims(phrase)
+            assert rows, phrase
+
+    def test_lint_accepts_matrix_citation_for_absolute_claim(self):
+        text = "Undetectable [matrix: sensor=defender, version=4.18, policy=default, date=2026-12-20]."
+        assert find_unbacked_claims(text) == []
+
+    def test_lint_accepts_explicit_waiver_for_absolute_claim(self):
+        assert find_unbacked_claims("Undetectable claim-ok in quoted critique.") == []
+
+    def test_public_docs_have_no_absolute_evasion_claim(self):
+        for relative in PUBLIC_CLAIM_DOCS:
+            text = (ROOT / relative).read_text(encoding="utf-8")
+            assert find_absolute_claims(text) == [], relative
+
+    def test_public_docs_have_no_unbacked_claims(self):
+        for relative in PUBLIC_CLAIM_DOCS:
+            text = (ROOT / relative).read_text(encoding="utf-8")
+            assert find_unbacked_claims(text) == [], relative
+
+    def test_public_claim_docs_all_exist(self):
+        assert all((ROOT / relative).is_file() for relative in PUBLIC_CLAIM_DOCS)

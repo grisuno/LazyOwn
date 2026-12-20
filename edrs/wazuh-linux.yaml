@@ -25,10 +25,10 @@ verify_cmd: for f in /proc/[0-9]*/comm; do IFS= read -r n < "$f" || continue; [ 
 uninstall_cmd: for f in /proc/[0-9]*/comm; do IFS= read -r n < "$f" || continue; [
   "$n" = "wazuh-agentd" ] && { p=${f#/proc/}; kill "${p%/comm}" 2>/dev/null || true;
   }; done; dpkg -r wazuh-agent || apt-get remove -y wazuh-agent
-detect_cmd: tail -n 20 /var/ossec/logs/ossec.log 2>/dev/null || echo NO_WAZUH
+detect_cmd: grep -Ei 'lz_canary|blacksand|beacon|memfd|alert|syscheck|rootcheck' /var/ossec/logs/ossec.log
+  2>/dev/null | tail -n 20 || echo NO_WAZUH
 detect_patterns:
-- wazuh|ossec|alert|WARNING|ERROR
-- wazuh-agentd
+- lz_canary|blacksand|beacon|memfd|alert|syscheck|rootcheck
 notes: 'Detection visibility: file-integrity monitoring, rootcheck, log collection
   and vulnerability inventory. Run `edr manager wazuh-linux` on the operator host,
   then `edr install wazuh-linux metasploitable --host <host-ip>`. Container images
@@ -39,13 +39,13 @@ policy: wazuh-default
 cloud_connectivity: local
 telemetry_cmd: tail -n 50 /var/ossec/logs/ossec.log 2>/dev/null || echo NO_WAZUH
 telemetry_patterns:
-- wazuh|ossec|agent|alert|FIM|rootcheck|lz_canary
+- lz_canary|blacksand|beacon|memfd|alert|FIM|rootcheck
 telemetry_health_cmd: grep -q 'Connected to the server' /var/ossec/logs/ossec.log
   2>/dev/null && echo WAZUH_CONNECTED || echo NO_WAZUH
 telemetry_health_patterns:
 - WAZUH_CONNECTED
 canary_mode: telemetry
 canary_patterns:
-- lz_canary|EICAR|ossec|wazuh|alert|syscheck
+- lz_canary_eicar|lz_canary_exec
 rules:
 - Wazuh default FIM, rootcheck and manager forwarding

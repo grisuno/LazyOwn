@@ -83,8 +83,7 @@ def _build_sdk_client(factory, **kwargs):
     try:
         signature = inspect.signature(factory)
         accepts_timeout = "timeout" in signature.parameters or any(
-            parameter.kind == inspect.Parameter.VAR_KEYWORD
-            for parameter in signature.parameters.values()
+            parameter.kind == inspect.Parameter.VAR_KEYWORD for parameter in signature.parameters.values()
         )
     except (TypeError, ValueError):
         accepts_timeout = False
@@ -383,9 +382,7 @@ class LlamaCppModel(AIModel):
         self.host = (host or DEFAULT_LLAMACPP_HOST).rstrip("/")
         self.client = None
         try:
-            self.client = _build_sdk_client(
-                _LazyImporter.openai(), api_key=_NOAUTH_KEY, base_url=f"{self.host}/v1"
-            )
+            self.client = _build_sdk_client(_LazyImporter.openai(), api_key=_NOAUTH_KEY, base_url=f"{self.host}/v1")
             try:
                 self.client.model = model
             except Exception:
@@ -409,12 +406,14 @@ class LlamaCppModel(AIModel):
         resolved_temperature = temperature
         if resolved_temperature is None:
             resolved_temperature = float(getattr(profile, "temperature", 0.0) or 0.0)
+        thinking = bool(getattr(profile, "enable_thinking", False))
         payload = {
             "model": self.model,
             "messages": messages,
             "max_tokens": max_tokens,
             "stream": stream,
-            "enable_thinking": bool(getattr(profile, "enable_thinking", False)),
+            "enable_thinking": thinking,
+            "chat_template_kwargs": {"enable_thinking": thinking},
             "temperature": resolved_temperature,
         }
         if profile is not None:
@@ -653,9 +652,7 @@ class DeepSeekModel(AIModel):
     """
 
     def __init__(self, api_key: str, model: str = DEFAULT_DEEPSEEK_MODEL) -> None:
-        self.client = _build_sdk_client(
-            _LazyImporter.openai(), api_key=api_key, base_url="https://api.deepseek.com"
-        )
+        self.client = _build_sdk_client(_LazyImporter.openai(), api_key=api_key, base_url="https://api.deepseek.com")
         self.model = model
 
     def generate(self, prompt: str) -> str:
@@ -724,9 +721,7 @@ class OpenCodeModel(AIModel):
         model: str = DEFAULT_OPENCODE_MODEL,
         base_url: str = DEFAULT_OPENCODE_BASE_URL,
     ) -> None:
-        self.client = _build_sdk_client(
-            _LazyImporter.openai(), api_key=api_key, base_url=base_url
-        )
+        self.client = _build_sdk_client(_LazyImporter.openai(), api_key=api_key, base_url=base_url)
         self.model = model
         self.base_url = base_url
 

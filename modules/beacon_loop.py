@@ -208,6 +208,8 @@ class BeaconLoopConfig:
         round_interval_s: Seconds to wait between rounds.
         model: LLM model spec (``auto`` resolves groq/ollama chain).
         llm_enabled: Whether the LLM planner may be tried at all.
+        mrhyde_enabled: Whether the one-time Mr Hyde campaign-hider install
+            may be queued for Linux beacons.
         pivot: Prefer the operator-side pivot (beacon SOCKS + local
             ``apt_lateral_movement`` chain) over beacon-native lateral
             capability commands when a lateral runner is injected.
@@ -223,6 +225,7 @@ class BeaconLoopConfig:
     round_interval_s: float = DEFAULT_ROUND_INTERVAL_S
     model: str = "auto"
     llm_enabled: bool = True
+    mrhyde_enabled: bool = True
     platform: str = ""
     pivot: bool = True
     pivot_socks_port: int = 1080
@@ -1193,13 +1196,14 @@ def run_beacon_loop(
         log(f"[beacon_loop] {safe_id} is checked in on the C2; starting live session")
     seen_records = 0
     queued_all: list[str] = load_plan_ledger(safe_id, sessions_dir)
-    _queue_mrhyde_once(
-        safe_id,
-        _platform_for(sessions_dir, initial_records, safe_id),
-        sessions_dir,
-        queued_all,
-        log,
-    )
+    if config.mrhyde_enabled:
+        _queue_mrhyde_once(
+            safe_id,
+            _platform_for(sessions_dir, initial_records, safe_id),
+            sessions_dir,
+            queued_all,
+            log,
+        )
     records: list[dict] = []
     advanced_phases: set[str] = set()
     lateral_started = False

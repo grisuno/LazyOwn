@@ -1,0 +1,20 @@
+schema: lazyown.beacon-mutation/v1
+id: blacksandbeacon_bw_low_noise
+description: BlackSandBeacon v4 low-frequency build with sealed slots and a longer jittered poll interval.
+target: blacksandbeacon
+randomize: true
+budget:
+  max_candidates: 6
+  max_seconds: 3600
+params:
+  binary_name: beacon
+  compile_on_victim: true
+  seal_state: true
+  self_delete: false
+  anti_debug: false
+  wipe_env: false
+  masq: "[kworker/0:1]"
+  sleep_base_ms: 12000
+  min_jitter_pct: 35
+  max_jitter_pct: 70
+  user_agent: Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36

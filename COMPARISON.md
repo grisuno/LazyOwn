@@ -58,7 +58,9 @@ install instead of stitching four projects together.
 **Measurement as a first-class workflow.** Attribution and coverage are often
 guessed. LazyOwn ships a detection kit, lab gyms and a fail-closed EDR
 oracle with mandatory positive controls, telemetry liveness checks, dwell
-time, independent ground truth and a published coverage matrix. The lab is a
+time, independent ground truth and a published coverage matrix. Rows are
+scoped to recorded sensor/version/policy/connectivity/runtime configurations
+and measurable attempts, never a universal evasion claim. The lab is a
 blue-team measurement instrument, not an exemption from detection.
 
 **Autonomy under contract.** The autonomous loop is bounded by scope checks,

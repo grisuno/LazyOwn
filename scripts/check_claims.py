@@ -19,13 +19,18 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from core.claims import check_matrix_contract, check_matrix_paths, find_unbacked_claims  # noqa: E402
+from core.claims import (  # noqa: E402
+    PUBLIC_CLAIM_DOCS,
+    check_matrix_contract,
+    check_matrix_paths,
+    find_unbacked_claims,
+)
 
 
 def main(argv: list[str] | None = None) -> int:
     """Run the lint and return the process exit code."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("documents", nargs="*", default=["README.md"])
+    parser.add_argument("documents", nargs="*", default=list(PUBLIC_CLAIM_DOCS))
     parser.add_argument("--matrix", default="", help="Capability matrix to validate")
     args = parser.parse_args(argv)
 

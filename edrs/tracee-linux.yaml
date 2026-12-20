@@ -18,24 +18,28 @@ processes:
 - tracee
 verify_cmd: for f in /proc/[0-9]*/comm; do IFS= read -r n < "$f" || continue; [ "$n" = "tracee" ] && { echo RUNNING; exit 0; }; done; echo STOPPED
 uninstall_cmd: for f in /proc/[0-9]*/comm; do IFS= read -r n < "$f" || continue; [ "$n" = "tracee" ] && { p=${f#/proc/}; kill "${p%/comm}" 2>/dev/null || true; }; done; rm -f /usr/local/bin/tracee
-detect_cmd: grep -Ei 'execve|memfd|suspicious|signature|alert|lz_canary' /var/log/tracee.log 2>/dev/null | tail -n 30 || echo NO_ALERTS
+detect_cmd: grep -Ei 'lz_canary|blacksand|beacon|memfd|suspicious|signature|alert|execve' /var/log/tracee.log 2>/dev/null | tail -n 30 || echo NO_ALERTS
 detect_patterns:
-- 'execve|memfd|suspicious|signature|alert|security_file_open|lz_canary'
+- 'lz_canary|blacksand|beacon|memfd|suspicious|signature|alert|execve|security_file_open'
 block_patterns:
 - 'blocked|killed|denied|prevented'
 telemetry_cmd: tail -n 60 /var/log/tracee.log 2>/dev/null || echo NO_EVENTS
 telemetry_patterns:
-- 'eventName|processName|execve|memfd|container|tracee|lz_canary'
-telemetry_health_cmd: test -x /usr/local/bin/tracee && /usr/local/bin/tracee version 2>/dev/null || echo NO_TRACEE
+- 'eventName|processName|execve|memfd|container|lz_canary|blacksand|beacon'
+telemetry_health_cmd: >-
+  if test -x /usr/local/bin/tracee && /usr/local/bin/tracee version >/dev/null 2>&1; then
+  p=0; for f in /proc/[0-9]*/comm; do IFS= read -r n < "$f" || continue; [ "$n" = "tracee" ] && p=1; done;
+  [ "$p" = 1 ] && { echo TRACEE_READY; exit 0; }; fi; echo NO_TRACEE
 telemetry_health_patterns:
-- 'tracee|Tracee|version|v[0-9]'
+- TRACEE_READY
 canary_patterns:
-- 'lz_canary|execve|memfd|EICAR|processName'
+- 'lz_canary_eicar|lz_canary_exec'
 canary_mode: telemetry
 ground_truth_cmd: >-
-  for f in /proc/[0-9]*/comm; do IFS= read -r n < "$f" || continue; [ "$n" = "tracee" ] && { echo TRACEE_PRESENT; exit 0; }; done; echo NO_TRACEE
+  for f in /proc/[0-9]*/exe; do readlink "$f" 2>/dev/null; done;
+  for f in /proc/[0-9]*/cmdline; do tr '\0' ' ' < "$f" 2>/dev/null; echo; done
 ground_truth_patterns:
-- 'TRACEE_PRESENT'
+- 'lzmut_|blacksand|beacon-bw|bw_beacon'
 rules:
 - 'Tracee default signature set (execve, memfd, anti-debug, container escape)'
 matrix:

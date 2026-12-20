@@ -19,9 +19,13 @@ chains and `beacon_mutate`.
   `detect_cmd`, `detect_patterns`, `block_patterns`, `telemetry_cmd`,
   `telemetry_patterns`, `telemetry_health_cmd`, `telemetry_health_patterns`,
   `canary_cmd`, `canary_patterns`, `canary_mode` (`detect` or `telemetry`),
-  `canary_cleanup_cmd`, `ground_truth_cmd`, `ground_truth_patterns`, `rules`
-  and optional `matrix` metadata. These are parsed by `EdrProfile` without
-  code changes.
+  `canary_cleanup_cmd`, `ground_truth_cmd`, `ground_truth_patterns`, `rules`,
+  optional `matrix` metadata and `measurement_class`. Profiles default to
+  `measurement_class: catalogue`; only `oracle_measured` rows are publishable
+  as measured coverage. These are parsed by `EdrProfile` without code changes.
+- Tenant placeholders (`<paste-...>`, `your-tenant`, `your-trial-console`)
+  mark a profile as not installable until edited; the oracle refuses them
+  fail-closed (`EdrProfile.has_unresolved_placeholders`).
 - `install_cmd` supports the `{manager_host}` placeholder (substituted with
   the orchestrator `edr.manager_host` or `--host`). Installers that do not use
   the placeholder do not require a manager host.
@@ -84,6 +88,13 @@ WinBox virtio-fs or WinRM/SMB; Linux Docker gyms use `docker exec`/`docker cp`.
 - `telemetry_health_cmd` must prove the pipeline is live (rules loaded,
   publishers enabled, probes attached, manager connected). `verify_cmd`
   alone (`RUNNING` service) is not enough.
+- Linux profiles now fail closed when the live pipeline or the
+  `lz_canary_exec`/`lz_canary_eicar` marker is missing: osquery requires an
+  active `process_events` publisher, auditd requires `auditctl` rules plus
+  enabled audit, Falco requires a live process and loaded rule set with the
+  local memfd/canary rule, and Wazuh requires `Connected to the server`.
+  Falco's live configuration and result are recorded in
+  [`docs/edr-coverage-matrix.md`](../docs/edr-coverage-matrix.md).
 - Detection evidence is classified as `blocked`, `alerted`,
   `telemetry_only` or `absent`; missing/unavailable telemetry fails closed.
   `telemetry_only` is partial coverage and is never promoted as clean.
@@ -97,22 +108,32 @@ WinBox virtio-fs or WinRM/SMB; Linux Docker gyms use `docker exec`/`docker cp`.
 
 The catalogue currently contains 31 profiles (17 Windows, 14 Linux). New
 profiles must declare the oracle measurement fields above so they can be
-compared in the same matrix.
+compared in the same matrix. Linux Docker mutation targets use the
+BlackSandBeacon v4 source (`target: blacksandbeacon`) and share the same
+oracle gates; host-level audit/eBPF profiles still require a host-capable
+lab node rather than an ordinary unprivileged container.
 
 ## Published coverage matrix
 
-Measured rows, the row schema and configuration caveats are published in
-[`docs/edr-coverage-matrix.md`](../docs/edr-coverage-matrix.md). The catalogue
-is implementation coverage; a measured row requires the fail-closed oracle
-with positive control and independent ground truth.
+Rows, the row schema, measurement classes and configuration caveats are
+published in [`docs/edr-coverage-matrix.md`](../docs/edr-coverage-matrix.md).
+The catalogue is implementation coverage (`catalogue`); the Linux WhiteWraith
+table is an exploratory `baseline_exploratory`; a promoted row must be
+`oracle_measured` through the fail-closed oracle with positive control and
+independent ground truth where configured.
 
 ## WhiteWraith evaluation
 
 The Linux profiles were exercised with WhiteWraith compile-on-victim profiles
 A/B/C in a privileged Docker gym. Default osquery and auditd configurations
-produced no events or alerts and did not block execution; the full matrix,
+produced no events or alerts and did not block execution. That table is a
+`baseline_exploratory` record, not measured oracle coverage; the full matrix,
 live evidence and caveats are in
-[`docs/whitewraith-edr-lab.md`](../docs/whitewraith-edr-lab.md).
+[`docs/whitewraith-edr-lab.md`](../docs/whitewraith-edr-lab.md). The newer
+BlackSandBeacon v4 compile-on-victim diagnostic on Falco 0.45.2 (live
+modern_ebpf + local memfd/canary rule) observed `memfd_create proc=beacon-bw`
+and is recorded as a non-promoted `alerted` diagnostic in
+[`docs/edr-coverage-matrix.md`](../docs/edr-coverage-matrix.md).
 
 Verification uses pure-shell `/proc/*/comm` checks for Linux profiles because
 minimal Docker images often omit `pgrep`/`pkill`. Kernel audit/eBPF profiles

@@ -39,6 +39,6 @@ telemetry_health_patterns:
 - CLAMD_READY
 canary_mode: detect
 canary_patterns:
-- EICAR|FOUND|Infected|lz_canary|clamd
+- EICAR|lz_canary
 rules:
 - ClamAV signature scan and on-access daemon policy

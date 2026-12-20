@@ -129,7 +129,7 @@
     "cli/commands/apt_distil.py": "849080050d9ccb461f4cf94bb89836000b445736235ed29315b0a6d3be3f2d8c",
     "cli/commands/audit.py": "14c827d8cedb5d8993f7c02f2dc85fb62161a511bfdc926e15a5ab500f79b0aa",
     "cli/commands/automation.py": "5b973734c0da676a6b21ac6d5367816dc1c2a19aa7da4275f121d543cde89988",
-    "cli/commands/beacon_mutation.py": "589428f375c38260472cc5922998cb7b41ba1733ca52d7b3252ea269da3a300e",
+    "cli/commands/beacon_mutation.py": "917f8aae7deb3608b0ba40279b8ca443fad4cbfba7f4fe953451ff57bf7cac58",
     "cli/commands/bitm.py": "254d77ee1ff099769a0639f90c25e2e9329b74624341cb52849c64fde65880cc",
     "cli/commands/bof_registry.py": "d050959126251f598f5f348c62cf893fb978fd82bf59e3b23231bc9ea71af1a4",
     "cli/commands/browser_sync.py": "a59cff19b90903bc764edc1dff1d97c6c700170b2f573169f2e580e87b0e9cd2",

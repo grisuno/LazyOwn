@@ -1,26 +1,31 @@
 # Beacon mutation engine and Blister post-exploitation
 
-Sandboxed Windows beacon mutation recipes, EDR oracle evaluation and the
-Blister kernel-driver loader used by the Windows foothold loop.
+Sandboxed Windows `beacon` and Linux `blacksandbeacon` (BlackWraith v4)
+mutation recipes, EDR oracle evaluation and the Blister kernel-driver loader
+used by the Windows foothold loop.
 
 ## Components
 
 | Component | Purpose |
 |---|---|
-| `modules/beacon_mutation/recipes.py` | YAML recipe schema, validation, deterministic randomization and unified-diff patch guard. |
-| `modules/beacon_mutation/sandbox.py` | Copies the beacon source into `sessions/beacon_mutations/work/`, applies recipes and compiles candidates. |
-| `modules/beacon_mutation/service.py` | `MutationEngine`, report storage, promotion to `sessions/beacon_mutations/profiles/` and the optional handoff fallback. |
-| `modules/beacon_mutation/oracle.py` | Lab oracle: mandatory positive control, telemetry liveness, four-state detection delta, dwell, ground truth, fail-closed acceptance, matrix row and post-foothold `beacon_loop`. |
+| `modules/beacon_mutation/recipes.py` | YAML recipe schema (`target: beacon|blacksandbeacon`), validation, deterministic randomization and unified-diff patch guard. |
+| `modules/beacon_mutation/sandbox.py` | Copies the Windows beacon source into `sessions/beacon_mutations/work/`, applies recipes and compiles candidates. |
+| `modules/beacon_mutation/sandbox_linux.py` | Copies the BlackSandBeacon source, writes the C2-aligned config, injects the build nonce and builds the v4 BlackWraith compile-on-victim candidate. |
+| `modules/beacon_mutation/service.py` | `MutationEngine`, report storage, promotion to `sessions/beacon_mutations/profiles/` and the optional Windows handoff fallback. |
+| `modules/beacon_mutation/oracle.py` | Lab oracle orchestration for Windows and Linux Docker gyms: mandatory positive control, telemetry liveness, four-state detection delta, dwell, ground truth, fail-closed acceptance and post-foothold `beacon_loop`. |
+| `modules/beacon_mutation/detection.py` | Pure alert/telemetry parsing and baseline-delta classification. |
+| `modules/beacon_mutation/matrix.py` | Matrix row schema, report normalization, per-configuration summary, promotion gate and Markdown rendering. |
 | `modules/edr_targets.py` | WinBox, AD training lab and Linux Docker gym machine discovery plus guest execution/upload. |
 | `modules/c2_relay.py` | Transparent TCP forwarders when the configured C2 bind address is not reachable from the target. |
 | `modules/blister_support.py` | Blister driver staging, logical command matching and materialization of `bof:`/`blister:` commands. |
 | `cli/commands/beacon_mutation.py` | `beacon_mutate` shell command set. |
-| `config/beacon_mutations/*.yaml` | Versioned seed recipes. |
+| `config/beacon_mutations/*.yaml` | Versioned seed recipes for both targets. |
 
-The engine never edits `external/.exploit/beacon`, `lazyaddons/beacon.yaml`
-or `payload.json` in place. Candidates are built only under
-`sessions/beacon_mutations/work/`. Promoted winners are stored under
-`sessions/beacon_mutations/profiles/`; evaluation reports from
+The engine never edits `external/.exploit/beacon`,
+`external/.exploit/blacksandbeacon`, `lazyaddons/beacon.yaml`,
+`lazyaddons/blacksandbeacon.yaml` or `payload.json` in place. Candidates are
+built only under `sessions/beacon_mutations/work/`. Promoted winners are
+stored under `sessions/beacon_mutations/profiles/`; evaluation reports from
 `sessions/beacon_mutations/reports/` are JSONL audit records.
 
 ## Commands
@@ -32,37 +37,56 @@ beacon_mutate profiles
 beacon_mutate show <recipe_id>
 beacon_mutate export <recipe_id> [destination]
 beacon_mutate remove <recipe_id>
-beacon_mutate matrix [run_id]
+beacon_mutate matrix [run_id] [--summary] [--markdown] [--published]
 beacon_mutate run [recipe_id] [--edr NAME] [--candidates N]
                  [--machine NAME] [--target IP]
 ```
 
-`beacon_mutate run` resolves a Windows gym machine through
-`modules.edr_targets` (WinBox, AD training lab or Windows target by IP),
-verifies the selected EDR profile when present, launches each candidate,
-waits for a real beacon check-in and then runs the post-foothold
-`beacon_loop`.
+`--summary` groups rows by technique, sensor, version, policy, cloud
+connectivity, platform and runtime, reporting `attempts` and
+`time_to_evasion_s`. `--markdown` emits a coverage table; `--published`
+keeps only rows that pass the promotion gate (oracle class, lab scope,
+positive control, live telemetry, captured configuration and clean-checkin
+evidence where applicable). All outputs carry the lab-only scope notice and
+the mutation-boundary caveats below.
+
+`beacon_mutate run` resolves a Windows gym machine (WinBox, AD training lab or
+Windows target by IP) or a Linux Docker gym machine from the recipe/EDR
+platform, verifies the selected EDR profile when present, launches each
+candidate, waits for a real beacon check-in and then runs the post-foothold
+`beacon_loop` with the candidate platform. This measurement loop explicitly
+disables the optional Mr Hyde campaign-hider install so a persistent rootkit
+cannot hide or contaminate later candidates in the same lab run. `beacon_loop`
+Linux commands that produce no stdout (for example `curl -o`) are accepted by
+the C2 as valid reports rather than blocking the queue.
 
 ## Recipe and acceptance contract
 
-Seed recipes use `schema: lazyown.beacon-mutation/v1`. A recipe can override
-allowlisted build parameters (`anti_analysis`, sleep/jitter, user agent,
-obfuscation, XOR key, output name), build environment variables and unified
-diff patches. Patch targets are confined to the sandbox and must include the
-SHA-256 of the unpatched source file.
+Seed recipes use `schema: lazyown.beacon-mutation/v1` and
+`target: beacon` (default, Windows) or `target: blacksandbeacon` (Linux
+BlackSandBeacon/BlackWraith; aliases `bsb` and `blackwraith` are accepted). A
+recipe can override allowlisted build parameters, build environment variables
+and unified diff patches. Patch targets are confined to the sandbox and must
+include the SHA-256 of the unpatched source file.
 
-With `randomize: true` each candidate derives a fresh seed, compile-time
-nonce, XOR key, jitter values and client suffix. The seed and hashes are
-written to the report so a winning artifact can be reproduced.
+Windows recipes accept `anti_analysis`, sleep/jitter, user agent, obfuscation,
+XOR key and output name. Linux recipes accept `binary_name`, sleep/jitter,
+user agent, `masq`, `compile_on_victim`, `self_delete`, `anti_debug`,
+`wipe_env` and `seal_state`; the sandbox writes those into the
+`stealth`/`timing`/`c2` sections of the Linux runtime config. With
+`randomize: true` each candidate derives a fresh seed, compile-time nonce,
+sleep/jitter and client suffix from that seed. The seed and hashes are written
+to the report so a winning artifact can be reproduced.
 
 A candidate is accepted only when all gates pass:
 
-1. Static prefilter (`StaticPrefilter`) accepts the built artifact.
-2. The configured Windows gym machine and EDR target resolve and verify,
-   including telemetry pipeline liveness. `verify_cmd` checks the service;
-   `telemetry_health_cmd` plus `telemetry_health_patterns` checks rules,
-   publishers, probes or manager connectivity. A `RUNNING` agent with dead
-   telemetry fails closed.
+1. Static prefilter (`StaticPrefilter`) accepts the built artifact (Windows
+   PE/config or Linux ELF/config).
+2. The configured gym machine and EDR target resolve and verify for the
+   matching platform, including telemetry pipeline liveness. `verify_cmd`
+   checks the service; `telemetry_health_cmd` plus
+   `telemetry_health_patterns` checks rules, publishers, probes or manager
+   connectivity. A `RUNNING` agent with dead telemetry fails closed.
 3. The mandatory positive control is observed by the EDR. The built-in
    canary writes the harmless EICAR file and launches a child process; a
    profile can override it with `canary_cmd`, `canary_patterns`,
@@ -78,8 +102,8 @@ A candidate is accepted only when all gates pass:
    observes the same execution when configured. If the ground truth sensor
    is silent the verdict is `test_failed`: the test failed, not the EDR.
 6. The beacon checks in from the target (`checkin`).
-7. The post-foothold `beacon_loop` runs and records the expected Windows
-   escalation sequence.
+7. The post-foothold `beacon_loop` runs and records the expected escalation
+   sequence for the candidate platform.
 
 The oracle waits a configurable dwell window before collecting the post-run
 detection evidence (`loop_windows_mutation_dwell_sec`, default 20 seconds;
@@ -90,10 +114,41 @@ the limitation and still applies the baseline/current delta and fail-closed
 evidence gates.
 
 Every decision stores a `matrix` row with technique, sensor, platform,
-version, policy, cloud connectivity, state, verdict, canary and ground-truth
-evidence. `beacon_mutate matrix [run_id]` prints the rows from stored reports.
+version, policy, cloud connectivity, runtime, `measured_at`,
+`measurement_class`, `oracle_scope`, state, verdict, telemetry, canary and
+ground-truth evidence plus provenance (`run_id`, `candidate_id`,
+`attempt_index`, `recipe_id`). `beacon_mutate matrix [run_id]` prints the rows
+from stored reports; legacy reports without the new fields default to
+`measurement_class=catalogue` and are never promotable.
+
 A reported clean verdict is valid only for that sensor/version/policy/cloud
-configuration; it is not a general claim outside the recorded matrix.
+and runtime configuration; it is not a general claim outside the recorded
+matrix.
+
+## What mutation does not change
+
+Artifact mutation changes hashes, build nonce, XOR keys, jitter and build
+environment. Three boundaries remain and are attached to every matrix output
+as caveats:
+
+1. **Technique-invariant detections.** Process-chain, memory and behavioural
+   rules do not depend on the mutated bytes. In the WhiteWraith validation,
+   `sigma:ww_compile_on_victim` matched all four profiles and the YARA rules
+   `WW_CVM_Module` / `WW_InMemory_ELF_WW` matched by technique. A behavior
+   detection stays `alerted`/`blocked`/`telemetry_only`; mutating the
+   artifact cannot turn it into a clean row. Profiles or recipes may declare
+   `matrix.detection_surface` (`artifact_static`, `process_behavior`,
+   `memory`, `network`); the oracle records it, defaulting to `unknown`
+   instead of guessing.
+2. **The oracle lives in the lab.** `oracle_scope=lab_only` means the
+   candidate had detection feedback from the controlled gym. In a real
+   operation there is no such feedback; "retry until clean" is only measured
+   where the operator controls the defender.
+3. **Telemetry is recorded even without an alert.** `telemetry_only` and
+   `absent` rows exist because raw telemetry is retained (`telemetry_recorded`)
+   and can be searched later. Mutation protects future builds, not activity
+   already recorded. Network encryption hides payloads, not timing and
+   metadata.
 
 ## Network and EDR target handling
 
@@ -106,8 +161,10 @@ restarted.
 Windows machine execution uses WinBox guest-agent arguments or WinRM.
 PowerShell detection and launch commands use `-EncodedCommand` so pipelines
 keep quoting semantics under WinBox. WinRM uploads use `nxc`/`netexec`
-`--put-file`; WinBox uploads use VirtIO-FS. Linux Docker gym support is
-covered in [`edrs/README.md`](../edrs/README.md).
+`--put-file`; WinBox uploads use VirtIO-FS. Linux Docker gym support uploads
+the ELF and runtime config to `/tmp`, launches with `BSB_CONFIG`, and cleans
+up by PID file; see [`edrs/README.md`](../edrs/README.md) and the Falco live
+diagnostic in [`docs/edr-coverage-matrix.md`](edr-coverage-matrix.md).
 
 ## Handoff fallback
 
@@ -198,9 +255,15 @@ code change:
 - `ground_truth_cmd` / `ground_truth_patterns`: independent second sensor;
   payload `loop_windows_mutation_ground_truth_cmd` overrides it.
 - `rules`: documented rule set expected for repeatable coverage.
+- Optional `matrix.detection_surface`: one of `artifact_static`,
+  `process_behavior`, `memory` or `network`; recorded verbatim, otherwise
+  `unknown`.
+- `measurement_class`: defaults to `catalogue`; only completed oracle rows
+  become `oracle_measured`.
 
-The matrix is `technique x sensor x version x policy x cloud_connectivity`,
-with `state`, `verdict`, canary and ground-truth evidence on each row.
+The matrix is `technique x sensor x version x policy x cloud_connectivity x
+runtime`, with `state`, `verdict`, telemetry, canary, ground-truth evidence,
+timestamp and promotion gates on each row.
 
 ## Related docs and tests
 

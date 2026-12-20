@@ -1,4 +1,4 @@
-"""Disposable sandbox builder for mutated Windows beacon candidates."""
+"""Disposable sandbox builder for mutated beacon candidates."""
 
 from __future__ import annotations
 
@@ -13,6 +13,8 @@ from typing import Any
 
 from core.safe_exec import safe_run_argv
 from modules.beacon_mutation.recipes import (
+    LINUX_TARGET,
+    TARGET_BEACON,
     BeaconMutationRecipe,
     RecipeStore,
     apply_patches,
@@ -35,10 +37,10 @@ SOURCE_FILES = (
 )
 SOURCE_DIRS = ("bof",)
 BEACON_REL = Path("external") / ".exploit" / "beacon"
+BLACKSANDBEACON_REL = Path("external") / ".exploit" / "blacksandbeacon"
 DEFAULT_CLIENT_ID = "lazyown_auto"
 DEFAULT_USER_AGENT = (
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-    "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 )
 
 
@@ -62,23 +64,30 @@ class CandidateArtifacts:
     source_dir: Path
     artifacts_dir: Path
     beacon_path: Path
-    stub_path: Path
-    encrypted_path: Path
-    config_path: Path
+    stub_path: Path | None
+    encrypted_path: Path | None
+    config_path: Path | None
     client_id: str
     output_name: str
     source_hashes: dict[str, str]
     build_returncode: int = 0
     build_log: str = ""
     poll_interval_s: float = 12.0
+    platform: str = "windows"
+    target: str = TARGET_BEACON
 
     def hashes(self) -> dict[str, str]:
         """Return SHA-256 digests of the staged candidate artefacts."""
+        if self.platform == "linux":
+            return {
+                "beacon": _sha256(self.beacon_path),
+                "config.json": _sha256(self.config_path) if self.config_path else "",
+            }
         return {
             "beacon.exe": _sha256(self.beacon_path),
-            "stub.exe": _sha256(self.stub_path),
-            "beacon_windows.enc": _sha256(self.encrypted_path),
-            "implant_config_windows.json": _sha256(self.config_path),
+            "stub.exe": _sha256(self.stub_path) if self.stub_path else "",
+            "beacon_windows.enc": _sha256(self.encrypted_path) if self.encrypted_path else "",
+            "implant_config_windows.json": _sha256(self.config_path) if self.config_path else "",
         }
 
 
@@ -168,6 +177,18 @@ class SandboxBuilder:
             SandboxBuildError: When compilation fails or artefacts are missing.
             RecipeValidationError: On invalid recipe application.
         """
+        if recipe.target == LINUX_TARGET:
+            from modules.beacon_mutation.sandbox_linux import prepare_linux_candidate
+
+            return prepare_linux_candidate(
+                self,
+                recipe,
+                payload,
+                Path(sessions_dir),
+                run_id,
+                candidate_id,
+                seed=seed,
+            )
         rendered = render_recipe(recipe, seed=seed)
         safe_run = re.sub(r"[^A-Za-z0-9_.-]", "_", str(run_id or "run"))
         safe_cand = re.sub(r"[^A-Za-z0-9_.-]", "_", str(candidate_id or "cand"))
@@ -313,11 +334,26 @@ class SandboxBuilder:
             "--user-agent",
             str(params.get("user_agent") or payload.get("user_agent") or DEFAULT_USER_AGENT),
             "--user-agent1",
-            str(params.get("user_agent_1") or params.get("user_agent") or payload.get("user_agent") or DEFAULT_USER_AGENT),
+            str(
+                params.get("user_agent_1")
+                or params.get("user_agent")
+                or payload.get("user_agent")
+                or DEFAULT_USER_AGENT
+            ),
             "--user-agent2",
-            str(params.get("user_agent_2") or params.get("user_agent") or payload.get("user_agent") or DEFAULT_USER_AGENT),
+            str(
+                params.get("user_agent_2")
+                or params.get("user_agent")
+                or payload.get("user_agent")
+                or DEFAULT_USER_AGENT
+            ),
             "--user-agent3",
-            str(params.get("user_agent_3") or params.get("user_agent") or payload.get("user_agent") or DEFAULT_USER_AGENT),
+            str(
+                params.get("user_agent_3")
+                or params.get("user_agent")
+                or payload.get("user_agent")
+                or DEFAULT_USER_AGENT
+            ),
         ]
         if "sleep_base_ms" in params:
             args.extend(["--sleep-base", str(params["sleep_base_ms"])])

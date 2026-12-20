@@ -17,24 +17,28 @@ processes:
 - auditbeat
 verify_cmd: for f in /proc/[0-9]*/comm; do IFS= read -r n < "$f" || continue; [ "$n" = "auditbeat" ] && { echo RUNNING; exit 0; }; done; echo STOPPED
 uninstall_cmd: for f in /proc/[0-9]*/comm; do IFS= read -r n < "$f" || continue; [ "$n" = "auditbeat" ] && { p=${f#/proc/}; kill "${p%/comm}" 2>/dev/null || true; }; done; dpkg -r auditbeat || apt-get remove -y auditbeat
-detect_cmd: grep -Ei 'alert|threat|malware|lz_canary|detection|suspicious' /var/log/auditbeat/auditbeat /var/log/auditbeat.log 2>/dev/null | tail -n 30 || echo NO_ALERTS
+detect_cmd: grep -Ei 'lz_canary|blacksand|beacon|memfd|alert|threat|malware|suspicious' /var/log/auditbeat/auditbeat /var/log/auditbeat.log 2>/dev/null | tail -n 30 || echo NO_ALERTS
 detect_patterns:
-- 'alert|threat|malware|lz_canary|detection|suspicious'
+- 'lz_canary|blacksand|beacon|memfd|alert|threat|malware|suspicious'
 block_patterns:
 - 'blocked|killed|denied'
 telemetry_cmd: tail -n 60 /var/log/auditbeat/auditbeat /var/log/auditbeat.log 2>/dev/null || echo NO_EVENTS
 telemetry_patterns:
-- 'audit|event|process|file|socket|auditbeat|metricset|lz_canary'
-telemetry_health_cmd: test -x /usr/share/auditbeat/bin/auditbeat && /usr/share/auditbeat/bin/auditbeat version 2>&1 | head -n 1 || echo NO_AUDITBEAT
+- 'lz_canary|blacksand|beacon|memfd|execve|process|file|socket|metricset'
+telemetry_health_cmd: >-
+  if test -x /usr/share/auditbeat/bin/auditbeat && /usr/share/auditbeat/bin/auditbeat version >/dev/null 2>&1; then
+  p=0; for f in /proc/[0-9]*/comm; do IFS= read -r n < "$f" || continue; [ "$n" = "auditbeat" ] && p=1; done;
+  [ "$p" = 1 ] && { echo AUDITBEAT_READY; exit 0; }; fi; echo NO_AUDITBEAT
 telemetry_health_patterns:
-- 'auditbeat|Auditbeat|8\\.[0-9]'
+- AUDITBEAT_READY
 canary_patterns:
-- 'lz_canary|audit|execve|process|file|event'
+- 'lz_canary_eicar|lz_canary_exec'
 canary_mode: telemetry
 ground_truth_cmd: >-
-  for f in /proc/[0-9]*/comm; do IFS= read -r n < "$f" || continue; [ "$n" = "auditbeat" ] && { echo AUDITBEAT_PRESENT; exit 0; }; done; echo NO_AUDITBEAT
+  for f in /proc/[0-9]*/exe; do readlink "$f" 2>/dev/null; done;
+  for f in /proc/[0-9]*/cmdline; do tr '\0' ' ' < "$f" 2>/dev/null; echo; done
 ground_truth_patterns:
-- 'AUDITBEAT_PRESENT'
+- 'lzmut_|blacksand|beacon-bw|bw_beacon'
 rules:
 - 'Auditbeat auditd module with execve, memfd_create and file watch rules'
 - 'Auditbeat file integrity module for /tmp and /dev/shm'

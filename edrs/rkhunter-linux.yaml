@@ -27,7 +27,7 @@ telemetry_health_cmd: command -v rkhunter >/dev/null && rkhunter --version 2>/de
 telemetry_health_patterns:
 - 'Rootkit Hunter|rkhunter|1\\.[0-9]'
 canary_patterns:
-- 'lz_canary|Warning|rootkit|suspicious'
+- 'lz_canary|blacksand|beacon|rootkit'
 canary_mode: detect
 ground_truth_cmd: command -v rkhunter >/dev/null && echo RKHUNTER_PRESENT || echo NO_RKHUNTER
 ground_truth_patterns:

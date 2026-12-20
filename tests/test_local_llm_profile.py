@@ -117,4 +117,5 @@ def test_llamacpp_chat_uses_profile_sampling_and_caller_override(monkeypatch):
     assert captured["top_p"] == 0.8
     assert captured["seed"] == 3
     assert captured["enable_thinking"] is True
+    assert captured["chat_template_kwargs"] == {"enable_thinking": True}
     assert captured["_url"] == "http://127.0.0.1:8080/v1/chat/completions"

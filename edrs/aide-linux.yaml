@@ -30,7 +30,7 @@ telemetry_health_cmd: command -v aide >/dev/null && aide --version 2>/dev/null |
 telemetry_health_patterns:
 - 'Aide|aide|version|[0-9]\\.[0-9]'
 canary_patterns:
-- 'added:|lz_canary|found differences|EICAR'
+- 'lz_canary_eicar|lz_canary_exec|lz_canary|EICAR'
 canary_mode: detect
 ground_truth_cmd: test -f /var/lib/aide/aide.db && echo AIDE_DB_PRESENT || echo NO_AIDE
 ground_truth_patterns:

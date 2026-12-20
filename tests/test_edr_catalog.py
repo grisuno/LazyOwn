@@ -115,7 +115,30 @@ class TestCatalog:
         assert "memfd_create -k memfd" in joined
         assert "init_module,finit_module -k driver_load" in joined
         assert "auditctl -l" in auditd.telemetry_health_cmd
+        assert "auditctl -s" in auditd.telemetry_health_cmd
         assert auditd.canary_mode == "telemetry"
+
+    def test_linux_profiles_require_live_pipeline_and_specific_canary(self) -> None:
+        catalog = load_catalog(REPO_ROOT / "edrs")
+        falco = catalog["falco-linux"]
+        assert "falco --modern-bpf" not in falco.install_cmd
+        assert "LZ Lab Memfd Or Canary" in falco.install_cmd
+        assert "container.id != host" in falco.install_cmd
+        assert "falco --version" in falco.telemetry_health_cmd
+        assert "FALCO_READY" in falco.telemetry_health_patterns
+        assert "Critical" in falco.detect_cmd
+        assert "lz_canar[y]" in falco.detect_cmd
+        assert "/proc/[0-9]*/exe" in falco.ground_truth_cmd
+        assert any("lz_canary_exec" in pattern for pattern in falco.canary_patterns)
+        osquery = catalog["osquery-linux"]
+        assert "osquery_events" in osquery.telemetry_health_cmd
+        assert "process_events" in osquery.telemetry_health_cmd
+        assert "connected to the server" in catalog["wazuh-linux"].telemetry_health_cmd.lower()
+        assert all(
+            "lz_canary" in " ".join(profile.canary_patterns)
+            for profile in catalog.values()
+            if profile.platform == "linux" and profile.name not in ("aide-linux", "clamav-linux", "rkhunter-linux")
+        )
 
     def test_all_catalog_profiles_declare_oracle_measurement_metadata(self) -> None:
         catalog = load_catalog(REPO_ROOT / "edrs")
@@ -129,6 +152,26 @@ class TestCatalog:
             assert profile.telemetry_health_patterns, name
             assert profile.canary_patterns, name
             assert profile.canary_mode in ("detect", "telemetry"), name
+            assert profile.measurement_class == "catalogue", name
+
+    def test_tenant_placeholders_are_detected_not_promotable(self) -> None:
+        catalog = load_catalog(REPO_ROOT / "edrs")
+        assert catalog["falcon"].has_unresolved_placeholders() is True
+        assert catalog["sentinelone"].has_unresolved_placeholders() is True
+        assert catalog["wazuh"].has_unresolved_placeholders() is False
+        assert catalog["auditd-linux"].has_unresolved_placeholders() is False
+
+    def test_measurement_class_parsed_with_catalogue_fallback(self, catalog_dir: Path, valid_entry: dict) -> None:
+        catalog_dir.mkdir(parents=True)
+        valid_entry["measurement_class"] = "oracle_measured"
+        (catalog_dir / "testedr.yaml").write_text(yaml.safe_dump(valid_entry), encoding="utf-8")
+        profile = get("testedr", catalog_dir)
+        assert profile is not None and profile.measurement_class == "oracle_measured"
+
+        valid_entry["measurement_class"] = "made-up"
+        (catalog_dir / "testedr.yaml").write_text(yaml.safe_dump(valid_entry), encoding="utf-8")
+        profile = get("testedr", catalog_dir)
+        assert profile is not None and profile.measurement_class == "catalogue"
 
     def test_get_unknown_is_none(self, catalog_dir: Path) -> None:
         assert get("ghost", catalog_dir) is None

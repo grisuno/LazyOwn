@@ -37,6 +37,6 @@ telemetry_health_patterns:
 - Suricata|suricata|version
 canary_mode: telemetry
 canary_patterns:
-- lz_canary|alert|flow|http|dns|tls
+- lz_canary_eicar|lz_canary_exec
 rules:
 - ET Open IDS rules and Suricata protocol metadata

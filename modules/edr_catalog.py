@@ -11,13 +11,21 @@ executes, downloads or contacts anything.
 from __future__ import annotations
 
 import dataclasses
+import re
 from pathlib import Path
 from typing import Any
 
 import yaml
 
+from modules.beacon_mutation.matrix import MEASUREMENT_CATALOGUE, MEASUREMENT_CLASSES
+
 EDRS_DIR = Path("edrs")
 _VALID_PLATFORMS = frozenset({"windows", "linux"})
+DEFAULT_MEASUREMENT_CLASS = MEASUREMENT_CATALOGUE
+_TENANT_PLACEHOLDER_RE = re.compile(
+    r"<paste-[^>]*>|<your[^>]*>|your-(?:tenant|trial-console|epo-server)|placeholder",
+    re.IGNORECASE,
+)
 _REQUIRED_FIELDS = (
     "name",
     "agent_url",
@@ -68,6 +76,8 @@ class EdrProfile:
         ground_truth_patterns: Patterns proving the independent sensor saw execution.
         rules: Optional detection/audit rules shipped with the profile.
         matrix: Optional matrix metadata mapping (technique/sensor qualifiers).
+        measurement_class: ``catalogue`` by default; only an
+            ``oracle_measured`` row may be published as measured coverage.
     """
 
     name: str
@@ -103,6 +113,12 @@ class EdrProfile:
     ground_truth_patterns: tuple[str, ...] = ()
     rules: tuple[str, ...] = ()
     matrix: dict[str, str] = dataclasses.field(default_factory=dict)
+    measurement_class: str = DEFAULT_MEASUREMENT_CLASS
+
+    def has_unresolved_placeholders(self) -> bool:
+        """Return True when install fields still need operator tenant data."""
+        text = " ".join((self.agent_url, self.install_cmd, self.uninstall_cmd))
+        return bool(_TENANT_PLACEHOLDER_RE.search(text))
 
 
 def _text_tuple(value: Any) -> tuple[str, ...]:
@@ -147,6 +163,8 @@ def _parse_entry(name: str, data: Any) -> tuple[str, EdrProfile | None]:
     raw_canary_mode = str(data.get("canary_mode", "detect") or "detect").strip().lower()
     canary_mode = raw_canary_mode if raw_canary_mode in ("detect", "telemetry") else "detect"
     matrix = _text_mapping(data.get("matrix"))
+    raw_class = str(data.get("measurement_class", DEFAULT_MEASUREMENT_CLASS) or "").strip().lower()
+    measurement_class = raw_class if raw_class in MEASUREMENT_CLASSES else DEFAULT_MEASUREMENT_CLASS
     profile = EdrProfile(
         name=str(data["name"]),
         description=str(data.get("description", "") or ""),
@@ -169,11 +187,7 @@ def _parse_entry(name: str, data: Any) -> tuple[str, EdrProfile | None]:
             str(port)
             for port in (
                 data.get("manager_ports")
-                or (
-                    data.get("manager", {}).get("ports")
-                    if isinstance(data.get("manager"), dict)
-                    else []
-                )
+                or (data.get("manager", {}).get("ports") if isinstance(data.get("manager"), dict) else [])
                 or []
             )
         ),
@@ -198,6 +212,7 @@ def _parse_entry(name: str, data: Any) -> tuple[str, EdrProfile | None]:
         ground_truth_patterns=_text_tuple(data.get("ground_truth_patterns")),
         rules=_text_tuple(data.get("rules")),
         matrix=matrix,
+        measurement_class=measurement_class,
     )
     return name, profile
 

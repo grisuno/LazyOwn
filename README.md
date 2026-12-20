@@ -108,13 +108,17 @@ meaningful only for the recorded configuration.
   telemetry, canary, ground-truth and matrix fields. The oracle requires a
   positive control, live telemetry, dwell time, independent ground truth and
   four-state classification (`blocked`, `alerted`, `telemetry_only`, `absent`);
-  missing telemetry fails closed as `inconclusive`.
+  missing telemetry fails closed as `inconclusive`. Rows are separated into
+  `catalogue`, `baseline_exploratory` and `oracle_measured`, and outputs are
+  lab-only (`oracle_scope: lab_only`): mutation does not change technique
+  invariant detections, telemetry is retained without an alert, and the
+  oracle has feedback only inside the controlled lab.
 
 ```bash
 edr list
 edr machines
 edr start <profile> <machine>
-beacon_mutate matrix [run_id]
+beacon_mutate matrix [run_id] [--summary] [--markdown] [--published]
 ```
 
 Published rows and configuration caveats:

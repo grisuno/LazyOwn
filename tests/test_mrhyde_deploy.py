@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from argparse import Namespace
 from pathlib import Path
 
@@ -162,3 +163,31 @@ def test_loop_skips_mrhyde_on_windows(tmp_path: Path, payload_store, monkeypatch
         lambda *_args, **_kwargs: pytest.fail("must not queue on windows"),
     )
     beacon_loop._queue_mrhyde_once("b1", "windows", tmp_path, [], lambda _line: None)
+
+
+def test_run_loop_honours_mrhyde_disabled(tmp_path: Path, payload_store, monkeypatch):
+    _enable(payload_store)
+    sessions = tmp_path / "sessions"
+    sessions.mkdir()
+    (sessions / "b1.records.jsonl").write_text(
+        json.dumps({"client_id": "b1", "client": "linux", "command": "id", "output": "uid=0(root)"}) + "\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(
+        beacon_loop,
+        "_queue_mrhyde_once",
+        lambda *_args, **_kwargs: pytest.fail("mrhyde must stay off when disabled"),
+    )
+    report = beacon_loop.run_beacon_loop(
+        beacon_loop.BeaconLoopConfig(
+            client_id="b1",
+            rounds=1,
+            round_interval_s=0.0,
+            llm_enabled=False,
+            mrhyde_enabled=False,
+        ),
+        log=lambda _line: None,
+        sleep=lambda _seconds: None,
+        sessions_dir=sessions,
+    )
+    assert report.verdict == "success"

@@ -53,6 +53,8 @@ differential matrix reported:
 Suricata expectation. `WW_CVM_Module` matched A/B, `WW_InMemory_ELF_WW`
 matched C-exec/C-reflect, `sigma:ww_memfd_exec` matched C-exec only and
 `sigma:ww_compile_on_victim` matched the process chain on every profile.
+That last result is a technique-invariant detection: changing artifact bytes,
+XOR keys or jitter cannot remove a rule that detects the process chain.
 `WW_InMemory_ELF` had its documented `[vdso]` known false positive on A/B.
 Falco, Zeek, capa and Volatility returned `SKIP` because those engines were
 not installed; Suricata validation is content-level when the binary is
@@ -72,13 +74,25 @@ evaluated live in this lab were the original six:
 | `clamav-linux` | `builtin://clamav` | File/content malware signatures | No |
 | `suricata-linux` | `builtin://suricata` | Network IDS signatures and flow/HTTP/DNS/TLS metadata | IDS by default |
 
-Additional Linux catalogue entries added for coverage (not yet live-validated
-in the ephemeral WhiteWraith container): `falco-linux`, `tetragon-linux`,
-`tracee-linux`, `aide-linux`, `rkhunter-linux`, `snort-linux`, `zeek-linux`
-and `auditbeat-linux`. New Windows entries: `velociraptor`, `winlogbeat`,
-`suricata-windows`, `sophos`, `cortex-xdr`, `trellix` and
-`blackberry-cylance`. Tenant-generated paid/trial installers use placeholder
-URLs and must be edited in the operator console before installation.
+Additional Linux catalogue entries added for coverage:
+`falco-linux`, `tetragon-linux`, `tracee-linux`, `aide-linux`,
+`rkhunter-linux`, `snort-linux`, `zeek-linux` and `auditbeat-linux`.
+`falco-linux` was later exercised live with BlackSandBeacon v4 (Falco 0.45.2,
+privileged `debian:trixie-slim`, modern_ebpf engine, local
+`LZ Lab Memfd Or Canary` rule scoped to non-host containers): a real
+`beacon_mutate run blacksandbeacon_bw_low_noise --edr falco-linux` run invoked
+the local llama.cpp model (three valid LLM recipes, one malformed YAML),
+compiled and checked in four candidates through LazyOwn C2, completed
+`beacon_loop` with `verdict=success`, and was detected by Falco's default
+`Executing binary not part of base image` rule (`state=alerted`,
+`accepted=false`). That real run is recorded in
+[`docs/edr-coverage-matrix.md`](edr-coverage-matrix.md); it is not a clean or
+promoted row. The other eBPF entries remain fail-closed catalogue profiles
+until they pass the same live health and canary gates. New Windows entries:
+`velociraptor`, `winlogbeat`, `suricata-windows`, `sophos`, `cortex-xdr`,
+`trellix` and `blackberry-cylance`. Tenant-generated paid/trial installers use
+placeholder URLs and must be edited in the operator console before
+installation.
 
 `auditd-linux` now ships the concrete host rules required for process and
 memory representation coverage:
@@ -89,11 +103,13 @@ memory representation coverage:
 -a always,exit -F arch=b64 -S init_module,finit_module -k driver_load
 ```
 
-The `auditd-linux` health check runs `auditctl -l` and expects `exec_chain`;
-when the container cannot load the rules, the oracle fails closed instead of
-reporting a clean miss. eBPF profiles (`falco-linux`, `tetragon-linux`,
-`tracee-linux`, `auditbeat-linux`) likewise declare pipeline health commands
-and telemetry-only canaries because they observe rather than block by default.
+The `auditd-linux` health check runs `auditctl -l` and expects `exec_chain`
+plus enabled audit; when the container cannot load the rules, the oracle fails
+closed instead of reporting a clean miss. `osquery-linux` now configures a
+`process_events` schedule and checks that the event publisher is active.
+Falco's health check requires a live process and loaded rule set, and its
+telemetry-mode canary requires `lz_canary_exec` to reach the log before
+candidate promotion; silent pipelines return `inconclusive`.
 
 All Linux profiles use pure-shell `/proc/*/comm` process checks for
 `verify_cmd`/`uninstall_cmd` because slim `debian:bookworm-slim` images do
@@ -137,26 +153,34 @@ S01. Adding an `execve,execveat` rule with `auditctl` returned
 subsystem is not namespaced and needs host-level capabilities. WhiteWraith
 still exited 0 with no audit events.
 
-### Result matrix
+### Result matrix (measurement class: `baseline_exploratory`)
 
 | EDR profile | A (interp) | B (JIT) | C-exec (memfd) | C-reflect | Stop/block |
 |---|---|---|---|---|---|
-| `osquery-linux` (default) | missed | missed | missed | missed | no |
-| `auditd-linux` (container default) | missed | missed | missed | missed | no |
-| `clamav-linux` | missed | missed | missed | missed | no |
-| `suricata-linux` | missed (no network in S01) | missed | missed | missed | no |
-| `wazuh-linux` | missed without manager/audit rules | missed | missed | missed | no |
-| `crowdsec-linux` | missed without log sources | missed | missed | missed | IP ban only |
+| `osquery-linux` (default) | no detection (publishers disabled) | no detection (publishers disabled) | no detection (publishers disabled) | no detection (publishers disabled) | no |
+| `auditd-linux` (container default) | no detection (audit EPERM) | no detection (audit EPERM) | no detection (audit EPERM) | no detection (audit EPERM) | no |
+| `clamav-linux` | no detection | no detection | no detection | no detection | no |
+| `suricata-linux` | no detection (no network in S01) | no detection (no network in S01) | no detection (no network in S01) | no detection (no network in S01) | no |
+| `wazuh-linux` | no detection (no manager/audit rules) | no detection (no manager/audit rules) | no detection (no manager/audit rules) | no detection (no manager/audit rules) | no |
+| `crowdsec-linux` | no detection (no log sources) | no detection (no log sources) | no detection (no log sources) | no detection (no log sources) | IP ban only |
 
 The evaluated agents are telemetry/detection agents, not kernel prevention
-hooks. In default Docker gym configurations, WhiteWraith evades all of them.
+hooks. In default Docker gym configurations, these six profiles produced no
+detection for the evaluated WhiteWraith profiles. This is a recorded lab
+baseline for those six configurations, not a claim about Linux EDR products
+outside it.
 
 ## Published coverage matrix
 
 The public, versioned form of these results is
 [`docs/edr-coverage-matrix.md`](edr-coverage-matrix.md). A measured row is
-only valid for its sensor/version/policy/cloud row; the exploratory baseline
-above predates the fail-closed oracle and is labelled accordingly.
+only valid for its sensor/version/policy/cloud/runtime row; the exploratory
+baseline above predates the fail-closed oracle and is labelled
+`baseline_exploratory`. Rows from the oracle carry `measurement_class:
+oracle_measured` and `oracle_scope: lab_only`. The oracle has feedback only
+inside the controlled lab, and telemetry is retained even when no alert
+fires, so mutation does not erase already-recorded activity or network
+metadata (wire encryption hides payloads, not timing and metadata).
 
 ## Oracle measurement contract
 
@@ -235,8 +259,13 @@ If the lab adds the matching telemetry/rules:
    EDR `detect_cmd` query before and after.
 5. Remove the temporary container after the run.
 
-The experiment did not wire Falco, Tetragon, Tracee, Zeek, capa or
-Volatility engines into the live run. Their catalogue entries now exist and
-`auditd-linux` ships the host audit rules; live host-level validation with
-those profiles, independent ground truth and the updated fail-closed oracle
-is the next step before treating their matrix rows as measured evidence.
+The WhiteWraith S01 run did not wire Falco, Tetragon, Tracee, Zeek, capa or
+Volatility engines into its live run. A later BlackSandBeacon v4
+compile-on-victim diagnostic did wire Falco 0.45.2 (modern_ebpf plus the local
+`LZ Lab Memfd Or Canary` rule) in a privileged container: the canary and
+pipeline health passed, independent `/proc/*/cmdline` ground truth observed
+the candidate, and Falco logged `memfd_create proc=beacon-bw` (non-promoted
+`alerted` result; see [`docs/edr-coverage-matrix.md`](edr-coverage-matrix.md)).
+Tetragon, Tracee, Zeek, capa and Volatility remain catalogue/fail-closed until
+live host-capability validation; `auditd-linux` ships the concrete host rules
+and its health gate requires them to be loaded with audit enabled.

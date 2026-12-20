@@ -6,11 +6,22 @@ description: 'BlackSandBeacon is a Linux-native, memory-resident C2 beacon with 
   (salt blacksandbeacon-v2, info enc/hmac) and replay-protected reports
   (counter + timestamp envelope) — the exact protocol lazyc2.py speaks.
 
-  Repo layout: beacons/v1 (canonical pull mode), beacons/v2 (mesh/p2p),
-  beacons/v3 (experimental), bof/<name>/ (whoami, is_sudo, cat, userenum,
-  suid_enum), c2/server.py (reference Gopher-style C2 with diskless staging),
+  Repo layout: beacons/v4 (BlackWraith compile-on-victim variant: in-process
+  miniGCC/ld -> sealed CVM resident slots, direct syscalls, optional
+  masquerade/env-wipe/self-delete, state sealing, W^X ELF loading), beacons/v1
+  (canonical pull mode), beacons/v2 (mesh/p2p), beacons/v3 (experimental),
+  bof/<name>/ (whoami, is_sudo, cat, userenum, suid_enum, desktop_vnc),
+  c2/server.py (reference Gopher-style C2 with diskless staging),
   config/config.json (all runtime knobs; crypto.master_key_hex preferred over
-  the legacy aes_key_hex; optional TLS cert_fingerprint_sha256 pinning).
+  the legacy aes_key_hex; optional TLS cert_fingerprint_sha256 pinning;
+  stealth section for v4).
+
+  Build note: `make beacon` uses beacons/v4 when the miniGCC/ld/cvm toolchain
+  exists under TOOLS (default ~/src_note/c/boot/repo); otherwise it falls back
+  to v1. Run `make beacon-bw TOOLS=/path/to/boot/repo` to require v4.
+  V4 tasking adds `execute <hex-c-source>`, `load <slot> <hex>`,
+  `call <slot> <fn> [u64...]`, `list`, `unload <slot>`, `elf <hex>` and
+  `recon` alongside the existing `bof:` and shell commands.
 
   Operator flow:
     1. Run `blacksandbeacon` — make beacon; stages the
@@ -23,15 +34,17 @@ description: 'BlackSandBeacon is a Linux-native, memory-resident C2 beacon with 
     3. Paste the one-liner on the target: it fetches the ELF and config
        over HTTPS, memfd_create both and execve the beacon straight from
        anonymous memory (no disk writes, argv[0] kworker camo).
-    4. Queue commands with issue_command_to_c2; run BOFs with bof_run.
+    4. Queue commands with issue_command_to_c2; run BOFs with bof_run. For a
+       BlackWraith mutation run use `beacon_mutate run
+       blacksandbeacon_bw_baseline --edr <linux-edr>`.
 
   First-time setup: assign lhost, lport and c2_port in payload.json. Free args
-  pass make targets: `blacksandbeacon beacon-v2` (mesh variant), `blacksandbeacon
-  all-beacons`, `blacksandbeacon bofs`.
+  pass make targets: `blacksandbeacon beacon-bw`, `blacksandbeacon beacon-v2`
+  (mesh variant), `blacksandbeacon all-beacons`, `blacksandbeacon bofs`.
 
   '
 author: LazyOwn RedTeam
-version: '1.2'
+version: '1.3'
 enabled: true
 update: true
 params:

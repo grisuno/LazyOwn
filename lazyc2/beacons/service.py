@@ -972,8 +972,12 @@ def receive_result(rt: BeaconRuntime, client_id: str) -> Any:
         result_pwd = data["result_pwd"]
         command = data["command"]
 
-        if not all([command, output, client_id]):
+        if not command or not client_id:
             return jsonify({"status": "error", "message": "Required fields cannot be empty"}), 400
+        if output is None:
+            output = ""
+        elif not isinstance(output, str):
+            output = str(output)
 
         if not isinstance(client_id, str):
             return jsonify({"status": "error", "message": "Invalid client_id type"}), 400

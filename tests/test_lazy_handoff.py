@@ -773,13 +773,20 @@ class TestHandoffDeliveryOrder:
             lambda *a, **kw: calls.append("deploy") or {"success": False},
         )
         report = SimpleNamespace(verdict="ok", commands_queued=["whoami"])
-        monkeypatch.setattr(beacon_loop, "run_beacon_loop", lambda *a, **kw: report)
+        seen_configs = []
+
+        def _fake_loop(config, *args, **kwargs):
+            seen_configs.append(config)
+            return report
+
+        monkeypatch.setattr(beacon_loop, "run_beacon_loop", _fake_loop)
         monkeypatch.setattr(beacon_loop, "write_report", lambda *a, **kw: None)
         log = []
         lazy_handoff._handoff_worker("10.0.0.5", "test", log.append, tmp_path, wait_s=1, rounds=1)
         assert statuses[-1] == "deployed"
         assert calls == []
         assert any("starting beacon_loop" in line for line in log)
+        assert seen_configs and seen_configs[0].platform == "windows"
 
 
 def test_target_os_is_windows_reads_os_json(tmp_path):

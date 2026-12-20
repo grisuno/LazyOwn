@@ -1,0 +1,26 @@
+name: osquery
+description: 'osquery Windows agent — free SQL-powered endpoint telemetry.
+  The MSI installs the daemon and scheduled query service; use its tables to
+  emulate process, socket, registry and file-integrity detections without a
+  paid console.'
+author: LazyOwn RedTeam
+version: '1.0'
+enabled: true
+platform: windows
+free_tier: true
+agent_url: https://github.com/osquery/osquery/releases/download/5.24.1/osquery-5.24.1.msi
+agent_installer: osquery.msi
+install_cmd: msiexec.exe /i C:\Windows\Temp\osquery.msi /q
+service: osqueryd
+processes:
+- osqueryd.exe
+verify_cmd: sc query osqueryd
+uninstall_cmd: msiexec.exe /x C:\Windows\Temp\osquery.msi /q
+detect_cmd: osqueryi --json "select pid, name, path from processes limit 5" 2>nul || echo NO_OSQUERY
+detect_patterns:
+- 'osquery|osqueryd'
+- 'processes|socket_events|registry'
+notes: 'Detection visibility: host process, socket, registry, startup and
+  file tables plus scheduled differential queries. Add a flags/config file to
+  ship query packs; default install is sufficient to query locally with
+  `osqueryi` and to measure process/network noise.'

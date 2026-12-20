@@ -50,6 +50,8 @@ class EdrProfile:
         processes: Guest process names the EDR runs.
         free_tier: True when no paid licence is required.
         notes: Operator notes (detection visibility, rotation hints).
+        detect_cmd: Optional guest command that returns recent EDR/AV alerts.
+        detect_patterns: Optional extra alert regex patterns for this EDR.
     """
 
     name: str
@@ -67,6 +69,8 @@ class EdrProfile:
     processes: tuple[str, ...] = ()
     free_tier: bool = True
     notes: str = ""
+    detect_cmd: str = ""
+    detect_patterns: tuple[str, ...] = ()
 
 
 def _parse_entry(name: str, data: Any) -> tuple[str, EdrProfile | None]:
@@ -92,6 +96,10 @@ def _parse_entry(name: str, data: Any) -> tuple[str, EdrProfile | None]:
         return name, None
     ports = data.get("manager_ports") or []
     processes = data.get("processes") or []
+    raw_patterns = data.get("detect_patterns") or []
+    if isinstance(raw_patterns, str):
+        raw_patterns = [raw_patterns]
+    detect_patterns = raw_patterns if isinstance(raw_patterns, list) else []
     profile = EdrProfile(
         name=str(data["name"]),
         description=str(data.get("description", "") or ""),
@@ -110,10 +118,23 @@ def _parse_entry(name: str, data: Any) -> tuple[str, EdrProfile | None]:
             if isinstance(data.get("manager"), dict)
             else ""
         ),
-        manager_ports=tuple(str(port) for port in ports),
+        manager_ports=tuple(
+            str(port)
+            for port in (
+                data.get("manager_ports")
+                or (
+                    data.get("manager", {}).get("ports")
+                    if isinstance(data.get("manager"), dict)
+                    else []
+                )
+                or []
+            )
+        ),
         processes=tuple(str(proc) for proc in processes),
         free_tier=bool(data.get("free_tier", True)),
         notes=str(data.get("notes", "") or ""),
+        detect_cmd=str(data.get("detect_cmd", "") or ""),
+        detect_patterns=tuple(str(pattern) for pattern in detect_patterns if str(pattern).strip()),
     )
     return name, profile
 

@@ -50,6 +50,7 @@ CONFIG_FIELDS = (
     ConfigField("auto_pwn_cover_all", "auto_pwn coverage mode (--all)", "false"),
     ConfigField("auto_pwn_foothold_cap", "auto_pwn foothold cap", "8"),
     ConfigField("auto_pwn_coverage_max_vectors", "auto_pwn coverage max vectors", "80"),
+    ConfigField("loop_windows_mutation_fallback", "Windows mutation fallback", "false", kind="bool"),
     ConfigField("auto_pwn_vector_timeout_sec", "auto_pwn vector timeout sec", "45"),
     ConfigField("auto_pwn_retry_budget_sec", "auto_pwn retry budget sec", "180"),
     ConfigField("auto_pwn_confidence_floor", "auto_pwn confidence floor (0-1)", "0.65"),

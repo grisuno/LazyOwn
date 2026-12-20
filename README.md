@@ -378,7 +378,9 @@ See [`COMMANDS.md`](COMMANDS.md) for the full 1101-command reference and [`ESSEN
 | [`docs/lazymode.md`](docs/lazymode.md) | lazymode (code mode): the `lazy` SDK facade, hybrid Python/Lua runners, the two MCP tools, and the per-vector exploit playbooks |
 | [`docs/lab-gym-toolkit.md`](docs/lab-gym-toolkit.md) | AD Docker gym, self-healing WinBox gym, gym auto-chain, lab scope guard, lazycreds KB, lazyoob canary, web playbook, kerninc addon |
 | [`docs/windows-handoff.md`](docs/windows-handoff.md) | Windows foothold handoff: CompressLoader/beacon chains, Cacti http2shell, WHvP hyperloader, webshell sessions |
-| [`bofs/README.md`](bofs/README.md) | BOF catalog and delivery: Linux/Windows desktop capture with view-only RFB VNC, probofs Windows suite, staging flow |
+| [`docs/beacon-mutation.md`](docs/beacon-mutation.md) | Sandboxed beacon mutation recipes, EDR oracle, handoff fallback, Blister driver/BOF sequence |
+| [`docs/whitewraith-edr-lab.md`](docs/whitewraith-edr-lab.md) | WhiteWraith compile-on-victim profiles and live Linux EDR Docker gym evaluation |
+| [`bofs/README.md`](bofs/README.md) | BOF catalog and delivery: Linux/Windows desktop capture with view-only RFB VNC, probofs Windows suite, Blister loader, staging flow |
 | [`docs/browser-sync.md`](docs/browser-sync.md) | Real browser session into the proxy: cookie extension, receiver, identity injection, Match and Replace rules |
 | [`docs/mcp-setup.md`](docs/mcp-setup.md) | MCP setup per agent, env vars, 153 tool groups |
 | [`docs/cli-ux.md`](docs/cli-ux.md) | Audit mode, fuzzy autocomplete, prompt themes, palette, dashboard |
@@ -390,7 +392,7 @@ See [`COMMANDS.md`](COMMANDS.md) for the full 1101-command reference and [`ESSEN
 | [`docs/telegram-bot.md`](docs/telegram-bot.md) | Telegram Hermes C2 bot setup |
 | [`docs/beacons-linux-bof.md`](docs/beacons-linux-bof.md) | Linux BOF beacon: build, deliver, port from Windows |
 | [`docs/emulation-runner.md`](docs/emulation-runner.md) | Atomic emulation runner: single resolve-render-run contract, `atomic_exploit` package decomposition, APT walkthrough |
-| [`edrs/README.md`](edrs/README.md) | EDR catalogue: Wazuh lab guest, manager container, silent install/status/uninstall, stealth measurement |
+| [`edrs/README.md`](edrs/README.md) | EDR catalogue: Windows and Linux Docker gym profiles, manager container, silent install/status/uninstall, WhiteWraith evaluation |
 | [`lazygui/README.md`](lazygui/README.md) | PySide6 teamserver console: backend endpoints, topology graph, themes, animations, toast notifications, resilience tests |
 | [`docs/quality_gates.md`](docs/quality_gates.md) | Quality gates: mypy/bandit zero, docker-parity loop, mutation sandbox, freeze metric; baselines in `scripts/baselines/README.md` |
 | [`docs/related-projects.md`](docs/related-projects.md) | Related beacons, C2s, and tooling |

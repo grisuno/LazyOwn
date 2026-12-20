@@ -1,0 +1,20 @@
+name: auditd-linux
+description: Linux audit daemon for Docker gyms — native kernel audit telemetry. Installs auditd and records syscall/exec/file-watch events; useful as a lightweight host sensor when the gym container is granted audit capabilities.
+author: LazyOwn RedTeam
+version: '1.0'
+enabled: true
+platform: linux
+free_tier: true
+agent_url: builtin://auditd
+agent_installer: auditd
+install_cmd: apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y auditd && (auditd || true)
+service: auditd
+processes:
+- auditd
+verify_cmd: for f in /proc/[0-9]*/comm; do IFS= read -r n < "$f" || continue; [ "$n" = "auditd" ] && { echo RUNNING; exit 0; }; done; echo STOPPED
+uninstall_cmd: for f in /proc/[0-9]*/comm; do IFS= read -r n < "$f" || continue; [ "$n" = "auditd" ] && { p=${f#/proc/}; kill "${p%/comm}" 2>/dev/null || true; }; done; apt-get remove --purge -y auditd || true
+detect_cmd: ausearch -ts recent -m EXECVE 2>/dev/null | tail -20 || echo NO_AUDIT
+detect_patterns:
+- type=EXECVE|type=SYSCALL|audit
+- auditd
+notes: 'Detection visibility: syscall, execve, file-watch and login audit records. Kernel audit requires CAP_AUDIT_CONTROL/CAP_AUDIT_READ on the host; inside an ordinary privileged Docker gym `auditctl` can still get EPERM (audit is not namespaced). The default install has no custom exec rules, so it records no EXECVE events until rules are loaded by the host operator. For unprivileged containers prefer `osquery-linux`, `wazuh-linux` or `crowdsec-linux`.'

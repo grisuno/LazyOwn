@@ -22,3 +22,11 @@ notes: 'Detection visibility: MDE alerts (EDR telemetry via MsSense.exe)
   plus the resident Defender AV engine. Onboarding script comes from the
   MDE console (Settings > Endpoints > Onboarding); upload it to the guest
   with winbox upload first.'
+detect_cmd: >-
+  powershell -NoProfile -Command "$ProgressPreference='SilentlyContinue';
+  $h=Get-MpThreatDetection -ErrorAction SilentlyContinue;
+  if ($h) { $h | Select-Object ThreatName,ThreatID,InitialDetectionTime,ActionSuccess | Format-List }
+  else { Write-Output 'NO_THREATS' }"
+detect_patterns:
+  - "ThreatName|ThreatID|InitialDetectionTime|ActionSuccess"
+  - "MsMpEng|WinDefend"

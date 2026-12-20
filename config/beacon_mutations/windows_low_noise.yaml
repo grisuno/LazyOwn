@@ -1,0 +1,19 @@
+schema: lazyown.beacon-mutation/v1
+id: windows_low_noise
+description: Lower-frequency build with randomized key, jitter and a common browser UA.
+randomize: true
+budget:
+  max_candidates: 6
+  max_seconds: 3600
+params:
+  anti_analysis:
+    skip_debugger: 1
+    skip_bios: 1
+    skip_uptime: 1
+    skip_ram: 1
+    allow_vm_build: true
+    lab_insecure_tls: true
+  sleep_base_ms: 12000
+  min_jitter_pct: 35
+  max_jitter_pct: 70
+  user_agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36

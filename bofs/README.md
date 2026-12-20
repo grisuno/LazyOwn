@@ -106,7 +106,26 @@ cross-compiles five COFF objects with `x86_64-w64-mingw32-gcc`:
 | `probofs_shellcodeloader` | HTTP-served shellcode runner | T1055 |
 
 `scripts/stage_probofs_bofs.sh` copies the objects into the shared BOF
-catalogue. Operator flow with a live beacon:
+catalogue.
+
+### Blister kernel driver loader
+
+`bofs/blister_loader.yaml` declares the Windows `blister_loader` BOF
+(`external/.exploit/beacon/bof/blister_loader/`). It stages the compiled
+Blister kernel driver (`external/.exploit/blister/blister.sys`), decodes the
+base64 payload and loads it as service `blister` through `StartServiceA`.
+Supported modes are `load`, `status`, `stop` and `unload`.
+
+The Windows beacon loop runs `bof:probofs_sudo` first and queues
+`blister:load` only after a matching result record. `modules/blister_support.py`
+resolves the reachable C2 relay URL and stages the driver into
+`sessions/temp_uploads/bofs/blister.sys`; `blister.sys` is included in
+`IMPLANT_STAGE_FILES` for `/s/` after a C2 restart, while the BOF uses the
+`/bof/blister.sys` route. Driver loading requires `testsigning` or a signed
+driver on Secure Boot guests; otherwise `StartServiceA` reports `577`.
+See [`docs/beacon-mutation.md`](../docs/beacon-mutation.md).
+
+Operator flow with a live beacon:
 
 ```sh
 probofs                                      # stage all five objects

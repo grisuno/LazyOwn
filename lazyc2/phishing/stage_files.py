@@ -27,6 +27,7 @@ IMPLANT_STAGE_FILES: frozenset[str] = frozenset(
         "payload.ps1",
         "exploit.exe",
         "RTCore64.sys",
+        "blister.sys",
         "beacon.exe",
         "loader.exe",
         "loader2.exe",

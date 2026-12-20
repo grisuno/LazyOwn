@@ -39,6 +39,23 @@ The `WINDOWS_LOADER_KNOB` constant names the loader artefact pair; the
 `c2_ready` chain step guarantees the C2 is accepting tasking before the
 delivery step runs.
 
+## Mutation fallback and Blister sequence
+
+`_deliver_windows_beacon` tries CompressLoader, CVE-2022-22077, `beacon.exe`
+then the sandboxed mutation engine when `loop_windows_mutation_fallback` is
+enabled. The mutation stage is documented in
+[`docs/beacon-mutation.md`](beacon-mutation.md).
+
+After a Windows beacon checks in, `finish_beacon` runs `beacon_loop` with an
+explicit Windows platform derived from target OS evidence. The Windows
+privilege-escalation ladder is `bof:probofs_sudo` followed only after a
+matching result record by `blister:load`. `modules.blister_support`
+materializes both commands to reachable relay URLs, stages
+`bofs/blister.sys`, and `lazy_handoff` passes the resolved platform into
+`BeaconLoopConfig`. On WinBox with Secure Boot enabled and `testsigning`
+disabled, the `blister_loader` BOF runs but kernel driver loading returns
+error `577` (`ERROR_INVALID_IMAGE_HASH`).
+
 ## Webshell session
 
 `modules/webshell_session.py` exposes `HttpCmdSession` and

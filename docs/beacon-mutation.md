@@ -150,6 +150,25 @@ as caveats:
    already recorded. Network encryption hides payloads, not timing and
    metadata.
 
+## Instrumentation and planner hygiene
+
+`modules/beacon_mutation/surfaces.py` assigns every recipe knob to one or more
+detection surfaces (`artifact_static`, `process_behavior`, `memory`,
+`network`). When the selected EDR profile declares `matrix.detection_surface`,
+the LLM mutation planner rejects a proposal whose knobs cannot change that
+surface and logs the skip; the baseline seed still runs. Candidate rows carry
+`change_surfaces`.
+
+LLM proposals are schema-validated before any build. A malformed reply or a
+target/surface mismatch is retried with the validation error in the prompt
+(`MutationEngine(llm_retries=...)`, default one retry) instead of ending the
+budget silently. Linux builds record `build_metadata` in each report row:
+`make`/compiler versions, toolchain and source revisions, and effective build
+flags. `beacon_loop` grades output with command-specific evidence predicates
+(`modules/beacon_loop.py::record_evidence`) and stores matching evidence in
+the loop report; `loop_leases` claims carry fencing tokens so a stale worker
+cannot heartbeat or settle a newer claim.
+
 ## Network and EDR target handling
 
 When the payload C2 bind address is on a different subnet than the route

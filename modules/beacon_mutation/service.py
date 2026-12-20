@@ -12,7 +12,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from modules.beacon_mutation.matrix import matrix_row_from_record
+from modules.beacon_mutation.matrix import SURFACE_UNKNOWN, matrix_row_from_record, normalize_surface
 from modules.beacon_mutation.oracle import LabOracle, OracleDecision
 from modules.beacon_mutation.recipes import (
     LINUX_TARGET,
@@ -25,6 +25,7 @@ from modules.beacon_mutation.recipes import (
     validate_recipe,
 )
 from modules.beacon_mutation.sandbox import CandidateArtifacts, SandboxBuilder
+from modules.beacon_mutation.surfaces import recipe_affects_surface, recipe_change_surfaces
 
 FALLBACK_FLAG = "loop_windows_mutation_fallback"
 MAX_CANDIDATES = 6
@@ -47,6 +48,7 @@ class MutationReport:
     finished_at: str = ""
     elapsed_s: float = 0.0
     best_artifact: CandidateArtifacts | None = None
+    detection_surface: str = SURFACE_UNKNOWN
 
     def to_mapping(self) -> dict[str, Any]:
         """Serialize the report without leaking binary content."""
@@ -61,6 +63,7 @@ class MutationReport:
             "started_at": self.started_at,
             "finished_at": self.finished_at,
             "elapsed_s": round(self.elapsed_s, 3),
+            "detection_surface": self.detection_surface,
         }
 
     def matrix_rows(self) -> list[dict[str, Any]]:
@@ -110,6 +113,7 @@ class MutationEngine:
         llm_complete: Callable[[str, int], str] | None = None,
         max_candidates: int | None = None,
         max_seconds: float | None = None,
+        llm_retries: int = 1,
         log: Callable[[str], None] = print,
     ) -> None:
         self.store = store or RecipeStore()
@@ -118,7 +122,28 @@ class MutationEngine:
         self.llm_complete = llm_complete
         self.max_candidates = int(max_candidates or MAX_CANDIDATES)
         self.max_seconds = float(max_seconds or MAX_SECONDS)
+        self.llm_retries = min(3, max(0, int(llm_retries)))
         self.log = log
+
+    def _detection_surface(self, edr_name: str, payload: dict[str, Any]) -> str:
+        """Resolve the configured EDR detection surface when declared."""
+        explicit = payload.get("_edr_surface") or payload.get("mutation_detection_surface")
+        if explicit:
+            return normalize_surface(explicit)
+        if not edr_name:
+            return SURFACE_UNKNOWN
+        try:
+            from modules import edr_catalog
+
+            profile = edr_catalog.get(edr_name)
+            if profile is None:
+                return SURFACE_UNKNOWN
+            meta = getattr(profile, "matrix", {}) or {}
+            if not isinstance(meta, dict):
+                return SURFACE_UNKNOWN
+            return normalize_surface(meta.get("detection_surface"))
+        except Exception:
+            return SURFACE_UNKNOWN
 
     def _recipes(self, preferred: str, platform_hint: str = "") -> list[BeaconMutationRecipe]:
         wanted = str(preferred or "").strip().lower()
@@ -178,6 +203,10 @@ class MutationEngine:
             run_id=run_id,
             started_at=datetime.now(UTC).isoformat(),
         )
+        surface = self._detection_surface(edr_name, payload)
+        report.detection_surface = surface
+        if surface != SURFACE_UNKNOWN:
+            self.log(f"[mutation] detection surface={surface}")
         max_candidates = min(
             self.max_candidates,
             int((budget or {}).get("max_candidates", self.max_candidates) or self.max_candidates),
@@ -232,6 +261,7 @@ class MutationEngine:
                 "candidate_id": candidate_id,
                 "attempt_index": index,
                 "recipe_id": recipe.id,
+                "change_surfaces": sorted(recipe_change_surfaces(recipe)),
             }
             try:
                 candidate = self.builder.prepare(
@@ -247,6 +277,7 @@ class MutationEngine:
                         "nonce": candidate.nonce,
                         "client_id": candidate.client_id,
                         "hashes": candidate.hashes(),
+                        "build_metadata": dict(getattr(candidate, "build_metadata", {}) or {}),
                     }
                 )
                 oracle = self._oracle(target, sessions_dir, candidate_payload, edr_name)
@@ -269,7 +300,7 @@ class MutationEngine:
                 report.reason = "candidate passed static, positive-control, fail-closed EDR and beacon-loop gates"
                 break
             if self.llm_complete is not None and index < max_candidates:
-                proposal = self._llm_proposal(recipe, decision, index + 1)
+                proposal = self._llm_proposal(recipe, decision, index + 1, surface=surface)
                 if proposal is not None and proposal.digest() not in seen:
                     queue.append(proposal)
         report.finished_at = datetime.now(UTC).isoformat()
@@ -293,6 +324,8 @@ class MutationEngine:
         previous: BeaconMutationRecipe,
         decision: OracleDecision,
         index: int,
+        *,
+        surface: str = SURFACE_UNKNOWN,
     ) -> BeaconMutationRecipe | None:
         if self.llm_complete is None:
             return None
@@ -311,41 +344,66 @@ class MutationEngine:
                 "malleable_route, user_agent, user_agent_1..3, xor_key_hex, output_name"
             )
             prefix = "windows_llm_candidate_"
-        prompt = (
-            f"You are improving a {target_name} build recipe inside a sanctioned lab.\n"
-            "Return ONLY one YAML document with schema lazyown.beacon-mutation/v1.\n"
-            f"Keep target={previous.target}. Allowed params: {allowed}.\n"
-            "Patches require path, sha256 of the base file and a valid unified diff.\n"
-            "Constraints: binary_name matches [A-Za-z0-9_.-]{1,64}; client_id_suffix matches "
-            "[A-Za-z0-9_]{1,32}; masq is non-empty; boolean flags use true/false; sleep_base_ms, "
-            "min_jitter_pct and max_jitter_pct are integers.\n"
-            f"Previous recipe:\n{json.dumps(previous.to_mapping(), sort_keys=True)[:6000]}\n"
-            f"Oracle result:\n{json.dumps(decision.to_mapping(), sort_keys=True)[:3000]}\n"
-            "Keep changes minimal, valid and reproducible. Use id "
-            f"{prefix}{index}.\n"
+        surface_hint = (
+            f"Measured detection surface is {surface}; only choose knobs that can change that surface.\n"
+            if surface != SURFACE_UNKNOWN
+            else ""
         )
-        self.log(f"[mutation] llm proposal requested attempt={index} target={previous.target}")
-        try:
-            reply = str(self.llm_complete(prompt, 1200) or "")
-        except Exception as exc:
-            self.log(f"[mutation] llm proposal call failed: {str(exc)[:160]}")
-            return None
-        text = reply.strip()
-        if not text:
-            self.log("[mutation] llm proposal returned empty reply")
-            return None
-        if text.startswith("```"):
-            text = re.sub(r"^```(?:yaml|yml)?\s*|\s*```$", "", text, flags=re.S).strip()
-        try:
-            import yaml
+        last_error = ""
+        for attempt in range(1, self.llm_retries + 2):
+            corrective = f"Previous attempt was rejected: {last_error}\n" if last_error else ""
+            prompt = (
+                f"You are improving a {target_name} build recipe inside a sanctioned lab.\n"
+                "Return ONLY one YAML document with schema lazyown.beacon-mutation/v1.\n"
+                f"Keep target={previous.target}. Allowed params: {allowed}.\n"
+                "Patches require path, sha256 of the base file and a valid unified diff.\n"
+                "Constraints: binary_name matches [A-Za-z0-9_.-]{1,64}; client_id_suffix matches "
+                "[A-Za-z0-9_]{1,32}; masq is non-empty; boolean flags use true/false; sleep_base_ms, "
+                "min_jitter_pct and max_jitter_pct are integers.\n"
+                f"{surface_hint}"
+                f"{corrective}"
+                f"Previous recipe:\n{json.dumps(previous.to_mapping(), sort_keys=True)[:6000]}\n"
+                f"Oracle result:\n{json.dumps(decision.to_mapping(), sort_keys=True)[:3000]}\n"
+                "Keep changes minimal, valid and reproducible. Use id "
+                f"{prefix}{index}.\n"
+            )
+            self.log(
+                f"[mutation] llm proposal requested attempt={index} try={attempt} "
+                f"target={previous.target} surface={surface}"
+            )
+            try:
+                reply = str(self.llm_complete(prompt, 1200) or "")
+            except Exception as exc:
+                last_error = f"call failed: {str(exc)[:140]}"
+                self.log(f"[mutation] llm proposal call failed: {last_error}")
+                continue
+            text = reply.strip()
+            if not text:
+                last_error = "empty reply"
+                self.log("[mutation] llm proposal returned empty reply")
+                continue
+            if text.startswith("```"):
+                text = re.sub(r"^```(?:yaml|yml)?\s*|\s*```$", "", text, flags=re.S).strip()
+            try:
+                import yaml
 
-            data = yaml.safe_load(text)
-            recipe = validate_recipe(data)
-        except Exception as exc:
-            self.log(f"[mutation] llm proposal rejected: {type(exc).__name__}: {str(exc)[:140]}")
-            return None
-        self.log(f"[mutation] llm proposal accepted recipe={recipe.id} target={recipe.target}")
-        return recipe
+                data = yaml.safe_load(text)
+                recipe = validate_recipe(data)
+            except Exception as exc:
+                last_error = f"{type(exc).__name__}: {str(exc)[:140]}"
+                self.log(f"[mutation] llm proposal rejected: {last_error}")
+                continue
+            if recipe.target != previous.target:
+                last_error = f"target changed from {previous.target} to {recipe.target}"
+                self.log(f"[mutation] llm proposal rejected: {last_error}")
+                continue
+            if not recipe_affects_surface(recipe, surface):
+                last_error = f"recipe {recipe.id} does not change declared surface {surface}"
+                self.log(f"[mutation] llm proposal skipped: {last_error}")
+                continue
+            self.log(f"[mutation] llm proposal accepted recipe={recipe.id} target={recipe.target}")
+            return recipe
+        return None
 
 
 def fallback_enabled(payload: dict[str, Any] | None = None) -> bool:

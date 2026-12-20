@@ -65,6 +65,26 @@ The loss window is pinned as a pytest characterization test:
 The no-lease config is a deliberate counterexample witness: run it to
 confirm the checker still finds the trace.
 
+## Lease fencing and beacon queue replay
+
+`LeaseFencing.tla` models the fencing-token change in
+`modules/loop/leases.py`: expiry lets a new worker claim and increments the
+token, while a stale owner still holding the old token attempts an operation
+(`StaleOp`). `Fencing = TRUE` rejects the stale operation; `Fencing = FALSE`
+is the pre-change tokenless witness.
+
+`BeaconPlanLedger.tla` models `queue_beacon_command`/plan-ledger recovery in
+`modules/beacon_loop.py`: a crash after the queue write but before the ledger
+save leaves the command queued, and restart replays it. With `Dedupe = TRUE`
+the queue count stays one; `Dedupe = FALSE` models the old duplicate append.
+
+| Model | Property | Verdict |
+| --- | --- | --- |
+| LeaseFencing `Fencing = TRUE` | `OwnerHasCurrentToken`, `NoStaleOperations` | holds (9 distinct states) |
+| LeaseFencing `Fencing = FALSE` | `NoStaleOperations` | **violated**: a stale token can operate after reclaim |
+| BeaconPlanLedger `Dedupe = TRUE` | `NoDuplicateQueued`, `LedgerSubsetQueue` | holds (14 distinct states) |
+| BeaconPlanLedger `Dedupe = FALSE` | `NoDuplicateQueued` | **violated**: crash + replay appends the same command twice |
+
 ## Chain approval
 
 `ChainApproval.tla` models `modules/chain_approval.py`: a pending record per

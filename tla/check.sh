@@ -19,10 +19,17 @@ check MCAcked BeaconLifecycleAckedNoDedupe.cfg
 check MCLoop LoopLifecycle.cfg
 check MCApproval ChainApproval.cfg
 check MCTokenBudget TokenBudget.cfg
+check MCLeaseFencing LeaseFencing.cfg
+check MCPlanLedger BeaconPlanLedger.cfg
 # Witness configs: these are expected to report a violation.
 check MCLoop LoopLifecycleNoLease.cfg
 check MCApproval ChainApprovalOpen.cfg
 check MCApproval ChainApprovalLate.cfg
 check MCTokenBudget TokenBudgetOvershoot.cfg
-rm -f MC_TTrace_*.tla MCAcked_TTrace_*.tla MCLoop_TTrace_*.tla MCApproval_TTrace_*.tla MCTokenBudget_TTrace_*.tla
+check MCLeaseFencing LeaseFencingNoFence.cfg
+check MCPlanLedger BeaconPlanLedgerNoDedupe.cfg
+rm -f MC_TTrace_*.tla MCAcked_TTrace_*.tla MCLoop_TTrace_*.tla MCApproval_TTrace_*.tla \
+      MCTokenBudget_TTrace_*.tla MCLeaseFencing_TTrace_*.tla MCPlanLedger_TTrace_*.tla \
+      MC_TTrace_*.bin MCAcked_TTrace_*.bin MCLoop_TTrace_*.bin MCApproval_TTrace_*.bin \
+      MCTokenBudget_TTrace_*.bin MCLeaseFencing_TTrace_*.bin MCPlanLedger_TTrace_*.bin
 rm -rf states

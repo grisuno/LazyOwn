@@ -786,7 +786,7 @@ class LabOracle:
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 return {"ok": False, "reasons": [f"no beacon check-in for {candidate.client_id}"]}
-            time.sleep(min(2.0, remaining))
+            self._sleep(min(2.0, remaining))
 
     def _collect_detection(
         self,
@@ -932,7 +932,7 @@ class LabOracle:
                 pivot=False,
             ),
             log=log,
-            sleep=time.sleep,
+            sleep=self._sleep,
             sessions_dir=self.sessions_dir,
             authorize=authorize,
         )
@@ -986,7 +986,7 @@ class LabOracle:
                         return True
                 if time.monotonic() >= deadline:
                     return False
-                time.sleep(2.0)
+                self._sleep(2.0)
         except Exception as exc:
             log(f"[mutation] command result wait skipped: {str(exc)[:120]}")
             return False

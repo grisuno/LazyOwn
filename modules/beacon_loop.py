@@ -134,6 +134,11 @@ CAPABILITY_PREFIXES = (
 )
 
 FORBIDDEN_COMMANDS = ("terminate", "rm -rf", "shutdown", "reboot", "mkfs", "dd if=")
+NON_EVIDENCE_PREFIXES = ("echo ", "printf ", "true", "false", "sleep ", ":")
+_PASSWD_EVIDENCE_RE = re.compile(r"(?m)^[A-Za-z0-9_.-]+:[^:\n]*:\d+:\d+")
+_LISTING_EVIDENCE_RE = re.compile(r"(?m)^[d-][rwx-]{9}\s")
+_ID_EVIDENCE_RE = re.compile(r"\buid=\d+")
+_HOSTNAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,252}$")
 
 
 def _wire_command(command: str, platform: str = "") -> str:
@@ -254,18 +259,27 @@ class BeaconLoopReport:
     records_seen: int = 0
     verdict: str = "aborted"
     notes: list[str] = field(default_factory=list)
+    evidence: list[dict[str, Any]] = field(default_factory=list)
 
 
-def queue_beacon_command(client_id: str, command: str, sessions_dir: Path = REPORT_DIR) -> bool:
+def queue_beacon_command(
+    client_id: str,
+    command: str,
+    sessions_dir: Path = REPORT_DIR,
+    *,
+    dedupe: bool = True,
+) -> bool:
     """Append one command to the beacon C2 queue file.
 
     Args:
         client_id: Raw beacon id (sanitized internally).
         command: The raw command string the beacon will poll.
         sessions_dir: Sessions directory holding ``cmd_<id>.json``.
+        dedupe: Return success without appending when the exact command is
+            already queued (crash-safe ledger recovery).
 
     Returns:
-        True when the queue file was updated, False otherwise.
+        True when the queue file was updated/already valid, False otherwise.
     """
     safe_id = sanitize_client_id(client_id)
     if not safe_id or not command:
@@ -280,6 +294,8 @@ def queue_beacon_command(client_id: str, command: str, sessions_dir: Path = REPO
                 loaded = json.loads(queue_path.read_text(encoding="utf-8") or "[]")
                 if isinstance(loaded, list):
                     queued = loaded
+            if dedupe and command in queued:
+                return True
             queued.append(command)
             queue_path.parent.mkdir(parents=True, exist_ok=True)
             queue_path.write_text(json.dumps(queued), encoding="utf-8")
@@ -301,12 +317,100 @@ _EVIDENCE_MARKERS = (
 )
 
 
+def _legacy_evidence_marker(output_lower: str) -> bool:
+    """Return whether legacy evidence markers prove a foothold output."""
+    return any(marker in output_lower for marker in _EVIDENCE_MARKERS)
+
+
+def _passwd_evidence(output: str) -> bool:
+    """Return whether output contains a passwd or shadow line."""
+    return bool(_PASSWD_EVIDENCE_RE.search(output))
+
+
+def _evidence_predicate(command: str, output: str) -> tuple[str, bool]:
+    """Evaluate one command's output with a technique-specific predicate."""
+    lowered = command.lower().strip()
+    output_lower = output.lower()
+    if lowered.startswith(NON_EVIDENCE_PREFIXES):
+        return "non-evidence-command", False
+    first = lowered.split(" ", 1)[0]
+    if first == "id":
+        return "identity", bool(_ID_EVIDENCE_RE.search(output_lower))
+    if first == "whoami":
+        return "whoami", "nt authority" in output_lower or "s-1-5-" in output_lower or bool(
+            _ID_EVIDENCE_RE.search(output_lower)
+        )
+    if lowered.startswith("cat "):
+        target = lowered[4:].strip().strip("'\"")
+        if target.endswith("/etc/passwd") or target.endswith("/etc/shadow"):
+            return "passwd", _passwd_evidence(output)
+        return "file-read", _legacy_evidence_marker(output_lower)
+    if lowered.startswith("exfil:"):
+        target = lowered[6:].strip().strip("'\"")
+        if target.endswith("/etc/passwd") or target.endswith("/etc/shadow"):
+            return "passwd", _passwd_evidence(output)
+        return "exfil", _legacy_evidence_marker(output_lower)
+    if first == "uname":
+        return "kernel", "linux" in output_lower or "bsd" in output_lower
+    if first == "hostname":
+        return "hostname", bool(_HOSTNAME_RE.fullmatch(output.strip()))
+    if first == "pwd":
+        return "cwd", output.strip().startswith("/")
+    if first == "ls" or lowered.startswith("dir "):
+        return "listing", bool(_LISTING_EVIDENCE_RE.search(output)) or "<dir>" in output_lower
+    if first in ("ipconfig", "ifconfig", "ip"):
+        return "network", any(
+            token in output_lower
+            for token in ("ipv4", "ip address", "inet ", "adapter", "media state", "default gateway")
+        )
+    if lowered.startswith("net user"):
+        return "accounts", any(token in output_lower for token in ("user accounts", "----", "\\\\"))
+    if lowered.startswith(
+        ("bof:", "blister:", "persist:", "escalatelin:", "discover:", "netconfig:", "softenum:", "portscan:", "socks:")
+    ):
+        return "capability-marker", _legacy_evidence_marker(output_lower)
+    return "generic-marker", _legacy_evidence_marker(output_lower)
+
+
+def record_evidence(record: dict) -> dict[str, Any]:
+    """Grade one beacon history record against its command-specific predicate.
+
+    Args:
+        record: Beacon history mapping with optional ``command``/``cmd`` and
+            ``output`` fields.
+
+    Returns:
+        Evidence record with ``command``, ``predicate``, ``observed`` and
+        ``output_chars`` fields.
+    """
+    command = str(record.get("command", record.get("cmd", "")) or "").strip()
+    output = str(record.get("output", "") or "").strip()
+    result: dict[str, Any] = {
+        "command": command[:160],
+        "predicate": "no-output",
+        "observed": False,
+        "output_chars": len(output),
+    }
+    if not output:
+        return result
+    if not command:
+        result.update(
+            predicate="legacy-marker",
+            observed=_legacy_evidence_marker(output.lower()),
+        )
+        return result
+    predicate, observed = _evidence_predicate(command, output)
+    result.update(predicate=predicate, observed=bool(observed))
+    return result
+
+
 def evidence_verdict(records: list[dict]) -> str:
-    """Grade a beacon run by the evidence in its recorded output.
+    """Grade a beacon run by command-specific evidence in recorded output.
 
     A run that only queued commands is not a success. This returns
-    ``success`` only when a recorded output carries a foothold/session
-    marker, ``partial`` when output was captured without one, and
+    ``success`` only when a recorded output proves a foothold through the
+    predicate for its command (or a legacy marker when the command is
+    absent), ``partial`` when output was captured without proof, and
     ``aborted`` when there is no usable output at all.
 
     Args:
@@ -317,11 +421,11 @@ def evidence_verdict(records: list[dict]) -> str:
     """
     saw_output = False
     for record in records:
-        output = str(record.get("output", "") or "").strip().lower()
-        if not output:
+        evidence = record_evidence(record)
+        if evidence["output_chars"] <= 0:
             continue
         saw_output = True
-        if any(marker in output for marker in _EVIDENCE_MARKERS):
+        if evidence["observed"]:
             return "success"
     return "partial" if saw_output else "aborted"
 
@@ -1222,9 +1326,12 @@ def run_beacon_loop(
         for record in fresh:
             output = str(record.get("output", "") or "").replace("\n", " ")[:200]
             log(f"[beacon_loop] beacon reported: {output}")
+            evidence = record_evidence(record)
+            if evidence["output_chars"] > 0:
+                report.evidence.append(evidence)
             record_command = str(record.get("command", "") or "").strip()
             phase = _killchain_phase_for_command(record_command)
-            if not phase or phase in advanced_phases or not output.strip():
+            if not phase or phase in advanced_phases or not evidence["observed"]:
                 continue
             host = str(record.get("ips", "") or "").split(",")[0].strip()
             if _advance_killchain_phase(phase, host, sessions_dir):
@@ -1436,6 +1543,7 @@ def write_report(report: BeaconLoopReport, sessions_dir: Path = REPORT_DIR) -> P
                     "records_seen": report.records_seen,
                     "verdict": report.verdict,
                     "notes": report.notes,
+                    "evidence": report.evidence[-20:],
                     "finished_at": datetime.now(UTC).isoformat(),
                 },
                 indent=2,
@@ -1458,6 +1566,7 @@ __all__ = [
     "PRIVESC_COMMAND",
     "PERSIST_COMMAND",
     "evidence_verdict",
+    "record_evidence",
     "filter_authorized",
     "load_plan_ledger",
     "plan_ledger_path",

@@ -38,7 +38,6 @@ from datetime import datetime
 from typing import Any
 
 import cmd2
-import requests
 import yaml
 from cmd2 import with_category
 from cmd2.plugin import PostcommandData as _PostcommandData
@@ -1375,7 +1374,8 @@ class LazyOwnShell(
         if _os.path.exists(_legacy_sentinel) and not _os.path.exists(_sentinel):
             try:
                 _os.makedirs(_config_dir, exist_ok=True)
-                open(_sentinel, "w").close()
+                with open(_sentinel, "w"):
+                    pass
             except Exception as exc:
                 _ux_debug("onboarding sentinel migration failed", exc)
 
@@ -1479,7 +1479,8 @@ class LazyOwnShell(
             # Mark as initialised so this block never runs again
             try:
                 _os.makedirs(_config_dir, exist_ok=True)
-                open(_sentinel, "w").close()
+                with open(_sentinel, "w"):
+                    pass
             except Exception as exc:
                 _ux_debug("onboarding sentinel write failed", exc)
         else:
@@ -1741,27 +1742,32 @@ class LazyOwnShell(
             The ``verify`` argument accepted by ``requests``: ``False``,
             ``True`` or a certificate path.
         """
-        runtime = self.__dict__.get("params") or {}
-        if "c2_tls_verify" in runtime:
-            mode = runtime["c2_tls_verify"]
-        else:
-            try:
-                mode = load_payload().get("c2_tls_verify", "auto")
-            except Exception:
-                mode = "auto"
-        if mode is False:
-            return False
-        if mode is True:
-            return True
-        if isinstance(mode, str) and mode not in ("", "auto"):
-            if os.path.isfile(mode):
-                return mode
-            print_warn(f"c2_tls_verify path not found, falling back to auto: {mode}")
-        cert_path = os.path.join(os.getcwd(), "cert.pem")
-        if os.path.isfile(cert_path):
-            return cert_path
-        print_warn("TLS verification disabled: no cert.pem to pin. Set c2_tls_verify in payload.json")
-        return False
+        from modules.c2_client import resolve_tls_verify
+
+        return resolve_tls_verify(
+            self.__dict__.get("params") or {},
+            payload_loader=load_payload,
+            cwd=os.getcwd(),
+            path_exists=os.path.isfile,
+            warn=print_warn,
+        )
+
+    def _c2_client(self, *, timeout_s=30.0):
+        """Return a cached C2 HTTP client bound to the current auth/TLS config."""
+        from modules.c2_client import C2Client, C2ClientConfig
+
+        config = C2ClientConfig(
+            base_url=self.c2_url,
+            auth=tuple(self.c2_auth),
+            verify=self.c2_tls_verify,
+            timeout_s=float(timeout_s),
+        )
+        cached = getattr(self, "_c2_client_cache", None)
+        if cached is not None and getattr(cached, "config", None) == config:
+            return cached
+        client = C2Client(config)
+        self._c2_client_cache = client
+        return client
 
     @cmd2.with_category(lateral_movement_category)
     def upload_file_to_c2(self, file_path, clientid=None):
@@ -1777,22 +1783,13 @@ class LazyOwnShell(
         if not clientid:
             clientid = input(f"    [!] Enter the client id (default {self.c2_clientid}): ") or self.c2_clientid
 
-        data = {"client_id": clientid}
-        with open(file_path, "rb") as f:
-            files = {"file": f}
-            response = requests.post(
-                f"{self.c2_url}/download_file",
-                auth=self.c2_auth,
-                files=files,
-                data=data,
-                verify=self.c2_tls_verify,
-                timeout=30,
-            )
-            if response.status_code == 200:
-                return f"File {file_path} uploaded successfully."
-
-            else:
-                return f"Failed to upload file {file_path}. Status code: {response.status_code}"
+        try:
+            response = self._c2_client(timeout_s=30).upload_file(file_path, clientid)
+        except RequestException as exc:
+            return f"Failed to upload file {file_path}. {exc}"
+        if response.status_code == 200:
+            return f"File {file_path} uploaded successfully."
+        return f"Failed to upload file {file_path}. Status code: {response.status_code}"
 
     @cmd2.with_category(lateral_movement_category)
     def complete_upload_c2(self, text, line, begidx, endidx):
@@ -1845,11 +1842,15 @@ class LazyOwnShell(
         output = f"{sessions}/{file_name}"
         command = f"upload:{file_name}"
         data = {"client_id": clientid, "command": command}
-        response = requests.post(
-            f"{self.c2_url}/issue_command", auth=self.c2_auth, data=data, verify=self.c2_tls_verify, timeout=10
+        response = self._c2_client(timeout_s=10).post(
+            "/issue_command",
+            data=data,
+            timeout_s=10,
+            retries=1,
         )
 
         if response.status_code == 200:
+            os.makedirs(sessions, exist_ok=True)
             with open(output, "wb") as f:
                 f.write(response.content)
             print_msg(f"File {file_name} downloaded successfully.")
@@ -1863,31 +1864,20 @@ class LazyOwnShell(
         Reads .c2_credentials.txt and updates self.c2_auth + payload.json
         when the C2 has generated stronger credentials than the defaults.
         """
+        from core.config import save_payload
+        from modules.c2_client.credentials_sync import sync_credentials_from_file
         from modules.c2_credentials import read_credentials
 
-        creds_file = os.path.join(self.path, ".c2_credentials.txt")
-        if not os.path.isfile(creds_file):
-            return
-        try:
-            new_user, new_pass = read_credentials(creds_file)
-            if new_user and new_pass:
-                if new_user != self.c2_auth[0] or new_pass != self.c2_auth[1]:
-                    self.c2_auth = (new_user, new_pass)
-                    self.params["c2_user"] = new_user
-                    self.params["c2_pass"] = new_pass
-                    from core.config import save_payload
-
-                    payload = load_payload()
-                    if "rhost" not in payload or "lhost" not in payload:
-                        print_warn("C2 credential sync skipped: loaded payload lacks core keys (not saving).")
-                        return
-                    payload["c2_user"] = new_user
-                    payload["c2_pass"] = new_pass
-                    save_payload(payload)
-                    print_msg(f"C2 credentials synced from .c2_credentials.txt (user: {new_user})")
-        except Exception as exc:
-            print_warn(f"C2 credential sync skipped: {exc}")
-            pass
+        self.c2_auth, _saved = sync_credentials_from_file(
+            self.path,
+            auth=tuple(self.c2_auth),
+            params=self.params,
+            read_credentials=read_credentials,
+            load_payload=load_payload,
+            save_payload=save_payload,
+            warn=print_warn,
+            info=print_msg,
+        )
 
     def issue_command_to_c2(self, command, client_id=""):
         """
@@ -1911,8 +1901,11 @@ class LazyOwnShell(
         data = {"client_id": clientid, "command": command}
 
         try:
-            response = requests.post(
-                f"{self.c2_url}/issue_command", auth=self.c2_auth, data=data, verify=self.c2_tls_verify, timeout=30
+            response = self._c2_client(timeout_s=30).post(
+                "/issue_command",
+                data=data,
+                timeout_s=30,
+                retries=1,
             )
             response.raise_for_status()  # Raise an exception if the status code is not 200
             print_msg(f"Command '{command}' issued successfully.")
@@ -2102,162 +2095,32 @@ class LazyOwnShell(
 
     @cmd2.with_category(post_exploitation_category)
     def _create_strict_yaml_prompt(self, base_prompt, nmap_services, knowledge_base):
+        """Create a prompt that strictly enforces YAML response format.
+
+        Args:
+            base_prompt: Reconnaissance context string.
+            nmap_services: Mapping of service names to detected instances.
+            knowledge_base: Reserved compatibility argument.
+
+        Returns:
+            The rendered strict-YAML prompt.
         """
-        Create a prompt that strictly enforces YAML response format without any narrative text
-        """
-        # Dynamic CSV context
-        nmap_context = "Services detected during reconnaissance:\n"
-        for service, instances in nmap_services.items():
-            nmap_context += f"- {service}\n"
-            for instance in instances:
-                nmap_context += (
-                    f"   IP: {instance['ip']}, Port: {instance['port']}, Protocol: {instance.get('protocol', 'tcp')}\n"
-                )
+        from modules.llm.prompts import build_strict_yaml_prompt
 
-        # Extraer contexto adicional
-        {"target": self.params.get("domain", "unknown")}
-
-        # YAML template with very explicit formatting guidance
-        yaml_template = """apt_name: ShadowBreaker
-        description: Targeted attack chain for exposed services
-        steps:
-        - atomic_id: T1021.001
-            name: Remote Services - SSH
-            description: Attempt to brute force SSH credentials
-            command: hydra -L users.txt -P passwords.txt ssh://192.168.1.1
-            service: ssh
-            mitre_info:
-            mitre_id: T1021.001
-            mitre_name: Remote Services - SSH
-        - atomic_id: T1190
-            name: Exploit Public-Facing Application
-            description: Exploit vulnerability in web application
-            command: sqlmap -u http://192.168.1.1/login.php --forms --batch
-            service: http
-            mitre_info:
-            mitre_id: T1190
-            mitre_name: Exploit Public-Facing Application""".replace("        ", "")
-
-        # Build the final prompt with explicit YAML instructions
-        return f"""
-        You are a red team planner tasked with creating ATTACK PLAYBOOKS in YAML format.
-
-        INSTRUCTIONS:
-        1. Analyze the target environment below
-        2. Generate ATTACK STEPS based on the services detected
-        3. Format your ENTIRE response as a YAML document
-        4. DO NOT include any explanatory text, thinking, or markdown formatting
-        5. ONLY OUTPUT VALID YAML
-
-        THE OUTPUT MUST BE VALID YAML with this exact structure:
-        apt_name: [attack name]
-        description: [short description]
-        steps:
-        - atomic_id: [technique id]
-            name: [technique name]
-            description: [brief description]
-            command: [executable command]
-            service: [associated service]
-            mitre_info:
-            mitre_id: [MITRE ATT&CK ID]
-            mitre_name: [MITRE technique name]
-        - [next step...]
-
-        TARGET ENVIRONMENT:
-        {base_prompt}
-
-        {nmap_context}
-
-        Example of valid output format:
-        {yaml_template}
-
-        DO NOT INCLUDE ANY TEXT BEFORE OR AFTER THE YAML CONTENT.
-        DO NOT INCLUDE ```yaml or ``` MARKERS.
-        NEVER USE <think> TAGS.
-        YOUR COMPLETE RESPONSE MUST BE VALID YAML AND NOTHING ELSE.
-        """.strip().replace("        ", "")
+        return build_strict_yaml_prompt(base_prompt, nmap_services, knowledge_base)
 
     @cmd2.with_category(reporting_category)
     def process_scan_csv(self, csv_file, ip, port, all_data, processed_ips):
         """Processes a single scan CSV file."""
-        with open(csv_file, "r", newline="") as infile:
-            reader = csv.DictReader(infile, delimiter=";")
-            for row in reader:
-                host_entry = next((h for h in all_data["hosts"] if h["ip"] == ip), None)
-                if host_entry is None:
-                    host_entry = {"ip": ip, "hostnames": [row.get("FQDN", "")], "ports": []}
-                    all_data["hosts"].append(host_entry)
-                    processed_ips.add(ip)
-                if port is not None and port not in host_entry["ports"]:
-                    host_entry["ports"].append(port)
+        from modules.reporting import process_scan_csv as _merge_scan
 
-                service_entry = {
-                    "ip": ip,
-                    "port": int(row["PORT"]) if row["PORT"] else port,
-                    "protocol": row["PROTOCOL"],
-                    "service": row["SERVICE"],
-                    "version": row["VERSION"],
-                }
-                if service_entry not in all_data["services"]:
-                    all_data["services"].append(service_entry)
+        _merge_scan(csv_file, ip, port, all_data, processed_ips)
 
     def process_vuln_csv(self, csv_file, ip, all_data, processed_ips):
         """Processes a single vulnerability CSV file."""
-        with open(csv_file, "r", newline="") as infile:
-            reader = csv.DictReader(infile, delimiter=";")
-            for row in reader:
-                service_entry = {
-                    "ip": ip,
-                    "port": int(row["PORT"]) if row["PORT"] else None,
-                    "protocol": row["PROTOCOL"],
-                    "service": row["SERVICE"],
-                    "version": row["VERSION"],
-                }
+        from modules.reporting import process_vuln_csv as _merge_vuln
 
-                found_service = next(
-                    (
-                        s
-                        for s in all_data["services"]
-                        if s["ip"] == service_entry["ip"]
-                        and s["port"] == service_entry["port"]
-                        and s["protocol"] == service_entry["protocol"]
-                        and s["service"] == service_entry["service"]
-                        and s["version"] == service_entry["version"]
-                    ),
-                    None,
-                )
-                if not found_service:
-                    all_data["services"].append(service_entry)
-
-                vulnerability_entry = {
-                    "ip": ip,
-                    "port": int(row["PORT"]) if row["PORT"] else None,
-                    "protocol": row["PROTOCOL"],
-                    "service": row["SERVICE"],
-                    "version": row["VERSION"],
-                }
-
-                found_service_for_vuln = next(
-                    (
-                        s
-                        for s in all_data["services"]
-                        if s["ip"] == vulnerability_entry["ip"]
-                        and s["port"] == vulnerability_entry["port"]
-                        and s["protocol"] == vulnerability_entry["protocol"]
-                        and s["service"] == vulnerability_entry["service"]
-                        and s["version"] == vulnerability_entry["version"]
-                    ),
-                    None,
-                )
-                if found_service_for_vuln:
-                    if "vulnerabilities" not in found_service_for_vuln:
-                        found_service_for_vuln["vulnerabilities"] = []
-
-                    vuln_id = f"{ip}:{row['PORT']}:{row['SERVICE']}"
-                    if vuln_id not in [v["id"] for v in found_service_for_vuln["vulnerabilities"] if "id" in v]:
-                        found_service_for_vuln["vulnerabilities"].append(
-                            {"id": vuln_id, "description": "Known vulnerability (inferred from filename)"}
-                        )
+        _merge_vuln(csv_file, ip, all_data, processed_ips)
 
     @cmd2.with_category(post_exploitation_category)
     def _load_adversaries(self):

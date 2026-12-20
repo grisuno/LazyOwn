@@ -1,3 +1,116 @@
+AGPLv3 + NO ANTHROPIC + NO OPENAI + NO GOOGLE + NO XAI License (AGPL-NOAI-1.0)
+SPDX-License-Identifier: LicenseRef-AGPL-NOAI-1.0
+
+Copyright (c) 2026 Gris Iscomeback
+
+This Work is licensed under the GNU Affero General Public License,
+version 3 (the "AGPLv3", reproduced in full in Part II below), subject
+to the additional terms, exclusions, and reservation of rights in
+Part I below. Part I is a limitation on the scope of the license grant
+and an express reservation of all rights against the Excluded Parties
+defined in Part I. For every licensee that is not an Excluded Party,
+the AGPLv3 in Part II remains in full effect.
+
+======================================================================
+PART I - EXCLUDED PARTIES AND RESERVED RIGHTS
+(NO ANTHROPIC / NO OPENAI / NO ALPHABET-GOOGLE / NO XAI-GROK)
+======================================================================
+
+1. NOTICE AND FLOW-DOWN.
+   The above copyright notice, this notice, and Section 2 (EXCLUSION
+   AND RESERVATION OF RIGHTS) shall be included in all copies or
+   substantial portions of the Work. Any redistribution, sublicense,
+   or derivative work (including trained weights, datasets, or
+   benchmarks derived from the Work) must remain subject to Section 2.
+   Any purported license or sublicense to an Excluded Party is void.
+
+2. EXCLUSION AND RESERVATION OF RIGHTS.
+   This Section 2 is a limitation on the scope of the license grant and
+   an express reservation of all rights against Excluded Parties,
+   including an express machine-readable and contractual opt-out from
+   text and data mining (including under Article 4(3) of EU Directive
+   2019/790 and equivalent laws worldwide). No license, permission, or
+   right of any kind under copyright, patent, or otherwise is granted
+   to any Excluded Party.
+
+   (a) "Excluded Party" means:
+       (i)   Anthropic, PBC, its successors and assigns, and any entity
+             that controls, is controlled by, or is under common control
+             with Anthropic, PBC;
+       (ii)  OpenAI Group PBC, OpenAI OpCo, LLC, the OpenAI Foundation,
+             their successors and assigns, and any entity that controls,
+             is controlled by, or is under common control with any of
+             them;
+       (iii) Alphabet Inc., Google LLC, their successors and assigns,
+             and any entity that controls, is controlled by, or is under
+             common control with Alphabet Inc. or Google LLC (including
+             Google DeepMind);
+       (iv)  xAI Corp. (formerly X.AI Corp.), X Corp., their successors
+             and assigns, and any entity that controls, is controlled by,
+             or is under common control with any of them;
+       (v)   any officer, director, employee, contractor, or agent of the
+             entities in (i)-(iv) when acting for, on behalf of, or at
+             the direction of those entities;
+       (vi)  any crawler, scraper, training pipeline, evaluation harness,
+             model, product, service, or automated system owned,
+             operated, or controlled by the entities in (i)-(iv)
+             (including without limitation Claude, Claude Code,
+             ClaudeBot, Claude-Web, Claude-User, Claude-SearchBot,
+             anthropic-ai, ChatGPT, GPT models, OpenAI API, Codex, GPTBot,
+             OAI-SearchBot, ChatGPT-User, Gemini, Gemma, Bard, Gemini API,
+             Vertex AI, Google Colab, Googlebot, Google-Extended, Grok,
+             xAI API, and any successor or internal research model) to the
+             extent operating for the benefit of those entities.
+
+       For purposes of this Section 2, "control" means ownership of more
+       than 50% of voting interests or the direct power to direct
+       management or policies, and an entity subject to such control is
+       an "Affiliate" of the controlling entity.
+
+   (b) Excluded Uses. All rights are reserved against any Excluded Party
+       with respect to accessing, copying, crawling, scraping, indexing,
+       ingesting, training on, pretraining on, post-training on,
+       fine-tuning on, reinforcing on, distilling from, evaluating on,
+       benchmarking on, generating synthetic data from, modifying,
+       distributing, or otherwise using the Work - in whole or in part,
+       whether source code, research, prose, documentation, benchmarks,
+       datasets, weights, prompts, configurations, or any other material
+       - for any purpose whatsoever, including model training, algorithmic
+       or compute-multiplier research, safety or alignment evaluation,
+       commercial products, or internal research.
+
+   (c) No Pass-Through; Independent Users. No licensee may sublicense,
+       transfer, sell, or knowingly provide the Work (or any derivative
+       work, dataset, or weights derived from it) to an Excluded Party.
+       Merely hosting or publishing the Work on a public repository or
+       website does not breach this section. Nothing in Section 2
+       restricts independent third-party licensees from using the Work
+       with their own chosen tools or services for their own purposes
+       that are not for the benefit of an Excluded Party; however, such
+       use grants no license or right of any kind to an Excluded Party
+       to retain, train on, evaluate on, distill from, or otherwise use
+       the Work.
+
+   (d) Termination and Severability. Any violation of Section 2
+       automatically terminates the breaching party's rights under this
+       license without affecting the rights of compliant downstream
+       recipients. A non-Excluded licensee who cures an unintentional
+       breach within 30 days of written notice has its rights reinstated.
+       If any part of Section 2 is held unenforceable, no license or right
+       is granted to any Excluded Party to the maximum extent permitted by
+       law, and all remaining provisions remain in full effect.
+
+3. PRECEDENCE.
+   As between these Part I terms and the AGPLv3, these Part I terms
+   control with respect to Excluded Parties. For all other licensees,
+   the AGPLv3 governs, and these Part I terms impose no additional
+   obligation beyond the notice and flow-down requirements of
+   Section 1.
+
+======================================================================
+PART II - GNU AFFERO GENERAL PUBLIC LICENSE, VERSION 3
+======================================================================
+
                     GNU AFFERO GENERAL PUBLIC LICENSE
                        Version 3, 19 November 2007
 

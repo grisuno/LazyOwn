@@ -19,6 +19,8 @@ site served at `https://grisuno.github.io/LazyOwn/` via GitHub Pages.
 | `remediation-matrix.md` | Public remediation record: finding -> fix -> evidence -> regression test -> version. |
 | `good-first-issues.md` | Small, verifiable contributor tasks with acceptance criteria. |
 | `detection/` | Sigma/YARA artefacts published next to each offensive capability. |
+| `security-posture.md` / `security-posture.html` | Shipped platform security controls and explicit release gaps. |
+| `edr-coverage-matrix.md` | Published EDR/version/policy coverage rows and measurement caveats. |
 | `style.css` | Stylesheet for all documentation pages. |
 | `template.html` | Base HTML template used by the DEPLOY pipeline to generate the static pages. |
 | `conf.py` | Sphinx configuration (used when building the Sphinx variant of the docs). |

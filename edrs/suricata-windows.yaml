@@ -1,0 +1,44 @@
+name: suricata-windows
+description: Suricata network IDS/IPS for Windows - free/open-source signature and protocol metadata sensor. Uses Npcap capture on the lab interface and writes alert/fast/eve logs for network detections.
+author: LazyOwn RedTeam
+version: '7.0'
+enabled: true
+platform: windows
+free_tier: true
+policy: et-open
+cloud_connectivity: local
+agent_url: https://www.openinfosecfoundation.org/download/windows/Suricata-7.0.7-1-64bit.msi
+agent_installer: suricata.msi
+install_cmd: msiexec.exe /i C:\Windows\Temp\suricata.msi /qn
+service: Suricata
+processes:
+- suricata.exe
+verify_cmd: sc query Suricata
+uninstall_cmd: msiexec.exe /x C:\Windows\Temp\suricata.msi /qn
+detect_cmd: >-
+  powershell -NoProfile -Command "Get-Content 'C:\Program Files\Suricata\var\log\suricata\fast.log' -Tail 30 -ErrorAction SilentlyContinue | Format-List"
+detect_patterns:
+- 'alert|signature|sid|Blocked|Detected|ET |lz_canary'
+block_patterns:
+- 'blocked|dropped|rejected|prevented|killed'
+telemetry_cmd: >-
+  powershell -NoProfile -Command "Get-Content 'C:\Program Files\Suricata\var\log\suricata\eve.json' -Tail 30 -ErrorAction SilentlyContinue | Format-List"
+telemetry_patterns:
+- 'event_type|flow|http|dns|tls|alert|suricata'
+telemetry_health_cmd: >-
+  powershell -NoProfile -Command "sc.exe query Suricata; Test-Path 'C:\Program Files\Suricata\suricata.exe'"
+telemetry_health_patterns:
+- 'RUNNING|True'
+canary_patterns:
+- 'lz_canary|alert|signature|sid|http|dns|tls'
+canary_mode: telemetry
+ground_truth_cmd: >-
+  powershell -NoProfile -Command "Get-NetTCPConnection -ErrorAction SilentlyContinue | Select-Object -First 20 LocalAddress,LocalPort,RemoteAddress,RemotePort,State | Format-List"
+ground_truth_patterns:
+- 'Established|SynSent|443|8080|4444|lz_canary'
+rules:
+- 'ET Open rules expanded with Tracee/WhiteWraith-like HTTP and TLS metadata rules'
+matrix:
+  technique: beacon_mutate
+  sensor_tier: network
+notes: 'Detection visibility: network IDS signatures plus flow/HTTP/DNS/TLS metadata in eve.json. Install Npcap separately and select the lab interface in suricata.yaml; a default MSI service may not capture until the interface is set. This profile complements endpoint sensors and does not block local in-memory execution.'

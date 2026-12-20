@@ -1,5 +1,7 @@
 name: auditd-linux
-description: Linux audit daemon for Docker gyms — native kernel audit telemetry. Installs auditd and records syscall/exec/file-watch events; useful as a lightweight host sensor when the gym container is granted audit capabilities.
+description: Linux audit daemon for Docker gyms — native kernel audit telemetry. Installs
+  auditd and records syscall/exec/file-watch events; useful as a lightweight host
+  sensor when the gym container is granted audit capabilities.
 author: LazyOwn RedTeam
 version: '1.0'
 enabled: true
@@ -7,14 +9,43 @@ platform: linux
 free_tier: true
 agent_url: builtin://auditd
 agent_installer: auditd
-install_cmd: apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y auditd && (auditd || true)
+install_cmd: apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y auditd
+  && mkdir -p /etc/audit/rules.d && printf '%s\n' '-a always,exit -F arch=b64 -S execve,execveat
+  -k exec_chain' '-a always,exit -F arch=b64 -S memfd_create -k memfd' '-a always,exit
+  -F arch=b64 -S init_module,finit_module -k driver_load' > /etc/audit/rules.d/lz-mutation.rules
+  && (augenrules --load 2>/dev/null || auditctl -R /etc/audit/rules.d/lz-mutation.rules
+  2>/dev/null || true) && (auditd || true)
 service: auditd
 processes:
 - auditd
-verify_cmd: for f in /proc/[0-9]*/comm; do IFS= read -r n < "$f" || continue; [ "$n" = "auditd" ] && { echo RUNNING; exit 0; }; done; echo STOPPED
-uninstall_cmd: for f in /proc/[0-9]*/comm; do IFS= read -r n < "$f" || continue; [ "$n" = "auditd" ] && { p=${f#/proc/}; kill "${p%/comm}" 2>/dev/null || true; }; done; apt-get remove --purge -y auditd || true
-detect_cmd: ausearch -ts recent -m EXECVE 2>/dev/null | tail -20 || echo NO_AUDIT
+verify_cmd: for f in /proc/[0-9]*/comm; do IFS= read -r n < "$f" || continue; [ "$n"
+  = "auditd" ] && { echo RUNNING; exit 0; }; done; echo STOPPED
+uninstall_cmd: for f in /proc/[0-9]*/comm; do IFS= read -r n < "$f" || continue; [
+  "$n" = "auditd" ] && { p=${f#/proc/}; kill "${p%/comm}" 2>/dev/null || true; };
+  done; apt-get remove --purge -y auditd || true
+detect_cmd: ausearch -ts recent -m EXECVE 2>/dev/null | grep -Ei 'alert|threat|malware|lz_canary'
+  | tail -20 || echo NO_ALERTS
 detect_patterns:
-- type=EXECVE|type=SYSCALL|audit
-- auditd
-notes: 'Detection visibility: syscall, execve, file-watch and login audit records. Kernel audit requires CAP_AUDIT_CONTROL/CAP_AUDIT_READ on the host; inside an ordinary privileged Docker gym `auditctl` can still get EPERM (audit is not namespaced). The default install has no custom exec rules, so it records no EXECVE events until rules are loaded by the host operator. For unprivileged containers prefer `osquery-linux`, `wazuh-linux` or `crowdsec-linux`.'
+- alert|threat|malware|lz_canary|EXECVE
+notes: 'Detection visibility: syscall, execve, file-watch and login audit records.
+  Kernel audit requires CAP_AUDIT_CONTROL/CAP_AUDIT_READ on the host; inside an ordinary
+  privileged Docker gym `auditctl` can still get EPERM (audit is not namespaced).
+  The default install has no custom exec rules, so it records no EXECVE events until
+  rules are loaded by the host operator. For unprivileged containers prefer `osquery-linux`,
+  `wazuh-linux` or `crowdsec-linux`.'
+policy: auditd-mutation-rules
+cloud_connectivity: local
+telemetry_cmd: ausearch -ts recent -m EXECVE 2>/dev/null | tail -n 50 || echo NO_AUDIT
+telemetry_patterns:
+- type=EXECVE|execve|EXECVE|audit|lz_canary|exec_chain|memfd
+telemetry_health_cmd: auditctl -l 2>/dev/null | grep -q exec_chain && echo AUDIT_RULES_LOADED
+  || echo NO_AUDIT
+telemetry_health_patterns:
+- AUDIT_RULES_LOADED
+canary_mode: telemetry
+canary_patterns:
+- lz_canary|execve|EXECVE|exec_chain|memfd
+rules:
+- -a always,exit -F arch=b64 -S execve,execveat -k exec_chain
+- -a always,exit -F arch=b64 -S memfd_create -k memfd
+- -a always,exit -F arch=b64 -S init_module,finit_module -k driver_load

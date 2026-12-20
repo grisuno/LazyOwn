@@ -1,9 +1,9 @@
 name: elastic-defend
-description: 'Elastic Defend (Elastic Security) — free integration on a self-hosted
+description: Elastic Defend (Elastic Security) — free integration on a self-hosted
   Elastic Stack or Elastic Cloud trial. The Elastic Agent MSI installs unattended
-  on the Windows guest and enrolls with a fleet enrollment token. Deploy the
-  manager (self-hosted Kibana + Fleet) yourself, paste your enrollment token
-  into install_cmd, then run edr install elastic-defend.'
+  on the Windows guest and enrolls with a fleet enrollment token. Deploy the manager
+  (self-hosted Kibana + Fleet) yourself, paste your enrollment token into install_cmd,
+  then run edr install elastic-defend.
 author: LazyOwn RedTeam
 version: '1.0'
 enabled: true
@@ -15,16 +15,32 @@ manager:
   container_name: lazyown-edr-elastic
   image: docker.elastic.co/elasticsearch/elasticsearch:8.15.0
   ports:
-  - '9200:9200'
-  - '5601:5601'
-install_cmd: msiexec.exe /i C:\Windows\Temp\elastic-agent.msi /q ELASTICSEARCH_HOST="{manager_host}:9200" KIBANA_HOST="{manager_host}:5601" ENROLLMENT_TOKEN="<paste-your-fleet-token>"
+  - 9200:9200
+  - 5601:5601
+install_cmd: msiexec.exe /i C:\Windows\Temp\elastic-agent.msi /q ELASTICSEARCH_HOST="{manager_host}:9200"
+  KIBANA_HOST="{manager_host}:5601" ENROLLMENT_TOKEN="<paste-your-fleet-token>"
 service: Elastic Agent
 processes:
 - elastic-agent.exe
 - elastic-endpoint.exe
 verify_cmd: sc query "Elastic Agent"
 uninstall_cmd: msiexec.exe /x elastic-agent /q
-notes: 'Detection visibility: endpoint policy (malware, behavioral) via
-  elastic-endpoint.exe plus host+network streams. Token is per-Fleet
-  enrollment: paste it into install_cmd before edr install. Self-hosted
-  stack is free; Elastic Cloud gives a 14-day trial.'
+notes: 'Detection visibility: endpoint policy (malware, behavioral) via elastic-endpoint.exe
+  plus host+network streams. Token is per-Fleet enrollment: paste it into install_cmd
+  before edr install. Self-hosted stack is free; Elastic Cloud gives a 14-day trial.'
+policy: elastic-endpoint-default
+cloud_connectivity: hybrid
+telemetry_cmd: powershell -NoProfile -Command "Get-WinEvent -LogName 'Application'
+  -MaxEvents 50 -ErrorAction SilentlyContinue | Format-List"
+telemetry_patterns:
+- Elastic|elastic-agent|endpoint|event|alert|lz_canary
+telemetry_health_cmd: powershell -NoProfile -Command "sc.exe query 'Elastic Agent';
+  Get-Process elastic-agent,elastic-endpoint -ErrorAction SilentlyContinue | Select-Object
+  Name,Id | Format-List"
+telemetry_health_patterns:
+- RUNNING|elastic-agent|elastic-endpoint
+canary_mode: detect
+canary_patterns:
+- EICAR|Test-File|malware|alert|blocked|quarantined
+rules:
+- Elastic Defend default endpoint policy

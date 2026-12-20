@@ -1,0 +1,40 @@
+name: rkhunter-linux
+description: Rootkit Hunter for Linux gyms - free/open-source rootkit, suspicious binary and configuration scanner. Installs from the distro repository and runs warning-only scans to complement process and file telemetry.
+author: LazyOwn RedTeam
+version: '1.4'
+enabled: true
+platform: linux
+free_tier: true
+policy: rkhunter-default
+cloud_connectivity: local
+agent_url: builtin://rkhunter
+agent_installer: rkhunter
+install_cmd: apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y rkhunter && rkhunter --update --sk --nocolors || true
+service: rkhunter
+processes:
+- rkhunter
+verify_cmd: command -v rkhunter >/dev/null && rkhunter --version >/dev/null 2>&1 && echo RUNNING || echo STOPPED
+uninstall_cmd: apt-get remove --purge -y rkhunter || true
+detect_cmd: rkhunter --check --sk --nocolors --report-warnings-only 2>&1 | tail -n 40 || echo NO_ALERTS
+detect_patterns:
+- 'Warning|warning|rootkit|hidden|infected|lz_canary|binary|suspicious'
+block_patterns:
+- 'removed|deleted|quarantined'
+telemetry_cmd: ls -l /var/log/rkhunter.log 2>/dev/null && tail -n 30 /var/log/rkhunter.log || echo NO_EVENTS
+telemetry_patterns:
+- 'rkhunter|Rootkit|Warning|check|scan'
+telemetry_health_cmd: command -v rkhunter >/dev/null && rkhunter --version 2>/dev/null | head -n 1 || echo NO_RKHUNTER
+telemetry_health_patterns:
+- 'Rootkit Hunter|rkhunter|1\\.[0-9]'
+canary_patterns:
+- 'lz_canary|Warning|rootkit|suspicious'
+canary_mode: detect
+ground_truth_cmd: command -v rkhunter >/dev/null && echo RKHUNTER_PRESENT || echo NO_RKHUNTER
+ground_truth_patterns:
+- 'RKHUNTER_PRESENT'
+rules:
+- 'rkhunter default rootkit and suspicious file checks'
+matrix:
+  technique: beacon_mutate
+  sensor_tier: host-scan
+notes: 'Detection visibility: rootkit signatures, suspicious file properties and configuration checks. rkhunter is a scheduled/on-demand scanner, not a continuous EDR; a default scan may not flag arbitrary in-memory execution. It is useful as an additional host-integrity sensor and benchmark for noisy artifacts.'

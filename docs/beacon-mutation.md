@@ -10,7 +10,7 @@ Blister kernel-driver loader used by the Windows foothold loop.
 | `modules/beacon_mutation/recipes.py` | YAML recipe schema, validation, deterministic randomization and unified-diff patch guard. |
 | `modules/beacon_mutation/sandbox.py` | Copies the beacon source into `sessions/beacon_mutations/work/`, applies recipes and compiles candidates. |
 | `modules/beacon_mutation/service.py` | `MutationEngine`, report storage, promotion to `sessions/beacon_mutations/profiles/` and the optional handoff fallback. |
-| `modules/beacon_mutation/oracle.py` | Lab oracle: EDR verification, detection delta, check-in wait and post-foothold `beacon_loop` execution. |
+| `modules/beacon_mutation/oracle.py` | Lab oracle: mandatory positive control, telemetry liveness, four-state detection delta, dwell, ground truth, fail-closed acceptance, matrix row and post-foothold `beacon_loop`. |
 | `modules/edr_targets.py` | WinBox, AD training lab and Linux Docker gym machine discovery plus guest execution/upload. |
 | `modules/c2_relay.py` | Transparent TCP forwarders when the configured C2 bind address is not reachable from the target. |
 | `modules/blister_support.py` | Blister driver staging, logical command matching and materialization of `bof:`/`blister:` commands. |
@@ -32,6 +32,7 @@ beacon_mutate profiles
 beacon_mutate show <recipe_id>
 beacon_mutate export <recipe_id> [destination]
 beacon_mutate remove <recipe_id>
+beacon_mutate matrix [run_id]
 beacon_mutate run [recipe_id] [--edr NAME] [--candidates N]
                  [--machine NAME] [--target IP]
 ```
@@ -57,16 +58,42 @@ written to the report so a winning artifact can be reproduced.
 A candidate is accepted only when all gates pass:
 
 1. Static prefilter (`StaticPrefilter`) accepts the built artifact.
-2. The configured Windows gym machine and EDR target resolve and verify.
-3. The beacon checks in from the target (`checkin`).
-4. EDR detection delta is clean (or absent when the lab reports no delta).
-5. The post-foothold `beacon_loop` runs and records the expected Windows
+2. The configured Windows gym machine and EDR target resolve and verify,
+   including telemetry pipeline liveness. `verify_cmd` checks the service;
+   `telemetry_health_cmd` plus `telemetry_health_patterns` checks rules,
+   publishers, probes or manager connectivity. A `RUNNING` agent with dead
+   telemetry fails closed.
+3. The mandatory positive control is observed by the EDR. The built-in
+   canary writes the harmless EICAR file and launches a child process; a
+   profile can override it with `canary_cmd`, `canary_patterns`,
+   `canary_mode: detect|telemetry` and `canary_cleanup_cmd`. A silent canary
+   gives verdict `inconclusive`, never `clean`.
+4. The candidate detection delta carries verified raw telemetry and is
+   classified as `blocked`, `alerted`, `telemetry_only` or `absent`.
+   Missing, empty, unavailable or permission-denied queries fail closed as
+   `inconclusive`; absence of alerts alone is not evidence of absence of
+   detection.
+5. An independent ground truth sensor (`ground_truth_cmd` /
+   `ground_truth_patterns` or payload `loop_windows_mutation_ground_truth_cmd`)
+   observes the same execution when configured. If the ground truth sensor
+   is silent the verdict is `test_failed`: the test failed, not the EDR.
+6. The beacon checks in from the target (`checkin`).
+7. The post-foothold `beacon_loop` runs and records the expected Windows
    escalation sequence.
 
-By default the oracle does not snapshot or restore the VM: it captures a
-baseline EDR query before launch and evaluates only new alerts after the
-candidate runs. Set `loop_windows_mutation_snapshot: true` in `payload.json`
-to opt into snapshot-per-candidate isolation.
+The oracle waits a configurable dwell window before collecting the post-run
+detection evidence (`loop_windows_mutation_dwell_sec`, default 20 seconds;
+payload alias `mutation_dwell_sec`). WinBox snapshot/restore is per candidate
+by default; set `loop_windows_mutation_snapshot: false` in `payload.json` to
+opt out explicitly. On transports without snapshot support the oracle logs
+the limitation and still applies the baseline/current delta and fail-closed
+evidence gates.
+
+Every decision stores a `matrix` row with technique, sensor, platform,
+version, policy, cloud connectivity, state, verdict, canary and ground-truth
+evidence. `beacon_mutate matrix [run_id]` prints the rows from stored reports.
+A reported clean verdict is valid only for that sensor/version/policy/cloud
+configuration; it is not a general claim outside the recorded matrix.
 
 ## Network and EDR target handling
 
@@ -152,6 +179,28 @@ Verified lab sequence: a real accepted mutation run queued
 `bof:probofs_sudo` then `blister:load`; the BOF ran and reported the
 `577` driver-load result while the beacon loop continued and recorded both
 commands.
+
+## Oracle profile metadata
+
+Each `edrs/<name>.yaml` can declare the fields the oracle needs without any
+code change:
+
+- `version`, `policy`, `cloud_connectivity`: configuration identity recorded
+  in every matrix row.
+- `detect_cmd` / `detect_patterns` and `block_patterns`: alert and prevention
+  query surface.
+- `telemetry_cmd` / `telemetry_patterns`: raw event query, separate from
+  alerts, used to distinguish `telemetry_only` from `absent`.
+- `telemetry_health_cmd` / `telemetry_health_patterns`: pipeline liveness
+  proof (rules loaded, publisher active, probe attached or manager connected).
+- `canary_cmd`, `canary_patterns`, `canary_mode` (`detect` or `telemetry`),
+  `canary_cleanup_cmd`: positive-control contract.
+- `ground_truth_cmd` / `ground_truth_patterns`: independent second sensor;
+  payload `loop_windows_mutation_ground_truth_cmd` overrides it.
+- `rules`: documented rule set expected for repeatable coverage.
+
+The matrix is `technique x sensor x version x policy x cloud_connectivity`,
+with `state`, `verdict`, canary and ground-truth evidence on each row.
 
 ## Related docs and tests
 

@@ -1277,8 +1277,8 @@ class LazyOwnShell(
         cases in a custom manner.
 
         License: This function is part of a program released under the GNU General
-        Public License v3.0 (GPLv3). You can redistribute it and/or modify it
-        under the terms of the GPLv3, as published by the Free Software Foundation.
+        Public License v3.0 (AGPL-3.0). You can redistribute it and/or modify it
+        under the terms of the AGPL-3.0, as published by the Free Software Foundation.
 
         Note: This method is called by the cmd library when an empty line is
         entered. You can override it in a subclass to change its behavior.
@@ -1554,8 +1554,8 @@ class LazyOwnShell(
         shell is exiting.
 
         License: This function is part of a program released under the GNU General
-        Public License v3.0 (GPLv3). You can redistribute it and/or modify it
-        under the terms of the GPLv3, as published by the Free Software Foundation.
+        Public License v3.0 (AGPL-3.0). You can redistribute it and/or modify it
+        under the terms of the AGPL-3.0, as published by the Free Software Foundation.
 
         Note: This method is called automatically by the `cmd` library's command
         loop after the loop terminates. You can override it in a subclass to

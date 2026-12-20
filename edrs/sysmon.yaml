@@ -1,8 +1,8 @@
 name: sysmon
-description: 'Microsoft Sysmon telemetry sensor — free Sysinternals driver.
-  Records process creation, network connections, file/registry events and
-  image loads to the Sysmon Operational log. Pair with an EDR or SIEM to
-  turn telemetry into detections; install is unattended.'
+description: Microsoft Sysmon telemetry sensor — free Sysinternals driver. Records
+  process creation, network connections, file/registry events and image loads to the
+  Sysmon Operational log. Pair with an EDR or SIEM to turn telemetry into detections;
+  install is unattended.
 author: LazyOwn RedTeam
 version: '1.0'
 enabled: true
@@ -17,11 +17,30 @@ processes:
 - Sysmon.exe
 verify_cmd: sc query Sysmon64
 uninstall_cmd: C:\Windows\Temp\Sysmon64.exe -u
-detect_cmd: wevtutil qe Microsoft-Windows-Sysmon/Operational /c:10 /f:text 2>nul || echo NO_SYSMON
+detect_cmd: wevtutil qe Microsoft-Windows-Sysmon/Operational /c:10 /f:text 2>nul ||
+  echo NO_SYSMON
 detect_patterns:
-- 'Microsoft-Windows-Sysmon|ProcessCreate|NetworkConnect|FileCreate|RegistryEvent'
-- 'Sysmon64|Sysmon'
-notes: 'Detection visibility: Sysmon Event ID 1 process create, 3 network
-  connect, 11/23 file and 12-14 registry telemetry. Default config is applied
-  by `-i`; for richer coverage upload a Sysmon config with `Sysmon64.exe -c`.
-  Rotate before the next EDR with `edr uninstall sysmon`.'
+- Threat|Malware|Blocked|Quarantined|Alert|lz_canary
+notes: 'Detection visibility: Sysmon Event ID 1 process create, 3 network connect,
+  11/23 file and 12-14 registry telemetry. Default config is applied by `-i`; for
+  richer coverage upload a Sysmon config with `Sysmon64.exe -c`. Rotate before the
+  next EDR with `edr uninstall sysmon`.'
+policy: sysmon-default
+cloud_connectivity: local
+block_patterns:
+- Threat.*(?:blocked|removed|quarantined)|Blocked|Quarantined
+telemetry_cmd: wevtutil qe Microsoft-Windows-Sysmon/Operational /c:50 /f:text 2>nul
+  || echo NO_SYSMON
+telemetry_patterns:
+- ProcessCreate|NetworkConnect|FileCreate|RegistryEvent|Image|CommandLine|lz_canary
+telemetry_health_cmd: powershell -NoProfile -Command "sc.exe query Sysmon64; wevtutil
+  gl Microsoft-Windows-Sysmon/Operational"
+telemetry_health_patterns:
+- RUNNING|enabled|channel|Microsoft-Windows-Sysmon
+canary_mode: telemetry
+canary_patterns:
+- lz_canary|EICAR|ProcessCreate|FileCreate|cmd.exe
+rules:
+- Sysmon Event IDs 1, 3, 11 and 13 with default schema
+- Event IDs 1, 6, 7, 11, 13, 25 (process, driver load, image load, file create, registry,
+  process tampering)

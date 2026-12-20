@@ -40,11 +40,22 @@ procedure is):
 | `drift` | `docs-drift.yml` | command index, COMMANDS/UTILS docs, version parity |
 | `lint` | `lint.yml` | ruff/format |
 | `secret scan` | `security.yml` / `audit.yml` | detect-secrets |
+| `claims` | `ci.yml` / `publish-pypi.yml` | README and COMPARISON claims backed by evidence; capability matrix paths/contract |
+| `doc stats` | `ci.yml` / `publish-pypi.yml` | command, MCP tool, alias, addon and plugin counts match source |
+| `freeze` | `publish-pypi.yml` | command surface stays at the committed baseline; growth needs review |
+| `sbom + cosign` | `publish-pypi.yml` | CycloneDX SBOM and keyless signed wheel/sdist/SBOM artifacts |
 
 Rule: no direct pushes to `main`/`pp` (the chisel incident: binaries pushed
 past a gitignored YAML contract). Catalogue YAML is protected by
 `tests/test_gitignore_contract.py`, which fails when `.gitignore` swallows a
 tracked-source extension.
+
+Release publication is gated by `scripts/check_claims.py`,
+`scripts/sync_doc_stats.py --check`, `scripts/check_freeze.py` and
+`scripts/top_tier_check.py` in `publish-pypi.yml`. The workflow also writes
+`dist/sbom.cdx.json` and keyless `cosign` bundles for the wheel, sdist and
+SBOM. Security gaps and remaining release gates are tracked in
+[`docs/security-posture.md`](security-posture.md).
 
 ## Coverage ratchet
 

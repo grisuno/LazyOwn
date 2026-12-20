@@ -59,13 +59,42 @@ the engine starts a transparent TCP relay on the reachable host interface for
 the C2/HTTP ports and builds candidates against that address. The C2 itself is
 not restarted and the gym keeps running.
 
-By default the oracle does not create or restore VM snapshots: it captures a
-baseline EDR query before launch and evaluates only new alerts after the
-candidate runs. Set `loop_windows_mutation_snapshot: true` in `payload.json`
-to opt into snapshot-per-candidate isolation. Defender/EDR queries run through
-`-EncodedCommand` so PowerShell pipelines keep their quoting under WinBox
-guest-agent execution.
+## Oracle evidence contract
 
-The full operator guide, Blister sequence and WhiteWraith/EDR lab findings
-live in [`docs/beacon-mutation.md`](../../docs/beacon-mutation.md) and
+Every candidate must pass the same fail-closed gates:
+
+1. Static prefilter accepts the built artifact.
+2. The Windows gym machine and EDR target resolve and verify, including
+   telemetry pipeline liveness (`telemetry_health_cmd` patterns, not only a
+   `RUNNING` service).
+3. The mandatory positive control (built-in EICAR + child-process canary or
+   the profile `canary_cmd`) is observed by the EDR. A silent canary is
+   `inconclusive`, never `clean`.
+4. The candidate delta is classified as `blocked`, `alerted`,
+   `telemetry_only` or `absent`. Missing, empty, unavailable or
+   permission-denied telemetry fails closed.
+5. Ground truth (`ground_truth_cmd` or payload
+   `loop_windows_mutation_ground_truth_cmd`) observes the execution when
+   configured. A silent ground truth sensor is `test_failed`, not a clean
+   miss.
+6. The beacon checks in and the post-foothold `beacon_loop` records the
+   expected Windows escalation sequence.
+
+The oracle waits a configurable dwell window before the post-run verdict
+(`loop_windows_mutation_dwell_sec`, default 20 seconds). WinBox
+snapshot/restore is per candidate by default; set
+`loop_windows_mutation_snapshot: false` to opt out. When no snapshot
+transport exists, the oracle logs the limitation and uses the same
+baseline/current delta and evidence gates.
+
+Each decision includes a `matrix` row with technique, sensor, version,
+policy and cloud connectivity plus state, verdict, canary and ground-truth
+evidence. `beacon_mutate matrix [run_id]` reads stored reports and prints the
+rows. Defender/EDR queries run through `-EncodedCommand` so PowerShell
+pipelines keep their quoting under WinBox guest-agent execution.
+
+The full operator guide, oracle contract, EDR catalogue fields, Blister
+sequence and WhiteWraith/EDR lab findings live in
+[`docs/beacon-mutation.md`](../../docs/beacon-mutation.md),
+[`edrs/README.md`](../../edrs/README.md) and
 [`docs/whitewraith-edr-lab.md`](../../docs/whitewraith-edr-lab.md).

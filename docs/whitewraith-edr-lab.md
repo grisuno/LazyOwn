@@ -60,8 +60,8 @@ missing.
 
 ## Linux EDR profiles
 
-`edrs/` now contains six Linux Docker gym profiles in addition to the Windows
-profiles:
+`edrs/` contains 31 profiles: 17 Windows and 14 Linux. The Linux profiles
+evaluated live in this lab were the original six:
 
 | Profile | Install source | Default telemetry | Blocking |
 |---|---|---|---|
@@ -71,6 +71,29 @@ profiles:
 | `crowdsec-linux` | CrowdSec bootstrap script/DEB | Log/behaviour scenarios and IP decisions | Not process prevention |
 | `clamav-linux` | `builtin://clamav` | File/content malware signatures | No |
 | `suricata-linux` | `builtin://suricata` | Network IDS signatures and flow/HTTP/DNS/TLS metadata | IDS by default |
+
+Additional Linux catalogue entries added for coverage (not yet live-validated
+in the ephemeral WhiteWraith container): `falco-linux`, `tetragon-linux`,
+`tracee-linux`, `aide-linux`, `rkhunter-linux`, `snort-linux`, `zeek-linux`
+and `auditbeat-linux`. New Windows entries: `velociraptor`, `winlogbeat`,
+`suricata-windows`, `sophos`, `cortex-xdr`, `trellix` and
+`blackberry-cylance`. Tenant-generated paid/trial installers use placeholder
+URLs and must be edited in the operator console before installation.
+
+`auditd-linux` now ships the concrete host rules required for process and
+memory representation coverage:
+
+```
+-a always,exit -F arch=b64 -S execve,execveat -k exec_chain
+-a always,exit -F arch=b64 -S memfd_create -k memfd
+-a always,exit -F arch=b64 -S init_module,finit_module -k driver_load
+```
+
+The `auditd-linux` health check runs `auditctl -l` and expects `exec_chain`;
+when the container cannot load the rules, the oracle fails closed instead of
+reporting a clean miss. eBPF profiles (`falco-linux`, `tetragon-linux`,
+`tracee-linux`, `auditbeat-linux`) likewise declare pipeline health commands
+and telemetry-only canaries because they observe rather than block by default.
 
 All Linux profiles use pure-shell `/proc/*/comm` process checks for
 `verify_cmd`/`uninstall_cmd` because slim `debian:bookworm-slim` images do
@@ -128,7 +151,60 @@ still exited 0 with no audit events.
 The evaluated agents are telemetry/detection agents, not kernel prevention
 hooks. In default Docker gym configurations, WhiteWraith evades all of them.
 
-## What would detect WhiteWraith
+## Published coverage matrix
+
+The public, versioned form of these results is
+[`docs/edr-coverage-matrix.md`](edr-coverage-matrix.md). A measured row is
+only valid for its sensor/version/policy/cloud row; the exploratory baseline
+above predates the fail-closed oracle and is labelled accordingly.
+
+## Oracle measurement contract
+
+The mutation oracle no longer treats "no alert delta" as clean. Every
+candidate runs after these gates:
+
+1. **Mandatory positive control.** A harmless EICAR canary and child process
+   (or the profile `canary_cmd`) must be observed by the EDR. A silent canary
+   is `inconclusive`, never `clean`.
+2. **Telemetry pipeline liveness.** `verify_cmd` only proves the service is
+   `RUNNING`; `telemetry_health_cmd` must prove rules loaded, publishers
+   active, eBPF probes attached or the manager connected.
+3. **Fail-closed gate.** Empty, failed, permission-denied or unavailable
+   telemetry cannot produce a clean verdict. The absence of alerts is not
+   evidence of absence of detection.
+4. **Four detection states.** `blocked`, `alerted`, `telemetry_only` and
+   `absent` are recorded distinctly. `telemetry_only` proves the sensor saw
+   the candidate even when no alert fired; it is partial coverage and is not
+   promoted as clean.
+5. **Dwell window and snapshot isolation.** Wait the configurable dwell
+   (`loop_windows_mutation_dwell_sec`, default 20 seconds) before the verdict.
+   WinBox snapshot/restore is per candidate by default; opt out only with
+   `loop_windows_mutation_snapshot: false`.
+6. **Independent ground truth.** A second sensor (`ground_truth_cmd` or
+   payload `loop_windows_mutation_ground_truth_cmd`) must observe execution
+   when configured. If ground truth sees the behavior and the EDR does not,
+   that is a real miss; if neither sees it, the test failed (`test_failed`).
+7. **Matrix, not binary.** `beacon_mutate matrix [run_id]` prints rows with
+   technique, sensor, version, policy, cloud connectivity, state, verdict,
+   canary and ground-truth evidence. A clean result is valid only for that
+   recorded configuration.
+
+Coverage work for future lab runs:
+
+- Linux: prefer host-level VM/eBPF nodes rather than unprivileged containers
+  for audit/eBPF profiles; keep the three concrete auditd rules; correlate
+  process ancestry (`gcc`/`ld`/`cvm`/`memfd:ww-elf`) with memory and file
+  events.
+- Windows: add Sysmon Event IDs 1/6/7/11/13/25, ASR rules, tamper protection,
+  HVCI and vulnerable-driver blocklist; `testsigning` off is the desired
+  mitigation state, so the Blister 577 is evidence of enforcement rather than
+  a lab failure.
+- Network: add S01-like scenarios with real traffic, JA3/JA4 TLS
+  fingerprinting, beacon periodicity/jitter analysis and DoH detection. Wire
+  encryption hides payloads, not timing and metadata.
+- Memory: YARA over process memory, RWX region enumeration, Volatility and
+  cross-sensor correlation of toolchain + memfd + exec-from-fd + outbound
+  connection.
 
 If the lab adds the matching telemetry/rules:
 
@@ -159,6 +235,8 @@ If the lab adds the matching telemetry/rules:
    EDR `detect_cmd` query before and after.
 5. Remove the temporary container after the run.
 
-The experiment did not wire Falco, Zeek, capa or Volatility engines; adding
-`falco-linux` and host-level audit rules is the next step for live kernel
-detection rather than the default telemetry-only Docker profiles.
+The experiment did not wire Falco, Tetragon, Tracee, Zeek, capa or
+Volatility engines into the live run. Their catalogue entries now exist and
+`auditd-linux` ships the host audit rules; live host-level validation with
+those profiles, independent ground truth and the updated fail-closed oracle
+is the next step before treating their matrix rows as measured evidence.

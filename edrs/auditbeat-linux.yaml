@@ -1,0 +1,44 @@
+name: auditbeat-linux
+description: Elastic Auditbeat for Linux gyms - free/open-source host audit, file integrity and process telemetry shipper. Installs the DEB, starts Auditbeat and makes event data available to a local or remote Elastic Stack.
+author: LazyOwn RedTeam
+version: '8.15.0'
+enabled: true
+platform: linux
+free_tier: true
+policy: auditbeat-default
+cloud_connectivity: hybrid
+agent_url: https://artifacts.elastic.co/downloads/beats/auditbeat/auditbeat-8.15.0-amd64.deb
+agent_installer: auditbeat.deb
+install_cmd: >-
+  (dpkg -i /tmp/auditbeat.deb || (apt-get update && apt-get install -f -y)) &&
+  (/usr/share/auditbeat/bin/auditbeat -c /etc/auditbeat/auditbeat.yml --path.home /usr/share/auditbeat --path.config /etc/auditbeat --path.data /var/lib/auditbeat --path.logs /var/log/auditbeat > /var/log/auditbeat.log 2>&1 &)
+service: auditbeat
+processes:
+- auditbeat
+verify_cmd: for f in /proc/[0-9]*/comm; do IFS= read -r n < "$f" || continue; [ "$n" = "auditbeat" ] && { echo RUNNING; exit 0; }; done; echo STOPPED
+uninstall_cmd: for f in /proc/[0-9]*/comm; do IFS= read -r n < "$f" || continue; [ "$n" = "auditbeat" ] && { p=${f#/proc/}; kill "${p%/comm}" 2>/dev/null || true; }; done; dpkg -r auditbeat || apt-get remove -y auditbeat
+detect_cmd: grep -Ei 'alert|threat|malware|lz_canary|detection|suspicious' /var/log/auditbeat/auditbeat /var/log/auditbeat.log 2>/dev/null | tail -n 30 || echo NO_ALERTS
+detect_patterns:
+- 'alert|threat|malware|lz_canary|detection|suspicious'
+block_patterns:
+- 'blocked|killed|denied'
+telemetry_cmd: tail -n 60 /var/log/auditbeat/auditbeat /var/log/auditbeat.log 2>/dev/null || echo NO_EVENTS
+telemetry_patterns:
+- 'audit|event|process|file|socket|auditbeat|metricset|lz_canary'
+telemetry_health_cmd: test -x /usr/share/auditbeat/bin/auditbeat && /usr/share/auditbeat/bin/auditbeat version 2>&1 | head -n 1 || echo NO_AUDITBEAT
+telemetry_health_patterns:
+- 'auditbeat|Auditbeat|8\\.[0-9]'
+canary_patterns:
+- 'lz_canary|audit|execve|process|file|event'
+canary_mode: telemetry
+ground_truth_cmd: >-
+  for f in /proc/[0-9]*/comm; do IFS= read -r n < "$f" || continue; [ "$n" = "auditbeat" ] && { echo AUDITBEAT_PRESENT; exit 0; }; done; echo NO_AUDITBEAT
+ground_truth_patterns:
+- 'AUDITBEAT_PRESENT'
+rules:
+- 'Auditbeat auditd module with execve, memfd_create and file watch rules'
+- 'Auditbeat file integrity module for /tmp and /dev/shm'
+matrix:
+  technique: beacon_mutate
+  sensor_tier: telemetry-agent
+notes: 'Detection visibility: Auditbeat auditd/file/process events into the Elastic Stack. Auditbeat needs host audit permissions to load rules; in an ordinary container the process may run while producing no audit events. Configure the Elasticsearch output before expecting forwarded events; fail closed when health or positive control is silent.'

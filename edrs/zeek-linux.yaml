@@ -1,0 +1,46 @@
+name: zeek-linux
+description: Zeek network security monitor for Linux gyms - free/open-source protocol metadata and network detection. Installs the Zeek package from the official OBS repository and writes conn/http/dns/tls logs.
+author: LazyOwn RedTeam
+version: '6.0'
+enabled: true
+platform: linux
+free_tier: true
+policy: zeek-default-scripts
+cloud_connectivity: local
+agent_url: builtin://zeek
+agent_installer: zeek
+install_cmd: >-
+  apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y curl gnupg &&
+  echo "deb [signed-by=/usr/share/keyrings/zeek.gpg] http://download.opensuse.org/repositories/security:/zeek/Debian_12/ /" > /etc/apt/sources.list.d/zeek.list &&
+  curl -fsSL http://download.opensuse.org/repositories/security:/zeek/Debian_12/Release.key | gpg --dearmor -o /usr/share/keyrings/zeek.gpg &&
+  apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y zeek &&
+  (/opt/zeek/bin/zeek -i eth0 local > /var/log/zeek.log 2>&1 &)
+service: zeek
+processes:
+- zeek
+verify_cmd: for f in /proc/[0-9]*/comm; do IFS= read -r n < "$f" || continue; [ "$n" = "zeek" ] && { echo RUNNING; exit 0; }; done; echo STOPPED
+uninstall_cmd: for f in /proc/[0-9]*/comm; do IFS= read -r n < "$f" || continue; [ "$n" = "zeek" ] && { p=${f#/proc/}; kill "${p%/comm}" 2>/dev/null || true; }; done; apt-get remove --purge -y zeek || true; rm -f /etc/apt/sources.list.d/zeek.list /usr/share/keyrings/zeek.gpg
+detect_cmd: tail -n 30 /opt/zeek/logs/current/notice.log 2>/dev/null | head -n 30 || echo NO_ALERTS
+detect_patterns:
+- 'notice|Notice|Intel|Attack|Scan|lz_canary|CVE|signature'
+block_patterns:
+- 'blocked|dropped|prevented'
+telemetry_cmd: tail -n 60 /opt/zeek/logs/current/conn.log /opt/zeek/logs/current/http.log /opt/zeek/logs/current/dns.log 2>/dev/null || echo NO_EVENTS
+telemetry_patterns:
+- 'conn|http|dns|tls|ssl|zeek|ts|uid|lz_canary'
+telemetry_health_cmd: test -x /opt/zeek/bin/zeek && /opt/zeek/bin/zeek --version 2>&1 | head -n 1 || echo NO_ZEEK
+telemetry_health_patterns:
+- 'zeek|Zeek|version'
+canary_patterns:
+- 'lz_canary|Notice|conn|http|dns|tls'
+canary_mode: telemetry
+ground_truth_cmd: >-
+  for f in /proc/[0-9]*/comm; do IFS= read -r n < "$f" || continue; [ "$n" = "zeek" ] && { echo ZEEK_PRESENT; exit 0; }; done; echo NO_ZEEK
+ground_truth_patterns:
+- 'ZEEK_PRESENT'
+rules:
+- 'Zeek local scripts plus notice policy for scanner and beacon patterns'
+matrix:
+  technique: beacon_mutate
+  sensor_tier: network
+notes: 'Detection visibility: conn, http, dns, tls and notice logs for network behavior analysis. Zeek observes traffic crossing the Gym interface and does not see local-only execution. The OBS repository path and Zeek major version must match the container Debian release; adjust if apt reports a missing distribution.'

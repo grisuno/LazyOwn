@@ -17,6 +17,36 @@ from utils import exploitation_category, print_error, print_msg, print_succ, pri
 REPORTS_TAIL = 5
 
 
+def matrix_rows(store: RecipeStore, run_id: str = "") -> list[dict[str, object]]:
+    """Collect technique-by-sensor matrix rows from stored mutation reports."""
+    reports_dir = store.reports_dir
+    reports = sorted(reports_dir.glob("*.jsonl")) if reports_dir.is_dir() else []
+    if run_id:
+        reports = [path for path in reports if path.stem == run_id]
+    rows: list[dict[str, object]] = []
+    for path in reports:
+        try:
+            lines = path.read_text(encoding="utf-8").splitlines()
+        except OSError:
+            continue
+        for line in lines:
+            try:
+                record = json.loads(line)
+            except (TypeError, ValueError):
+                continue
+            decision = record.get("decision") or {}
+            matrix = dict(decision.get("matrix") or {})
+            if not matrix:
+                continue
+            matrix["run_id"] = path.stem
+            matrix["candidate_id"] = record.get("candidate_id", "")
+            matrix["recipe_id"] = record.get("recipe_id", "")
+            matrix["accepted"] = decision.get("accepted")
+            matrix["reasons"] = decision.get("reasons") or []
+            rows.append(matrix)
+    return rows
+
+
 class BeaconMutationCommandSet(LazyOwnCommandSet):
     """Manage and run sandboxed beacon mutation recipes."""
 
@@ -43,6 +73,7 @@ class BeaconMutationCommandSet(LazyOwnCommandSet):
             beacon_mutate show <recipe_id>
             beacon_mutate export <recipe_id> [destination]
             beacon_mutate remove <recipe_id>
+            beacon_mutate matrix [run_id]
             beacon_mutate run [recipe_id] [--edr NAME] [--candidates N]
                              [--machine NAME] [--target IP]
 
@@ -86,10 +117,16 @@ class BeaconMutationCommandSet(LazyOwnCommandSet):
             else:
                 print_error(f"profile not found: {rest[0]}")
             return
+        if action == "matrix":
+            self._matrix(store, rest[0] if rest else "")
+            return
         if action == "run":
             self._run(rest)
             return
-        print_error("Usage: beacon_mutate status | seeds | profiles | show <id> | export <id> | remove <id> | run [id]")
+        print_error(
+            "Usage: beacon_mutate status | seeds | profiles | show <id> | export <id> | "
+            "remove <id> | matrix [run_id] | run [id]"
+        )
 
     def _status(self, store: RecipeStore) -> None:
         latest = store.latest_profile()
@@ -122,6 +159,14 @@ class BeaconMutationCommandSet(LazyOwnCommandSet):
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(source, target)
         print_succ(f"exported {recipe_id} -> {target}")
+
+    def _matrix(self, store: RecipeStore, run_id: str = "") -> None:
+        """Print the sensor/configuration matrix from mutation reports."""
+        rows = matrix_rows(store, run_id)
+        if not rows:
+            print_warn("no matrix rows in mutation reports" + (f" for run {run_id}" if run_id else ""))
+            return
+        print_msg(json.dumps({"matrix": rows}, indent=2))
 
     def _run(self, rest: list[str]) -> None:
         recipe_id = ""
@@ -189,4 +234,4 @@ class BeaconMutationCommandSet(LazyOwnCommandSet):
         print_error(error or "no active Windows gym machine for mutation run")
         return None
 
-__all__ = ["BeaconMutationCommandSet"]
+__all__ = ["BeaconMutationCommandSet", "matrix_rows"]

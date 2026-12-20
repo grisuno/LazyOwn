@@ -1,0 +1,47 @@
+name: velociraptor
+description: Velociraptor DFIR/EDR sensor - free open-source VQL endpoint monitoring. Installs the Windows MSI unattended and runs the Velociraptor client service for hunting, process/file/network telemetry and artifact queries.
+author: LazyOwn RedTeam
+version: '0.73.3'
+enabled: true
+platform: windows
+free_tier: true
+policy: default-artifacts
+cloud_connectivity: local
+agent_url: https://github.com/Velocidex/velociraptor/releases/download/v0.73.3/velociraptor-v0.73.3-windows-amd64.msi
+agent_installer: velociraptor.msi
+install_cmd: msiexec.exe /i C:\Windows\Temp\velociraptor.msi /qn
+service: Velociraptor
+processes:
+- velociraptor.exe
+verify_cmd: sc query Velociraptor
+uninstall_cmd: msiexec.exe /x C:\Windows\Temp\velociraptor.msi /qn
+detect_cmd: >-
+  powershell -NoProfile -Command "Get-Service Velociraptor -ErrorAction SilentlyContinue | Select-Object Status,Name | Format-List; Get-ChildItem 'C:\Program Files\Velociraptor' -ErrorAction SilentlyContinue | Select-Object -First 5 Name"
+detect_patterns:
+- Velociraptor|Status|Running
+- 'Alert|Detection|Blocked|Quarantined'
+block_patterns:
+- 'Velociraptor.*(?:blocked|quarantined|killed)|Threat.*(?:blocked|removed)'
+telemetry_cmd: >-
+  powershell -NoProfile -Command "Get-WinEvent -LogName 'Velociraptor' -MaxEvents 30 -ErrorAction SilentlyContinue | Format-List"
+telemetry_patterns:
+- 'Velociraptor|Process|File|Network|artifact|collection|VQL'
+telemetry_health_cmd: >-
+  powershell -NoProfile -Command "sc.exe query Velociraptor; Test-Path 'C:\Program Files\Velociraptor\velociraptor.exe'"
+telemetry_health_patterns:
+- 'RUNNING|True'
+canary_cmd: ''
+canary_patterns:
+- 'lz_canary|EICAR|cmd.exe|ProcessCreate|FileCreate|Velociraptor'
+canary_mode: telemetry
+canary_cleanup_cmd: ''
+ground_truth_cmd: >-
+  powershell -NoProfile -Command "Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-Sysmon/Operational'; StartTime=(Get-Date).AddMinutes(-5)} -MaxEvents 20 -ErrorAction SilentlyContinue | Format-List"
+ground_truth_patterns:
+- 'ProcessCreate|NetworkConnect|FileCreate|lz_canary'
+rules:
+- 'Velociraptor Windows.Client artifact default collection'
+matrix:
+  technique: beacon_mutate
+  sensor_tier: telemetry
+notes: 'Detection visibility: VQL artifacts, process/file/network telemetry and remote hunting collections. The MSI uses the default client config; enroll or point at a Velociraptor server for live collection. Positive control is telemetry-mode because the sensor records rather than blocks. Requires a configured Velociraptor log/event source to produce Windows event log entries.'

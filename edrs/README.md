@@ -14,13 +14,23 @@ chains and `beacon_mutate`.
 - Required fields: `name`, `agent_url`, `agent_installer`, `install_cmd`,
   `service`, `verify_cmd`, `uninstall_cmd`. Optional: `platform` (default
   `windows`, also `linux`), `manager` (Docker image/ports for the operator
-  host), `processes`, `notes`, `free_tier`, `detect_cmd`, `detect_patterns`.
+  host), `processes`, `notes`, `free_tier`.
+- Oracle measurement fields: `version`, `policy`, `cloud_connectivity`,
+  `detect_cmd`, `detect_patterns`, `block_patterns`, `telemetry_cmd`,
+  `telemetry_patterns`, `telemetry_health_cmd`, `telemetry_health_patterns`,
+  `canary_cmd`, `canary_patterns`, `canary_mode` (`detect` or `telemetry`),
+  `canary_cleanup_cmd`, `ground_truth_cmd`, `ground_truth_patterns`, `rules`
+  and optional `matrix` metadata. These are parsed by `EdrProfile` without
+  code changes.
 - `install_cmd` supports the `{manager_host}` placeholder (substituted with
   the orchestrator `edr.manager_host` or `--host`). Installers that do not use
   the placeholder do not require a manager host.
 - `agent_url: builtin://<name>` marks a package-manager-only Linux profile
   (for example `builtin://auditd`): the shell skips the host download and
   upload, and `install_cmd` runs inside the selected Docker gym.
+- `rules` documents the exact audit/IDS/detection rules expected by the
+  profile; `auditd-linux` ships the concrete `execve,execveat`,
+  `memfd_create` and `init_module,finit_module` audit rules.
 
 ## Commands
 
@@ -51,9 +61,50 @@ WinBox virtio-fs or WinRM/SMB; Linux Docker gyms use `docker exec`/`docker cp`.
   Profiles declare `platform: linux` and Linux `verify_cmd`/`install_cmd`.
   Containers are ordinary Linux userspaces (usually no systemd); profiles that
   need kernel audit/eBPF capabilities call that out in `notes`.
-- Free/open-source slots added: `sysmon`, `osquery`, `crowdsec`,
-  `wazuh-linux`, `osquery-linux`, `crowdsec-linux`, `clamav-linux`,
-  `suricata-linux`, `auditd-linux`.
+- Windows profiles: `defender`, `elastic-defend`, `falcon`, `heimdal`,
+  `limacharlie`, `sentinelone`, `wazuh`, `sysmon`, `osquery`, `crowdsec`,
+  `velociraptor`, `winlogbeat`, `suricata-windows`, `sophos`, `cortex-xdr`,
+  `trellix`, `blackberry-cylance`.
+- Linux profiles: `auditd-linux`, `clamav-linux`, `crowdsec-linux`,
+  `osquery-linux`, `suricata-linux`, `wazuh-linux`, `falco-linux`,
+  `tetragon-linux`, `tracee-linux`, `aide-linux`, `rkhunter-linux`,
+  `snort-linux`, `zeek-linux`, `auditbeat-linux`.
+- Paid/trial profiles use tenant-generated URLs and tokens; edit the
+  placeholder `agent_url` and `install_cmd` before installing. Free/open-source
+  profiles use direct release URLs or `builtin://` package installs.
+
+## Oracle measurement contract
+
+`modules/beacon_mutation/oracle.py` consumes the profile fields above:
+
+- A mandatory positive control runs before every candidate. The built-in
+  canary writes the harmless EICAR test string and starts a child process;
+  `canary_cmd`/`canary_patterns` can replace it. A silent canary yields
+  `inconclusive`, not `clean`.
+- `telemetry_health_cmd` must prove the pipeline is live (rules loaded,
+  publishers enabled, probes attached, manager connected). `verify_cmd`
+  alone (`RUNNING` service) is not enough.
+- Detection evidence is classified as `blocked`, `alerted`,
+  `telemetry_only` or `absent`; missing/unavailable telemetry fails closed.
+  `telemetry_only` is partial coverage and is never promoted as clean.
+- An independent `ground_truth_cmd` sensor confirms execution when
+  configured. If ground truth is silent the verdict is `test_failed`.
+- The oracle waits a configurable dwell window before collecting evidence.
+  Snapshot/restore is per candidate by default on WinBox.
+- Every decision records a matrix row: technique x sensor x version x policy
+  x cloud connectivity plus state, verdict, canary and ground truth. Use
+  `beacon_mutate matrix [run_id]` to print rows from stored reports.
+
+The catalogue currently contains 31 profiles (17 Windows, 14 Linux). New
+profiles must declare the oracle measurement fields above so they can be
+compared in the same matrix.
+
+## Published coverage matrix
+
+Measured rows, the row schema and configuration caveats are published in
+[`docs/edr-coverage-matrix.md`](../docs/edr-coverage-matrix.md). The catalogue
+is implementation coverage; a measured row requires the fail-closed oracle
+with positive control and independent ground truth.
 
 ## WhiteWraith evaluation
 

@@ -1,0 +1,46 @@
+name: winlogbeat
+description: Elastic Winlogbeat for Windows - free/open-source Windows event log shipper. Installs the ZIP package, registers the service and forwards Security, System, Application and Sysmon channels to a local or remote Elasticsearch/SIEM.
+author: LazyOwn RedTeam
+version: '8.15.0'
+enabled: true
+platform: windows
+free_tier: true
+policy: default-eventlog
+cloud_connectivity: hybrid
+agent_url: https://artifacts.elastic.co/downloads/beats/winlogbeat/winlogbeat-8.15.0-windows-x86_64.zip
+agent_installer: winlogbeat.zip
+install_cmd: >-
+  powershell -NoProfile -ExecutionPolicy Bypass -Command "Expand-Archive -LiteralPath 'C:\Windows\Temp\winlogbeat.zip' -DestinationPath 'C:\Program Files' -Force; & 'C:\Program Files\winlogbeat-8.15.0-windows-x86_64\install-service-winlogbeat.ps1'"
+service: winlogbeat
+processes:
+- winlogbeat.exe
+verify_cmd: sc query winlogbeat
+uninstall_cmd: >-
+  powershell -NoProfile -ExecutionPolicy Bypass -Command "Stop-Service winlogbeat -ErrorAction SilentlyContinue; & 'C:\Program Files\winlogbeat-8.15.0-windows-x86_64\uninstall-service-winlogbeat.ps1'"
+detect_cmd: >-
+  powershell -NoProfile -Command "Get-WinEvent -FilterHashtable @{LogName='Security'; StartTime=(Get-Date).AddMinutes(-30)} -MaxEvents 30 -ErrorAction SilentlyContinue | Format-List"
+detect_patterns:
+- 'Blocked|Quarantined|Malware|Threat|Detection|Alert|lz_canary'
+block_patterns:
+- 'Blocked|Quarantined|Prevented|Removed|Killed'
+telemetry_cmd: >-
+  powershell -NoProfile -Command "Get-WinEvent -LogName 'Windows PowerShell' -MaxEvents 30 -ErrorAction SilentlyContinue | Format-List; Get-Service winlogbeat -ErrorAction SilentlyContinue | Format-List"
+telemetry_patterns:
+- 'winlogbeat|Running|Process|Command|EventID|Microsoft-Windows'
+telemetry_health_cmd: >-
+  powershell -NoProfile -Command "sc.exe query winlogbeat; Test-Path 'C:\Program Files\winlogbeat-8.15.0-windows-x86_64\winlogbeat.exe'"
+telemetry_health_patterns:
+- 'RUNNING|True'
+canary_patterns:
+- 'lz_canary|EICAR|ProcessCreate|CommandLine|4688'
+canary_mode: telemetry
+ground_truth_cmd: >-
+  powershell -NoProfile -Command "Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-Sysmon/Operational'; StartTime=(Get-Date).AddMinutes(-5)} -MaxEvents 20 -ErrorAction SilentlyContinue | Format-List"
+ground_truth_patterns:
+- 'ProcessCreate|NetworkConnect|FileCreate|lz_canary'
+rules:
+- 'Winlogbeat default event log channels; add Sysmon Operational'
+matrix:
+  technique: beacon_mutate
+  sensor_tier: telemetry
+notes: 'Detection visibility: event-log forwarding, not an endpoint prevention engine. Edit `winlogbeat.yml` to point at the manager/SIEM before expecting forwarded events; the default service proves local collection but does not create detections. Pair with Sysmon, Wazuh or Elastic Defend for detection rules.'

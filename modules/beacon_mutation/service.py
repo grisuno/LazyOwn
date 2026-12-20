@@ -55,10 +55,26 @@ class MutationReport:
             "recipe": self.recipe.to_mapping() if self.recipe else None,
             "reason": self.reason,
             "candidates": list(self.candidates),
+            "matrix": self.matrix_rows(),
             "started_at": self.started_at,
             "finished_at": self.finished_at,
             "elapsed_s": round(self.elapsed_s, 3),
         }
+
+    def matrix_rows(self) -> list[dict[str, Any]]:
+        """Return flattened technique-by-sensor matrix rows for candidates."""
+        rows: list[dict[str, Any]] = []
+        for candidate in self.candidates:
+            decision = candidate.get("decision") if isinstance(candidate, dict) else None
+            matrix = dict(decision.get("matrix") or {}) if isinstance(decision, dict) else {}
+            if not matrix:
+                continue
+            matrix["candidate_id"] = candidate.get("candidate_id", "")
+            matrix["recipe_id"] = candidate.get("recipe_id", "")
+            matrix["accepted"] = bool(decision.get("accepted"))
+            matrix["reasons"] = list(decision.get("reasons") or [])
+            rows.append(matrix)
+        return rows
 
 
 def _default_recipes() -> list[BeaconMutationRecipe]:
@@ -211,7 +227,7 @@ class MutationEngine:
                 report.profile_id = recipe.id
                 report.recipe = recipe
                 report.best_artifact = candidate
-                report.reason = "candidate passed static, EDR, check-in and beacon-loop gates"
+                report.reason = "candidate passed static, positive-control, fail-closed EDR and beacon-loop gates"
                 break
             if self.llm_complete is not None and index < max_candidates:
                 proposal = self._llm_proposal(recipe, decision, index + 1)

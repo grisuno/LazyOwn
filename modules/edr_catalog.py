@@ -50,8 +50,24 @@ class EdrProfile:
         processes: Guest process names the EDR runs.
         free_tier: True when no paid licence is required.
         notes: Operator notes (detection visibility, rotation hints).
+        version: Catalogue version string from the YAML profile.
+        policy: Detection policy or rule pack label used for matrix rows.
+        cloud_connectivity: How the EDR reaches its console (local/saas/hybrid).
         detect_cmd: Optional guest command that returns recent EDR/AV alerts.
         detect_patterns: Optional extra alert regex patterns for this EDR.
+        block_patterns: Optional regex patterns that identify prevention/block events.
+        telemetry_cmd: Optional raw telemetry query (events, not only alerts).
+        telemetry_patterns: Optional regex patterns marking raw telemetry events.
+        telemetry_health_cmd: Optional pipeline liveness check (rules/publisher/manager).
+        telemetry_health_patterns: Patterns proving the health check is live.
+        canary_cmd: Optional positive-control command; built-in EICAR canary when empty.
+        canary_patterns: Optional regex patterns proving the canary was observed.
+        canary_mode: ``detect`` (blocked/alerted) or ``telemetry`` (event observed).
+        canary_cleanup_cmd: Optional command that removes positive-control artefacts.
+        ground_truth_cmd: Optional independent sensor query for the candidate execution.
+        ground_truth_patterns: Patterns proving the independent sensor saw execution.
+        rules: Optional detection/audit rules shipped with the profile.
+        matrix: Optional matrix metadata mapping (technique/sensor qualifiers).
     """
 
     name: str
@@ -71,6 +87,39 @@ class EdrProfile:
     notes: str = ""
     detect_cmd: str = ""
     detect_patterns: tuple[str, ...] = ()
+    version: str = ""
+    policy: str = "default"
+    cloud_connectivity: str = "unknown"
+    block_patterns: tuple[str, ...] = ()
+    telemetry_cmd: str = ""
+    telemetry_patterns: tuple[str, ...] = ()
+    telemetry_health_cmd: str = ""
+    telemetry_health_patterns: tuple[str, ...] = ()
+    canary_cmd: str = ""
+    canary_patterns: tuple[str, ...] = ()
+    canary_mode: str = "detect"
+    canary_cleanup_cmd: str = ""
+    ground_truth_cmd: str = ""
+    ground_truth_patterns: tuple[str, ...] = ()
+    rules: tuple[str, ...] = ()
+    matrix: dict[str, str] = dataclasses.field(default_factory=dict)
+
+
+def _text_tuple(value: Any) -> tuple[str, ...]:
+    """Normalize a YAML string or list into a tuple of non-empty strings."""
+    if value is None:
+        return ()
+    raw = [value] if isinstance(value, str) else value
+    if not isinstance(raw, (list, tuple)):
+        return ()
+    return tuple(str(item).strip() for item in raw if str(item).strip())
+
+
+def _text_mapping(value: Any) -> dict[str, str]:
+    """Normalize a YAML mapping into string key/value pairs."""
+    if not isinstance(value, dict):
+        return {}
+    return {str(key): str(item) for key, item in value.items() if str(item)}
 
 
 def _parse_entry(name: str, data: Any) -> tuple[str, EdrProfile | None]:
@@ -94,12 +143,10 @@ def _parse_entry(name: str, data: Any) -> tuple[str, EdrProfile | None]:
     platform = str(data.get("platform", "windows") or "windows").strip().lower()
     if platform not in _VALID_PLATFORMS:
         return name, None
-    ports = data.get("manager_ports") or []
     processes = data.get("processes") or []
-    raw_patterns = data.get("detect_patterns") or []
-    if isinstance(raw_patterns, str):
-        raw_patterns = [raw_patterns]
-    detect_patterns = raw_patterns if isinstance(raw_patterns, list) else []
+    raw_canary_mode = str(data.get("canary_mode", "detect") or "detect").strip().lower()
+    canary_mode = raw_canary_mode if raw_canary_mode in ("detect", "telemetry") else "detect"
+    matrix = _text_mapping(data.get("matrix"))
     profile = EdrProfile(
         name=str(data["name"]),
         description=str(data.get("description", "") or ""),
@@ -134,7 +181,23 @@ def _parse_entry(name: str, data: Any) -> tuple[str, EdrProfile | None]:
         free_tier=bool(data.get("free_tier", True)),
         notes=str(data.get("notes", "") or ""),
         detect_cmd=str(data.get("detect_cmd", "") or ""),
-        detect_patterns=tuple(str(pattern) for pattern in detect_patterns if str(pattern).strip()),
+        detect_patterns=_text_tuple(data.get("detect_patterns")),
+        version=str(data.get("version", "") or ""),
+        policy=str(data.get("policy", "default") or "default"),
+        cloud_connectivity=str(data.get("cloud_connectivity", "unknown") or "unknown"),
+        block_patterns=_text_tuple(data.get("block_patterns")),
+        telemetry_cmd=str(data.get("telemetry_cmd", "") or ""),
+        telemetry_patterns=_text_tuple(data.get("telemetry_patterns")),
+        telemetry_health_cmd=str(data.get("telemetry_health_cmd", "") or ""),
+        telemetry_health_patterns=_text_tuple(data.get("telemetry_health_patterns")),
+        canary_cmd=str(data.get("canary_cmd", "") or ""),
+        canary_patterns=_text_tuple(data.get("canary_patterns")),
+        canary_mode=canary_mode,
+        canary_cleanup_cmd=str(data.get("canary_cleanup_cmd", "") or ""),
+        ground_truth_cmd=str(data.get("ground_truth_cmd", "") or ""),
+        ground_truth_patterns=_text_tuple(data.get("ground_truth_patterns")),
+        rules=_text_tuple(data.get("rules")),
+        matrix=matrix,
     )
     return name, profile
 

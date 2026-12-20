@@ -18,7 +18,7 @@ run() {
     fi
 }
 
-run python scripts/check_claims.py README.md --matrix docs/capability-matrix.md
+run python scripts/check_claims.py README.md COMPARISON.md --matrix docs/capability-matrix.md
 
 run python -m pytest \
     tests/test_capability_honesty.py \

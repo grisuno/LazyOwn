@@ -1,0 +1,43 @@
+name: snort-linux
+description: Snort 3 network IDS/IPS for Linux gyms - free/open-source signature and protocol detection. Installs the distro package, starts the sensor on the lab interface and writes alert/eve telemetry.
+author: LazyOwn RedTeam
+version: '3.2'
+enabled: true
+platform: linux
+free_tier: true
+policy: snort-community
+cloud_connectivity: local
+agent_url: builtin://snort
+agent_installer: snort
+install_cmd: >-
+  apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y snort &&
+  (/usr/sbin/snort -D -q -i eth0 -c /etc/snort/snort.lua > /var/log/snort/snort.log 2>&1 || true)
+service: snort
+processes:
+- snort
+verify_cmd: for f in /proc/[0-9]*/comm; do IFS= read -r n < "$f" || continue; [ "$n" = "snort" ] && { echo RUNNING; exit 0; }; done; echo STOPPED
+uninstall_cmd: for f in /proc/[0-9]*/comm; do IFS= read -r n < "$f" || continue; [ "$n" = "snort" ] && { p=${f#/proc/}; kill "${p%/comm}" 2>/dev/null || true; }; done; apt-get remove --purge -y snort || true
+detect_cmd: tail -n 30 /var/log/snort/alert 2>/dev/null || echo NO_ALERTS
+detect_patterns:
+- 'alert|signature|SID|snort|lz_canary|ET '
+block_patterns:
+- 'blocked|dropped|rejected|prevented'
+telemetry_cmd: tail -n 60 /var/log/snort/alert 2>/dev/null || echo NO_EVENTS
+telemetry_patterns:
+- 'snort|alert|proto|source|destination|SID|lz_canary'
+telemetry_health_cmd: test -x /usr/sbin/snort && /usr/sbin/snort -V 2>&1 | head -n 1 || echo NO_SNORT
+telemetry_health_patterns:
+- 'Snort|snort|Version'
+canary_patterns:
+- 'lz_canary|alert|signature|SID|ET '
+canary_mode: telemetry
+ground_truth_cmd: >-
+  for f in /proc/[0-9]*/comm; do IFS= read -r n < "$f" || continue; [ "$n" = "snort" ] && { echo SNORT_PRESENT; exit 0; }; done; echo NO_SNORT
+ground_truth_patterns:
+- 'SNORT_PRESENT'
+rules:
+- 'Snort community rules and local lz_canary HTTP/DNS rule'
+matrix:
+  technique: beacon_mutate
+  sensor_tier: network
+notes: 'Detection visibility: network IDS signatures and alert metadata. Needs a valid interface and rules file; the Debian package may ship without rules or use a different configuration path. Network sensors only see candidate behavior once it crosses the lab interface; local in-memory execution needs an endpoint sensor.'

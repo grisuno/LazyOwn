@@ -1,7 +1,7 @@
 name: heimdal
-description: 'Heimdal NEXT-GEN Endpoint Protection — trial. The agent MSI
-  installs unattended on the Windows guest with a tenant key. Paste your
-  tenant key into install_cmd, then run edr install heimdal.'
+description: Heimdal NEXT-GEN Endpoint Protection — trial. The agent MSI installs
+  unattended on the Windows guest with a tenant key. Paste your tenant key into install_cmd,
+  then run edr install heimdal.
 author: LazyOwn RedTeam
 version: '1.0'
 enabled: true
@@ -16,6 +16,22 @@ processes:
 - HeimdalGuard.exe
 verify_cmd: sc query HeimdallService
 uninstall_cmd: msiexec.exe /x heimdal-agent /q
-notes: 'Detection visibility: Next-Gen AV (Signatureless engine) + Threat
-  Prevention. Trial console issues the tenant key; paste it into
-  install_cmd before edr install.'
+notes: 'Detection visibility: Next-Gen AV (Signatureless engine) + Threat Prevention.
+  Trial console issues the tenant key; paste it into install_cmd before edr install.'
+policy: heimdal-default
+cloud_connectivity: saas
+telemetry_cmd: powershell -NoProfile -Command "Get-WinEvent -FilterHashtable @{LogName='Application';
+  StartTime=(Get-Date).AddMinutes(-30)} -MaxEvents 100 -ErrorAction SilentlyContinue
+  | Where-Object { $_.ProviderName -match 'Heimdal' } | Format-List"
+telemetry_patterns:
+- Heimdal|HeimdalGuard|threat|alert|lz_canary
+telemetry_health_cmd: powershell -NoProfile -Command "sc.exe query HeimdallService;
+  Get-Process HeimdallService,HeimdalGuard -ErrorAction SilentlyContinue | Select-Object
+  Name,Id | Format-List"
+telemetry_health_patterns:
+- RUNNING|HeimdallService|HeimdalGuard
+canary_mode: detect
+canary_patterns:
+- EICAR|Test-File|malware|alert|blocked|quarantined
+rules:
+- Heimdal Next-Gen AV and Threat Prevention policy

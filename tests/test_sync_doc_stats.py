@@ -91,3 +91,30 @@ def test_sync_apply_rewrites_when_stale(mod, tmp_path):
 
 def test_render_formats_template(mod):
     assert mod.render("All {cli_commands} commands", {"cli_commands": 729}) == "All 729 commands"
+
+
+def test_measure_stats_counts_generated_mcp_tools(mod, tmp_path):
+    cli_dir = tmp_path / "cli"
+    skills_dir = tmp_path / "skills"
+    modules_dir = tmp_path / "modules"
+    generated_dir = tmp_path / "generated"
+    for directory in (
+        cli_dir,
+        skills_dir,
+        modules_dir,
+        generated_dir,
+        tmp_path / "lazyaddons",
+        tmp_path / "plugins",
+        tmp_path / "playbooks",
+    ):
+        directory.mkdir(parents=True, exist_ok=True)
+    (cli_dir / "command_index.json").write_text(json.dumps({"totals": {"unique_commands": 10}}), encoding="utf-8")
+    (cli_dir / "aliases.yaml").write_text("a: ''\n", encoding="utf-8")
+    (skills_dir / "lazyown_mcp.py").write_text('name="lazyown_a"', encoding="utf-8")
+    (modules_dir / "lazyown_bridge.py").write_text("CatalogEntry(", encoding="utf-8")
+    (generated_dir / "mcp_generated_tools.py").write_text(
+        "_COMMAND_MAP: dict[str, str] = {'lazyown_one': 'one', 'lazyown_two': 'two'}\n",
+        encoding="utf-8",
+    )
+    stats = mod.measure_stats(tmp_path)
+    assert stats["mcp_tools"] == 3

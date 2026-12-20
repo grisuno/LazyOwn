@@ -1,0 +1,47 @@
+name: falco-linux
+description: Falco runtime security for Linux gyms - free/open-source eBPF/syscall threat detection. Installs the Falco package, starts the modern-bpf engine and records runtime alerts to a log for detection-layer measurement.
+author: LazyOwn RedTeam
+version: '0.38'
+enabled: true
+platform: linux
+free_tier: true
+policy: falco-default-rules
+cloud_connectivity: local
+agent_url: builtin://falco
+agent_installer: falco
+install_cmd: >-
+  apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y curl gnupg &&
+  curl -fsSL https://falco.org/repo/falcosecurity-packages.asc | gpg --dearmor -o /usr/share/keyrings/falco-archive-keyring.gpg &&
+  echo "deb [signed-by=/usr/share/keyrings/falco-archive-keyring.gpg] https://download.falco.org/packages/deb stable main" > /etc/apt/sources.list.d/falcosecurity.list &&
+  apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y falco &&
+  (falco --modern-bpf > /var/log/falco.log 2>&1 &)
+service: falco
+processes:
+- falco
+verify_cmd: for f in /proc/[0-9]*/comm; do IFS= read -r n < "$f" || continue; [ "$n" = "falco" ] && { echo RUNNING; exit 0; }; done; echo STOPPED
+uninstall_cmd: for f in /proc/[0-9]*/comm; do IFS= read -r n < "$f" || continue; [ "$n" = "falco" ] && { p=${f#/proc/}; kill "${p%/comm}" 2>/dev/null || true; }; done; apt-get remove --purge -y falco || true
+detect_cmd: grep -Ei 'notice|warning|error|lz_canary|memfd|execve' /var/log/falco.log 2>/dev/null | tail -n 30 || echo NO_ALERTS
+detect_patterns:
+- 'Notice|Warning|Error|Critical|Alert|memfd|execve|lz_canary'
+block_patterns:
+- 'Terminated|Killed|Blocked|Prevented'
+telemetry_cmd: tail -n 60 /var/log/falco.log 2>/dev/null || echo NO_EVENTS
+telemetry_patterns:
+- 'falco|Notice|Warning|Error|execve|memfd|lz_canary|proc|fd'
+telemetry_health_cmd: test -x /usr/bin/falco && falco --version 2>/dev/null && (falco --list 2>/dev/null | head -n 1) || echo NO_FALCO
+telemetry_health_patterns:
+- 'falco|Falco|rule|Rule|0\\.'
+canary_patterns:
+- 'lz_canary|EICAR|execve|memfd|openat|Notice|Warning'
+canary_mode: telemetry
+ground_truth_cmd: >-
+  for f in /proc/[0-9]*/comm; do IFS= read -r n < "$f" || continue; [ "$n" = "falco" ] && { echo FALCO_PRESENT; exit 0; }; done; echo NO_FALCO
+ground_truth_patterns:
+- 'FALCO_PRESENT'
+rules:
+- 'run shell spawned process or execve/memfd rule'
+- 'Execution from /dev/shm or /tmp (built-in Falco ruleset)'
+matrix:
+  technique: beacon_mutate
+  sensor_tier: runtime-ebpf
+notes: 'Detection visibility: Linux syscall/eBPF process, file and network activity with Falco default rules. Falco requires host-level eBPF/perf/capabilities; in an ordinary unprivileged Docker gym the engine may start without tracepoints. The health command fails closed when Falco or its rule set is unavailable. The telemetry-mode canary verifies an event reaches the log before candidate promotion.'

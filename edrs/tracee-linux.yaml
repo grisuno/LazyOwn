@@ -1,0 +1,44 @@
+name: tracee-linux
+description: Aqua Tracee eBPF runtime security for Linux gyms - free/open-source runtime events and signature alerts. Installs the release archive, starts Tracee with JSON output and measures process, exec and memory signals.
+author: LazyOwn RedTeam
+version: '0.21.0'
+enabled: true
+platform: linux
+free_tier: true
+policy: tracee-default-rules
+cloud_connectivity: local
+agent_url: https://github.com/aquasecurity/tracee/releases/download/v0.21.0/tracee-v0.21.0-linux-x86_64.tar.gz
+agent_installer: tracee.tar.gz
+install_cmd: >-
+  mkdir -p /usr/local/bin /var/log &&
+  tar -xzf /tmp/tracee.tar.gz -C /usr/local/bin &&
+  (/usr/local/bin/tracee --output json:/var/log/tracee.log > /var/log/tracee.stderr.log 2>&1 &)
+service: tracee
+processes:
+- tracee
+verify_cmd: for f in /proc/[0-9]*/comm; do IFS= read -r n < "$f" || continue; [ "$n" = "tracee" ] && { echo RUNNING; exit 0; }; done; echo STOPPED
+uninstall_cmd: for f in /proc/[0-9]*/comm; do IFS= read -r n < "$f" || continue; [ "$n" = "tracee" ] && { p=${f#/proc/}; kill "${p%/comm}" 2>/dev/null || true; }; done; rm -f /usr/local/bin/tracee
+detect_cmd: grep -Ei 'execve|memfd|suspicious|signature|alert|lz_canary' /var/log/tracee.log 2>/dev/null | tail -n 30 || echo NO_ALERTS
+detect_patterns:
+- 'execve|memfd|suspicious|signature|alert|security_file_open|lz_canary'
+block_patterns:
+- 'blocked|killed|denied|prevented'
+telemetry_cmd: tail -n 60 /var/log/tracee.log 2>/dev/null || echo NO_EVENTS
+telemetry_patterns:
+- 'eventName|processName|execve|memfd|container|tracee|lz_canary'
+telemetry_health_cmd: test -x /usr/local/bin/tracee && /usr/local/bin/tracee version 2>/dev/null || echo NO_TRACEE
+telemetry_health_patterns:
+- 'tracee|Tracee|version|v[0-9]'
+canary_patterns:
+- 'lz_canary|execve|memfd|EICAR|processName'
+canary_mode: telemetry
+ground_truth_cmd: >-
+  for f in /proc/[0-9]*/comm; do IFS= read -r n < "$f" || continue; [ "$n" = "tracee" ] && { echo TRACEE_PRESENT; exit 0; }; done; echo NO_TRACEE
+ground_truth_patterns:
+- 'TRACEE_PRESENT'
+rules:
+- 'Tracee default signature set (execve, memfd, anti-debug, container escape)'
+matrix:
+  technique: beacon_mutate
+  sensor_tier: runtime-ebpf
+notes: 'Detection visibility: eBPF tracee events, process trees, execve/memfd and built-in signatures. Requires host kernel BTF and CAP_BPF/CAP_SYS_ADMIN; in an ordinary Docker container the daemon can fail to load probes. Treat missing events as no telemetry and fail closed until the health command and positive control pass.'

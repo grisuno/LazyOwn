@@ -1,9 +1,8 @@
 name: defender
-description: 'Microsoft Defender for Endpoint — onboarding on a Microsoft 365
-  E5 trial. The onboarding package (ConfigSchema onboarding script) enrolls
-  the Windows guest against MDE; Defender engine is already resident in
-  Windows. Download the onboarding script from the trial MDE console,
-  paste its C: path, then run edr install defender.'
+description: 'Microsoft Defender for Endpoint — onboarding on a Microsoft 365 E5 trial.
+  The onboarding package (ConfigSchema onboarding script) enrolls the Windows guest
+  against MDE; Defender engine is already resident in Windows. Download the onboarding
+  script from the trial MDE console, paste its C: path, then run edr install defender.'
 author: LazyOwn RedTeam
 version: '1.0'
 enabled: true
@@ -17,16 +16,38 @@ processes:
 - MsSense.exe
 - MsMpEng.exe
 verify_cmd: sc query WinDefend
-uninstall_cmd: cmd.exe /c powershell -NoProfile -Command "Set-MpPreference -DisableRealtimeMonitoring $true; Remove-Item 'C:\Program Files\Windows Defender Advanced Threat Protection' -Recurse -Force"
-notes: 'Detection visibility: MDE alerts (EDR telemetry via MsSense.exe)
-  plus the resident Defender AV engine. Onboarding script comes from the
-  MDE console (Settings > Endpoints > Onboarding); upload it to the guest
-  with winbox upload first.'
-detect_cmd: >-
-  powershell -NoProfile -Command "$ProgressPreference='SilentlyContinue';
-  $h=Get-MpThreatDetection -ErrorAction SilentlyContinue;
-  if ($h) { $h | Select-Object ThreatName,ThreatID,InitialDetectionTime,ActionSuccess | Format-List }
-  else { Write-Output 'NO_THREATS' }"
+uninstall_cmd: cmd.exe /c powershell -NoProfile -Command "Set-MpPreference -DisableRealtimeMonitoring
+  $true; Remove-Item 'C:\Program Files\Windows Defender Advanced Threat Protection'
+  -Recurse -Force"
+notes: 'Detection visibility: MDE alerts (EDR telemetry via MsSense.exe) plus the
+  resident Defender AV engine. Onboarding script comes from the MDE console (Settings
+  > Endpoints > Onboarding); upload it to the guest with winbox upload first.'
+detect_cmd: powershell -NoProfile -Command "$ProgressPreference='SilentlyContinue';
+  $h=Get-MpThreatDetection -ErrorAction SilentlyContinue; if ($h) { $h | Select-Object
+  ThreatName,ThreatID,InitialDetectionTime,ActionSuccess | Format-List } else { Write-Output
+  'NO_THREATS' }"
 detect_patterns:
-  - "ThreatName|ThreatID|InitialDetectionTime|ActionSuccess"
-  - "MsMpEng|WinDefend"
+- ThreatName|ThreatID|InitialDetectionTime|ActionSuccess
+- MsMpEng|WinDefend
+policy: defender-default
+cloud_connectivity: hybrid
+block_patterns:
+- Blocked|Quarantined|Remediated|ActionSuccess|Removed|Prevented
+telemetry_cmd: powershell -NoProfile -Command "Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-Windows
+  Defender/Operational'; StartTime=(Get-Date).AddMinutes(-30)} -MaxEvents 100 -ErrorAction
+  SilentlyContinue | Format-List"
+telemetry_patterns:
+- Windows Defender|Defender|EventID|Threat|ActionSuccess|lz_canary
+telemetry_health_cmd: powershell -NoProfile -Command "$s=Get-MpComputerStatus -ErrorAction
+  SilentlyContinue; if ($s) { $s | Select-Object RealTimeProtectionEnabled,AntivirusEnabled,AntivirusSignatureVersion,AMServiceEnabled
+  | Format-List } else { Write-Output 'NO_DEFENDER' }"
+telemetry_health_patterns:
+- RealTimeProtectionEnabled|AntivirusSignatureVersion|AMServiceEnabled
+canary_mode: detect
+canary_patterns:
+- EICAR|Test-File|Threat|Detected|Blocked|Quarantined
+rules:
+- Defender real-time protection and EICAR/behavioral alerts
+- Windows Defender ASR rules, tamper protection, HVCI and Microsoft vulnerable driver
+  blocklist
+- Sysmon Event IDs 1, 6, 7, 11, 13, 25 as independent ground truth telemetry

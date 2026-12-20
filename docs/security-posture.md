@@ -1,0 +1,52 @@
+# Platform security posture
+
+Version: v0.5.4. This page separates shipped controls from planned work. It is
+deliberately stricter than a capability page: an item is only listed as
+shipped when its code, workflow or test is in this repository.
+
+## Shipped controls
+
+| Control | Evidence | Release use |
+|---|---|---|
+| Authorization scope guard and audit trail | `cli/scope_guard.py`, `tests/test_scope_guard.py`, `docs/operator-safeguards.md` | Operator safety, scope checks |
+| Human approval for confirm/gated steps | `modules/chain_approval.py`, `tests/test_chain_approval_c2.py`, `tla/ChainApproval.tla` | Destructive and scope-adjacent actions |
+| Protocol models as source of truth | `tla/README.md`, `tla/BeaconLifecycleAcked.tla`, `tla/LoopLifecycle.tla`, `tla/check.sh` | Beacon tasking, loop leases, approval, token budget |
+| Fail-closed EDR measurement oracle | `modules/beacon_mutation/oracle.py`, `tests/test_beacon_mutation.py`, `docs/beacon-mutation.md` | Positive control, telemetry liveness, dwell, independent ground truth, matrix |
+| Capability claim lint | `scripts/check_claims.py`, `core/claims.py`, `tests/test_capability_honesty.py` | CI and release gate |
+| Documentation count sync and surface freeze | `scripts/sync_doc_stats.py`, `scripts/check_freeze.py`, `scripts/freeze_baseline.json` | CI and release gate |
+| SBOM generation | `scripts/generate_sbom.py`, `.github/workflows/ci.yml`, `.github/workflows/publish-pypi.yml` | Build/release artifact |
+| Keyless artifact signing (cosign) | `.github/workflows/publish-pypi.yml` | Release workflow |
+| Secret and dependency scans | `.github/workflows/security.yml`, `.github/workflows/security-scan.yml` | CI/security workflow |
+| MCP permission gate and audit | `skills/lazyown_permissions.py`, `skills/lazyown_mcp.py`, `skills/tests/test_harness_e2e.py` | Per-tool allow/deny/ask rules |
+| Formal vulnerability disclosure policy | `SECURITY.md` | Private report, safe harbor, coordinated disclosure |
+| Detection kit for blue teams | `detection_kit/README.md`, `tests/test_detection_kit.py` | Public defensive artifact |
+
+## Gaps and next release gates
+
+These are priorities, not shipped claims:
+
+1. **Reproducible builds including the external toolchain.** Python
+   dependencies are pinned in `requirements.txt` and `uv.lock`, and the SBOM
+   records the installed set. The external implant/BOF toolchain under
+   `external/.exploit/` is not yet hermetic or byte-for-byte reproducible.
+   Next gate: pinned toolchain revisions, recorded compilers/flags and a clean
+   rebuild comparison.
+2. **Third-party security audit.** Not yet commissioned. Do not describe the
+   framework as independently audited until a report is linked here.
+3. **MCP authorization by tool group.** Per-tool deny/allow rules and request
+   audit exist. Group-level policy (for example read-only recon, C2, exploit,
+   administration) is the next layer; until then use explicit per-tool rules
+   and `dont_ask` mode for unattended agents.
+4. **Cosign verification in operator docs.** Signatures are produced by the
+   release workflow; operator verification commands and a published public key
+   or keyless identity policy are the next documentation gate.
+
+## Release ordering
+
+Platform security is reviewed before new capability is promoted. The release
+workflow runs the claim lint, documentation count sync, surface freeze and
+hygiene checks before publishing artifacts; see
+[`docs/release-process.md`](release-process.md). The command surface is frozen
+at the baseline in [`scripts/freeze_baseline.json`](../scripts/freeze_baseline.json);
+new breadth belongs in reviewed addons and measurement data, not in an
+unbounded core command count.

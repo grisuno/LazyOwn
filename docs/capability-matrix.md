@@ -26,6 +26,9 @@ when a `native` capability row has no existing detection artefact.
 | APT chain engine | native | `modules/chain_runner.py` | `tests/test_chain_runner.py` | `docs/detection/exploitation_attempt.sigma.yml` |
 | auto_pwn | native, partial coverage | `modules/autonomous_exploit_engine.py` | `tests/test_atomic_exploit_bridge.py` | `docs/detection/exploitation_attempt.sigma.yml` |
 | WinBox gym | native | `modules/winbox_gym.py` | `tests/test_winbox_gym.py` | `docs/detection/exploitation_attempt.sigma.yml` |
+| Detection kit (Sigma, Suricata, MISP) | native | `detection_kit/build_kit.py` | `tests/test_detection_kit.py` | `detection_kit/sigma/lazyown_beacon_checkin.yml` |
+| EDR measurement oracle | native | `modules/beacon_mutation/oracle.py` | `tests/test_beacon_mutation.py` | `edrs/README.md` |
+| EDR profile catalogue | catalogue | `modules/edr_catalog.py` | `tests/test_edr_catalog.py` | `edrs/README.md` |
 
 States: `native` = implemented and exercised here; `catalogue` =
 technique inventory without execution; `spec` = contract without I/O;

@@ -12,10 +12,30 @@ on:
 
 permissions:
   contents: read
+  id-token: write
 
 jobs:
+  quality-gates:
+    name: Release claim and freeze gates
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+      - name: Install gate dependencies
+        run: python -m pip install --upgrade pip pyyaml
+      - name: Claims, doc stats, freeze and hygiene
+        run: |
+          python3 scripts/check_claims.py README.md COMPARISON.md --matrix docs/capability-matrix.md
+          python3 scripts/sync_doc_stats.py --check
+          python3 scripts/check_freeze.py
+          python3 scripts/top_tier_check.py
+
   build-and-publish:
-    name: Build and publish to PyPI
+    name: Build, sign and publish to PyPI
+    needs: quality-gates
     runs-on: ubuntu-latest
     environment: ${{ github.event.inputs.environment || 'pypi' }}
     steps:
@@ -35,13 +55,26 @@ jobs:
       - name: Build sdist and wheel
         run: python -m build
 
+      - name: Generate CycloneDX SBOM
+        run: python scripts/generate_sbom.py --out dist/sbom.cdx.json
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@v3
+
+      - name: Sign release artifacts (keyless OIDC)
+        run: |
+          for artifact in dist/*.whl dist/*.tar.gz dist/sbom.cdx.json; do
+            [ -f "$artifact" ] || continue
+            cosign sign-blob --yes --bundle "${artifact}.sigstore.json" "$artifact"
+          done
+
       - name: Publish to PyPI
         env:
           TWINE_USERNAME: __token__
           TWINE_PASSWORD: ${{ secrets.PYPI_API_TOKEN }}
-        run: twine upload dist/*
+        run: twine upload dist/*.whl dist/*.tar.gz
 
-      - name: Upload distribution artifacts
+      - name: Upload distribution artifacts and signatures
         uses: actions/upload-artifact@v7
         with:
           name: dist

@@ -1,0 +1,19 @@
+schema: lazyown.beacon-mutation/v1
+id: blacksandbeacon_bw_baseline
+description: BlackSandBeacon v4 (BlackWraith compile-on-victim) lab build with sealed resident slots and randomized timing/nonce.
+target: blacksandbeacon
+randomize: true
+budget:
+  max_candidates: 6
+  max_seconds: 3600
+params:
+  binary_name: beacon
+  compile_on_victim: true
+  seal_state: true
+  self_delete: false
+  anti_debug: false
+  wipe_env: false
+  masq: "[kworker/0:1]"
+  sleep_base_ms: 6000
+  min_jitter_pct: 15
+  max_jitter_pct: 45

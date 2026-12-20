@@ -33,12 +33,13 @@ cloud_connectivity: local
 telemetry_cmd: tail -n 50 /var/log/crowdsec.log /var/log/crowdsec/crowdsec.log 2>/dev/null
   || echo NO_CROWDSEC
 telemetry_patterns:
-- crowdsec|scenario|parser|overflow|ban|decision|lz_canary
-telemetry_health_cmd: cscli version 2>/dev/null || echo NO_CROWDSEC
+- lz_canary|lz_canary_exec|blacksand|beacon|scenario|overflow|ban|decision
+telemetry_health_cmd: cscli version >/dev/null 2>&1 && cscli scenarios list 2>/dev/null
+  | grep -q . && echo CROWDSEC_READY || echo NO_CROWDSEC
 telemetry_health_patterns:
-- crowdsec|CrowdSec|version
+- CROWDSEC_READY
 canary_mode: telemetry
 canary_patterns:
-- lz_canary|EICAR|scenario|overflow|ban
+- lz_canary_eicar|lz_canary_exec
 rules:
 - CrowdSec default Linux collections and scenarios

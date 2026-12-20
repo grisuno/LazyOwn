@@ -29,7 +29,7 @@ telemetry_health_cmd: test -x /usr/sbin/snort && /usr/sbin/snort -V 2>&1 | head 
 telemetry_health_patterns:
 - 'Snort|snort|Version'
 canary_patterns:
-- 'lz_canary|alert|signature|SID|ET '
+- 'lz_canary_eicar|lz_canary_exec'
 canary_mode: telemetry
 ground_truth_cmd: >-
   for f in /proc/[0-9]*/comm; do IFS= read -r n < "$f" || continue; [ "$n" = "snort" ] && { echo SNORT_PRESENT; exit 0; }; done; echo NO_SNORT

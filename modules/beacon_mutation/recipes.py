@@ -15,6 +15,18 @@ from typing import Any
 import yaml
 
 SCHEMA_ID = "lazyown.beacon-mutation/v1"
+TARGET_BEACON = "beacon"
+TARGET_BLACKSANDBEACON = "blacksandbeacon"
+TARGET_ALIASES = {
+    "beacon": TARGET_BEACON,
+    "windows": TARGET_BEACON,
+    "windows_beacon": TARGET_BEACON,
+    "blacksandbeacon": TARGET_BLACKSANDBEACON,
+    "bsb": TARGET_BLACKSANDBEACON,
+    "blackwraith": TARGET_BLACKSANDBEACON,
+}
+TARGETS = frozenset({TARGET_BEACON, TARGET_BLACKSANDBEACON})
+LINUX_TARGET = TARGET_BLACKSANDBEACON
 ALLOWED_PARAM_KEYS = frozenset(
     {
         "anti_analysis",
@@ -29,7 +41,14 @@ ALLOWED_PARAM_KEYS = frozenset(
         "user_agent_3",
         "xor_key_hex",
         "output_name",
+        "binary_name",
         "client_id_suffix",
+        "masq",
+        "compile_on_victim",
+        "self_delete",
+        "anti_debug",
+        "wipe_env",
+        "seal_state",
     }
 )
 ANTI_ANALYSIS_KEYS = frozenset(
@@ -62,6 +81,7 @@ MAX_DIFF_CHARS = 2_000_000
 CONTROL_CHARS_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 ROUTE_RE = re.compile(r"^/[A-Za-z0-9_./-]{0,180}$")
 OUTPUT_RE = re.compile(r"^[A-Za-z0-9_.-]{1,64}\.exe$")
+BINARY_NAME_RE = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
 XOR_RE = re.compile(r"^0x[0-9a-fA-F]{1,2}$")
 SAFE_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 SHA_RE = re.compile(r"^[0-9a-f]{64}$")
@@ -89,10 +109,11 @@ class SourcePatch:
 
 @dataclass(frozen=True)
 class BeaconMutationRecipe:
-    """One reproducible mutation recipe for the Windows beacon build."""
+    """One reproducible mutation recipe for a supported beacon target."""
 
     id: str
     description: str = ""
+    target: str = TARGET_BEACON
     params: dict[str, Any] = field(default_factory=dict)
     env: dict[str, str] = field(default_factory=dict)
     patches: tuple[SourcePatch, ...] = ()
@@ -108,6 +129,7 @@ class BeaconMutationRecipe:
             "schema": self.schema,
             "id": self.id,
             "description": self.description,
+            "target": self.target,
             "params": dict(self.params),
             "env": dict(self.env),
             "patches": [patch.to_mapping() for patch in self.patches],
@@ -154,6 +176,31 @@ def _check_text(value: Any, field_name: str, max_length: int = 512) -> str:
     if CONTROL_CHARS_RE.search(text) or len(text) > max_length:
         raise RecipeValidationError(f"{field_name}: invalid control characters or length")
     return text
+
+
+def _control_flag(value: Any, key: str) -> bool:
+    """Validate and normalize a recipe boolean flag.
+
+    Args:
+        value: Raw YAML value.
+        key: Parameter name used in error messages.
+
+    Returns:
+        Normalized boolean.
+
+    Raises:
+        RecipeValidationError: On unsupported values.
+    """
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, int) and value in (0, 1):
+        return bool(value)
+    text = str(value if value is not None else "").strip().lower()
+    if text in ("1", "true", "yes", "on"):
+        return True
+    if text in ("0", "false", "no", "off"):
+        return False
+    raise RecipeValidationError(f"{key} must be a boolean")
 
 
 def validate_params(params: Any) -> dict[str, Any]:
@@ -205,6 +252,18 @@ def validate_params(params: Any) -> dict[str, Any]:
             if not OUTPUT_RE.fullmatch(name):
                 raise RecipeValidationError("output_name must be a safe .exe filename")
             clean[key] = name
+        elif key == "binary_name":
+            name = _check_text(value, key, 64)
+            if not BINARY_NAME_RE.fullmatch(name) or name in (".", "..") or "/" in name or "\\" in name:
+                raise RecipeValidationError("binary_name must be a safe filename")
+            clean[key] = name
+        elif key == "masq":
+            text = _check_text(value, key, 63)
+            if not text.strip():
+                raise RecipeValidationError("masq must not be empty")
+            clean[key] = text
+        elif key in ("compile_on_victim", "self_delete", "anti_debug", "wipe_env", "seal_state"):
+            clean[key] = _control_flag(value, key)
         elif key == "client_id_suffix":
             suffix = _check_text(value, key, 32)
             if not re.fullmatch(r"[A-Za-z0-9_]+", suffix):
@@ -313,10 +372,15 @@ def validate_recipe(data: Any) -> BeaconMutationRecipe:
     seed = str(data.get("seed", "") or "").strip().lower()
     if seed and not re.fullmatch(r"[0-9a-f]{8,64}", seed):
         raise RecipeValidationError("seed must be 8-64 hex characters")
+    raw_target = str(data.get("target", TARGET_BEACON) or TARGET_BEACON).strip().lower()
+    target = TARGET_ALIASES.get(raw_target)
+    if target not in TARGETS:
+        raise RecipeValidationError(f"unknown target: {raw_target}")
     return BeaconMutationRecipe(
         schema=schema,
         id=recipe_id,
         description=_check_text(data.get("description", ""), "description", 1000),
+        target=target,
         params=validate_params(data.get("params")),
         env=validate_env(data.get("env")),
         patches=validate_patches(data.get("patches")),
@@ -366,7 +430,7 @@ def render_recipe(recipe: BeaconMutationRecipe, seed: str | None = None) -> Rend
     nonce = "".join(f"{rng.getrandbits(8):02x}" for _ in range(16))
     if recipe.randomize:
         anti = dict(params.get("anti_analysis") or {})
-        if "xor_key_hex" not in params:
+        if recipe.target != LINUX_TARGET and "xor_key_hex" not in params:
             key = rng.randrange(0x21, 0x7F)
             while key in (0x22, 0x27, 0x5C):
                 key = rng.randrange(0x21, 0x7F)
@@ -381,7 +445,8 @@ def render_recipe(recipe: BeaconMutationRecipe, seed: str | None = None) -> Rend
         if "client_id_suffix" not in params:
             params["client_id_suffix"] = nonce[:6]
         params["anti_analysis"] = anti
-    env.update(_anti_analysis_env(params.get("anti_analysis") or {}))
+    if recipe.target == TARGET_BEACON:
+        env.update(_anti_analysis_env(params.get("anti_analysis") or {}))
     return RenderedRecipe(recipe=recipe, seed=chosen, nonce=nonce, params=params, env=env)
 
 
@@ -401,9 +466,7 @@ def _anti_analysis_env(anti: dict[str, Any]) -> dict[str, str]:
     if isinstance(tokens, list):
         env["AA_BIOS_TOKENS_C"] = ",".join(f'"{token}"' for token in tokens if str(token).strip())
     elif isinstance(tokens, str) and tokens.strip():
-        env["AA_BIOS_TOKENS_C"] = ",".join(
-            f'"{token.strip()}"' for token in tokens.split(",") if token.strip()
-        )
+        env["AA_BIOS_TOKENS_C"] = ",".join(f'"{token.strip()}"' for token in tokens.split(",") if token.strip())
     flags = ""
     if bool(anti.get("allow_vm_build", False)):
         flags += " -DLZ_ALLOW_VM"

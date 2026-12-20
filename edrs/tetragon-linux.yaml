@@ -18,24 +18,28 @@ processes:
 - tetragon
 verify_cmd: for f in /proc/[0-9]*/comm; do IFS= read -r n < "$f" || continue; [ "$n" = "tetragon" ] && { echo RUNNING; exit 0; }; done; echo STOPPED
 uninstall_cmd: for f in /proc/[0-9]*/comm; do IFS= read -r n < "$f" || continue; [ "$n" = "tetragon" ] && { p=${f#/proc/}; kill "${p%/comm}" 2>/dev/null || true; }; done; rm -f /usr/local/bin/tetragon /usr/local/bin/tetra; rm -rf /usr/lib/tetragon
-detect_cmd: grep -Ei 'process_exec|process_kprobe|process_tracepoint|lz_canary|security' /var/log/tetragon.log 2>/dev/null | tail -n 30 || echo NO_ALERTS
+detect_cmd: grep -Ei 'lz_canary|blacksand|beacon|memfd|process_exec|process_kprobe|process_tracepoint' /var/log/tetragon.log 2>/dev/null | tail -n 30 || echo NO_ALERTS
 detect_patterns:
-- 'process_exec|process_kprobe|process_tracepoint|policy_name|lz_canary'
+- 'lz_canary|blacksand|beacon|memfd|process_exec|process_kprobe|process_tracepoint|policy_name'
 block_patterns:
 - 'enforce|action.*kill|signal.*kill|blocked|denied'
 telemetry_cmd: tail -n 60 /var/log/tetragon.log 2>/dev/null || echo NO_EVENTS
 telemetry_patterns:
-- 'process|binary|arguments|lz_canary|tetragon|policy_name'
-telemetry_health_cmd: test -x /usr/local/bin/tetra && /usr/local/bin/tetra version 2>/dev/null || echo NO_TETRAGON
+- 'process_exec|process_kprobe|binary|arguments|lz_canary|blacksand|beacon|memfd'
+telemetry_health_cmd: >-
+  if test -x /usr/local/bin/tetra && /usr/local/bin/tetra version >/dev/null 2>&1; then
+  p=0; for f in /proc/[0-9]*/comm; do IFS= read -r n < "$f" || continue; [ "$n" = "tetragon" ] && p=1; done;
+  [ "$p" = 1 ] && { echo TETRAGON_READY; exit 0; }; fi; echo NO_TETRAGON
 telemetry_health_patterns:
-- 'tetragon|Tetragon|version|v[0-9]'
+- TETRAGON_READY
 canary_patterns:
-- 'lz_canary|process_exec|process_kprobe|EICAR'
+- 'lz_canary_eicar|lz_canary_exec'
 canary_mode: telemetry
 ground_truth_cmd: >-
-  for f in /proc/[0-9]*/comm; do IFS= read -r n < "$f" || continue; [ "$n" = "tetragon" ] && { echo TETRAGON_PRESENT; exit 0; }; done; echo NO_TETRAGON
+  for f in /proc/[0-9]*/exe; do readlink "$f" 2>/dev/null; done;
+  for f in /proc/[0-9]*/cmdline; do tr '\0' ' ' < "$f" 2>/dev/null; echo; done
 ground_truth_patterns:
-- 'TETRAGON_PRESENT'
+- 'lzmut_|blacksand|beacon-bw|bw_beacon'
 rules:
 - 'TracingPolicy process_exec and process_kprobe events'
 - 'Execution from memfd or anonymous executable mappings'

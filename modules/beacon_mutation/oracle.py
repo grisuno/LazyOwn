@@ -4,32 +4,34 @@ from __future__ import annotations
 
 import json
 import re
+import shlex
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from modules.beacon_mutation.detection import (
+    ALERT_RE,
+    BLOCK_RE,
+    CLEAN_RE,
+    UNAVAILABLE_RE,
+    delta_detection,
+    parse_detection,
+    pattern_hits,
+)
+from modules.beacon_mutation.matrix import (
+    RUNTIME_UNKNOWN,
+    STATE_ABSENT,
+    STATE_ALERTED,
+    STATE_BLOCKED,
+    STATE_INCONCLUSIVE,
+    STATE_TELEMETRY_ONLY,
+    build_matrix_row,
+    runtime_label,
+)
 from modules.beacon_mutation.sandbox import CandidateArtifacts
 
-ALERT_RE = re.compile(
-    r"(?i)\b(?:defender|windefend|msmpeng|edr|falcon|sentinel|crowdstrike|elastic|wazuh|"
-    r"alert|blocked|quarantine|quarantined|detected|malicious|trojan|suspicious|threat|"
-    r"malware|sophos|cortex|cylance|trellix|eset|velociraptor|tetragon|tracee|falco)\b"
-)
-BLOCK_RE = re.compile(
-    r"(?i)\b(?:blocked|blocking|prevented|prevention|quarantined?|remediated|removed|deleted|"
-    r"terminated|killed|denied|action(?:ed)?|restored)\b"
-)
-CLEAN_RE = re.compile(
-    r"(?i)\b(?:no[_ ]threats?|no active|0 threats?|no malware|nothing found|no detections?|"
-    r"no[_ ]alerts?|no[_ ]events?|clean)\b"
-)
-UNAVAILABLE_RE = re.compile(
-    r"(?i)\b(?:no[_-](?:osquery|sysmon|audit|crowdsec|clamav|wazuh|falco|suricata|tetragon|"
-    r"tracee|aide|rkhunter|snort|zeek|velociraptor|auditbeat)|command not found|not recognized|"
-    r"operation not permitted|permission denied|tracefs unavailable|failed to create|no such file)\b"
-)
 PACKER_MARKERS = ("UPX!", "UPX0", "UPX1", "UPX2")
 DEFAULT_SNAPSHOT = "lzmut-base"
 SNAPSHOT_LIST_TIMEOUT_S = 180
@@ -41,22 +43,18 @@ DEFAULT_DWELL_SEC = 20.0
 SNAPSHOT_FLAG = "loop_windows_mutation_snapshot"
 DWELL_FLAG = "loop_windows_mutation_dwell_sec"
 GROUND_TRUTH_FLAG = "loop_windows_mutation_ground_truth_cmd"
-STATE_BLOCKED = "blocked"
-STATE_ALERTED = "alerted"
-STATE_TELEMETRY_ONLY = "telemetry_only"
-STATE_ABSENT = "absent"
-STATE_INCONCLUSIVE = "inconclusive"
-DETECTION_STATES = frozenset(
-    {STATE_BLOCKED, STATE_ALERTED, STATE_TELEMETRY_ONLY, STATE_ABSENT, STATE_INCONCLUSIVE}
-)
+DETECTION_STATES = frozenset({STATE_BLOCKED, STATE_ALERTED, STATE_TELEMETRY_ONLY, STATE_ABSENT, STATE_INCONCLUSIVE})
 CANARY_EICAR = "X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*"
 GENERIC_DETECT_CMD = (
-    "powershell -NoProfile -Command \"Get-WinEvent -FilterHashtable "
+    'powershell -NoProfile -Command "Get-WinEvent -FilterHashtable '
     "@{LogName='Microsoft-Windows-Windows Defender/Operational'; StartTime=(Get-Date).AddMinutes(-30)} "
-    "-MaxEvents 150 -ErrorAction SilentlyContinue | Format-List\""
+    '-MaxEvents 150 -ErrorAction SilentlyContinue | Format-List"'
+)
+GENERIC_LINUX_DETECT_CMD = (
+    "grep -Ei 'lz_canary|blacksand|beacon|memfd' /var/log/*.log 2>/dev/null | tail -n 30 || echo NO_ALERTS"
 )
 CANARY_WINDOWS_CLEANUP = (
-    "powershell -NoProfile -Command \"Remove-Item -LiteralPath "
+    'powershell -NoProfile -Command "Remove-Item -LiteralPath '
     "(Join-Path $env:TEMP 'lz_canary_eicar.com') -Force -ErrorAction SilentlyContinue\""
 )
 CANARY_LINUX_CLEANUP = "rm -f /tmp/lz_canary_eicar.com"
@@ -113,32 +111,46 @@ class StaticPrefilter:
         findings: list[str] = []
         blocking: list[str] = []
         for path in (candidate.beacon_path, candidate.stub_path, candidate.encrypted_path, candidate.config_path):
+            if path is None:
+                continue
             if not path.is_file() or path.stat().st_size <= 0:
                 blocking.append(f"missing artefact: {path.name}")
-        try:
-            config = json.loads(candidate.config_path.read_text(encoding="utf-8"))
-            if not isinstance(config, dict) or not config.get("name"):
-                blocking.append("invalid implant config")
-        except (OSError, ValueError):
-            config = {}
-            blocking.append("implant config is not valid JSON")
+        config: dict[str, Any] = {}
+        if candidate.config_path is not None and candidate.config_path.is_file():
+            try:
+                loaded = json.loads(candidate.config_path.read_text(encoding="utf-8"))
+                if not isinstance(loaded, dict):
+                    blocking.append("invalid implant config")
+                else:
+                    config = loaded
+                    is_windows = bool(config.get("name"))
+                    is_linux = isinstance(config.get("c2"), dict) and isinstance(config.get("crypto"), dict)
+                    if not (is_windows or is_linux):
+                        blocking.append("invalid implant config")
+            except (OSError, ValueError):
+                blocking.append("implant config is not valid JSON")
+        elif candidate.config_path is None:
+            blocking.append("missing config artefact")
         beacon_bytes = b""
         try:
             beacon_bytes = candidate.beacon_path.read_bytes()
         except OSError:
             pass
+        if candidate.platform == "linux" and beacon_bytes and not beacon_bytes.startswith(b"\x7fELF"):
+            blocking.append("linux candidate is not an ELF binary")
         for marker in PACKER_MARKERS:
             if marker.encode("ascii") in beacon_bytes:
-                blocking.append(f"packer marker survives in beacon.exe: {marker}")
+                blocking.append(f"packer marker survives in beacon: {marker}")
                 break
         yara_matches = self._yara(candidate.beacon_path)
         if yara_matches:
             findings.extend(f"yara:{name}" for name in yara_matches[:10])
+        c2 = config.get("c2") if isinstance(config.get("c2"), dict) else {}
         return {
             "ok": not blocking,
             "findings": findings,
             "blocking": blocking,
-            "config_name": str(config.get("name", "") or ""),
+            "config_name": str(config.get("name") or c2.get("client_id", "") or ""),
             "beacon_size": len(beacon_bytes),
             "hashes": candidate.hashes(),
         }
@@ -193,6 +205,8 @@ class LabOracle:
         self.use_snapshot = use_snapshot
         self._machine_error = ""
         self._sleep = sleep or time.sleep
+        self._runtime = RUNTIME_UNKNOWN
+        self._platform = ""
         self.dwell_sec = self._resolve_dwell_sec(dwell_sec)
 
     def _resolve_dwell_sec(self, explicit: float | None) -> float:
@@ -220,7 +234,7 @@ class LabOracle:
             return self._machine
         from modules import edr_targets
 
-        if self._winbox is not None and self.target:
+        if self._winbox is not None and self.target and self._platform != "linux":
             self._machine = edr_targets.EdrMachine(
                 id="winbox",
                 name="WinBox",
@@ -231,9 +245,12 @@ class LabOracle:
                 running=True,
             )
             return self._machine
-        machine, error = edr_targets.resolve_machine(self.target, self.payload)
+        payload = dict(self.payload)
+        if self._platform and not payload.get("_edr_platform"):
+            payload["_edr_platform"] = self._platform
+        machine, error = edr_targets.resolve_machine(self.target, payload)
         if machine is None and not self.target:
-            machine, error = edr_targets.resolve_machine("", self.payload)
+            machine, error = edr_targets.resolve_machine("", payload)
         self._machine = machine
         self._machine_error = error
         return machine
@@ -258,11 +275,38 @@ class LabOracle:
         profile: Any = None
         try:
             profile = self._edr_profile()
+            if hasattr(profile, "has_unresolved_placeholders") and profile.has_unresolved_placeholders():
+                return OracleDecision(
+                    accepted=False,
+                    reasons=(f"EDR profile {profile.name} has unresolved tenant placeholders",),
+                    static=static,
+                    verdict="inconclusive",
+                    state=STATE_INCONCLUSIVE,
+                    matrix=self._matrix(
+                        profile,
+                        state=STATE_INCONCLUSIVE,
+                        verdict="inconclusive",
+                        reason="unresolved tenant placeholders",
+                    ),
+                )
             machine = self._resolve_machine()
+            self._runtime = runtime_label(machine)
             if machine is None:
                 return OracleDecision(
                     accepted=False,
-                    reasons=(self._machine_error or "no Windows gym machine resolved",),
+                    reasons=(self._machine_error or f"no {self._platform or 'gym'} gym machine resolved",),
+                    static=static,
+                    verdict="inconclusive",
+                    state=STATE_INCONCLUSIVE,
+                    matrix=self._matrix(profile, state=STATE_INCONCLUSIVE, verdict="inconclusive"),
+                )
+            machine_platform = str(getattr(machine, "platform", "windows") or "windows")
+            if self._platform and machine_platform and machine_platform != self._platform:
+                return OracleDecision(
+                    accepted=False,
+                    reasons=(
+                        f"EDR platform {self._platform} does not match machine {machine.name} ({machine_platform})",
+                    ),
                     static=static,
                     verdict="inconclusive",
                     state=STATE_INCONCLUSIVE,
@@ -270,7 +314,7 @@ class LabOracle:
                 )
             verified = self._verify_lab(profile, machine, log)
             if not verified.get("ok"):
-                reasons = tuple(verified.get("reasons") or ["Windows gym EDR lab unavailable"])
+                reasons = tuple(verified.get("reasons") or ["gym EDR lab unavailable"])
                 return OracleDecision(
                     accepted=False,
                     reasons=reasons,
@@ -334,10 +378,8 @@ class LabOracle:
                     checkin = self._wait_checkin(candidate, log)
                     self._wait_dwell(log)
                     current_detection = self._collect_detection(profile, machine, candidate, log, allow_empty=True)
-                    detection = self._delta_detection(baseline_detection, current_detection)
-                    ground_truth = self._observe_ground_truth(
-                        profile, machine, ground_truth_before, checkin, log
-                    )
+                    detection = delta_detection(baseline_detection, current_detection)
+                    ground_truth = self._observe_ground_truth(profile, machine, ground_truth_before, checkin, log)
                     loop = self._run_beacon_loop(candidate, log) if checkin.get("ok") else {"verdict": "skipped"}
                     reasons = self._reasons(
                         checkin,
@@ -359,6 +401,9 @@ class LabOracle:
                         telemetry_verified=bool(detection.get("telemetry_verified")),
                         detected=bool(detection.get("detected")),
                         blocked=bool(detection.get("blocked")),
+                        checkin=checkin,
+                        beacon_loop=loop,
+                        accepted=accepted,
                     )
                     return OracleDecision(
                         accepted=accepted,
@@ -420,8 +465,10 @@ class LabOracle:
         profile = edr_catalog.get(name)
         if profile is None:
             raise RuntimeError(f"EDR profile not found: {name}")
-        if profile.platform != "windows":
-            raise RuntimeError(f"EDR profile is not Windows: {name}")
+        platform = str(getattr(profile, "platform", "windows") or "windows").strip().lower()
+        if platform not in ("windows", "linux"):
+            raise RuntimeError(f"EDR profile has unsupported platform: {name}")
+        self._platform = platform
         return profile
 
     def _verify_lab(self, profile: Any, machine: Any, log: Any) -> dict[str, Any]:
@@ -476,7 +523,7 @@ class LabOracle:
             }
         ok, output = self._guest_exec(machine, command, GUEST_TIMEOUT_S)
         patterns = tuple(getattr(profile, "telemetry_health_patterns", ()) or ())
-        hits = self._pattern_hits(output, patterns)
+        hits = pattern_hits(output, patterns)
         unavailable = bool(UNAVAILABLE_RE.search(output or "")) or not output.strip()
         live = bool(ok) and not unavailable
         if patterns:
@@ -555,6 +602,10 @@ class LabOracle:
         return edr_targets.guest_exec(machine, command, timeout_s, self.payload)
 
     def _upload_and_launch(self, machine: Any, candidate: CandidateArtifacts, log: Any) -> dict[str, Any]:
+        from modules import edr_targets
+
+        if candidate.platform == "linux":
+            return self._upload_and_launch_linux(machine, candidate, log)
         guest_name = f"{re.sub(r'[^A-Za-z0-9_]', '_', candidate.client_id)}.exe"
         guest_path = f"C:\\Windows\\Temp\\{guest_name}"
         if getattr(machine, "transport", "") == "winbox":
@@ -562,15 +613,11 @@ class LabOracle:
             ok = bool(upload.get("ok"))
             out = str(upload.get("output", "") or "")
         else:
-            from modules import edr_targets
-
             ok, out = edr_targets.guest_upload(machine, candidate.beacon_path, guest_path, self.payload)
         if not ok:
             return {"ok": False, "reasons": [f"upload failed: {out[-200:]}"]}
         prefix = self._anti_analysis_prefix()
         script = f"{prefix}Start-Process -FilePath '{guest_path}' -WindowStyle Hidden"
-        from modules import edr_targets
-
         if getattr(machine, "transport", "") == "winbox":
             launch = self.winbox.run_cli(
                 ["exec", "--timeout", "120", *edr_targets.winbox_powershell_argv(script)],
@@ -585,10 +632,51 @@ class LabOracle:
         log(f"[mutation] candidate launched on guest: {guest_path}")
         return {"ok": True, "guest_path": guest_path}
 
+    def _upload_and_launch_linux(self, machine: Any, candidate: CandidateArtifacts, log: Any) -> dict[str, Any]:
+        from modules import edr_targets
+
+        safe_id = re.sub(r"[^A-Za-z0-9_]", "_", candidate.client_id) or "lazyown_candidate"
+        guest_dir = f"/tmp/lzmut_{safe_id}"
+        guest_bin = f"{guest_dir}/{candidate.output_name}"
+        guest_config = f"{guest_dir}/config.json"
+        mkdir_ok, mkdir_out = self._guest_exec(machine, f"mkdir -p {shlex.quote(guest_dir)}", 45)
+        if not mkdir_ok:
+            return {"ok": False, "reasons": [f"linux guest directory failed: {mkdir_out[-160:]}"]}
+        ok, out = edr_targets.guest_upload(machine, candidate.beacon_path, guest_bin, self.payload)
+        if not ok:
+            return {"ok": False, "reasons": [f"linux binary upload failed: {out[-200:]}"]}
+        if candidate.config_path is None:
+            return {"ok": False, "reasons": ["linux candidate has no runtime config artefact"]}
+        ok, out = edr_targets.guest_upload(machine, candidate.config_path, guest_config, self.payload)
+        if not ok:
+            return {"ok": False, "reasons": [f"linux config upload failed: {out[-200:]}"]}
+        launch_cmd = (
+            f"chmod 755 {shlex.quote(guest_bin)} && "
+            f"cd {shlex.quote(guest_dir)} && "
+            f"(nohup env BSB_CONFIG={shlex.quote(guest_config)} {shlex.quote(guest_bin)} "
+            f">{shlex.quote(guest_dir + '/stdout.log')} 2>&1 </dev/null & "
+            f"echo $! > {shlex.quote(guest_dir + '/beacon.pid')})"
+        )
+        launched, launch_out = self._guest_exec(machine, launch_cmd, 120)
+        if not launched:
+            return {"ok": False, "reasons": [f"linux launch failed: {launch_out[-200:]}"]}
+        log(f"[mutation] linux candidate launched on guest: {guest_bin}")
+        return {"ok": True, "guest_path": guest_bin, "guest_dir": guest_dir, "config_path": guest_config}
+
     def _cleanup_candidate(self, machine: Any, candidate: CandidateArtifacts, log: Any) -> None:
         safe_id = re.sub(r"[^A-Za-z0-9_]", "_", candidate.client_id)
         try:
-            self._guest_exec(machine, f"taskkill /IM {safe_id}.exe /F", 45)
+            if candidate.platform == "linux":
+                guest_dir = f"/tmp/lzmut_{safe_id}"
+                pidfile = shlex.quote(guest_dir + "/beacon.pid")
+                command = (
+                    f"if [ -f {pidfile} ]; then p=$(cat {pidfile} 2>/dev/null); "
+                    f'[ -n "$p" ] && kill "$p" 2>/dev/null || true; fi; '
+                    f"rm -rf {shlex.quote(guest_dir)}"
+                )
+                self._guest_exec(machine, command, 45)
+            else:
+                self._guest_exec(machine, f"taskkill /IM {safe_id}.exe /F", 45)
         except Exception as exc:
             log(f"[mutation] candidate cleanup skipped: {str(exc)[:120]}")
 
@@ -632,12 +720,10 @@ class LabOracle:
             return result
         self._wait_dwell(log)
         after = self._collect_detection(profile, machine, None, log, allow_empty=True)
-        delta = self._delta_detection(before, after)
+        delta = delta_detection(before, after)
         patterns = tuple(getattr(profile, "canary_patterns", ()) or ())
-        combined = "\n".join(
-            [str(after.get("output", "") or ""), str(after.get("telemetry_output", "") or "")]
-        )
-        hits = self._pattern_hits(combined, patterns)
+        combined = "\n".join([str(after.get("output", "") or ""), str(after.get("telemetry_output", "") or "")])
+        hits = pattern_hits(combined, patterns)
         mode = result["mode"]
         state = str(delta.get("state", STATE_INCONCLUSIVE))
         verified = bool(delta.get("telemetry_verified"))
@@ -659,14 +745,12 @@ class LabOracle:
                 "alerts": list(delta.get("alerts") or [])[:5],
                 "telemetry_lines": list(delta.get("telemetry_lines") or [])[:5],
                 "telemetry_verified": verified,
-                "observations": list(delta.get("alerts") or [])[:5]
-                + list(delta.get("telemetry_lines") or [])[:5],
+                "observations": list(delta.get("alerts") or [])[:5] + list(delta.get("telemetry_lines") or [])[:5],
             }
         )
         self._cleanup_canary(machine, profile, log)
         log(
-            "[mutation] positive control: "
-            + ("passed" if passed else f"FAILED ({result.get('reason', 'unobserved')})")
+            "[mutation] positive control: " + ("passed" if passed else f"FAILED ({result.get('reason', 'unobserved')})")
         )
         return result
 
@@ -732,7 +816,8 @@ class LabOracle:
                 output = str(result.get("output", "") or "")
                 command_ok = bool(result.get("ok"))
         else:
-            cmd = command or GENERIC_DETECT_CMD
+            platform = str(getattr(profile, "platform", "windows") or "windows").lower()
+            cmd = command or (GENERIC_LINUX_DETECT_CMD if platform == "linux" else GENERIC_DETECT_CMD)
             if str(cmd).lower().startswith("powershell") or str(cmd).lower().startswith("pwsh"):
                 from modules import edr_targets
 
@@ -759,197 +844,22 @@ class LabOracle:
         )
 
     def _delta_detection(self, baseline: dict[str, Any], current: dict[str, Any]) -> dict[str, Any]:
-        base_alerts = {str(line) for line in (baseline.get("alerts") or [])}
-        base_blocked = {str(line) for line in (baseline.get("blocked_alerts") or [])}
-        base_telemetry = {str(line) for line in (baseline.get("telemetry_lines") or [])}
-        now_alerts = [str(line) for line in (current.get("alerts") or [])]
-        now_blocked = [str(line) for line in (current.get("blocked_alerts") or [])]
-        now_telemetry = [str(line) for line in (current.get("telemetry_lines") or [])]
-        fresh = [line for line in now_alerts if line not in base_alerts]
-        fresh_blocked = [line for line in now_blocked if line not in base_blocked]
-        fresh_telemetry = [line for line in now_telemetry if line not in base_telemetry]
-        verified = bool(current.get("telemetry_verified")) and bool(baseline.get("telemetry_verified"))
-        if fresh_blocked:
-            state = STATE_BLOCKED
-        elif fresh:
-            state = STATE_ALERTED
-        elif fresh_telemetry:
-            state = STATE_TELEMETRY_ONLY
-        elif verified:
-            state = STATE_ABSENT
-        else:
-            state = STATE_INCONCLUSIVE
-        return {
-            "detected": bool(fresh_blocked or fresh),
-            "blocked": bool(fresh_blocked),
-            "alerts": fresh[:20],
-            "blocked_alerts": fresh_blocked[:20],
-            "telemetry_lines": fresh_telemetry[:20],
-            "telemetry_only": state == STATE_TELEMETRY_ONLY,
-            "state": state,
-            "uncertain": not verified,
-            "telemetry_verified": verified,
-            "verified": verified,
-            "output": str(current.get("output", "") or "")[-500:],
-            "telemetry_output": str(current.get("telemetry_output", "") or "")[-500:],
-            "baseline_alerts": len(base_alerts),
-            "baseline_telemetry": len(base_telemetry),
-        }
+        """Backward-compatible delegate to :func:`delta_detection`."""
+        return delta_detection(baseline, current)
 
     @staticmethod
     def _pattern_hits(text: str, patterns: tuple[str, ...]) -> list[str]:
-        hits: list[str] = []
-        if not patterns:
-            return hits
-        compiled: list[re.Pattern[str]] = []
-        for pattern in patterns:
-            try:
-                compiled.append(re.compile(str(pattern), re.IGNORECASE))
-            except re.error:
-                continue
-        for line in str(text or "").splitlines():
-            line = line.strip()
-            if line and any(regex.search(line) for regex in compiled):
-                hits.append(line[:240])
-        return hits
+        """Backward-compatible delegate to :func:`pattern_hits`."""
+        return pattern_hits(text, patterns)
 
     def parse_detection(
-        self,
-        output: str,
-        command_ok: bool = True,
-        extra_patterns: tuple[str, ...] = (),
-        *,
-        block_patterns: tuple[str, ...] = (),
-        telemetry_patterns: tuple[str, ...] = (),
-        telemetry_output: str | None = None,
-        telemetry_command_ok: bool | None = None,
-        allow_empty: bool = False,
+        self, output: str, command_ok: bool = True, extra_patterns: tuple[str, ...] = (), **kwargs: Any
     ) -> dict[str, Any]:
-        """Parse alert and raw telemetry queries into one four-state verdict."""
-        text = str(output or "").strip()
-        lines = [
-            line.strip()
-            for line in text.splitlines()
-            if line.strip() and not line.startswith(("#< CLIXML", "<Objs "))
-        ]
-        unavailable = any(UNAVAILABLE_RE.search(line) for line in lines)
-        compiled_alerts = [ALERT_RE]
-        for pattern in extra_patterns:
-            try:
-                compiled_alerts.append(re.compile(str(pattern), re.IGNORECASE))
-            except re.error:
-                continue
-        alerts = [
-            line
-            for line in lines
-            if any(regex.search(line) for regex in compiled_alerts)
-            and not CLEAN_RE.search(line)
-            and not UNAVAILABLE_RE.search(line)
-        ]
-        compiled_blocks = [BLOCK_RE]
-        for pattern in block_patterns:
-            try:
-                compiled_blocks.append(re.compile(str(pattern), re.IGNORECASE))
-            except re.error:
-                continue
-        blocked_alerts = [
-            line
-            for line in lines
-            if any(regex.search(line) for regex in compiled_blocks)
-            and not CLEAN_RE.search(line)
-            and not UNAVAILABLE_RE.search(line)
-        ]
-        alerts = list(dict.fromkeys(alerts))
-        telemetry_lines: list[str] = []
-        telemetry_text = text
-        telemetry_ok = bool(command_ok) if telemetry_command_ok is None else bool(telemetry_command_ok)
-        if telemetry_output is not None:
-            telemetry_text = str(telemetry_output or "").strip()
-            raw_telemetry_lines = [
-                line.strip()
-                for line in telemetry_text.splitlines()
-                if line.strip() and not line.startswith(("#< CLIXML", "<Objs "))
-            ]
-            telemetry_unavailable = any(UNAVAILABLE_RE.search(line) for line in raw_telemetry_lines)
-            if telemetry_patterns:
-                compiled_telemetry = []
-                for pattern in telemetry_patterns:
-                    try:
-                        compiled_telemetry.append(re.compile(str(pattern), re.IGNORECASE))
-                    except re.error:
-                        continue
-                telemetry_lines = [
-                    line
-                    for line in raw_telemetry_lines
-                    if any(regex.search(line) for regex in compiled_telemetry)
-                    and not CLEAN_RE.search(line)
-                    and not UNAVAILABLE_RE.search(line)
-                ]
-            else:
-                telemetry_lines = [
-                    line
-                    for line in raw_telemetry_lines
-                    if not CLEAN_RE.search(line) and not UNAVAILABLE_RE.search(line)
-                ]
-            telemetry_query_ok = (
-                telemetry_ok
-                and not telemetry_unavailable
-                and (bool(raw_telemetry_lines) or allow_empty)
-            )
-        else:
-            if telemetry_patterns:
-                compiled_telemetry = []
-                for pattern in telemetry_patterns:
-                    try:
-                        compiled_telemetry.append(re.compile(str(pattern), re.IGNORECASE))
-                    except re.error:
-                        continue
-                telemetry_lines = [
-                    line
-                    for line in lines
-                    if any(regex.search(line) for regex in compiled_telemetry)
-                    and not CLEAN_RE.search(line)
-                    and not UNAVAILABLE_RE.search(line)
-                ]
-            telemetry_query_ok = bool(command_ok) and not unavailable and (bool(lines) or allow_empty)
-        detect_verified = bool(command_ok) and not unavailable and (bool(lines) or allow_empty)
-        verified = detect_verified and telemetry_query_ok
-        if telemetry_output is not None:
-            verified = verified and telemetry_query_ok
-        blocked = bool(blocked_alerts)
-        alerted = bool(alerts)
-        detected = bool(blocked or alerted)
-        if blocked:
-            state = STATE_BLOCKED
-        elif alerted:
-            state = STATE_ALERTED
-        elif not verified:
-            state = STATE_INCONCLUSIVE
-        elif telemetry_lines:
-            state = STATE_TELEMETRY_ONLY
-        else:
-            state = STATE_ABSENT
-        return {
-            "detected": detected,
-            "blocked": blocked,
-            "alerted": alerted,
-            "telemetry_only": state == STATE_TELEMETRY_ONLY,
-            "state": state,
-            "uncertain": not verified,
-            "telemetry_verified": verified,
-            "verified": verified,
-            "alerts": alerts[:20],
-            "blocked_alerts": blocked_alerts[:20],
-            "telemetry_lines": telemetry_lines[:20],
-            "output": text[-500:],
-            "telemetry_output": telemetry_text[-500:],
-            "unavailable": unavailable,
-        }
+        """Backward-compatible delegate to :func:`parse_detection`."""
+        return parse_detection(output, command_ok, extra_patterns, **kwargs)
 
     def _collect_ground_truth(self, profile: Any, machine: Any, log: Any) -> dict[str, Any] | None:
-        command = str(
-            self.payload.get(GROUND_TRUTH_FLAG, "") or getattr(profile, "ground_truth_cmd", "") or ""
-        ).strip()
+        command = str(self.payload.get(GROUND_TRUTH_FLAG, "") or getattr(profile, "ground_truth_cmd", "") or "").strip()
         if not command:
             return None
         try:
@@ -978,7 +888,7 @@ class LabOracle:
         base_lines = {str(line) for line in (before.get("lines") or [])}
         fresh = [str(line) for line in (after.get("lines") or []) if str(line) not in base_lines]
         patterns = tuple(getattr(profile, "ground_truth_patterns", ()) or ())
-        hits = self._pattern_hits("\n".join(fresh), patterns)
+        hits = pattern_hits("\n".join(fresh), patterns)
         command_ok = bool(before.get("command_ok")) and bool(after.get("command_ok"))
         if patterns:
             observed = command_ok and bool(hits)
@@ -1009,6 +919,7 @@ class LabOracle:
                 return ""
 
         interval = max(12.0, min(45.0, float(getattr(candidate, "poll_interval_s", 12.0) or 12.0)))
+        platform = "linux" if candidate.platform == "linux" else "windows"
         report = run_beacon_loop(
             BeaconLoopConfig(
                 client_id=candidate.client_id,
@@ -1016,7 +927,8 @@ class LabOracle:
                 rounds=self.beacon_loop_rounds,
                 round_interval_s=interval,
                 llm_enabled=False,
-                platform="windows",
+                mrhyde_enabled=False,
+                platform=platform,
                 pivot=False,
             ),
             log=log,
@@ -1111,24 +1023,27 @@ class LabOracle:
         telemetry_verified: bool = False,
         detected: bool = False,
         blocked: bool = False,
+        checkin: dict[str, Any] | None = None,
+        beacon_loop: dict[str, Any] | None = None,
+        accepted: bool = False,
+        reason: str = "",
     ) -> dict[str, Any]:
-        meta = dict(getattr(profile, "matrix", {}) or {}) if profile is not None else {}
-        return {
-            **meta,
-            "technique": meta.get("technique", "beacon_mutate"),
-            "sensor": str(getattr(profile, "name", "") or ""),
-            "platform": str(getattr(profile, "platform", "") or ""),
-            "version": str(getattr(profile, "version", "") or "unknown"),
-            "policy": str(getattr(profile, "policy", "") or "default"),
-            "cloud_connectivity": str(getattr(profile, "cloud_connectivity", "") or "unknown"),
-            "state": state,
-            "verdict": verdict,
-            "detected": bool(detected),
-            "blocked": bool(blocked),
-            "telemetry_verified": bool(telemetry_verified),
-            "canary_passed": bool((canary or {}).get("passed")) if canary else False,
-            "ground_truth_observed": bool((ground_truth or {}).get("observed")) if ground_truth else False,
-        }
+        return build_matrix_row(
+            profile,
+            state=state,
+            verdict=verdict,
+            canary=canary,
+            ground_truth=ground_truth,
+            telemetry_verified=telemetry_verified,
+            detected=detected,
+            blocked=blocked,
+            checkin=checkin,
+            beacon_loop=beacon_loop,
+            accepted=accepted,
+            runtime=self._runtime,
+            reason=reason,
+            dwell_sec=self.dwell_sec,
+        )
 
     def _reasons(
         self,
@@ -1150,7 +1065,9 @@ class LabOracle:
             reasons.append("EDR detection evidence unavailable (fail-closed)")
         if state == STATE_BLOCKED:
             reasons.append("EDR detected the candidate (blocked)")
-        elif state == STATE_ALERTED or (detection.get("detected") and state not in (STATE_BLOCKED, STATE_TELEMETRY_ONLY)):
+        elif state == STATE_ALERTED or (
+            detection.get("detected") and state not in (STATE_BLOCKED, STATE_TELEMETRY_ONLY)
+        ):
             reasons.append("EDR detected the candidate (alerted)")
         elif state == STATE_TELEMETRY_ONLY:
             reasons.append("EDR telemetry observed the candidate without an alert")
@@ -1180,6 +1097,10 @@ class LabOracle:
 
 
 __all__ = [
+    "ALERT_RE",
+    "BLOCK_RE",
+    "CLEAN_RE",
+    "UNAVAILABLE_RE",
     "LabOracle",
     "OracleDecision",
     "StaticPrefilter",

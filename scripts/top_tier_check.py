@@ -17,6 +17,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 FAILURES: list[str] = []
 
 
@@ -30,27 +32,21 @@ def ok(message: str) -> None:
 
 
 def count_cli_commands() -> int:
-    pattern = re.compile(r"def (do_[a-z_0-9]+)")
-    found: set[str] = set()
-    for path in list((ROOT / "cli").rglob("*.py")) + [ROOT / "lazyown.py"]:
-        try:
-            found.update(pattern.findall(path.read_text(errors="ignore")))
-        except OSError:
-            continue
-    return len(found)
+    """Count canonical CLI commands from the committed command index."""
+    from scripts.sync_doc_stats import measure_stats
+
+    try:
+        return int(measure_stats(ROOT)["cli_commands"])
+    except Exception:
+        return 0
 
 
 def count_mcp_tools() -> int:
-    """Count the generated MCP tool catalogue (the execute_verb surface)."""
-    import importlib.util
+    """Count every advertised MCP tool (curated, registry and generated)."""
+    from scripts.sync_doc_stats import measure_stats
 
-    spec = importlib.util.spec_from_file_location("mcp_generated_tools", ROOT / "generated" / "mcp_generated_tools.py")
-    module = importlib.util.module_from_spec(spec)
-    if spec.loader is None:
-        return 0
     try:
-        spec.loader.exec_module(module)
-        return len(module._COMMAND_MAP)
+        return int(measure_stats(ROOT)["mcp_tools"])
     except Exception:
         return 0
 

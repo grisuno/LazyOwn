@@ -1,9 +1,8 @@
 name: wazuh
-description: 'Wazuh agent — free and open source EDR/SIEM. The manager runs as a
-  Docker container on the operator host; the agent MSI installs unattended on
-  the Windows guest and enrols against it. First entry of the LazyOwn EDR
-  catalogue: copy any file in edrs/ and `edr list` picks it up with no code
-  changes.'
+description: 'Wazuh agent — free and open source EDR/SIEM. The manager runs as a Docker
+  container on the operator host; the agent MSI installs unattended on the Windows
+  guest and enrols against it. First entry of the LazyOwn EDR catalogue: copy any
+  file in edrs/ and `edr list` picks it up with no code changes.'
 author: LazyOwn RedTeam
 version: '1.0'
 enabled: true
@@ -15,8 +14,8 @@ manager:
   container_name: lazyown-edr-wazuh
   image: wazuh/wazuh-manager:4.7.5
   ports:
-  - '1514:1514'
-  - '1515:1515'
+  - 1514:1514
+  - 1515:1515
 install_cmd: msiexec.exe /i C:\Windows\Temp\wazuh-agent.msi /q WAZUH_MANAGER="{manager_host}"
   WAZUH_REGISTRATION_SERVER="{manager_host}" WAZUH_AGENT_GROUP="default"
 service: WazSvc
@@ -24,6 +23,23 @@ processes:
 - wazuh-agent.exe
 verify_cmd: sc query WazSvc
 uninstall_cmd: msiexec.exe /x wazuh-agent /q
-notes: 'Detection visibility: eventlog + rootkit + FIM baseline without Sysmon.
-  Rotate EDRs by dropping another edrs/<name>.yaml (Falcon/Heimdal/Elastic
-  Defend trials) and running edr uninstall before the next install.'
+notes: 'Detection visibility: eventlog + rootkit + FIM baseline without Sysmon. Rotate
+  EDRs by dropping another edrs/<name>.yaml (Falcon/Heimdal/Elastic Defend trials)
+  and running edr uninstall before the next install.'
+policy: wazuh-default
+cloud_connectivity: local
+telemetry_cmd: powershell -NoProfile -Command "Get-Content 'C:\Program Files (x86)\ossec-agent\ossec.log'
+  -Tail 50 -ErrorAction SilentlyContinue | Format-List"
+telemetry_patterns:
+- wazuh|ossec|agent|alert|FIM|rootcheck|lz_canary
+telemetry_health_cmd: powershell -NoProfile -Command "Get-Service WazSvc | Format-List;
+  Select-String -Path 'C:\Program Files (x86)\ossec-agent\ossec.log' -Pattern 'Connected
+  to the server' -SimpleMatch -ErrorAction SilentlyContinue | Select-Object -Last
+  1"
+telemetry_health_patterns:
+- Connected to the server
+canary_mode: telemetry
+canary_patterns:
+- lz_canary|EICAR|ossec|wazuh|alert
+rules:
+- Wazuh default FIM, rootcheck and eventlog collection

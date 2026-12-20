@@ -1,0 +1,48 @@
+name: sophos
+description: Sophos Endpoint / Intercept X trial - cloud-managed prevention and EDR. Install the tenant-generated setup package from Sophos Central, then enroll the Windows guest for behavioral, ransomware and anti-malware telemetry.
+author: LazyOwn RedTeam
+version: 'trial'
+enabled: true
+platform: windows
+free_tier: false
+policy: sophos-central-default
+cloud_connectivity: saas
+agent_url: https://your-tenant.cloud.sophos.com/global/endpoint/installers/sophos-setup.exe
+agent_installer: sophos-setup.exe
+install_cmd: C:\Windows\Temp\sophos-setup.exe --quiet
+service: SophosHealth
+processes:
+- SophosHealth.exe
+- SophosSecurity.exe
+- SophosSafestore64.exe
+verify_cmd: >-
+  powershell -NoProfile -Command "Get-Service *Sophos* -ErrorAction SilentlyContinue | Select-Object Status,Name | Format-List"
+uninstall_cmd: >-
+  powershell -NoProfile -Command "Start-Process 'C:\Program Files\Sophos\Sophos Endpoint Agent\SophosSetup.exe' -ArgumentList '--uninstall' -Wait -ErrorAction SilentlyContinue"
+detect_cmd: >-
+  powershell -NoProfile -Command "Get-WinEvent -FilterHashtable @{LogName='Application'; ProviderName='Sophos','SophosAnti-Virus'; StartTime=(Get-Date).AddMinutes(-30)} -MaxEvents 100 -ErrorAction SilentlyContinue | Format-List"
+detect_patterns:
+- 'Sophos|Threat|Detected|Blocked|Quarantined|Malware|Alert'
+block_patterns:
+- 'Blocked|Quarantined|Cleaned|Prevented|Terminated'
+telemetry_cmd: >-
+  powershell -NoProfile -Command "Get-ChildItem 'C:\ProgramData\Sophos' -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 20 FullName,Length,LastWriteTime | Format-List"
+telemetry_patterns:
+- 'Sophos|SophosHealth|SophosSecurity|log|json|xml'
+telemetry_health_cmd: >-
+  powershell -NoProfile -Command "Get-Service *Sophos* -ErrorAction SilentlyContinue | Select-Object Status,Name | Format-List; Get-Process *Sophos* -ErrorAction SilentlyContinue | Select-Object -First 5 Name,Id | Format-List"
+telemetry_health_patterns:
+- 'Running|SophosHealth|SophosSecurity'
+canary_patterns:
+- 'EICAR|Test-File|Threat|Detected|Blocked|Quarantined'
+canary_mode: detect
+ground_truth_cmd: >-
+  powershell -NoProfile -Command "Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-Sysmon/Operational'; StartTime=(Get-Date).AddMinutes(-5)} -MaxEvents 20 -ErrorAction SilentlyContinue | Format-List"
+ground_truth_patterns:
+- 'ProcessCreate|FileCreate|lz_canary'
+rules:
+- 'Sophos Central default Intercept X policy (behavioral, exploit, web, anti-malware)'
+matrix:
+  technique: beacon_mutate
+  sensor_tier: prevention-edr
+notes: 'Detection visibility: Sophos Central cloud console, endpoint behavioral detections and Intercept X anti-ransomware. The installer is generated per tenant in Sophos Central; edit `agent_url` and `install_cmd` with the real package/arguments. Cloud alerts arrive after a dwell window; use `loop_windows_mutation_dwell_sec` to cover console ingestion latency. Uninstall usually requires the Sophos tamper-protection password.'

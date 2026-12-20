@@ -76,9 +76,14 @@ Full setup: https://github.com/grisuno/LazyOwnOpenCodeAdapter
 | `LAZYOWN_C2_USER` | `payload.json c2_user` | C2 username |
 | `LAZYOWN_C2_PASS` | `payload.json c2_pass` | C2 password |
 
-## MCP Tool Groups (194 tools)
+## MCP Tool Groups (839 tools)
 
-| Group | Tools | Description |
+At v0.5.4 LazyOwn advertises 839 MCP tools: curated/registry tools plus
+generated `execute_verb` wrappers. The heading count is measured from source
+by `scripts/sync_doc_stats.py`. The table below lists curated groups; the full
+catalogue is available through `lazyown_discover` and `skills/lazyown.md`.
+
+| Group | Curated tools | Description |
 |-------|-------|-------------|
 | Core Execution | 7 | run_command (now with dry_run + confirm), get/set_config, list_modules, discover_commands, command_help, palette |
 | Audit & Context | 6 | target_context, tasks_cleanup, evidence_grep, session_diff, run_command_async, job_status |

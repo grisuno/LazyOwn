@@ -1,8 +1,8 @@
 name: limacharlie
-description: 'LimaCharlie (now LevelBlue as-a-service lineage) — free tier for
-  up to 64 endpoints, cloud-managed. The agent MSI installs unattended on
-  the Windows guest with an organization installation key. Paste your org
-  key into install_cmd, then run edr install limacharlie.'
+description: LimaCharlie (now LevelBlue as-a-service lineage) — free tier for up to
+  64 endpoints, cloud-managed. The agent MSI installs unattended on the Windows guest
+  with an organization installation key. Paste your org key into install_cmd, then
+  run edr install limacharlie.
 author: LazyOwn RedTeam
 version: '1.0'
 enabled: true
@@ -17,6 +17,29 @@ processes:
 - lc_sensor.exe
 verify_cmd: sc query lc_agent
 uninstall_cmd: msiexec.exe /x limacharlie-agent /q
-notes: 'Detection visibility: raw sensor telemetry (EDR data streams) with
-  D&R rules you author — a clean bench for measuring beacon/loader noise
-  against default detections. Free tier: up to 64 sensors.'
+notes: 'Detection visibility: raw sensor telemetry (EDR data streams) with D&R rules
+  you author — a clean bench for measuring beacon/loader noise against default detections.
+  Free tier: up to 64 sensors.'
+policy: limacharlie-default
+cloud_connectivity: saas
+detect_cmd: powershell -NoProfile -Command "Get-WinEvent -FilterHashtable @{LogName='Application';
+  StartTime=(Get-Date).AddMinutes(-30)} -MaxEvents 100 -ErrorAction SilentlyContinue
+  | Format-List"
+detect_patterns:
+- LimaCharlie|lc_agent|Detection|Threat|Malware|Blocked|Alert
+block_patterns:
+- Blocked|Quarantined|Killed|Terminated
+telemetry_cmd: powershell -NoProfile -Command "Get-ChildItem 'C:\Program Files\LimaCharlie'
+  -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 20 FullName,Length,LastWriteTime
+  | Format-List"
+telemetry_patterns:
+- LimaCharlie|lc_agent|log|json|sensor|telemetry
+telemetry_health_cmd: powershell -NoProfile -Command "sc.exe query lc_agent; Get-Process
+  lc_agent,lc_sensor -ErrorAction SilentlyContinue | Select-Object Name,Id | Format-List"
+telemetry_health_patterns:
+- RUNNING|lc_agent|lc_sensor
+canary_mode: detect
+canary_patterns:
+- EICAR|Test-File|malware|alert|blocked|quarantined
+rules:
+- LimaCharlie sensor default D&R baseline

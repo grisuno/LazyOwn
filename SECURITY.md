@@ -1,43 +1,79 @@
-# LazyOwn Security Policy
+# LazyOwn Vulnerability Disclosure Policy (VDP)
 
-## Supported Versions
-
-The following LazyOwn versions currently receive support and security updates:
+## Supported versions
 
 | Version | Supported |
-|---------|-----------|
-| 1.x     | Yes       |
-| 0.x     | No        |
+|---|---|
+| 0.5.x (current release line) | Yes |
+| Older 0.x releases | No |
 
-## Reporting a Vulnerability
+Security fixes land on the current release line and are disclosed through the
+repository security advisory feed.
 
-If you discover a security vulnerability in LazyOwn, please follow these steps to report it responsibly:
+## Scope
 
-1. **Do not publish it**: Do not publish vulnerability details on public forums, repository issues, or social media.
-2. **Email us**: Send an email to our security team at [security@lazyown.com](mailto:security@lazyown.com). Include the following information:
-   - Detailed description of the vulnerability.
-   - Steps to reproduce the issue.
-   - Potential impact of the vulnerability.
-   - Any other relevant information that may help us understand and fix the problem.
+In scope:
 
-## Vulnerability Management Process
+- Core framework code, CLI, C2, MCP server and tool handlers in this
+  repository.
+- Install scripts, container definitions, release workflows and supply-chain
+  configuration.
+- Security-relevant defects in shipped detection rules and lab automation.
 
-Once we receive your vulnerability report, we will follow these steps:
+Out of scope:
 
-1. **Acknowledgment**: We will confirm receipt of your report within 2 business days.
-2. **Initial Assessment**: We will assess the vulnerability to determine its impact and correction priority.
-3. **Solution Development**: We will work on a fix for the vulnerability. We will keep you informed about progress.
-4. **Patch Release**: We will release a patch to fix the vulnerability. You will be credited for the report unless you prefer to remain anonymous.
-5. **Disclosure**: We will publish a security advisory detailing the vulnerability and the implemented solution.
+- Third-party tools, addons or external exploits under `external/` unless the
+  vulnerability is in LazyOwn's own integration code.
+- Targets, credentials, payloads or data used in your own engagement.
+- Social engineering, physical attacks, volumetric denial of service, or
+  testing against systems you do not own or have written permission to test.
+- Missing hardening headers or best-practice reports without a demonstrated
+  security impact.
 
-## GitHub Security Lab Participation
+## How to report
 
-LazyOwn is part of the GitHub Security Lab, where we collaborate with other open source projects to improve the security of our products. If you are interested in participating, visit [GitHub Security Lab](https://securitylab.github.com/) for more information.
+Preferred: open a private GitHub Security Advisory at
+<https://github.com/grisuno/LazyOwn/security/advisories/new>.
 
-## Additional Information
+Alternative: email [security@lazyown.com](mailto:security@lazyown.com) with a
+concise description, reproduction steps, affected version/commit and impact.
+Do not include live secrets or third-party personal data.
 
-For more information on coordinated vulnerability disclosure and repository security advisories on GitHub, consult the following resources:
-- [About coordinated disclosure of security vulnerabilities](https://docs.github.com/en/code-security/security-advisories/about-coordinated-disclosure-of-security-vulnerabilities)
-- [About repository security advisories](https://docs.github.com/en/code-security/security-advisories/about-repository-security-advisories)
+Do not open a public issue, discussion or social-media post before a fix and
+disclosure date are coordinated.
 
-Thank you for helping keep LazyOwn safe and secure.
+## What to expect
+
+- Acknowledgement within 2 business days.
+- Initial assessment and severity triage within 7 business days.
+- Status updates at least every 14 days while a report is open.
+- A coordinated fix and advisory; the default disclosure window is 90 days
+  after acknowledgement, adjusted for severity and user safety.
+- Credit in the advisory unless you ask to remain anonymous. No bug bounty is
+  promised by this policy.
+
+## Safe harbor
+
+Good-faith research that follows this policy is authorized for testing on
+your own installation or an isolated lab you control. We will not pursue
+legal action for accidental, minor impact discovered during good-faith
+research, provided you:
+
+- avoid privacy violations, data destruction, service disruption and
+  extortion;
+- stop testing and report immediately if you encounter real user data or
+  third-party systems;
+- do not exploit a finding beyond the minimum needed to demonstrate it; and
+- give us reasonable time to remediate before public disclosure.
+
+This policy does not authorize testing against LazyOwn users, their targets or
+any third-party service.
+
+## Operational security note
+
+LazyOwn is an offensive red-team framework. Reports about the framework's
+defensive boundaries are welcome. Reports that only describe the intended
+offensive behavior of the framework, or target a lab/by design, are not
+vulnerabilities.
+
+Thank you for helping keep LazyOwn safer for operators and defenders.

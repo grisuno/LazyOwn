@@ -2,9 +2,9 @@
 <html xmlns="http://www.w3.org/1999/xhtml">
 <head>
   <meta charset="utf-8" />
-  <meta name="generator" content="pandoc 3.10" />
+  <meta name="generator" content="pandoc 3.11" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
-  <title>README LazyOwn Framework Pentesting t00lz</title>
+  <title>LazyOwn RedTeam Framework v0.5.4</title>
   <style>
     /* Default styles provided by pandoc.
     ** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
@@ -41,7 +41,6 @@
       body {
         background-color: transparent;
         color: black;
-        font-size: 12pt;
       }
       p, h2, h3 {
         orphans: 3;
@@ -172,7 +171,6 @@
       margin: 0 0.8em 0.2em -1.6em;
       vertical-align: middle;
     }
-    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
     /* CSS for syntax highlighting */
     html { -webkit-text-size-adjust: 100%; }
     pre > code.sourceCode { white-space: pre; position: relative; }
@@ -242,18 +240,10 @@
 </head>
 <body>
 <header id="title-block-header">
-<h1 class="title">README LazyOwn Framework Pentesting t00lz</h1>
+<h1 class="title">LazyOwn RedTeam Framework v0.5.4</h1>
 </header>
-<h1
-id="lazyown-redteam-framework-with-ai-agents-linux-bof-beacon-yaranuclei-marketplace">LazyOwn
-— RedTeam Framework with AI agents, Linux BOF beacon, YARA+Nuclei
-marketplace</h1>
-<figure>
-<img
-src="https://github.com/user-attachments/assets/d713f163-5f4d-433f-befd-6776d43051da"
-alt="LazyOwn_Redteam_framework" />
-<figcaption aria-hidden="true">LazyOwn_Redteam_framework</figcaption>
-</figure>
+<h1 id="lazyown-redteam-framework-v0.5.4">LazyOwn RedTeam Framework
+v0.5.4</h1>
 <p><a href="https://github.com/grisuno/LazyOwn/stargazers"><img
 src="https://img.shields.io/github/stars/grisuno/LazyOwn?style=social"
 alt="stars" /></a> <a
@@ -265,20 +255,22 @@ src="https://img.shields.io/badge/docker-ghcr.io%2Fgrisuno%2Flazyown-blue?logo=d
 alt="docker" /></a> <a
 href="https://github.com/grisuno/LazyOwn/actions/workflows/ci.yml"><img
 src="https://github.com/grisuno/LazyOwn/actions/workflows/ci.yml/badge.svg"
-alt="ci" /></a> <a href="https://www.gnu.org/licenses/gpl-3.0"><img
-src="https://img.shields.io/badge/License-GPLv3-blue.svg"
-alt="License: GPL v3" /></a> <a
-href="https://deepwiki.com/grisuno/LazyOwn"><img
-src="https://deepwiki.com/badge.svg" alt="Ask DeepWiki" /></a></p>
-<blockquote>
-<p><strong>819 CLI commands. Multi-operator C2. 153 MCP tools for AI
-agents. The only OSS C2 with Linux BOF support + built-in YARA/Nuclei
-marketplaces.</strong></p>
-</blockquote>
-<h2 id="install-in-one-command">Install in one command</h2>
-<div class="sourceCode" id="cb1"><pre
-class="sourceCode bash"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="ex">curl</span> <span class="at">-fsSL</span> https://raw.githubusercontent.com/grisuno/LazyOwn/main/bootstrap.sh <span class="at">-o</span> /tmp/bootstrap.sh <span class="dt">\</span></span>
-<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>  <span class="kw">&amp;&amp;</span> <span class="fu">bash</span> /tmp/bootstrap.sh</span></code></pre></div>
+alt="ci" /></a> <a href="https://www.gnu.org/licenses/agpl-3.0"><img
+src="https://img.shields.io/badge/License-AGPL_v3-blue.svg"
+alt="License: AGPL v3" /></a></p>
+<p>LazyOwn is an authorized red-team framework and purple-team
+validation lab: operator CLI and C2, AI-assisted autonomy under explicit
+contracts, defensive detection artifacts, repeatable gyms and an
+evidence-first EDR measurement oracle. It is for authorized penetration
+tests, isolated labs and assets you own or have written permission to
+test.</p>
+<p>This page describes <strong>v0.5.4</strong>. Counts and capability
+claims are checked against source and tests in this repository; the
+expansion of each claim is in <a
+href="docs/capability-matrix.md"><code>docs/capability-matrix.md</code></a>
+and security status is in <a
+href="docs/security-posture.md"><code>docs/security-posture.md</code></a>.</p>
+<h2 id="start-here">Start here</h2>
 <table>
 <colgroup>
 <col style="width: 33%" />
@@ -287,836 +279,360 @@ class="sourceCode bash"><code class="sourceCode bash"><span id="cb1-1"><a href="
 </colgroup>
 <thead>
 <tr>
-<th>Try in 60 seconds (no install)</th>
-<th>Golden path (every engagement)</th>
-<th>One-command auto-pwn</th>
+<th>Try in 60 seconds</th>
+<th>Golden path</th>
+<th>Autonomous loop</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td><code>docker run -it ghcr.io/grisuno/lazyown:latest</code></td>
 <td><code>ping &gt; lazynmap &gt; auto_populate &gt; facts_show &gt; recommend_next</code></td>
-<td><code>engage 10.10.11.5</code></td>
+<td><code>auto_loop --target 10.10.11.5</code></td>
 </tr>
 </tbody>
 </table>
-<p><img src="assets/demo/golden-path.gif" alt="golden path demo" /> <img
-src="assets/demo/c2-collab.gif" alt="C2 collab demo" /> <img
-src="assets/demo/mcp-ai.gif" alt="MCP AI demo" /></p>
-<h3 id="more-demos">More demos</h3>
+<div class="sourceCode" id="cb1"><pre
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="ex">curl</span> <span class="at">-fsSL</span> https://raw.githubusercontent.com/grisuno/LazyOwn/main/bootstrap.sh <span class="at">-o</span> /tmp/bootstrap.sh <span class="dt">\</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>  <span class="kw">&amp;&amp;</span> <span class="fu">bash</span> /tmp/bootstrap.sh</span></code></pre></div>
+<p>Or from a checkout:</p>
+<div class="sourceCode" id="cb2"><pre
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> clone https://github.com/grisuno/LazyOwn.git <span class="kw">&amp;&amp;</span> <span class="bu">cd</span> LazyOwn</span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="fu">bash</span> install.sh</span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="ex">./run</span></span></code></pre></div>
+<p>Guides: <a
+href="TUTORIAL_5_MINUTES.md"><code>TUTORIAL_5_MINUTES.md</code></a>, <a
+href="QUICKSTART.md"><code>QUICKSTART.md</code></a>, <a
+href="ESSENTIALS.md"><code>ESSENTIALS.md</code></a> and <a
+href="docs/examples/htb-lame-walkthrough.md"><code>docs/examples/htb-lame-walkthrough.md</code></a>.
+The 18-command path is the recommended operating surface before reaching
+for the full catalogue.</p>
+<h2 id="capability-matrix-v0.5.4">Capability matrix (v0.5.4)</h2>
 <table>
 <colgroup>
-<col style="width: 50%" />
-<col style="width: 50%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
 </colgroup>
 <thead>
 <tr>
-<th>First 7 commands</th>
-<th>Recon loop</th>
+<th>Area</th>
+<th>Shipped surface in this version</th>
+<th>Evidence</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td><img src="assets/demo/first-steps.gif" alt="first steps" /></td>
-<td><img src="assets/demo/recon-loop.gif" alt="recon loop" /></td>
+<td>Operator CLI</td>
+<td>1153 CLI commands and 130 aliases in the shell; 18-command golden
+path in <code>ESSENTIALS.md</code></td>
+<td><code>cli/command_index.json</code>, <a
+href="tests/test_command_registration.py"><code>tests/test_command_registration.py</code></a>,
+<a
+href="tests/test_command_namespace_uniqueness.py"><code>tests/test_command_namespace_uniqueness.py</code></a></td>
+</tr>
+<tr>
+<td>MCP for agents</td>
+<td>839 MCP tools with curated, registry and generated dispatch</td>
+<td><code>skills/lazyown_mcp.py</code>, <code>skills/mcp_tools/</code>,
+<a
+href="tests/test_mcp_tools_registry.py"><code>tests/test_mcp_tools_registry.py</code></a>,
+<a
+href="tests/test_mcp_dispatch.py"><code>tests/test_mcp_dispatch.py</code></a></td>
+</tr>
+<tr>
+<td>Addons and tools</td>
+<td>270 YAML addons, 26 Lua plugins and 58 plugin files; capability
+proofs for discovery</td>
+<td><code>lazyaddons/</code>, <code>plugins/</code>,
+<code>modules/capability_manifest.py</code>, <a
+href="tests/test_capability_manifest.py"><code>tests/test_capability_manifest.py</code></a></td>
+</tr>
+<tr>
+<td>C2 and beacons</td>
+<td>Multi-operator Flask C2, tasking/redelivery, phishing engine and
+Linux/Windows/macOS beacon paths</td>
+<td><code>lazyc2/</code>, <code>modules/beacon_loop.py</code>, <a
+href="tests/test_c2_beacons_blueprint.py"><code>tests/test_c2_beacons_blueprint.py</code></a>,
+<a
+href="tests/test_beacons_store.py"><code>tests/test_beacons_store.py</code></a></td>
+</tr>
+<tr>
+<td>Linux BOF delivery</td>
+<td>ELF BOF staging/delivery with source-compatible <code>datap</code>
+contract; loader provenance is documented in the capability matrix</td>
+<td><code>modules/bof_delivery.py</code>, <code>bofs/</code>, <a
+href="tests/test_bof_delivery.py"><code>tests/test_bof_delivery.py</code></a>,
+<a
+href="docs/capability-matrix.md"><code>docs/capability-matrix.md</code></a></td>
+</tr>
+<tr>
+<td>Detection kit</td>
+<td>6 Sigma rules, 6 Suricata rules and a MISP event for the LazyOwn
+C2/beacon surface</td>
+<td><a
+href="detection_kit/README.md"><code>detection_kit/README.md</code></a>,
+<code>detection_kit/</code>, <a
+href="tests/test_detection_kit.py"><code>tests/test_detection_kit.py</code></a></td>
+</tr>
+<tr>
+<td>Gyms and labs</td>
+<td>Metasploitable 2, AD training lab, WinBox and Linux EDR Docker gyms
+with setup/reset flows</td>
+<td><a
+href="docs/metasploitable-gym.md"><code>docs/metasploitable-gym.md</code></a>,
+<a
+href="docs/lab-gym-toolkit.md"><code>docs/lab-gym-toolkit.md</code></a>,
+<a
+href="docs/whitewraith-edr-lab.md"><code>docs/whitewraith-edr-lab.md</code></a>,
+<a
+href="tests/test_metasploitable_gym.py"><code>tests/test_metasploitable_gym.py</code></a>,
+<a
+href="tests/test_winbox_gym.py"><code>tests/test_winbox_gym.py</code></a></td>
+</tr>
+<tr>
+<td>Purple measurement</td>
+<td>31 EDR profiles (17 Windows, 14 Linux), fail-closed mutation oracle
+and published coverage matrix</td>
+<td><a href="edrs/README.md"><code>edrs/README.md</code></a>,
+<code>modules/beacon_mutation/oracle.py</code>, <a
+href="tests/test_beacon_mutation.py"><code>tests/test_beacon_mutation.py</code></a>,
+<a
+href="docs/edr-coverage-matrix.md"><code>docs/edr-coverage-matrix.md</code></a></td>
+</tr>
+<tr>
+<td>Autonomy contracts</td>
+<td>Scope guard, human approval gates, TLA+ protocol models, token
+budgets and dwell-aware verdicts</td>
+<td><code>cli/scope_guard.py</code>,
+<code>modules/chain_approval.py</code>, <code>tla/</code>, <a
+href="docs/operator-safeguards.md"><code>docs/operator-safeguards.md</code></a>,
+<a
+href="tests/test_scope_guard.py"><code>tests/test_scope_guard.py</code></a>,
+<a
+href="tests/test_chain_approval_c2.py"><code>tests/test_chain_approval_c2.py</code></a></td>
+</tr>
+<tr>
+<td>Release evidence</td>
+<td>SBOM generation, keyless cosign signing workflow, claim lint,
+doc-stat sync and surface freeze</td>
+<td><code>scripts/generate_sbom.py</code>,
+<code>.github/workflows/publish-pypi.yml</code>,
+<code>scripts/check_claims.py</code>,
+<code>scripts/sync_doc_stats.py</code>,
+<code>scripts/check_freeze.py</code></td>
 </tr>
 </tbody>
 </table>
-<table>
-<colgroup>
-<col style="width: 50%" />
-<col style="width: 50%" />
-</colgroup>
-<thead>
-<tr>
-<th>C2 from CLI</th>
-<th>Issue commands to beacons</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><img src="assets/demo/c2-cli.gif" alt="C2 CLI" /></td>
-<td><img src="assets/demo/issue-c2.gif" alt="issue to C2" /></td>
-</tr>
-</tbody>
-</table>
-<p>Full walkthrough: <a
-href="QUICKSTART.md"><code>QUICKSTART.md</code></a> (5 min) · 80/20
-guide: <a href="ESSENTIALS.md"><code>ESSENTIALS.md</code></a> · HTB
-end-to-end: <a
-href="docs/examples/htb-lame-walkthrough.md"><code>docs/examples/htb-lame-walkthrough.md</code></a>
-· Honest comparison: <a
-href="COMPARISON.md"><code>COMPARISON.md</code></a></p>
-<h3 id="doc">Doc</h3>
-<p>Automated by <a
-href="https://grisuno.github.io/LazyOwn/readmenator-maps/index.html">readmenator</a>
-(pip install readminator)</p>
-<p><a
-href="https://grisuno.github.io/LazyOwn">https://grisuno.github.io/LazyOwn</a></p>
-<p><img width="1913" height="963" alt="image" src="https://github.com/user-attachments/assets/798fd75b-db6c-4443-a7bd-ed79788280ce" /></p>
-<h3 id="why-lazyown-vs-sliver-havoc-mythic-caldera-metasploit">Why
-LazyOwn vs Sliver / Havoc / Mythic / Caldera / Metasploit</h3>
-<table style="width:100%;">
-<colgroup>
-<col style="width: 14%" />
-<col style="width: 14%" />
-<col style="width: 14%" />
-<col style="width: 14%" />
-<col style="width: 14%" />
-<col style="width: 14%" />
-<col style="width: 14%" />
-</colgroup>
-<thead>
-<tr>
-<th>Capability</th>
-<th style="text-align: center;">LazyOwn</th>
-<th style="text-align: center;">Sliver</th>
-<th style="text-align: center;">Havoc</th>
-<th style="text-align: center;">Mythic</th>
-<th style="text-align: center;">Caldera</th>
-<th style="text-align: center;">Metasploit</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>Linux BOF support</td>
-<td style="text-align: center;">yes</td>
-<td style="text-align: center;">no</td>
-<td style="text-align: center;">no</td>
-<td style="text-align: center;">no</td>
-<td style="text-align: center;">no</td>
-<td style="text-align: center;">no</td>
-</tr>
-<tr>
-<td>YARA + Nuclei marketplace built-in</td>
-<td style="text-align: center;">yes</td>
-<td style="text-align: center;">no</td>
-<td style="text-align: center;">no</td>
-<td style="text-align: center;">no</td>
-<td style="text-align: center;">no</td>
-<td style="text-align: center;">no</td>
-</tr>
-<tr>
-<td>MCP server for AI agents (153 tools)</td>
-<td style="text-align: center;">yes</td>
-<td style="text-align: center;">no</td>
-<td style="text-align: center;">no</td>
-<td style="text-align: center;">no</td>
-<td style="text-align: center;">no</td>
-<td style="text-align: center;">no</td>
-</tr>
-<tr>
-<td>LLM operator + multi-agent hive</td>
-<td style="text-align: center;">yes</td>
-<td style="text-align: center;">no</td>
-<td style="text-align: center;">no</td>
-<td style="text-align: center;">no</td>
-<td style="text-align: center;">no</td>
-<td style="text-align: center;">no</td>
-</tr>
-<tr>
-<td>Multi-operator C2 + phishing engine</td>
-<td style="text-align: center;">yes</td>
-<td style="text-align: center;">partial</td>
-<td style="text-align: center;">partial</td>
-<td style="text-align: center;">partial</td>
-<td style="text-align: center;">partial</td>
-<td style="text-align: center;">partial</td>
-</tr>
-</tbody>
-</table>
-<p>Full table: <a href="COMPARISON.md"><code>COMPARISON.md</code></a>.
-Found an error? Open an issue, we fix it.</p>
-<div class="sourceCode" id="cb2"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a> <span class="ex">██▓</span>    ▄▄▄      ▒███████▒▓██   ██▓ ▒█████   █     █░███▄    █</span>
-<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="ex">▓██▒</span>   ▒████▄    ▒ ▒ ▒ ▄▀░ ▒██  ██▒▒██▒  ██▒▓█░ █ ░█░██ ▀█   █</span>
-<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="ex">▒██░</span>   ▒██  ▀█▄  ░ ▒ ▄▀▒░   ▒██ ██░▒██░  ██▒▒█░ █ ░█▓██  ▀█ ██▒</span>
-<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a><span class="ex">▒██░</span>   ░██▄▄▄▄██   ▄▀▒   ░  ░ ▐██▓░▒██   ██░░█░ █ ░█▓██▒  ▐▌██▒</span>
-<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a><span class="ex">░██████▒▓█</span>   ▓██▒▒███████▒  ░ ██▒▓░░ ████▓▒░░░██▒██▓▒██░   ▓██░</span>
-<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a><span class="ex">░</span> ▒░▓  ░▒▒   ▓▒█░░▒▒ ▓░▒░▒   ██▒▒▒ ░ ▒░▒░▒░ ░ ▓░▒ ▒ ░ ▒░   ▒ ▒</span>
-<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a><span class="ex">░</span> ░ ▒  ░ ▒   ▒▒ ░░░▒ ▒ ░ ▒ ▓██ ░▒░   ░ ▒ ▒░   ▒ ░ ░ ░ ░░   ░ ▒░</span>
-<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a>  <span class="ex">░</span> ░    ░   ▒   ░ ░ ░ ░ ░ ▒ ▒ ░░  ░ ░ ░ ▒    ░   ░    ░   ░ ░</span>
-<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a>    <span class="ex">░</span>  ░     ░  ░  ░ ░     ░ ░         ░ ░      ░            ░</span>
-<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a>                 <span class="ex">░</span>         ░ ░</span></code></pre></div>
-<p><a href="https://ko-fi.com/Y8Y2Z73AV"><img
-src="https://ko-fi.com/img/githubbutton_sm.svg" alt="ko-fi" /></a></p>
-<p>LazyOwn comes with ABSOLUTELY NO WARRANTY. This is free software, and
-you are welcome to redistribute it under the terms of the GNU General
-Public License v3. See the LICENSE file for details about using this
-software.</p>
-<p># LazyOwn RedTeam Framework v0.2.161</p>
-<p>LazyOwn is a professional red team framework and Command &amp;
-Control (C2) platform built for penetration testers, red teams, and
-security researchers. It delivers 819 CLI commands, 129 aliases, 153 MCP
-tools for AI agents, a multi-operator web C2 dashboard, and 137 YAML/Lua
-plugin integrations covering the full kill chain across Linux, Windows,
-macOS, and BSD.</p>
-<p><strong>New in v0.2.161:</strong> integrated marketplace with YARA
-rules + Nuclei templates, <code>auto_pwn</code> autonomous exploitation,
-<code>hunt</code> command for threat-informed recon, post-command tips
-engine, automatic session data encryption, gamified ELO/badges, and 7
-new APT playbooks.</p>
-<p>I also integrated autonomous-operation contracts into the existing
-flows (safety gate and planner frontier inside the daemon loop, provider
-failover, evidence vault, db-backed finding retests). I verify them
-through the usual verbs. Full contract:
-<code>specs/autonomous_ops.md</code>.</p>
-<h2 id="quickstart-in-three-commands">Quickstart in three commands</h2>
-<p>New here? This is the whole on-ramp. Full walkthrough: <a
-href="QUICKSTART.md"><code>QUICKSTART.md</code></a>.</p>
-<p>Fastest path (one-liner: clones into <code>~/LazyOwn</code>,
-installs, then asks whether to start a normal <code>./run</code> session
-or the full <code>fast_run_as_r00t.sh</code> stack):</p>
+<p>Full inventory, including catalogue versus native states and
+detection artifacts: <a
+href="docs/capability-matrix.md"><code>docs/capability-matrix.md</code></a>.</p>
+<h2 id="platform-security-before-capability">Platform security before
+capability</h2>
+<p>Security and evidence gates ship with the framework, not as a later
+label:</p>
+<ul>
+<li><strong>Vulnerability disclosure:</strong> formal policy, scope,
+safe harbor and coordinated timelines in <a
+href="SECURITY.md"><code>SECURITY.md</code></a>.</li>
+<li><strong>Release gates:</strong> claim lint, capability-matrix
+contract, doc-count sync, surface freeze and top-tier hygiene run before
+release publication in
+<code>.github/workflows/publish-pypi.yml</code>.</li>
+<li><strong>Artifact provenance:</strong>
+<code>scripts/generate_sbom.py</code> emits a CycloneDX SBOM; the
+release workflow signs wheel, sdist and SBOM with keyless cosign.</li>
+<li><strong>Surface freeze:</strong>
+<code>scripts/freeze_baseline.json</code> and
+<code>scripts/check_freeze.py</code> freeze the v0.5.4 surface. New
+breadth belongs in reviewed addons and measurement data; the CLI count
+is not an open-ended growth target.</li>
+<li><strong>Operator safety:</strong> scope guard and human approval for
+destructive or scope-adjacent actions. See <a
+href="docs/operator-safeguards.md"><code>docs/operator-safeguards.md</code></a>.</li>
+<li><strong>Honest gaps:</strong> reproducible external implant
+toolchain, third-party audit and MCP group-level authorization are
+tracked as explicit release gates in <a
+href="docs/security-posture.md"><code>docs/security-posture.md</code></a>.
+They are not hidden behind capability claims.</li>
+</ul>
+<p>The capability-claim lint is a release gate:</p>
 <div class="sourceCode" id="cb3"><pre
-class="sourceCode bash"><code class="sourceCode bash"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="ex">curl</span> <span class="at">-fsSL</span> https://raw.githubusercontent.com/grisuno/LazyOwn/main/bootstrap.sh <span class="at">-o</span> /tmp/bootstrap.sh <span class="dt">\</span></span>
-<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>  <span class="kw">&amp;&amp;</span> <span class="fu">bash</span> /tmp/bootstrap.sh</span></code></pre></div>
-<p>(One-command alternative:
-<code>curl -fsSL https://raw.githubusercontent.com/grisuno/LazyOwn/main/bootstrap.sh | bash</code>.)</p>
-<p>If <code>~/LazyOwn</code> already exists, the installer asks whether
-to update in place, do a clean reinstall (backing up
-<code>payload.json</code> to <code>/tmp</code> first), use another
-directory, or abort.</p>
-<p>Or step by step:</p>
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> scripts/check_claims.py README.md COMPARISON.md <span class="at">--matrix</span> docs/capability-matrix.md</span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> scripts/sync_doc_stats.py <span class="at">--check</span></span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> scripts/check_freeze.py</span></code></pre></div>
+<h2 id="purple-team-validation-lab">Purple-team validation lab</h2>
+<p>The lab exists to measure detection coverage across sensor, version,
+policy and connectivity, not to sell an evasion scoreboard. A clean
+result is meaningful only for the recorded configuration.</p>
+<ul>
+<li><strong>Detection kit:</strong> defensive Sigma, Suricata and MISP
+artifacts for the C2 and beacon surface. Build a release bundle with
+<code>python detection_kit/build_kit.py &lt;version&gt;</code> and see
+<a
+href="detection_kit/README.md"><code>detection_kit/README.md</code></a>.</li>
+<li><strong>Gyms:</strong> Metasploitable 2 for end-to-end chain
+practice, AD training lab for identity paths, WinBox for Windows
+handoff/EDR work, and Linux EDR Docker gyms for sensor experiments.
+Start with <code>lab start metasploitable</code> or
+<code>gym start &lt;scenario&gt;</code>; see <a
+href="docs/lab-gym-toolkit.md"><code>docs/lab-gym-toolkit.md</code></a>.</li>
+<li><strong>EDR measurement:</strong> profiles in <code>edrs/</code>
+declare install, health, raw telemetry, canary, ground-truth and matrix
+fields. The oracle requires a positive control, live telemetry, dwell
+time, independent ground truth and four-state classification
+(<code>blocked</code>, <code>alerted</code>,
+<code>telemetry_only</code>, <code>absent</code>); missing telemetry
+fails closed as <code>inconclusive</code>.</li>
+</ul>
 <div class="sourceCode" id="cb4"><pre
-class="sourceCode bash"><code class="sourceCode bash"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> clone https://github.com/grisuno/LazyOwn.git <span class="kw">&amp;&amp;</span> <span class="bu">cd</span> LazyOwn</span>
-<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="fu">bash</span> install.sh        <span class="co"># virtualenv + pinned dependencies + C2 certificates</span></span>
-<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a><span class="ex">./run</span>                  <span class="co"># launches the shell; first run offers the setup wizard</span></span></code></pre></div>
-<p>The default install is light; add <code>--with-ml</code> for the
-heavy torch/CUDA stack, <code>--with-ollama</code> for the local LLM
-runtime, <code>--with-tools</code> for the common external binaries
-(forward them through the one-liner with
-<code>bash -s -- &lt;flags&gt;</code>). Dependencies are pinned in
-<code>requirements.txt</code> (cross-platform core) and
-<code>requirements-ml.txt</code> (optional ML);
-<code>pyproject.toml</code> is the single source of truth.</p>
-<h3 id="docker">Docker</h3>
-<p>For isolated, reproducible engagements, see <a
-href="lazyown-docker/README.md"><code>lazyown-docker/README.md</code></a>.</p>
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="ex">edr</span> list</span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="ex">edr</span> machines</span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a><span class="ex">edr</span> start <span class="op">&lt;</span>profile<span class="op">&gt;</span> <span class="op">&lt;</span>machine<span class="op">&gt;</span></span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a><span class="ex">beacon_mutate</span> matrix <span class="pp">[</span><span class="ss">run_id</span><span class="pp">]</span></span></code></pre></div>
+<p>Published rows and configuration caveats: <a
+href="docs/edr-coverage-matrix.md"><code>docs/edr-coverage-matrix.md</code></a>.
+Contract: <a
+href="docs/beacon-mutation.md"><code>docs/beacon-mutation.md</code></a>.</p>
+<h2 id="autonomy-under-contract">Autonomy under contract</h2>
+<p>Autonomous features are bounded by models and operator controls:</p>
+<ul>
+<li><strong>TLA+ source of truth:</strong> beacon lifecycle, loop
+leases, chain approval and token budget models with TLC configs in <a
+href="tla/README.md"><code>tla/README.md</code></a>.</li>
+<li><strong>Approval:</strong> confirm/scope-adjacent steps route
+through <a
+href="modules/chain_approval.py"><code>modules/chain_approval.py</code></a>;
+tests in <a
+href="tests/test_chain_approval_c2.py"><code>tests/test_chain_approval_c2.py</code></a>.</li>
+<li><strong>Scope:</strong> every offensive command can enforce the
+authorized scope via <code>cli/scope_guard.py</code>; see <a
+href="docs/operator-safeguards.md"><code>docs/operator-safeguards.md</code></a>.</li>
+<li><strong>Evidence:</strong> oracle verdicts account for dwell time,
+positive controls and independent ground truth; see <a
+href="docs/beacon-mutation.md"><code>docs/beacon-mutation.md</code></a>
+and <a
+href="docs/whitewraith-edr-lab.md"><code>docs/whitewraith-edr-lab.md</code></a>.</li>
+</ul>
+<p>Example loop commands:</p>
 <div class="sourceCode" id="cb5"><pre
-class="sourceCode bash"><code class="sourceCode bash"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="bu">cd</span> lazyown-docker</span>
-<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a><span class="ex">./mkdocker.sh</span> build</span>
-<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a><span class="ex">./mkdocker.sh</span> run <span class="at">--vpn</span> 1</span></code></pre></div>
-<p>Then, inside the <code>(LazyOwn) &gt;</code> shell:</p>
-<pre class="text"><code>doctor          # preflight: verifies Python, venv, packages, certs, SecLists, tools
-wizard          # guided config (auto-detects lhost, walks 8 steps incl. LLM provider)
-ping            # confirm the target is up and detect its OS
-lazynmap        # full port + service scan</code></pre>
-<p>If <code>doctor</code> reports a blocking failure (red), fix it
-before going further — it tells you the exact <code>pip install</code> /
-<code>apt install</code> command for whatever is missing. Warnings
-(yellow) are optional features you can ignore for now.</p>
-<h2 id="autonomous-loop">Autonomous loop</h2>
-<p>LazyOwn ships a native autonomous loop: one command drives a full
-engagement round by round (scope, enrichment, planning, workers, guard,
-traffic, findings, retest, compaction, intel fusion, report), with every
-step persisted and auditable under <code>sessions/lazy/</code>.</p>
-<pre class="text"><code>auto_loop --target 10.10.10.5 --rounds 6 --workers 2 &quot;gain initial access&quot;
-lazy_loop --view            # resume/observe with the live worker monitor
-lazy_view t0001             # attach the monitor from another terminal
-lazy_orchestrator           # admin console: pipeline stages, auto verbs, config, LLM chain, guard rules</code></pre>
-<p>Highlights:</p>
-<ul>
-<li>configurable pipeline: enable/disable each stage and manage the auto
-verb registry (<code>lazy_orchestrator</code> Pipeline and Verbs
-tabs);</li>
-<li>transparent execution: every step is narrated live, with heartbeats,
-a stall watchdog and thread-stack dumps when nothing moves;</li>
-<li>safe teardown: <code>Ctrl+C</code>, <code>qa</code>,
-<code>exit</code>, EOF and <code>atexit</code> kill children, close
-shell sessions, pause tasks and leave everything resumable;</li>
-<li>intel fusion: each round merges logs into the world model, findings
-lifecycle and objectives via <code>lazy_bridge.sync_all</code>.</li>
-</ul>
-<p>Full documentation: <a
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="ex">auto_loop</span> <span class="at">--target</span> 10.10.10.5 <span class="at">--rounds</span> 6 <span class="st">&quot;gain initial access&quot;</span></span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a><span class="ex">lazy_loop</span> <span class="at">--profile</span> gym <span class="at">--target</span> 172.17.0.2 <span class="st">&quot;root the gym&quot;</span></span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a><span class="ex">apt_chain</span> apt_generic 10.10.10.5 <span class="at">--dry-run</span></span></code></pre></div>
+<p>Contracts and operator guidance: <a
 href="docs/autonomous-loop.md"><code>docs/autonomous-loop.md</code></a>.</p>
-<h1 id="core-architecture">Core Architecture</h1>
-<p>LazyOwn is built around a modular, command-driven architecture that
-provides flexibility and extensibility for security testing
-workflows.</p>
-<h1 id="lazyown-skills-mcp-integration">LazyOwn Skills — MCP
-Integration</h1>
-<p>Connect AI agents to the framework via the Model Context Protocol
-(MCP). The MCP server (<code>skills/lazyown_mcp.py</code>) exposes 154
-tools covering the full engagement lifecycle.</p>
-<div class="sourceCode" id="cb8"><pre
-class="sourceCode bash"><code class="sourceCode bash"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="fu">bash</span> scripts/setup_hermes_mcp.sh   <span class="co"># register the MCP server</span></span></code></pre></div>
-<p>Then restart your agent or run <code>/reload-mcp</code>. Full tool
-playbook: <a
-href="skills/lazyown.md"><code>skills/lazyown.md</code></a>. Agent setup
-details (Claude Code, Hermes, OpenCode, env vars, tool groups): <a
-href="docs/mcp-setup.md"><code>docs/mcp-setup.md</code></a>.</p>
-<h2 id="key-features">Key Features</h2>
-<ol type="1">
-<li><strong>819 Attack Commands</strong>: Full kill-chain coverage
-across Linux, Windows, macOS, and BSD — recon, enum, exploit, privesc,
-lateral movement, credential access, C2, exfiltration, and
-reporting.</li>
-<li><strong>Interactive cmd2 CLI</strong>: Fuzzy autocomplete, neon-box
-configurable prompt, command palette (<code>Ctrl+K</code>), inline
-reactive hints after every command, and a Textual TUI dashboard.</li>
-<li><strong>Integrated Marketplace</strong>:
-<code>yara_marketplace</code> (10 built-in rules: ransomware, C2,
-webshells, obfuscation, privesc), <code>nuclei_marketplace</code> (500+
-templates), <code>marketplace</code> for community plugins/addons — all
-browsable via curses TUI.</li>
-<li><strong>auto_pwn &amp; hunt</strong>: Autonomous exploitation
-chaining and threat-informed recon — <code>auto_pwn</code> walks
-kill-chain phases automatically, <code>hunt</code> executes targeted
-discovery based on known TTPs.</li>
-<li><strong>Unified Post-Command Tips Engine</strong>: Smart suggestions
-(kill-chain hints, protips, curiosity, autosuggest) with ELO rating,
-badges (First Blood, Arsenal Master, Kill Chain Master), and VRI rewards
-— gamified operator experience.</li>
-<li><strong>Automatic Session Crypto</strong>: <code>auto_crypto</code>
-encrypts sensitive session files on exit and decrypts on startup
-(PBKDF2HMAC + Fernet), transparent to the operator.</li>
-<li><strong>AI-Native Architecture</strong>: MoE (Mixture of Experts)
-router, RL training, SWAN orchestrator, Hive Mind multi-agent system,
-ACI (Autonomous Campaign Intelligence) planner — the first C2 that
-plans, executes, and learns autonomously.</li>
-<li><strong>Multi-Stage Obfuscated Go Implants</strong>: Two-stage
-XOR-encoded beacon delivery with C stubs, AES-256 encrypted C2 channels,
-VM/sandbox/debugger evasion, polymorphism, and LOLBAS-based stagers.
-Tested on Kernel 6.12 and Windows 10.0.20348.</li>
-<li><strong>Linux BOF (Beacon Object Files)</strong>: First open-source
-C2 framework with BOF support for Linux via ELF <code>dlopen</code>
-runtime. Source-compatible <code>datap</code> API with Windows BOF
-contract. Direct syscalls and <code>io_uring</code> support.</li>
-<li><strong>Decoy Blue Team Trap</strong>: Flask decoy website records
-video/audio and captures images of unauthorized visitors (blue team
-operators probing the C2), stored in
-<code>sessions/captured_images</code>.</li>
-<li><strong>Bloodhound Attack Surface</strong>: Upload Bloodhound ZIP
-data to render interactive attack surface graphs with filtering and
-search, augmented by <code>lazynmap</code> discovery data.</li>
-<li><strong>AI-Powered Phishing Engine</strong>: Groq/DeepSeek
-AI-generated email templates with dynamic URL generation, tracking
-pixels, URL shortening, and test endpoint creation.</li>
-</ol>
-<hr />
-<ol start="3" type="1">
-<li><strong>Decoy</strong>: if the ip addres not match with 127.0.0.1 or
-lhost flask will show a decoy website this decoy site will record a
-video with audio and take pictures from the intruder
-(sessions/captured_images) like a small versión of storm breaker to know
-who is the blueteam operator</li>
-</ol>
-<figure>
-<img
-src="https://github.com/user-attachments/assets/17f36120-3a17-4ee3-9358-8f4f6caa07bf"
-alt="image" />
-<figcaption aria-hidden="true">image</figcaption>
-</figure>
-<ol start="4" type="1">
-<li><strong>Adversary Simulation</strong>: Advanced capabilities for
-generating red team operation sessions, ensuring meticulous and
-effective simulations.</li>
-</ol>
-<figure>
-<img
-src="https://github.com/user-attachments/assets/dc6e3ca2-c70d-46c5-9240-488bbea409ce"
-alt="adversay emulator" />
-<figcaption aria-hidden="true">adversay emulator</figcaption>
-</figure>
-<ol start="5" type="1">
-<li><strong>Task Scheduling</strong>: Utilize the <code>cron</code>
-command to schedule and automate tasks, enabling persistent threat
-simulations.</li>
-<li><strong>Real-Time Results</strong>: Obtain immediate feedback and
-results from security assessments, ensuring timely and accurate
-insights.</li>
-<li><strong>RAT and Botnet Capabilities</strong>: Includes features for
-remote access and control, allowing for the management of botnets and
-persistent threats.</li>
-<li><strong>C2 Framework IA Powered</strong>: Acts as a command and
-control (C2) framework, enabling covert communication and control over
-compromised systems. and many IA bots to improve your opsec, Developed
-in Flask, providing a user-friendly interface for seamless interaction.
-Now with network discovery capabilities, allowing us to see the attack
-surface on our client map clearly and intuitively with filters and a
-search panel. New functionalities are coming soon. <img
-src="https://github.com/user-attachments/assets/f0b61d32-a67d-4036-809e-1d6f5e872057"
-alt="image" /></li>
-</ol>
-<figure>
-<img
-src="https://github.com/user-attachments/assets/86ae6384-f61b-41be-8b87-222399bf2b77"
-alt="vulnbot" />
-<figcaption aria-hidden="true">vulnbot</figcaption>
-</figure>
-<ul>
-<li><strong>C2 LazyAddon Creator</strong>: Guided <code>/addons</code>
-pages in the C2 dashboard to author <code>lazyaddons/*.yaml</code>
-integrations without touching YAML by hand. One form exposes every addon
-option (name, description, author, version, enabled, target OS, trigger
-services, category, module type, install type, parameters, tool block,
-C2 extras, environment variables) with tooltips, placeholders, and
-per-field help. Placeholder chips (<code>{rhost}</code>,
-<code>{url}</code>, declared params, and every payload.json key) are
-drag-and-drop into command boxes. Server-side validation rejects unsafe
-names, path traversal, unknown placeholders, and malformed URLs before
-the file is written; writes are atomic and secure (temp file created
-with restrictive permissions via <code>mkstemp</code> +
-<code>fchmod</code>, flushed and fsynced, then promoted with
-<code>os.replace</code>). The list and YAML preview pages complete the
-lifecycle. Every mutating route is CSRF-protected. Contract:
-<code>lazyc2/addon_creator.py</code> +
-<code>lazyc2/blueprints/addons.py</code>, covered by
-<code>tests/test_addon_creator.py</code> and the
-<code>tests/run_mutation_addon_creator.py</code> mutation gate.</li>
-</ul>
-<ol start="9" type="1">
-<li><strong>Undetectable, Obfuscated, and Malleable GO
-Implants</strong>: The command with the payload comes obfuscated by
-default. Instead of directly downloading the beacon, it downloads a stub
-created in C to download the beacon, which is XOR-encoded with a key. It
-is then decoded in memory and executed in a temporary path with a unique
-name to evade detection, using svchost in Windows and lazyservice in
-Linux. This performs a two-stage implant, which has been tested on
-Kernel 6.12 and Windows [Version 10.0.20348.3807]. Additionally, an
-alternative Windows stub using LOLBAS PS1 and Csharp has been added,
-along with a version of ebird3 in LOLBAS that uses the same
-technologies. The Go beacon is a multi-platform, undetectable, and
-highly obfuscated implant tailored for advanced red teaming operations.
-It features polymorphism, operates in a configurable stealth mode, and
-secures communications with AES-256 encrypted channels. The beacon
-blends into environments by simulating legitimate network traffic and
-evades detection by identifying virtual machines, sandboxes, containers,
-and debuggers, dynamically adjusting its behavior. With a minimal
-footprint, it supports robust network discovery through ping-based host
-enumeration and port scanning of configured targets. The implant excels
-at exfiltrating sensitive data, including private keys, AWS credentials,
-browser credentials, and system logs. It offers dynamic TCP proxying for
-traffic redirection, privilege escalation attempts, and system log
-cleaning. Persistence is achieved across Windows, Linux, and macOS via
-scheduled tasks, systemd, crontab, and LaunchAgents. Additional
-capabilities include adversary emulation (MITRE ATT&amp;CK), file
-timestamp obfuscation, and directory compression for exfiltration. Built
-with Go vet for code health, the implant integrates seamlessly with
-Dockerized environments and AWS Firecracker microVMs, making it a
-cornerstone of modern red team infrastructure, Built with Go vet for
-code integrity, the implant leverages Cloudflare for traffic
-obfuscation, routing communications through secure, high-performance
-redirectors to conceal C2 infrastructure. The Go binary is hardened with
-Garble obfuscation, thwarting reverse engineering and signature-based
-detection. On Windows, the implant employs extension camouflage to
-masquerade as benign files (e.g., <code>.pdfx</code>) and embeds custom
-icons via <code>rsrc</code> for convincing social engineering.</li>
-</ol>
-<figure>
-<img
-src="https://github.com/user-attachments/assets/4e114c5c-d28d-4570-9e02-6868bb838dd2"
-alt="image" />
-<figcaption aria-hidden="true">image</figcaption>
-</figure>
-<h2 id="available-beacon-commands"><strong>Available beacon
-commands</strong>:</h2>
-<ul>
-<li><strong>stealth_off</strong> stop being stealthy, Disables stealth
-mode, allowing normal operations.</li>
-<li><strong>stealth_on</strong> enter ninja mode, Enables stealth mode,
-minimizing activity to avoid detection.</li>
-<li><strong>download:</strong> download:[filename] Downloads a file from
-the C2 to the compromised host.</li>
-<li><strong>upload:</strong> [filename]: Uploads a file from the
-compromised host to the C2.</li>
-<li><strong>rev:</strong> Establishes a reverse shell to the C2 using
-the configured port.</li>
-<li><strong>exfil:</strong> Exfiltrates sensitive data (e.g., SSH keys,
-AWS credentials, command histories).</li>
-<li><strong>download_exec:</strong> download_exec:[url]: Downloads and
-executes a binary from a URL (Linux only, stored in /dev/shm).</li>
-<li><strong>obfuscate:</strong> [filename]: Obfuscates file timestamps
-to hinder forensic analysis.</li>
-<li><strong>cleanlogs:</strong> Clears system logs (e.g.,
-/var/log/syslog on Linux, event logs on Windows).</li>
-<li><strong>discover:</strong> Performs network discovery, identifying
-live hosts via ping.</li>
-<li><strong>adversary:</strong>[id_atomic]: Executes an adversary
-emulation test (MITRE ATT&amp;CK) using downloaded atomic redteam
-framework scripts.</li>
-<li><strong>softenum:</strong> Enumerates useful software on the host
-(e.g., docker, nc, python).</li>
-<li><strong>netconfig:</strong> Captures and exfiltrates network
-configuration (e.g., ipconfig on Windows, ifconfig on Linux).</li>
-<li><strong>escalatelin:</strong> Attempts privilege escalation on Linux
-(e.g., via sudo -n or SUID binaries).</li>
-<li><strong>proxy:</strong>[listenip]:[listenport]:[targetip]:[targetport]
-Starts a TCP proxy redirecting traffic from listenAddr to
-targetAddr.</li>
-<li><strong>stop_proxy:</strong>[listenaddr] Stops a TCP proxy on the
-specified address.</li>
-<li><strong>portscan:</strong> Scans ports on discovered hosts and the
-configured rhost.</li>
-<li><strong>compressdir:</strong>[directory]: Compresses a directory
-into a .tar.gz file and exfiltrates it.</li>
-<li><strong>sandbox:</strong> Get info about the system if it’s a
-sandbox or not.</li>
-<li><strong>isvm:</strong> Get info about the system if it’s a virtual
-machine or not.</li>
-<li><strong>debug:</strong> Get info about the system if the target is
-debugged or not.</li>
-<li><strong>persist:</strong> Try to persist mechanism in the target
-system.</li>
-</ul>
-<hr />
-<h2 id="command-capabilities">Command Capabilities</h2>
-<p>LazyOwn provides 819 commands across 13 kill-chain phases, available
-from both CLI and web C2 dashboard:</p>
+<h2 id="mcp-and-agent-usage">MCP and agent usage</h2>
+<p>Register the server with
+<code>bash scripts/setup_hermes_mcp.sh</code>, then restart the agent or
+reload MCP tools. Setup for Claude Code, Hermes, OpenCode and
+environment variables: <a
+href="docs/mcp-setup.md"><code>docs/mcp-setup.md</code></a>. Tool
+behavior is guarded by the per-tool permission gate and audit in
+<code>skills/lazyown_permissions.py</code>; group-level authorization is
+a documented next gate in <a
+href="docs/security-posture.md"><code>docs/security-posture.md</code></a>.</p>
+<h2 id="documentation">Documentation</h2>
 <table>
 <colgroup>
-<col style="width: 26%" />
-<col style="width: 73%" />
+<col style="width: 50%" />
+<col style="width: 50%" />
 </colgroup>
 <thead>
 <tr>
-<th>Phase</th>
-<th>Highlight Commands</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>Recon</td>
-<td><code>lazynmap</code>, <code>ping</code>, <code>whatweb</code>,
-<code>gobuster</code>, <code>ffuf</code>, <code>dig</code>,
-<code>dnsenum</code>, <code>finalrecon</code></td>
-</tr>
-<tr>
-<td>Enum</td>
-<td><code>enum4linux</code>, <code>cme</code>, <code>bloodhound</code>,
-<code>nuclei</code>, <code>kerbrute</code>,
-<code>ldapdomaindump</code></td>
-</tr>
-<tr>
-<td>Exploit</td>
-<td><code>auto_pwn</code>, <code>hunt</code>, <code>ss</code>
-(searchsploit), <code>venom</code>, <code>lazymsfvenom</code>,
-<code>searchhash</code></td>
-</tr>
-<tr>
-<td>Post-Exploit</td>
-<td><code>linpeas</code>, <code>winpeas</code>,
-<code>blacksandbeacon</code>, <code>mimikatzpy</code>,
-<code>disableav</code></td>
-</tr>
-<tr>
-<td>Persistence</td>
-<td><code>persist</code>, <code>backdoor</code>, <code>cron</code>,
-<code>schtask</code>, <code>createwebshell</code></td>
-</tr>
-<tr>
-<td>PrivEsc</td>
-<td><code>getcap</code>, <code>sudo</code>, <code>adcs_check</code>,
-<code>privesc_predictor</code></td>
-</tr>
-<tr>
-<td>Cred Access</td>
-<td><code>secretsdump</code>, <code>evil</code>,
-<code>getnpusers</code>, <code>hashcat</code>, <code>john</code>,
-<code>spraykatz</code></td>
-</tr>
-<tr>
-<td>Lateral</td>
-<td><code>psexec</code>, <code>wmiexec</code>, <code>ssh_cmd</code>,
-<code>chisel</code>, <code>ligolo</code>, <code>bloodhound</code></td>
-</tr>
-<tr>
-<td>Exfil</td>
-<td><code>exfil</code>, <code>upload_gofile</code>,
-<code>encrypt</code>/<code>decrypt</code>, <code>compressdir</code></td>
-</tr>
-<tr>
-<td>C2</td>
-<td><code>lazyc2</code>, <code>blacksandbeacon</code>,
-<code>createrevshell</code>, <code>listener_go</code></td>
-</tr>
-<tr>
-<td>Reporting</td>
-<td><code>report</code>, <code>lazyreport</code>,
-<code>campaign_sitrep</code>, <code>timeline</code>,
-<code>dashboard</code></td>
-</tr>
-<tr>
-<td>AI/Agents</td>
-<td><code>auto_loop</code>, <code>recommend_next</code>,
-<code>playbook_generate</code>, <code>playbook_run</code>,
-<code>orchestrate</code></td>
-</tr>
-<tr>
-<td>Marketplace</td>
-<td><code>yara_marketplace</code>, <code>nuclei_marketplace</code>,
-<code>marketplace</code>, <code>lab</code></td>
-</tr>
-</tbody>
-</table>
-<p>Core management: <code>assign</code>, <code>show</code>,
-<code>doctor</code>, <code>wizard</code>, <code>scope</code>,
-<code>collab_join</code>, <code>config_banner</code>,
-<code>palette</code>, <code>fz</code>.</p>
-<p>See <a href="COMMANDS.md"><code>COMMANDS.md</code></a> for the full
-819-command reference and <a
-href="ESSENTIALS.md"><code>ESSENTIALS.md</code></a> for the 18 commands
-that cover 80% of engagements.</p>
-<h2 id="go-deeper">Go deeper</h2>
-<table>
-<colgroup>
-<col style="width: 41%" />
-<col style="width: 58%" />
-</colgroup>
-<thead>
-<tr>
-<th>Guide</th>
+<th>Document</th>
 <th>Contents</th>
 </tr>
 </thead>
 <tbody>
 <tr>
+<td><a href="ESSENTIALS.md"><code>ESSENTIALS.md</code></a></td>
+<td>The 18-command operating path</td>
+</tr>
+<tr>
+<td><a href="COMPARISON.md"><code>COMPARISON.md</code></a></td>
+<td>Evidence-linked comparison with peer frameworks</td>
+</tr>
+<tr>
 <td><a
-href="docs/collaboration.md"><code>docs/collaboration.md</code></a></td>
-<td>Multi-operator C2: SSE stream, publish, target locks</td>
+href="docs/capability-matrix.md"><code>docs/capability-matrix.md</code></a></td>
+<td>Native, catalogue, spec and external capability inventory</td>
+</tr>
+<tr>
+<td><a
+href="docs/security-posture.md"><code>docs/security-posture.md</code></a></td>
+<td>Shipped security controls and explicit gaps</td>
+</tr>
+<tr>
+<td><a href="SECURITY.md"><code>SECURITY.md</code></a></td>
+<td>Vulnerability Disclosure Policy and supported versions</td>
+</tr>
+<tr>
+<td><a
+href="docs/edr-coverage-matrix.md"><code>docs/edr-coverage-matrix.md</code></a></td>
+<td>Measured EDR coverage rows and limits</td>
+</tr>
+<tr>
+<td><a
+href="detection_kit/README.md"><code>detection_kit/README.md</code></a></td>
+<td>Sigma, Suricata and MISP defensive kit</td>
+</tr>
+<tr>
+<td><a
+href="docs/beacon-mutation.md"><code>docs/beacon-mutation.md</code></a></td>
+<td>Beacon mutation, oracle gates, Blister sequence</td>
+</tr>
+<tr>
+<td><a
+href="docs/whitewraith-edr-lab.md"><code>docs/whitewraith-edr-lab.md</code></a></td>
+<td>WhiteWraith profiles and Linux EDR evaluation</td>
+</tr>
+<tr>
+<td><a
+href="docs/lab-gym-toolkit.md"><code>docs/lab-gym-toolkit.md</code></a></td>
+<td>AD lab, WinBox, gym auto-chain and lab tooling</td>
+</tr>
+<tr>
+<td><a
+href="docs/metasploitable-gym.md"><code>docs/metasploitable-gym.md</code></a></td>
+<td>Metasploitable 2 gym and verified vectors</td>
 </tr>
 <tr>
 <td><a
 href="docs/autonomous-loop.md"><code>docs/autonomous-loop.md</code></a></td>
-<td>Autonomous loop: pipeline stages, auto verbs, observability, audit,
-teardown</td>
+<td>Loop pipeline, observability, teardown and retry</td>
 </tr>
 <tr>
-<td><a href="docs/mcp-setup.md"><code>docs/mcp-setup.md</code></a></td>
-<td>MCP setup per agent, env vars, 153 tool groups</td>
+<td><a href="tla/README.md"><code>tla/README.md</code></a></td>
+<td>TLA+ models and model-checking results</td>
 </tr>
 <tr>
-<td><a href="docs/cli-ux.md"><code>docs/cli-ux.md</code></a></td>
-<td>Audit mode, fuzzy autocomplete, prompt themes, palette,
-dashboard</td>
+<td><a href="COMMANDS.md"><code>COMMANDS.md</code></a></td>
+<td>Generated command reference</td>
 </tr>
 <tr>
-<td><a
-href="docs/ai-architecture.md"><code>docs/ai-architecture.md</code></a></td>
-<td>MoE router, RL trainer, SWAN, Hive Mind, detection oracle</td>
-</tr>
-<tr>
-<td><a
-href="docs/operator-safeguards.md"><code>docs/operator-safeguards.md</code></a></td>
-<td>Scope guard, reproducible installs</td>
-</tr>
-<tr>
-<td><a href="docs/profiles.md"><code>docs/profiles.md</code></a></td>
-<td>Install profiles: <code>full</code> vs <code>light</code>
-(<code>LAZYOWN_PROFILE</code>)</td>
-</tr>
-<tr>
-<td><a
-href="docs/lua-plugins.md"><code>docs/lua-plugins.md</code></a></td>
-<td>Write Lua plugins for the shell</td>
-</tr>
-<tr>
-<td><a
-href="docs/lazyaddons-yaml.md"><code>docs/lazyaddons-yaml.md</code></a></td>
-<td>Author YAML tool integrations</td>
-</tr>
-<tr>
-<td><a
-href="docs/telegram-bot.md"><code>docs/telegram-bot.md</code></a></td>
-<td>Telegram Hermes C2 bot setup</td>
-</tr>
-<tr>
-<td><a
-href="docs/beacons-linux-bof.md"><code>docs/beacons-linux-bof.md</code></a></td>
-<td>Linux BOF beacon: build, deliver, port from Windows</td>
-</tr>
-<tr>
-<td><a
-href="docs/related-projects.md"><code>docs/related-projects.md</code></a></td>
-<td>Related beacons, C2s, and tooling</td>
+<td><a href="CHANGELOG.md"><code>CHANGELOG.md</code></a></td>
+<td>Release history</td>
 </tr>
 </tbody>
 </table>
-<h2 id="full-references-auto-generated-standalone">Full references
-(auto-generated, standalone)</h2>
-<ul>
-<li><a href="COMMANDS.md"><code>COMMANDS.md</code></a> — full
-819-command reference</li>
-<li><a href="UTILS.md"><code>UTILS.md</code></a> — helper-function
-reference for <code>utils.py</code></li>
-<li><a href="CHANGELOG.md"><code>CHANGELOG.md</code></a> — release
-history</li>
-</ul>
-<h2 id="media">Media</h2>
-<ul>
-<li>YouTube, podcast, and DeepWiki links live with the launch kit: <a
-href="docs/launch_kit/POSTS.md"><code>docs/launch_kit/POSTS.md</code></a></li>
-</ul>
+<p>The generated command and API references are
+<code>COMMANDS.md</code>, <code>UTILS.md</code>,
+<code>KNOWLEDGE_BASE.md</code> and <code>skills/lazyown.md</code>; the
+README intentionally keeps only the front-page navigation and evidence
+links.</p>
 <h2 id="license">License</h2>
-<p>LazyOwn is free software under the GNU General Public License v3 —
-see <a href="LICENSE"><code>LICENSE</code></a>. Comes with ABSOLUTELY NO
+<p>LazyOwn is free software under the GNU Affero General Public License
+v3 (AGPL-3.0). Commercial use is allowed under AGPL-3.0 terms, including
+the network-use source-disclosure obligation. See <a
+href="LICENSE"><code>LICENSE</code></a>. Comes with ABSOLUTELY NO
 WARRANTY.</p>
-<h2 id="acknowledgments">Acknowledgments ✌</h2>
-<p>A special thanks to <a
-href="https://gtfobins.github.io/">GTFOBins</a> for the valuable
-information they provide and to you for using this project. Also, thanks
-for your support Tito S4vitar! who does an extraordinary job of
-outreach. Of course, I use the <code>extractPorts</code> function in my
-<code>.zshrc</code> :D, thanks to deepwiki to help us with doc. (
-https://deepwiki.com/grisuno/LazyOwn/ ), thanks to plaintext who does an
-extraordinary job of outreach and we adopted PTMultiTools it’s very
-impresive</p>
-<h3 id="thanks-to-pwntomate">Thanks to pwntomate 🍅</h3>
-<p>An excellent tool that I adapted a bit to work with the project; all
-credits go to its author honze-net Andreas Hontzia. Visit and show love
-to the project: <a href="https://github.com/honze-net/pwntomate"
-class="uri">https://github.com/honze-net/pwntomate</a></p>
-<h3 id="thanks-to-sicat">Thanks to Sicat 🐈</h3>
-<p>An excellent tool for CVE detection, I implemented only the keyword
-search as I had to change some libraries. Soon also for XML generated by
-nmap :) Total thanks to justakazh. <a
-href="https://github.com/justakazh/sicat/"
-class="uri">https://github.com/justakazh/sicat/</a></p>
-<h3 id="thanks-to-josefcohernandez">Thanks to josefcohernandez</h3>
-<p>For identifying and reporting the Docker build failures caused by the
-repo.charm.sh outage and the Python version incompatibility. His report
-led to the fixes in <code>lazyown-docker/Dockerfile</code>.</p>
-<h3 id="thanks-to-eqstlab-via-yym8538">Thanks to EQSTLab (via
-yym8538)</h3>
-<p>For two critical security advisories that helped us harden the
-framework and fix serious vulnerabilities. Their responsible disclosure
-makes LazyOwn safer for the entire community.</p>
-<h3 id="kitploit.com">KitPloit.com</h3>
-<p>We, the people who dedicate time to LazyOwn, are flattered by that
-excellent review on <a
-href="https://x.com/KitPloit/status/2105568661779907031">Kitploit</a>.
-Thank you so much, it helps us reach a wider community. <a
-href="https://kitploit.com/es/tools/github/grisuno/lazyown">https://kitploit.com/es/tools/github/grisuno/lazyown</a></p>
-<h3 id="spook.news">Spook.news</h3>
-<p>Thank you so much, Spooky News members! It’s an honor to be
-recommended by you. Thank you so much! <a
-href="https://spook.news/members/stipko_news_pv.php?id=65519">https://spook.news/members/stipko_news_pv.php?id=65519</a></p>
-<h3 id="vulners.com">Vulners.com</h3>
-<p>Thank you so much, Vulners! All publicity is good publicity, and we
-will strive to improve. <a
-href="https://vulners.com/kitploit/KITPLOIT:TOOLS-GITHUB-GRISUNO-LAZYOWN">https://vulners.com/kitploit/KITPLOIT:TOOLS-GITHUB-GRISUNO-LAZYOWN</a></p>
-<h3 id="bharat-kayth">Bharat Kayth</h3>
-<p>We love your post bro :D Thank you so much.</p>
-<p><a
-href="https://www.linkedin.com/posts/splog_lazyown-is-a-comprehensive-red-team-framework-share-7445191628039974912-viWM/">https://www.linkedin.com/posts/splog_lazyown-is-a-comprehensive-red-team-framework-share-7445191628039974912-viWM/</a></p>
-<h2 id="star-history">Star History</h2>
-<p><a href="https://www.star-history.com/#grisuno/LazyOwn&Date">
-<picture>
-<source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=grisuno/LazyOwn&type=Date&theme=dark" />
-<source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=grisuno/LazyOwn&type=Date" />
-<img alt="Star History Chart" src="https://api.star-history.com/svg?repos=grisuno/LazyOwn&type=Date" />
-</picture> </a></p>
-<!-- readmenator-kb-link -->
-<h2 id="knowledge-base">Knowledge Base</h2>
-<p>This project has been analyzed by <a
-href="https://github.com/grisuno/ReadMenator">ReadMenator</a>, a
-zero-token polyglot static analysis tool. Regenerate with
-<code>pip install readmenator &amp;&amp; readmenator . --rebuild</code>.
-Analysis outputs:</p>
-<ul>
-<li><strong><a href="./KNOWLEDGE_BASE.md">KNOWLEDGE_BASE.md</a></strong>
-– Full architecture reference with all classes, functions, imports,
-dependency graphs, UML class diagrams, security audit findings,
-community analysis, taint paths, hotspots, cycles, and more.</li>
-<li><strong><a
-href="./readmenator-agent/">readmenator-agent/</a></strong> –
-Agent-friendly, grep-optimized index.
-<ul>
-<li><code>INDEX.md</code> – Quick reference: what each file does</li>
-<li><code>SYMBOLS.md</code> – Every symbol with file:line</li>
-<li><code>ARCHITECTURE.md</code> – Internal dependency pairs + external
-imports</li>
-<li><code>API.md</code> – Public function contracts</li>
-<li><code>GOTCHAS.md</code> – Change warnings (blast radius, cycles,
-hotspots)</li>
-<li><code>SECURITY.md</code> – Findings by severity with fix hints</li>
-<li><code>MEMORY.md</code> – Rules, workflow, style, deliverables,
-session log</li>
-<li><code>MANIFEST.json</code> – Freshness (git_commit +
-source_fingerprint) + read order</li>
-<li><code>KB_&lt;subsystem&gt;.md</code> – Per-subsystem context</li>
-<li><code>recipes/*.md</code> – Grounded task guides (add-function,
-fix-cycle, …)</li>
-</ul></li>
-<li><strong><a href="./readmenator-wiki/">readmenator-wiki/</a></strong>
-– Navigable wiki (start here for the big picture).
-<ul>
-<li><code>index.md</code> – Entry point: overview, reading order, god
-nodes, connections</li>
-<li><code>community_*.md</code> – One synthesis page per code
-community</li>
-<li><code>connections.json</code> – Typed bridges between
-communities</li>
-<li><code>queries.md</code> – Suggested questions + answer log</li>
-<li><code>REPORT.md</code> – Honest audit: coverage, confidence,
-limits</li>
-</ul></li>
-<li><strong><a
-href="./readmenator-graphrag/">readmenator-graphrag/</a></strong> –
-Zero-token GraphRAG index.
-<ul>
-<li><code>index.json</code> + <code>REPORTS.md</code> – Query with
-<code>readmenator . ask "&lt;question&gt;"</code></li>
-</ul></li>
-<li><strong><a
-href="./readmenator-apidocs/">readmenator-apidocs/</a></strong> – API
-reference (Sphinx/Doxygen style).
-<ul>
-<li><code>index.md</code> + <code>modules/*.md</code> – Signatures,
-parameters, returns, raises, examples, call graphs</li>
-<li><code>architecture.md</code> – Tiered architecture + execution flows
-(control flow, call tree, sequence)</li>
-<li><code>classes.md</code>, <code>genindex.md</code>,
-<code>COVERAGE.md</code> – Hierarchy, A-Z index, doc coverage +
-warnings</li>
-<li><code>index.html</code> + <code>api/</code> – Offline searchable
-browser and machine-readable model (<code>api/index.json</code>,
-<code>api/modules/*.jsonl</code> one entity per line)</li>
-</ul></li>
-<li><strong><a href="./readmenator-maps/">readmenator-maps/</a></strong>
-– Interactive gallery (<code>index.html</code>).
-<ul>
-<li>5 system maps: architecture, workflow, sequence, dataflow,
-lifecycle</li>
-<li><code>graph-force.html</code> – Force-graph explorer (2D/3D, reach,
-paths, lenses)</li>
-<li><code>graph-bundle.html</code> – Edge bundle explorer (circle +
-sphere)</li>
-<li><code>components.html</code> – Component diagrams</li>
-</ul></li>
-<li><strong><a href="./docs/">docs/</a></strong> – Static site (GitHub
-Pages ready).
-<ul>
-<li>Gallery copy + <code>llms.txt</code> (agent entry point) +
-<code>md/</code> docs + video</li>
-</ul></li>
-<li><strong><a
-href="./readmenator-diagrams/">readmenator-diagrams/</a></strong> –
-Component diagrams.
-<ul>
-<li><code>analysis.json</code> + <code>graph LR</code> markdown +
-per-component pages + <code>index.html</code></li>
-</ul></li>
-<li><strong><a
-href="./readmenator-rules/">readmenator-rules/</a></strong> – Suggested
-Semgrep rules (<code>*.yml</code>), <code>yara_rules.yar</code>
-(YARA-lite) + <code>exclusions.yaml</code> (false-positive
-blocklist)</li>
-<li><strong><a href="./readmenator.mp4">readmenator.mp4</a></strong> –
-Cinematic synthwave overview video</li>
-<li><strong><a href="./.cursorrules">.cursorrules</a></strong> –
-Generated AI assistant rules</li>
-<li><strong><a
-href="./readmenator_audit.sarif">readmenator_audit.sarif</a></strong> –
-SARIF v2.1.0 audit (when security scan is on)</li>
-</ul>
-<p>Cache (<code>.readmenator_cache/</code>), packaged agent skills
-(<code>.claude/skills/</code>), and the GitHub wiki mirror are also
-produced on <code>run</code>/<code>--rebuild</code>.</p>
-<p>AI agents: Read <code>readmenator-wiki/index.md</code> first for the
-big picture, then <code>readmenator-agent/INDEX.md</code> for
-grep-friendly lookup. Developers: Read <code>KNOWLEDGE_BASE.md</code>
-for full architecture reference, open
-<code>readmenator-maps/index.html</code> for the visual gallery.
-<!-- /readmenator-kb-link --></p>
+<h2 id="credits">Credits</h2>
+<p>Thanks to the researchers and communities who reviewed, tested or
+indexed LazyOwn, including HackTricks, KitPloit, Spook.news,
+offensive.agency, intel.cybersecurityit.com.br, Vulners, EQSTLab,
+mcpharbor.app and the pwntomate and Sicat authors. Full credit notes and
+release history live in <a
+href="CHANGELOG.md"><code>CHANGELOG.md</code></a> and <a
+href="CONTRIBUTING.md"><code>CONTRIBUTING.md</code></a>.</p>
 </body>
 </html>

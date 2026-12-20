@@ -1,5 +1,7 @@
 name: wazuh-linux
-description: Wazuh agent for Linux Docker gyms — free/open-source HIDS/SIEM agent. The DEB installs unattended and enrols against the Wazuh manager container on the operator host; the guest joins the default agent group.
+description: Wazuh agent for Linux Docker gyms — free/open-source HIDS/SIEM agent.
+  The DEB installs unattended and enrols against the Wazuh manager container on the
+  operator host; the guest joins the default agent group.
 author: LazyOwn RedTeam
 version: '1.0'
 enabled: true
@@ -13,14 +15,37 @@ manager:
   ports:
   - 1514:1514
   - 1515:1515
-install_cmd: WAZUH_MANAGER='{manager_host}' WAZUH_MANAGER_PORT='1514' WAZUH_REGISTRATION_SERVER='{manager_host}' WAZUH_AGENT_GROUP='default' dpkg -i /tmp/wazuh-agent.deb
+install_cmd: WAZUH_MANAGER='{manager_host}' WAZUH_MANAGER_PORT='1514' WAZUH_REGISTRATION_SERVER='{manager_host}'
+  WAZUH_AGENT_GROUP='default' dpkg -i /tmp/wazuh-agent.deb
 service: wazuh-agent
 processes:
 - wazuh-agentd
-verify_cmd: for f in /proc/[0-9]*/comm; do IFS= read -r n < "$f" || continue; [ "$n" = "wazuh-agentd" ] && { echo RUNNING; exit 0; }; done; echo STOPPED
-uninstall_cmd: for f in /proc/[0-9]*/comm; do IFS= read -r n < "$f" || continue; [ "$n" = "wazuh-agentd" ] && { p=${f#/proc/}; kill "${p%/comm}" 2>/dev/null || true; }; done; dpkg -r wazuh-agent || apt-get remove -y wazuh-agent
+verify_cmd: for f in /proc/[0-9]*/comm; do IFS= read -r n < "$f" || continue; [ "$n"
+  = "wazuh-agentd" ] && { echo RUNNING; exit 0; }; done; echo STOPPED
+uninstall_cmd: for f in /proc/[0-9]*/comm; do IFS= read -r n < "$f" || continue; [
+  "$n" = "wazuh-agentd" ] && { p=${f#/proc/}; kill "${p%/comm}" 2>/dev/null || true;
+  }; done; dpkg -r wazuh-agent || apt-get remove -y wazuh-agent
 detect_cmd: tail -n 20 /var/ossec/logs/ossec.log 2>/dev/null || echo NO_WAZUH
 detect_patterns:
 - wazuh|ossec|alert|WARNING|ERROR
 - wazuh-agentd
-notes: 'Detection visibility: file-integrity monitoring, rootcheck, log collection and vulnerability inventory. Run `edr manager wazuh-linux` on the operator host, then `edr install wazuh-linux metasploitable --host <host-ip>`. Container images need apt/dpkg and root; systemd is not required for the agent process but the postinst may skip service startup — start `/var/ossec/bin/wazuh-agentd` if the verify check reports STOPPED.'
+notes: 'Detection visibility: file-integrity monitoring, rootcheck, log collection
+  and vulnerability inventory. Run `edr manager wazuh-linux` on the operator host,
+  then `edr install wazuh-linux metasploitable --host <host-ip>`. Container images
+  need apt/dpkg and root; systemd is not required for the agent process but the postinst
+  may skip service startup — start `/var/ossec/bin/wazuh-agentd` if the verify check
+  reports STOPPED.'
+policy: wazuh-default
+cloud_connectivity: local
+telemetry_cmd: tail -n 50 /var/ossec/logs/ossec.log 2>/dev/null || echo NO_WAZUH
+telemetry_patterns:
+- wazuh|ossec|agent|alert|FIM|rootcheck|lz_canary
+telemetry_health_cmd: grep -q 'Connected to the server' /var/ossec/logs/ossec.log
+  2>/dev/null && echo WAZUH_CONNECTED || echo NO_WAZUH
+telemetry_health_patterns:
+- WAZUH_CONNECTED
+canary_mode: telemetry
+canary_patterns:
+- lz_canary|EICAR|ossec|wazuh|alert|syscheck
+rules:
+- Wazuh default FIM, rootcheck and manager forwarding

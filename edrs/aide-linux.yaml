@@ -1,0 +1,43 @@
+name: aide-linux
+description: AIDE file integrity monitoring for Linux gyms - free/open-source host file baseline and change detection. Initializes an integrity database and checks added, removed or modified files after each candidate.
+author: LazyOwn RedTeam
+version: '0.18'
+enabled: true
+platform: linux
+free_tier: true
+policy: aide-default
+cloud_connectivity: local
+agent_url: builtin://aide
+agent_installer: aide
+install_cmd: >-
+  apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y aide &&
+  aideinit ||
+  (aide --init && cp /var/lib/aide/aide.db.new /var/lib/aide/aide.db)
+service: aide
+processes:
+- aide
+verify_cmd: command -v aide >/dev/null && test -f /var/lib/aide/aide.db && echo RUNNING || echo STOPPED
+uninstall_cmd: apt-get remove --purge -y aide || true; rm -f /var/lib/aide/aide.db /var/lib/aide/aide.db.new
+detect_cmd: aide --check --config /etc/aide/aide.conf 2>&1 | tail -n 30 || echo NO_ALERTS
+detect_patterns:
+- 'added:|removed:|changed:|lz_canary|WARNING|found differences'
+block_patterns:
+- 'removed:|deleted'
+telemetry_cmd: test -f /var/lib/aide/aide.db && ls -l /var/lib/aide/aide.db /var/lib/aide/aide.db.new 2>/dev/null || echo NO_EVENTS
+telemetry_patterns:
+- 'aide\\.db|rw-|root|size'
+telemetry_health_cmd: command -v aide >/dev/null && aide --version 2>/dev/null | head -n 1 || echo NO_AIDE
+telemetry_health_patterns:
+- 'Aide|aide|version|[0-9]\\.[0-9]'
+canary_patterns:
+- 'added:|lz_canary|found differences|EICAR'
+canary_mode: detect
+ground_truth_cmd: test -f /var/lib/aide/aide.db && echo AIDE_DB_PRESENT || echo NO_AIDE
+ground_truth_patterns:
+- 'AIDE_DB_PRESENT'
+rules:
+- 'AIDE default file integrity rules and /tmp,/dev/shm additions'
+matrix:
+  technique: beacon_mutate
+  sensor_tier: file-integrity
+notes: 'Detection visibility: file additions/modifications/deletions and permission changes against an AIDE baseline. AIDE is periodic rather than a real-time EDR; initialize the database after installing baseline tools and before running candidates. The positive control creates a temp canary file and checks the AIDE report, proving the file-integrity pipeline is live.'

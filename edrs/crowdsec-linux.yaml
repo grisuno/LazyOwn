@@ -1,5 +1,7 @@
 name: crowdsec-linux
-description: CrowdSec Security Engine for Linux Docker gyms — free/open-source behavioural detection. The official repository bootstrap runs first, then the Debian/Ubuntu package installs the engine; local scenarios act without a manager.
+description: CrowdSec Security Engine for Linux Docker gyms — free/open-source behavioural
+  detection. The official repository bootstrap runs first, then the Debian/Ubuntu
+  package installs the engine; local scenarios act without a manager.
 author: LazyOwn RedTeam
 version: '1.0'
 enabled: true
@@ -7,14 +9,36 @@ platform: linux
 free_tier: true
 agent_url: https://install.crowdsec.net/
 agent_installer: crowdsec-install.sh
-install_cmd: sh /tmp/crowdsec-install.sh && apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y crowdsec
+install_cmd: sh /tmp/crowdsec-install.sh && apt-get update && DEBIAN_FRONTEND=noninteractive
+  apt-get install -y crowdsec
 service: crowdsec
 processes:
 - crowdsec
-verify_cmd: for f in /proc/[0-9]*/comm; do IFS= read -r n < "$f" || continue; [ "$n" = "crowdsec" ] && { echo RUNNING; exit 0; }; done; echo STOPPED
-uninstall_cmd: for f in /proc/[0-9]*/comm; do IFS= read -r n < "$f" || continue; [ "$n" = "crowdsec" ] && { p=${f#/proc/}; kill "${p%/comm}" 2>/dev/null || true; }; done; apt-get remove --purge -y crowdsec || true; rm -f /etc/apt/sources.list.d/crowdsec*.list
+verify_cmd: for f in /proc/[0-9]*/comm; do IFS= read -r n < "$f" || continue; [ "$n"
+  = "crowdsec" ] && { echo RUNNING; exit 0; }; done; echo STOPPED
+uninstall_cmd: for f in /proc/[0-9]*/comm; do IFS= read -r n < "$f" || continue; [
+  "$n" = "crowdsec" ] && { p=${f#/proc/}; kill "${p%/comm}" 2>/dev/null || true; };
+  done; apt-get remove --purge -y crowdsec || true; rm -f /etc/apt/sources.list.d/crowdsec*.list
 detect_cmd: cscli decisions list 2>/dev/null || echo NO_CROWDSEC
 detect_patterns:
 - crowdsec|CrowdSec|decision|ban
 - scenario|parser|overflow
-notes: 'Detection visibility: log-based behavioural scenarios and local remediation decisions. Requires outbound HTTPS/apt access during install and root inside the container; for Debian/Ubuntu-based gyms the bootstrap adds the CrowdSec apt repository. Start the engine manually if the container has no init: `crowdsec -service` or `service crowdsec start`.'
+notes: 'Detection visibility: log-based behavioural scenarios and local remediation
+  decisions. Requires outbound HTTPS/apt access during install and root inside the
+  container; for Debian/Ubuntu-based gyms the bootstrap adds the CrowdSec apt repository.
+  Start the engine manually if the container has no init: `crowdsec -service` or `service
+  crowdsec start`.'
+policy: crowdsec-default
+cloud_connectivity: local
+telemetry_cmd: tail -n 50 /var/log/crowdsec.log /var/log/crowdsec/crowdsec.log 2>/dev/null
+  || echo NO_CROWDSEC
+telemetry_patterns:
+- crowdsec|scenario|parser|overflow|ban|decision|lz_canary
+telemetry_health_cmd: cscli version 2>/dev/null || echo NO_CROWDSEC
+telemetry_health_patterns:
+- crowdsec|CrowdSec|version
+canary_mode: telemetry
+canary_patterns:
+- lz_canary|EICAR|scenario|overflow|ban
+rules:
+- CrowdSec default Linux collections and scenarios

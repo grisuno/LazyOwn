@@ -208,39 +208,110 @@ def test_static_prefilter_blocks_packer_and_accepts_clean(tmp_path):
     assert any("UPX!" in reason for reason in packed["blocking"])
 
 
-def test_lab_oracle_accepts_clean_candidate_and_rejects_detection(tmp_path, monkeypatch):
-    class FakeWinBox:
-        def vm_status(self):
-            return {"state": "running", "ip": "192.168.56.10"}
+class FakeLabWinBox:
+    def __init__(
+        self,
+        *,
+        canary_detected: bool = True,
+        candidate_detected: bool = False,
+        candidate_unverified: bool = False,
+        ground_truth_seen: bool = True,
+        health_output: str = "TELEMETRY_READY",
+    ) -> None:
+        self.canary_detected = canary_detected
+        self.candidate_detected = candidate_detected
+        self.candidate_unverified = candidate_unverified
+        self.ground_truth_seen = ground_truth_seen
+        self.health_output = health_output
+        self.canary_active = False
+        self.candidate_active = False
+        self.restores = 0
 
-        def ensure_vm_running(self):
-            return {"success": True, "ip": "192.168.56.10"}
+    def vm_status(self):
+        return {"state": "running", "ip": "192.168.56.10"}
 
-        def run_cli(self, args, timeout=300, **kwargs):
-            if args[:1] == ["eventlogs"]:
+    def ensure_vm_running(self):
+        return {"success": True, "ip": "192.168.56.10"}
+
+    def run_cli(self, args, timeout=300, **kwargs):
+        if args[:1] == ["eventlogs"]:
+            if self.candidate_active:
+                if self.candidate_unverified:
+                    return {"ok": False, "output": ""}
+                if self.candidate_detected:
+                    return {"ok": True, "output": "Microsoft Defender detected beacon.exe"}
+            if self.canary_active:
+                if self.canary_detected:
+                    return {"ok": True, "output": "Microsoft Defender quarantined lz_canary_eicar.com"}
                 return {"ok": True, "output": "No threats found"}
-            if args[:2] == ["snapshot", "create"]:
-                return {"ok": True, "output": "created"}
-            if args[:1] == ["snapshot"]:
+            return {"ok": True, "output": "No threats found"}
+        if args[:1] == ["snapshot"]:
+            if len(args) == 1:
                 return {"ok": True, "output": "lzmut-base\nclean"}
-            if args[:2] == ["snapshot", "restore"]:
-                return {"ok": True, "output": "restored"}
+            return {"ok": True, "output": "created"}
+        if args[:2] == ["restore", "lzmut-base"]:
+            self.restores += 1
+            self.canary_active = False
+            self.candidate_active = False
+            return {"ok": True, "output": "restored"}
+        if args[:1] == ["upload"]:
+            self.candidate_active = True
+            return {"ok": True, "output": "uploaded"}
+        if args[:1] == ["exec"]:
+            last = str(args[-1]) if args else ""
+            if last == "canary":
+                self.canary_active = True
+            elif last == "canary_cleanup":
+                self.canary_active = False
+            elif last == "gt":
+                output = "GT lz_canary" if (self.candidate_active and self.ground_truth_seen) else "GT baseline"
+                return {"ok": True, "output": output}
+            elif last == "telemetry":
+                output = "ProcessCreate lz_canary_exec" if self.candidate_active else "NO_EVENTS"
+                return {"ok": True, "output": output}
+            elif last == "health":
+                return {"ok": True, "output": self.health_output}
             return {"ok": True, "output": "ok"}
+        return {"ok": True, "output": "ok"}
 
+
+def _oracle_profile(**overrides):
     profile = SimpleNamespace(
         name="defender",
         platform="windows",
+        version="1.0",
+        policy="defender-default",
+        cloud_connectivity="hybrid",
         verify_cmd="sc query WinDefend",
         detect_cmd="",
         detect_patterns=(),
+        block_patterns=(),
+        telemetry_cmd="",
+        telemetry_patterns=(),
+        telemetry_health_cmd="health",
+        telemetry_health_patterns=("TELEMETRY_READY",),
+        canary_cmd="canary",
+        canary_patterns=(),
+        canary_mode="detect",
+        canary_cleanup_cmd="canary_cleanup",
+        ground_truth_cmd="",
+        ground_truth_patterns=(),
+        matrix={},
     )
+    for key, value in overrides.items():
+        setattr(profile, key, value)
+    return profile
+
+
+def _configure_oracle(tmp_path, monkeypatch, winbox, profile, **kwargs):
     oracle = LabOracle(
         target="192.168.56.10",
         sessions_dir=tmp_path / "sessions",
         payload={"rhost": "192.168.56.10"},
         edr_name="defender",
-        winbox_module=FakeWinBox(),
-        use_snapshot=True,
+        winbox_module=winbox,
+        dwell_sec=0,
+        **kwargs,
     )
     monkeypatch.setattr(oracle, "_edr_profile", lambda: profile)
     monkeypatch.setattr(oracle, "_wait_checkin", lambda candidate, log: {"ok": True, "client_id": candidate.client_id})
@@ -256,35 +327,169 @@ def test_lab_oracle_accepts_clean_candidate_and_rejects_detection(tmp_path, monk
         },
     )
     monkeypatch.setattr(StaticPrefilter, "scan", lambda self, candidate: {"ok": True, "blocking": [], "findings": []})
+    return oracle
+
+
+def test_lab_oracle_accepts_clean_candidate_and_rejects_detection(tmp_path, monkeypatch):
+    winbox = FakeLabWinBox()
+    oracle = _configure_oracle(tmp_path, monkeypatch, winbox, _oracle_profile())
     accepted = oracle.evaluate(_candidate(tmp_path / "ok"), log=lambda _text: None)
     assert accepted.accepted is True
     assert accepted.checkin is True
+    assert accepted.canary_passed is True
+    assert accepted.verdict == "clean"
+    assert accepted.state == "absent"
+    assert accepted.telemetry_verified is True
+    assert accepted.matrix["sensor"] == "defender"
+    assert accepted.matrix["version"] == "1.0"
+    assert accepted.matrix["policy"] == "defender-default"
+    assert accepted.matrix["cloud_connectivity"] == "hybrid"
+    assert accepted.matrix["verdict"] == "clean"
+    assert accepted.matrix["canary_passed"] is True
+    assert winbox.restores >= 2
 
-    monkeypatch.setattr(
-        oracle,
-        "parse_detection",
-        lambda output, command_ok=True, extra_patterns=(): {
-            "detected": True,
-            "uncertain": False,
-            "alerts": ["WinDefend blocked beacon.exe"],
-            "output": "",
-        },
-    )
-    detected = oracle.evaluate(_candidate(tmp_path / "bad"), log=lambda _text: None)
+    winbox_bad = FakeLabWinBox(candidate_detected=True)
+    oracle_bad = _configure_oracle(tmp_path, monkeypatch, winbox_bad, _oracle_profile())
+    detected = oracle_bad.evaluate(_candidate(tmp_path / "bad"), log=lambda _text: None)
     assert detected.accepted is False
     assert detected.detected is True
+    assert detected.state == "alerted"
+    assert detected.verdict == "alerted"
     assert any("EDR detected" in reason for reason in detected.reasons)
+
+
+def test_oracle_positive_control_is_mandatory(tmp_path, monkeypatch):
+    winbox = FakeLabWinBox(canary_detected=False)
+    oracle = _configure_oracle(tmp_path, monkeypatch, winbox, _oracle_profile())
+    decision = oracle.evaluate(_candidate(tmp_path / "no_canary"), log=lambda _text: None)
+    assert decision.accepted is False
+    assert decision.verdict == "inconclusive"
+    assert decision.canary_passed is False
+    assert decision.canary["passed"] is False
+    assert any("positive control" in reason for reason in decision.reasons)
+    assert not winbox.candidate_active
+
+
+def test_oracle_telemetry_liveness_gate_fails_closed(tmp_path, monkeypatch):
+    winbox = FakeLabWinBox(health_output="NO_AUDIT")
+    oracle = _configure_oracle(tmp_path, monkeypatch, winbox, _oracle_profile())
+    decision = oracle.evaluate(_candidate(tmp_path / "health_bad"), log=lambda _text: None)
+    assert decision.accepted is False
+    assert decision.verdict == "inconclusive"
+    assert any("telemetry liveness" in reason for reason in decision.reasons)
+
+
+def test_oracle_detection_evidence_missing_fails_closed(tmp_path, monkeypatch):
+    winbox = FakeLabWinBox(candidate_unverified=True)
+    oracle = _configure_oracle(tmp_path, monkeypatch, winbox, _oracle_profile())
+    decision = oracle.evaluate(_candidate(tmp_path / "unverified"), log=lambda _text: None)
+    assert decision.accepted is False
+    assert decision.verdict == "inconclusive"
+    assert decision.telemetry_verified is False
+    assert any("fail-closed" in reason for reason in decision.reasons)
+
+
+def test_oracle_ground_truth_miss_is_test_failed(tmp_path, monkeypatch):
+    winbox = FakeLabWinBox(ground_truth_seen=False)
+    profile = _oracle_profile(ground_truth_cmd="gt", ground_truth_patterns=("lz_canary",))
+    oracle = _configure_oracle(tmp_path, monkeypatch, winbox, profile)
+    decision = oracle.evaluate(_candidate(tmp_path / "gt_miss"), log=lambda _text: None)
+    assert decision.accepted is False
+    assert decision.verdict == "test_failed"
+    assert decision.ground_truth["configured"] is True
+    assert decision.ground_truth["observed"] is False
+    assert any("ground truth" in reason for reason in decision.reasons)
+
+
+def test_oracle_ground_truth_observed_and_matrix_mapping(tmp_path, monkeypatch):
+    winbox = FakeLabWinBox(ground_truth_seen=True)
+    profile = _oracle_profile(ground_truth_cmd="gt", ground_truth_patterns=("lz_canary",))
+    oracle = _configure_oracle(tmp_path, monkeypatch, winbox, profile)
+    decision = oracle.evaluate(_candidate(tmp_path / "gt_ok"), log=lambda _text: None)
+    assert decision.accepted is True
+    assert decision.ground_truth["observed"] is True
+    mapping = decision.to_mapping()
+    assert mapping["matrix"]["ground_truth_observed"] is True
+    assert mapping["verdict"] == "clean"
+
+
+def test_oracle_telemetry_only_is_partial_coverage_not_clean(tmp_path, monkeypatch):
+    winbox = FakeLabWinBox()
+    profile = _oracle_profile(telemetry_cmd="telemetry", telemetry_patterns=("ProcessCreate",))
+    oracle = _configure_oracle(tmp_path, monkeypatch, winbox, profile)
+    decision = oracle.evaluate(_candidate(tmp_path / "telemetry_only"), log=lambda _text: None)
+    assert decision.accepted is False
+    assert decision.detected is False
+    assert decision.state == "telemetry_only"
+    assert decision.verdict == "telemetry_only"
+    assert any("telemetry observed" in reason for reason in decision.reasons)
+
+
+def test_oracle_dwell_window_and_snapshot_defaults(tmp_path):
+    from modules.beacon_mutation.oracle import DEFAULT_DWELL_SEC, DWELL_FLAG
+
+    sleeps = []
+    oracle = LabOracle(
+        target="192.168.56.10",
+        sessions_dir=tmp_path,
+        payload={},
+        dwell_sec=12,
+        sleep=sleeps.append,
+    )
+    oracle._wait_dwell(lambda _text: None)
+    assert sleeps == [12.0]
+    assert LabOracle(target="192.168.56.10", sessions_dir=tmp_path, payload={}).dwell_sec == DEFAULT_DWELL_SEC
+    assert LabOracle(
+        target="192.168.56.10", sessions_dir=tmp_path, payload={DWELL_FLAG: 7}
+    ).dwell_sec == 7.0
+    assert oracle._snapshot_enabled(SimpleNamespace(transport="winbox")) is True
+    assert oracle._snapshot_enabled(SimpleNamespace(transport="docker")) is False
+    opt_out = LabOracle(
+        target="192.168.56.10",
+        sessions_dir=tmp_path,
+        payload={"loop_windows_mutation_snapshot": False},
+    )
+    assert opt_out._snapshot_enabled(SimpleNamespace(transport="winbox")) is False
 
 
 def test_oracle_parse_detection_clean_and_alerts(tmp_path):
     oracle = LabOracle(target="192.168.56.10", sessions_dir=tmp_path, payload={})
-    assert oracle.parse_detection("No threats found")["detected"] is False
+    clean = oracle.parse_detection("No threats found")
+    assert clean["detected"] is False
+    assert clean["state"] == "absent"
+    assert clean["telemetry_verified"] is True
     bad = oracle.parse_detection("Microsoft Defender Antivirus quarantined beacon.exe")
     assert bad["detected"] is True
+    assert bad["blocked"] is True
+    assert bad["state"] == "blocked"
     assert bad["alerts"]
-    assert oracle.parse_detection("", command_ok=False)["uncertain"] is True
+    unverified = oracle.parse_detection("", command_ok=False)
+    assert unverified["uncertain"] is True
+    assert unverified["state"] == "inconclusive"
     custom = oracle.parse_detection("Threat Name: Trojan", extra_patterns=("Threat Name",))
     assert custom["detected"] is True
+    assert custom["state"] == "alerted"
+
+
+def test_oracle_parse_detection_distinguishes_telemetry_only_and_inconclusive(tmp_path):
+    oracle = LabOracle(target="192.168.56.10", sessions_dir=tmp_path, payload={})
+    telemetry = oracle.parse_detection(
+        "NO_ALERTS",
+        telemetry_output="ProcessCreate lz_canary_exec",
+        telemetry_patterns=("ProcessCreate",),
+    )
+    assert telemetry["detected"] is False
+    assert telemetry["telemetry_only"] is True
+    assert telemetry["state"] == "telemetry_only"
+    assert telemetry["telemetry_verified"] is True
+    assert telemetry["telemetry_lines"]
+    unavailable = oracle.parse_detection(
+        "NO_AUDIT",
+        telemetry_output="",
+        telemetry_command_ok=False,
+    )
+    assert unavailable["state"] == "inconclusive"
+    assert unavailable["telemetry_verified"] is False
 
 
 def test_mutation_engine_promotes_accepted_recipe_and_records_journal(tmp_path, monkeypatch):
@@ -308,6 +513,18 @@ def test_mutation_engine_promotes_accepted_recipe_and_records_journal(tmp_path, 
                 beacon_loop_verdict="success",
                 records_seen=3,
                 commands_queued=("whoami",),
+                verdict="clean",
+                state="absent",
+                telemetry_verified=True,
+                canary_passed=True,
+                matrix={
+                    "sensor": "defender",
+                    "version": "1.0",
+                    "policy": "defender-default",
+                    "cloud_connectivity": "hybrid",
+                    "state": "absent",
+                    "verdict": "clean",
+                },
             )
 
     engine = MutationEngine(
@@ -328,6 +545,10 @@ def test_mutation_engine_promotes_accepted_recipe_and_records_journal(tmp_path, 
     assert journal.is_file()
     row = json.loads(journal.read_text(encoding="utf-8").splitlines()[0])
     assert row["decision"]["accepted"] is True
+    assert row["decision"]["matrix"]["sensor"] == "defender"
+    mapping = report.to_mapping()
+    assert mapping["matrix"][0]["sensor"] == "defender"
+    assert mapping["matrix"][0]["accepted"] is True
 
 
 def test_mutation_engine_budget_stops_and_invalid_llm_proposal_is_ignored(tmp_path):
@@ -544,3 +765,40 @@ def test_fallback_profile_deploy_preserves_exact_handoff_client_id(monkeypatch, 
     assert captured["recipe"].params["client_id_suffix"] == ""
     assert captured["payload"]["beacon_client_id"] == "lzfb_exact_id"
     assert any("deploying promoted profile" in line for line in logs)
+
+
+def test_matrix_rows_collect_sensor_configuration_dimensions(tmp_path):
+    from cli.commands.beacon_mutation import matrix_rows
+
+    store = RecipeStore(root=tmp_path / "state", seeds_dir=tmp_path / "seeds")
+    store.reports_dir.mkdir(parents=True, exist_ok=True)
+    report = store.reports_dir / "run_matrix.jsonl"
+    row = {
+        "candidate_id": "cand_01",
+        "recipe_id": "windows_lab_baseline",
+        "decision": {
+            "accepted": False,
+            "reasons": ["EDR telemetry observed the candidate without an alert"],
+            "matrix": {
+                "technique": "beacon_mutate",
+                "sensor": "sysmon",
+                "version": "1.0",
+                "policy": "sysmon-default",
+                "cloud_connectivity": "local",
+                "state": "telemetry_only",
+                "verdict": "telemetry_only",
+                "canary_passed": True,
+                "ground_truth_observed": True,
+            },
+        },
+    }
+    report.write_text(json.dumps(row) + "\n", encoding="utf-8")
+    rows = matrix_rows(store, "run_matrix")
+    assert len(rows) == 1
+    assert rows[0]["sensor"] == "sysmon"
+    assert rows[0]["version"] == "1.0"
+    assert rows[0]["policy"] == "sysmon-default"
+    assert rows[0]["cloud_connectivity"] == "local"
+    assert rows[0]["state"] == "telemetry_only"
+    assert rows[0]["run_id"] == "run_matrix"
+    assert matrix_rows(store, "missing") == []

@@ -120,7 +120,7 @@
     "cli/commands/winbox_gym.py"
   ],
   "source_sha256": {
-    "lazyown.py": "cbfdf931279cabe2a985fe0b44a8199bc4e35a5eec4a6f4c66c0b155a29d9864",
+    "lazyown.py": "61c17930419ec869c26d05279e5da76313f60b08423d34bd732e012a6d2b8419",
     "cli/commands/active_directory.py": "ce9005f612864c2cd2968611928317b8ac175a221d5b61cf8f4495a70dc440fd",
     "cli/commands/ai.py": "54f6f733d22e66240264bef9525d114a01bc5967ece7378698d4c26a0063ab09",
     "cli/commands/android.py": "dea78467f8aa4b2f1effcac6661d9a0da19120a4afd8d1ce78b9f7c460cadbc9",
@@ -129,7 +129,7 @@
     "cli/commands/apt_distil.py": "849080050d9ccb461f4cf94bb89836000b445736235ed29315b0a6d3be3f2d8c",
     "cli/commands/audit.py": "14c827d8cedb5d8993f7c02f2dc85fb62161a511bfdc926e15a5ab500f79b0aa",
     "cli/commands/automation.py": "5b973734c0da676a6b21ac6d5367816dc1c2a19aa7da4275f121d543cde89988",
-    "cli/commands/beacon_mutation.py": "619233bce86d0c201b4f57e5242fc9f90930f197a929fedaa7e4e0e8802a0c2c",
+    "cli/commands/beacon_mutation.py": "589428f375c38260472cc5922998cb7b41ba1733ca52d7b3252ea269da3a300e",
     "cli/commands/bitm.py": "254d77ee1ff099769a0639f90c25e2e9329b74624341cb52849c64fde65880cc",
     "cli/commands/bof_registry.py": "d050959126251f598f5f348c62cf893fb978fd82bf59e3b23231bc9ea71af1a4",
     "cli/commands/browser_sync.py": "a59cff19b90903bc764edc1dff1d97c6c700170b2f573169f2e580e87b0e9cd2",
@@ -193,7 +193,7 @@
     "cli/commands/marketplace.py": "368573cd71b61825ecbae968f2000bad5e75055ac2f72bcaa611b685ed8b0d51",
     "cli/commands/masquerade.py": "fff936a04e7bd6f4cb2bca38cd2a240b2c63252eb90a1b497552942df3ece5b4",
     "cli/commands/mcp_bridge.py": "b5125cbf20daa9b7dca0a95092171d072a7f237e1ded25ab413e72ccb237fa0c",
-    "cli/commands/misc.py": "1aff61e6d7b535ddec8c8abeb2d9c58602838665c03884a3f6970bfb6f913880",
+    "cli/commands/misc.py": "1bad4446e2b14973e81ab364064b66abca859dc9fbd0faea075e135386261808",
     "cli/commands/mitre_coverage.py": "aa895e9d06fd37f25360451baa46d37a4bac55baa4fb6f6b7ad3fb0faf91add2",
     "cli/commands/mobile_macos.py": "4a1705515212bed4c8bae93694a2279e4ab20ac3b9dc63589a218180976a7379",
     "cli/commands/module_manager.py": "fa8687f605e6bd4bbf6632366d0a0d5bc0aadfbfb53688d8007b2c999b277e49",
@@ -3136,7 +3136,7 @@
     },
     {
       "name": "do_beacon_mutate",
-      "line": 36,
+      "line": 66,
       "summary": "Run and manage sandboxed beacon mutation recipes.",
       "category": "03. Exploitation",
       "phase": "exploit",

@@ -1,0 +1,46 @@
+name: blackberry-cylance
+description: BlackBerry CylancePROTECT / OPTICS trial - AI-based endpoint prevention and EDR telemetry. Install the tenant-generated Cylance agent on the Windows guest, then inspect local and cloud telemetry after the dwell window.
+author: LazyOwn RedTeam
+version: 'trial'
+enabled: true
+platform: windows
+free_tier: false
+policy: cylance-default
+cloud_connectivity: saas
+agent_url: https://your-tenant.blackberry.com/api/cylance/installer/windows
+agent_installer: CylanceSvc_Installer.exe
+install_cmd: C:\Windows\Temp\CylanceSvc_Installer.exe /S
+service: CylanceSvc
+processes:
+- CylanceSvc.exe
+- CylanceUI.exe
+verify_cmd: sc query CylanceSvc
+uninstall_cmd: >-
+  powershell -NoProfile -Command "Start-Process 'C:\Program Files\Cylance\Desktop\CylanceSvc.exe' -ArgumentList '/uninstall' -Wait -ErrorAction SilentlyContinue"
+detect_cmd: >-
+  powershell -NoProfile -Command "Get-WinEvent -FilterHashtable @{LogName='Application'; StartTime=(Get-Date).AddMinutes(-30)} -MaxEvents 120 -ErrorAction SilentlyContinue | Where-Object { $_.ProviderName -match 'Cylance|CylanceSvc' } | Format-List"
+detect_patterns:
+- 'Cylance|Threat|Malware|Blocked|Quarantined|Detected|Alert|Optics'
+block_patterns:
+- 'Blocked|Quarantined|Terminated|Killed|Prevented'
+telemetry_cmd: >-
+  powershell -NoProfile -Command "Get-ChildItem 'C:\ProgramData\Cylance' -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 20 FullName,Length,LastWriteTime | Format-List"
+telemetry_patterns:
+- 'Cylance|CylanceSvc|log|json|db|dat'
+telemetry_health_cmd: >-
+  powershell -NoProfile -Command "sc.exe query CylanceSvc; Get-Process CylanceSvc -ErrorAction SilentlyContinue | Select-Object Name,Id | Format-List"
+telemetry_health_patterns:
+- 'RUNNING|CylanceSvc'
+canary_patterns:
+- 'EICAR|Test-File|Threat|Detected|Blocked|Quarantined'
+canary_mode: detect
+ground_truth_cmd: >-
+  powershell -NoProfile -Command "Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-Sysmon/Operational'; StartTime=(Get-Date).AddMinutes(-5)} -MaxEvents 20 -ErrorAction SilentlyContinue | Format-List"
+ground_truth_patterns:
+- 'ProcessCreate|NetworkConnect|FileCreate|lz_canary'
+rules:
+- 'CylancePROTECT default AI memory/file protection and OPTICS telemetry'
+matrix:
+  technique: beacon_mutate
+  sensor_tier: prevention-edr
+notes: 'Detection visibility: Cylance AI file/memory prevention, script control and OPTICS telemetry. The installer package and tenant token come from the BlackBerry console; edit `agent_url` before install. Cloud OPTICS events may arrive after the local execution; use a dwell window and verify the agent is checked in to the console.'

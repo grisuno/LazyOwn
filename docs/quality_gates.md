@@ -78,6 +78,15 @@ Every gate returns 0 on success and non-zero on a real failure. CI treats a
 non-zero exit as a blocked change. The gates never swallow a failure with
 `|| true`.
 
+## Surface freeze
+
+`scripts/freeze_baseline.json` is the committed ceiling read by
+`scripts/check_freeze.py`. The v0.5.4 baseline is 1153 CLI commands, 270
+addons, 68 tools and 715 Python modules. Any increase fails the gate until a
+reviewed baseline update lands; `publish-pypi.yml` runs the gate before release
+publication. New capability should prefer reviewed addons and measurement data
+over unbounded CLI growth.
+
 ## CI enforcement
 
 The main workflow `.github/workflows/ci.yml` enforces the following, with no

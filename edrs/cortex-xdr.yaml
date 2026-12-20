@@ -1,0 +1,48 @@
+name: cortex-xdr
+description: Palo Alto Cortex XDR trial - cloud-delivered EDR with behavioral analytics, endpoint prevention and telemetry. Install the tenant-generated Cortex XDR agent on the Windows guest and review cloud alerts after the dwell window.
+author: LazyOwn RedTeam
+version: 'trial'
+enabled: true
+platform: windows
+free_tier: false
+policy: cortex-default
+cloud_connectivity: saas
+agent_url: https://your-tenant.xdr.us.paloaltonetworks.com/api/v1/agent/installer/windows
+agent_installer: CortexXDRAgentInstaller.exe
+install_cmd: C:\Windows\Temp\CortexXDRAgentInstaller.exe /s
+service: CortexXDR
+processes:
+- CortexXDR.exe
+- CortexXDRDaemon.exe
+- cytool.exe
+verify_cmd: >-
+  powershell -NoProfile -Command "Get-Service *Cortex* -ErrorAction SilentlyContinue | Select-Object Status,Name | Format-List"
+uninstall_cmd: >-
+  powershell -NoProfile -Command "Start-Process 'C:\Program Files\Palo Alto Networks\Traps\cytool.exe' -ArgumentList 'uninstall' -Wait -ErrorAction SilentlyContinue"
+detect_cmd: >-
+  powershell -NoProfile -Command "Get-WinEvent -FilterHashtable @{LogName='Application'; ProviderName='Cortex XDR','Traps'; StartTime=(Get-Date).AddMinutes(-30)} -MaxEvents 100 -ErrorAction SilentlyContinue | Format-List"
+detect_patterns:
+- 'Cortex|Traps|Threat|Malware|Blocked|Prevented|Quarantined|Alert'
+block_patterns:
+- 'Blocked|Prevented|Quarantined|Killed|Terminated'
+telemetry_cmd: >-
+  powershell -NoProfile -Command "Get-ChildItem 'C:\ProgramData\Cyvera' -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 20 FullName,Length,LastWriteTime | Format-List"
+telemetry_patterns:
+- 'Cyvera|Cortex|Traps|log|json|dat'
+telemetry_health_cmd: >-
+  powershell -NoProfile -Command "Get-Service *Cortex* -ErrorAction SilentlyContinue | Select-Object Status,Name | Format-List; Get-Process Cortex* -ErrorAction SilentlyContinue | Select-Object -First 5 Name,Id | Format-List"
+telemetry_health_patterns:
+- 'Running|CortexXDR|CortexXDRDaemon'
+canary_patterns:
+- 'EICAR|Test-File|Threat|Detected|Blocked|Prevented'
+canary_mode: detect
+ground_truth_cmd: >-
+  powershell -NoProfile -Command "Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-Sysmon/Operational'; StartTime=(Get-Date).AddMinutes(-5)} -MaxEvents 20 -ErrorAction SilentlyContinue | Format-List"
+ground_truth_patterns:
+- 'ProcessCreate|NetworkConnect|FileCreate|lz_canary'
+rules:
+- 'Cortex XDR default exploit, malware, behavioral and BIOC policy'
+matrix:
+  technique: beacon_mutate
+  sensor_tier: prevention-edr
+notes: 'Detection visibility: Cortex XDR cloud alerts, local agent event logs and behavioral threat protection. The installer URL and token must be generated in the Cortex XDR console and may differ by tenant/region; paste the real URL before install. Cloud correlation latency requires the configurable dwell window and a live manager/cloud connection.'

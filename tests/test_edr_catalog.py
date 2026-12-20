@@ -71,6 +71,65 @@ class TestCatalog:
         assert catalog["clamav-linux"].agent_url == "builtin://clamav"
         assert catalog["sysmon"].platform == "windows"
 
+    def test_repo_catalog_has_expanded_windows_and_linux_oracle_profiles(self) -> None:
+        catalog = load_catalog(REPO_ROOT / "edrs")
+        for name in (
+            "velociraptor",
+            "winlogbeat",
+            "suricata-windows",
+            "sophos",
+            "cortex-xdr",
+            "trellix",
+            "blackberry-cylance",
+            "falco-linux",
+            "tetragon-linux",
+            "tracee-linux",
+            "aide-linux",
+            "rkhunter-linux",
+            "snort-linux",
+            "zeek-linux",
+            "auditbeat-linux",
+        ):
+            assert name in catalog
+            profile = catalog[name]
+            assert profile.version
+            assert profile.policy
+            assert profile.cloud_connectivity != "unknown"
+            assert profile.telemetry_cmd
+            assert profile.telemetry_health_cmd
+            assert profile.telemetry_patterns
+            assert profile.telemetry_health_patterns
+            assert profile.canary_patterns
+        assert catalog["sophos"].cloud_connectivity == "saas"
+        assert catalog["velociraptor"].canary_mode == "telemetry"
+        assert catalog["sophos"].canary_mode == "detect"
+        assert catalog["falco-linux"].platform == "linux"
+        assert catalog["tetragon-linux"].platform == "linux"
+        assert catalog["aide-linux"].platform == "linux"
+
+    def test_auditd_profile_ships_required_linux_audit_rules(self) -> None:
+        catalog = load_catalog(REPO_ROOT / "edrs")
+        auditd = catalog["auditd-linux"]
+        joined = "\n".join(auditd.rules)
+        assert "execve,execveat -k exec_chain" in joined
+        assert "memfd_create -k memfd" in joined
+        assert "init_module,finit_module -k driver_load" in joined
+        assert "auditctl -l" in auditd.telemetry_health_cmd
+        assert auditd.canary_mode == "telemetry"
+
+    def test_all_catalog_profiles_declare_oracle_measurement_metadata(self) -> None:
+        catalog = load_catalog(REPO_ROOT / "edrs")
+        for name, profile in catalog.items():
+            assert profile.version, name
+            assert profile.policy, name
+            assert profile.cloud_connectivity != "unknown", name
+            assert profile.telemetry_cmd, name
+            assert profile.telemetry_patterns, name
+            assert profile.telemetry_health_cmd, name
+            assert profile.telemetry_health_patterns, name
+            assert profile.canary_patterns, name
+            assert profile.canary_mode in ("detect", "telemetry"), name
+
     def test_get_unknown_is_none(self, catalog_dir: Path) -> None:
         assert get("ghost", catalog_dir) is None
 

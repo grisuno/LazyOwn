@@ -1,7 +1,7 @@
 name: sentinelone
-description: 'SentinelOne Singularity agent — trial. The agent MSI installs
-  unattended on the Windows guest with a site token from the trial console.
-  Paste your site token into install_cmd, then run edr install sentinelone.'
+description: SentinelOne Singularity agent — trial. The agent MSI installs unattended
+  on the Windows guest with a site token from the trial console. Paste your site token
+  into install_cmd, then run edr install sentinelone.
 author: LazyOwn RedTeam
 version: '1.0'
 enabled: true
@@ -17,7 +17,24 @@ processes:
 - SentinelStaticEngine.exe
 verify_cmd: sc query SentinelAgent
 uninstall_cmd: msiexec.exe /x sentinel-agent /q
-notes: 'Detection visibility: static AI, behavioral AI, Storyline process
-  lineage. The installer MSI must be downloaded from your trial console
-  (agent installer wizard); agent_url is the console path. Uninstall
-  typically needs the console anti-tamper password.'
+notes: 'Detection visibility: static AI, behavioral AI, Storyline process lineage.
+  The installer MSI must be downloaded from your trial console (agent installer wizard);
+  agent_url is the console path. Uninstall typically needs the console anti-tamper
+  password.'
+policy: sentinelone-default
+cloud_connectivity: saas
+telemetry_cmd: powershell -NoProfile -Command "Get-WinEvent -FilterHashtable @{LogName='Application';
+  StartTime=(Get-Date).AddMinutes(-30)} -MaxEvents 100 -ErrorAction SilentlyContinue
+  | Where-Object { $_.ProviderName -match 'Sentinel' } | Format-List"
+telemetry_patterns:
+- Sentinel|SentinelAgent|SentinelServiceHost|Storyline|alert|lz_canary
+telemetry_health_cmd: powershell -NoProfile -Command "sc.exe query SentinelAgent;
+  Get-Process SentinelAgent,SentinelServiceHost -ErrorAction SilentlyContinue | Select-Object
+  Name,Id | Format-List"
+telemetry_health_patterns:
+- RUNNING|SentinelAgent|SentinelServiceHost
+canary_mode: detect
+canary_patterns:
+- EICAR|Test-File|malware|alert|blocked|quarantined
+rules:
+- SentinelOne static/behavioral AI and Storyline policy

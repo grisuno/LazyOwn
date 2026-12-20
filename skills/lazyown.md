@@ -247,7 +247,7 @@ lazyown_command_help(command="secretsdump")
 
 ---
 
-## Core MCP Tools (194)
+## Core MCP Tools (839)
 
 ### Campaign Intelligence (call at shift start)
 

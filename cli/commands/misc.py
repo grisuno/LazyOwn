@@ -114,8 +114,8 @@ class MiscMigratedCommandSet(LazyOwnCommandSet):
         to indicate that the shell should exit.
 
         License: This function is part of a program released under the GNU General
-        Public License v3.0 (GPLv3). You can redistribute it and/or modify it
-        under the terms of the GPLv3, as published by the Free Software Foundation.
+        Public License v3.0 (AGPL-3.0). You can redistribute it and/or modify it
+        under the terms of the AGPL-3.0, as published by the Free Software Foundation.
 
         Note: This method is a part of the `cmd` library's command handling
         system. You can override it in a subclass to customize its behavior.

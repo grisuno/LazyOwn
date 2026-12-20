@@ -86,6 +86,21 @@ REPLACEMENTS: tuple[tuple[str, str, str], ...] = (
     ("docs/mcp-setup.md", r"exposes \d+\+? tools", "exposes {mcp_tools} tools"),
     ("README.md", r"\d+ MCP tools for AI agents", "{mcp_tools} MCP tools for AI agents"),
     ("README.md", r"MCP server for AI agents \(\d+ tools\)", "MCP server for AI agents ({mcp_tools} tools)"),
+    (
+        "README.md",
+        r"\d+ CLI commands and \d+ aliases in the shell",
+        "{cli_commands} CLI commands and {aliases} aliases in the shell",
+    ),
+    (
+        "README.md",
+        r"\d+ MCP tools with curated, registry and generated dispatch",
+        "{mcp_tools} MCP tools with curated, registry and generated dispatch",
+    ),
+    (
+        "README.md",
+        r"\d+ YAML addons, \d+ Lua plugins and \d+ plugin files",
+        "{addons} YAML addons, {plugins} Lua plugins and {plugin_files} plugin files",
+    ),
     ("CLAUDE.md", r"~\d+ tools\. \*\*Never", "~{mcp_tools} tools. **Never"),
 )
 
@@ -112,6 +127,40 @@ def project_version(root: Path = REPO_ROOT) -> str:
     return match.group(1) if match else "0.0.0"
 
 
+def generated_mcp_tool_count(root: Path) -> int:
+    """Count generated ``lazyown_*`` MCP tool entries from their AST."""
+    path = root / "generated" / "mcp_generated_tools.py"
+    if not path.is_file():
+        return 0
+    try:
+        import ast
+
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+    except (OSError, SyntaxError):
+        return 0
+    for node in tree.body:
+        value_node = None
+        target_node = None
+        if isinstance(node, ast.Assign):
+            value_node = node.value
+            for target in node.targets:
+                if isinstance(target, ast.Name) and target.id == "_COMMAND_MAP":
+                    target_node = target
+                    break
+        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+            if node.target.id == "_COMMAND_MAP":
+                target_node = node.target
+                value_node = node.value
+        if target_node is not None and value_node is not None:
+            try:
+                value = ast.literal_eval(value_node)
+            except (ValueError, SyntaxError):
+                return 0
+            if isinstance(value, dict):
+                return sum(1 for key in value if str(key).startswith("lazyown_"))
+    return 0
+
+
 def measure_stats(root: Path = REPO_ROOT) -> dict[str, int | str]:
     """Measure every published count from the live tree.
 
@@ -124,6 +173,7 @@ def measure_stats(root: Path = REPO_ROOT) -> dict[str, int | str]:
     if mcp_tools_dir.is_dir():
         for module in mcp_tools_dir.glob("*.py"):
             mcp_tool_count += len(re.findall(r'name="lazyown_', module.read_text(encoding="utf-8")))
+    mcp_tool_count += generated_mcp_tool_count(root)
     bridge_source = (root / "modules" / "lazyown_bridge.py").read_text(encoding="utf-8")
     aliases = yaml.safe_load((root / "cli" / "aliases.yaml").read_text(encoding="utf-8"))
     cli_commands = canonical_command_count(root)

@@ -62,6 +62,10 @@ class TestCapabilityClaims:
         text = (ROOT / "README.md").read_text(encoding="utf-8")
         assert find_unbacked_claims(text) == []
 
+    def test_comparison_has_no_unbacked_superlative(self):
+        text = (ROOT / "COMPARISON.md").read_text(encoding="utf-8")
+        assert find_unbacked_claims(text) == []
+
     def test_matrix_paths_exist(self):
         text = (ROOT / "docs/capability-matrix.md").read_text(encoding="utf-8")
         assert check_matrix_paths(text, lambda path: (ROOT / path).exists()) == []

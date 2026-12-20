@@ -1,7 +1,7 @@
 name: crowdsec
-description: 'CrowdSec Security Engine Windows agent — free/open-source
-  behavioural detection (log parsers, scenarios, decisions). The MSI installs
-  the service; local scenarios ban offending IPs without a paid console.'
+description: CrowdSec Security Engine Windows agent — free/open-source behavioural
+  detection (log parsers, scenarios, decisions). The MSI installs the service; local
+  scenarios ban offending IPs without a paid console.
 author: LazyOwn RedTeam
 version: '1.0'
 enabled: true
@@ -17,9 +17,21 @@ verify_cmd: sc query CrowdSec
 uninstall_cmd: msiexec.exe /x C:\Windows\Temp\crowdsec.msi /q
 detect_cmd: cscli decisions list 2>nul || echo NO_CROWDSEC
 detect_patterns:
-- 'crowdsec|CrowdSec|decision|ban'
-- 'scenario|parser|overflow'
-notes: 'Detection visibility: log-based scenarios (SSH/RDP/IIS/WinRM),
-  local decisions and remediation IPsets. Register log sources with
-  `cscli collections install`/acquisition config for the gym services you
-  expose; local engine mode needs no manager container.'
+- crowdsec|CrowdSec|decision|ban
+- scenario|parser|overflow
+notes: 'Detection visibility: log-based scenarios (SSH/RDP/IIS/WinRM), local decisions
+  and remediation IPsets. Register log sources with `cscli collections install`/acquisition
+  config for the gym services you expose; local engine mode needs no manager container.'
+policy: crowdsec-default
+cloud_connectivity: local
+telemetry_cmd: cscli alerts list 2>nul || echo NO_CROWDSEC
+telemetry_patterns:
+- crowdsec|CrowdSec|scenario|alert|decision|overflow|lz_canary
+telemetry_health_cmd: cscli version 2>nul || echo NO_CROWDSEC
+telemetry_health_patterns:
+- crowdsec|CrowdSec|version
+canary_mode: telemetry
+canary_patterns:
+- lz_canary|EICAR|cmd.exe|scenario|overflow
+rules:
+- CrowdSec default collections and scenarios

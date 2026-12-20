@@ -1,0 +1,4 @@
+---- MODULE MCPlanLedger ----
+EXTENDS BeaconPlanLedger
+
+====

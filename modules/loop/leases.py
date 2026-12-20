@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS loop_leases (
     expires_at REAL NOT NULL,
     settled INTEGER NOT NULL DEFAULT 0,
     settled_at REAL NOT NULL DEFAULT 0,
+    token INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (task_id, node_id)
 );
 """
@@ -44,6 +45,7 @@ class Lease:
     node_id: int
     worker: str
     expires_at: float
+    token: int = 0
 
 
 class LeaseStore:
@@ -59,6 +61,9 @@ class LeaseStore:
         self._local = threading.local()
         conn = self._conn()
         conn.executescript(SCHEMA_SQL)
+        columns = {str(row["name"]) for row in conn.execute("PRAGMA table_info(loop_leases)").fetchall()}
+        if "token" not in columns:
+            conn.execute("ALTER TABLE loop_leases ADD COLUMN token INTEGER NOT NULL DEFAULT 0")
         conn.commit()
 
     def _conn(self):
@@ -83,16 +88,18 @@ class LeaseStore:
         """
         now = self._now()
         conn = self._conn()
+        token = 1
         try:
             conn.execute("BEGIN IMMEDIATE")
             row = conn.execute(
-                "SELECT settled, expires_at FROM loop_leases WHERE task_id = ? AND node_id = ?",
+                "SELECT settled, expires_at, token FROM loop_leases WHERE task_id = ? AND node_id = ?",
                 (task_id, int(node_id)),
             ).fetchone()
             if row is None:
                 conn.execute(
-                    "INSERT INTO loop_leases (task_id, node_id, worker, created, expires_at) VALUES (?, ?, ?, ?, ?)",
-                    (task_id, int(node_id), str(worker or ""), now, now + float(ttl_sec)),
+                    "INSERT INTO loop_leases (task_id, node_id, worker, created, expires_at, token) "
+                    "VALUES (?, ?, ?, ?, ?, ?)",
+                    (task_id, int(node_id), str(worker or ""), now, now + float(ttl_sec), token),
                 )
             elif int(row["settled"]):
                 conn.execute("ROLLBACK")
@@ -101,10 +108,11 @@ class LeaseStore:
                 conn.execute("ROLLBACK")
                 return None
             else:
+                token = int(row["token"] or 0) + 1
                 conn.execute(
-                    "UPDATE loop_leases SET worker = ?, created = ?, expires_at = ?, settled = 0, settled_at = 0 "
-                    "WHERE task_id = ? AND node_id = ?",
-                    (str(worker or ""), now, now + float(ttl_sec), task_id, int(node_id)),
+                    "UPDATE loop_leases SET worker = ?, created = ?, expires_at = ?, settled = 0, settled_at = 0, "
+                    "token = ? WHERE task_id = ? AND node_id = ?",
+                    (str(worker or ""), now, now + float(ttl_sec), token, task_id, int(node_id)),
                 )
             conn.commit()
         except Exception:
@@ -113,45 +121,65 @@ class LeaseStore:
             except Exception:
                 pass
             return None
-        return Lease(task_id=task_id, node_id=int(node_id), worker=str(worker or ""), expires_at=now + float(ttl_sec))
+        return Lease(
+            task_id=task_id,
+            node_id=int(node_id),
+            worker=str(worker or ""),
+            expires_at=now + float(ttl_sec),
+            token=token,
+        )
 
-    def heartbeat(self, task_id: str, node_id: int, ttl_sec: float = DEFAULT_LEASE_TTL_SEC) -> bool:
-        """Extend one live lease; settled or expired leases do not extend."""
+    def heartbeat(
+        self,
+        task_id: str,
+        node_id: int,
+        ttl_sec: float = DEFAULT_LEASE_TTL_SEC,
+        *,
+        token: int | None = None,
+    ) -> bool:
+        """Extend one live lease; stale tokens, settled or expired leases fail."""
         conn = self._conn()
         now = self._now()
+        query = (
+            "UPDATE loop_leases SET expires_at = ? WHERE task_id = ? AND node_id = ? AND settled = 0 AND expires_at > ?"
+        )
+        params: list[object] = [now + float(ttl_sec), task_id, int(node_id), now]
+        if token is not None:
+            query += " AND token = ?"
+            params.append(int(token))
         try:
-            cur = conn.execute(
-                "UPDATE loop_leases SET expires_at = ? "
-                "WHERE task_id = ? AND node_id = ? AND settled = 0 AND expires_at > ?",
-                (now + float(ttl_sec), task_id, int(node_id), now),
-            )
+            cur = conn.execute(query, params)
             conn.commit()
         except Exception:
             return False
         return cur.rowcount > 0
 
-    def settle(self, task_id: str, node_id: int) -> bool:
+    def settle(self, task_id: str, node_id: int, *, token: int | None = None) -> bool:
         """Mark the lease settled so the intent can never be claimed again."""
         conn = self._conn()
         now = self._now()
+        query = "UPDATE loop_leases SET settled = 1, settled_at = ? WHERE task_id = ? AND node_id = ? AND settled = 0"
+        params: list[object] = [now, task_id, int(node_id)]
+        if token is not None:
+            query += " AND token = ?"
+            params.append(int(token))
         try:
-            cur = conn.execute(
-                "UPDATE loop_leases SET settled = 1, settled_at = ? WHERE task_id = ? AND node_id = ? AND settled = 0",
-                (now, task_id, int(node_id)),
-            )
+            cur = conn.execute(query, params)
             conn.commit()
         except Exception:
             return False
         return cur.rowcount > 0
 
-    def release(self, task_id: str, node_id: int) -> bool:
+    def release(self, task_id: str, node_id: int, *, token: int | None = None) -> bool:
         """Drop the lease row so the intent becomes claimable again."""
         conn = self._conn()
+        query = "DELETE FROM loop_leases WHERE task_id = ? AND node_id = ?"
+        params: list[object] = [task_id, int(node_id)]
+        if token is not None:
+            query += " AND token = ?"
+            params.append(int(token))
         try:
-            cur = conn.execute(
-                "DELETE FROM loop_leases WHERE task_id = ? AND node_id = ?",
-                (task_id, int(node_id)),
-            )
+            cur = conn.execute(query, params)
             conn.commit()
         except Exception:
             return False

@@ -1148,6 +1148,9 @@ def test_linux_sandbox_builds_with_config_and_keeps_live_tree(tmp_path):
     assert candidate.config_path is not None and candidate.config_path.is_file()
     assert candidate.stub_path is None and candidate.encrypted_path is None
     assert set(candidate.hashes()) == {"beacon", "config.json"}
+    assert candidate.build_metadata["make"]
+    assert "TOOLS" not in candidate.build_metadata["build_flags"] or candidate.build_metadata["toolchain"] == ""
+    assert "AA_LAB_CFLAGS" not in candidate.build_metadata["build_flags"]
     config = json.loads(candidate.config_path.read_text(encoding="utf-8"))
     assert config["c2"]["client_id"] == candidate.client_id
     assert config["c2"]["url"] == "http://127.0.0.1:8080"

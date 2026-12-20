@@ -1,0 +1,4 @@
+---- MODULE MCLeaseFencing ----
+EXTENDS LeaseFencing
+
+====

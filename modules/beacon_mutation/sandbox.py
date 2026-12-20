@@ -7,7 +7,7 @@ import json
 import os
 import re
 import shutil
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -75,6 +75,7 @@ class CandidateArtifacts:
     poll_interval_s: float = 12.0
     platform: str = "windows"
     target: str = TARGET_BEACON
+    build_metadata: dict[str, Any] = field(default_factory=dict)
 
     def hashes(self) -> dict[str, str]:
         """Return SHA-256 digests of the staged candidate artefacts."""

@@ -120,7 +120,7 @@
     "cli/commands/winbox_gym.py"
   ],
   "source_sha256": {
-    "lazyown.py": "61c17930419ec869c26d05279e5da76313f60b08423d34bd732e012a6d2b8419",
+    "lazyown.py": "b847d54b704dbd1a283ca5822a1a3332ecff9b2af3f3f917575fd68023998911",
     "cli/commands/active_directory.py": "ce9005f612864c2cd2968611928317b8ac175a221d5b61cf8f4495a70dc440fd",
     "cli/commands/ai.py": "54f6f733d22e66240264bef9525d114a01bc5967ece7378698d4c26a0063ab09",
     "cli/commands/android.py": "dea78467f8aa4b2f1effcac6661d9a0da19120a4afd8d1ce78b9f7c460cadbc9",
@@ -15357,7 +15357,7 @@
     },
     {
       "name": "do_set",
-      "line": 832,
+      "line": 831,
       "summary": "Set a parameter — the unified ``set``/``assign`` surface.",
       "category": null,
       "phase": "uncategorized",

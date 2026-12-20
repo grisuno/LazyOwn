@@ -104,6 +104,45 @@ def _linux_config(
     return document
 
 
+def _command_first_line(argv: list[str]) -> str:
+    """Return the first output line of a harmless probe, or empty text."""
+    try:
+        completed = safe_run_argv(argv, timeout=10, check=False)
+    except Exception:
+        return ""
+    if completed.returncode != 0:
+        return ""
+    for line in ((completed.stdout or "") + "\n" + (completed.stderr or "")).splitlines():
+        text = line.strip()
+        if text:
+            return text[:240]
+    return ""
+
+
+def _git_revision(path: Path) -> str:
+    """Return the checkout revision when ``path`` is a git worktree."""
+    if not (path / ".git").exists():
+        return ""
+    return _command_first_line(["git", "-C", str(path), "rev-parse", "HEAD"])
+
+
+def _build_metadata(live_beacon: Path, tools: str, env: dict[str, str]) -> dict[str, Any]:
+    """Record toolchain identity and effective flags for reproducibility."""
+    compiler = shutil.which("gcc") or shutil.which("cc") or ""
+    make = shutil.which("make") or "make"
+    tools_path = Path(tools) if tools else Path("")
+    return {
+        "make": make,
+        "make_version": _command_first_line([make, "--version"]),
+        "compiler": compiler,
+        "compiler_version": _command_first_line([compiler, "--version"]) if compiler else "",
+        "toolchain": tools,
+        "toolchain_revision": _git_revision(tools_path) if tools else "",
+        "source_revision": _git_revision(live_beacon),
+        "build_flags": dict(sorted(env.items())),
+    }
+
+
 def _inject_linux_nonce(source_dir: Path, nonce: str) -> None:
     target = source_dir / "beacons" / "v4" / "beacon.c"
     if not target.is_file():
@@ -188,6 +227,7 @@ def prepare_linux_candidate(
     tools = str(payload.get("bsb_tools_path") or payload.get("tools_path") or "").strip()
     if tools:
         env["TOOLS"] = tools
+    build_metadata = _build_metadata(live_beacon, tools, env)
     try:
         completed = safe_run_argv(
             ["make", "-C", str(source_dir), "beacon-bw"],
@@ -239,6 +279,7 @@ def prepare_linux_candidate(
         poll_interval_s=poll_interval,
         platform="linux",
         target=LINUX_TARGET,
+        build_metadata=build_metadata,
     )
 
 

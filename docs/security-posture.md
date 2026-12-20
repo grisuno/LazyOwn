@@ -10,7 +10,7 @@ shipped when its code, workflow or test is in this repository.
 |---|---|---|
 | Authorization scope guard and audit trail | `cli/scope_guard.py`, `tests/test_scope_guard.py`, `docs/operator-safeguards.md` | Operator safety, scope checks |
 | Human approval for confirm/gated steps | `modules/chain_approval.py`, `tests/test_chain_approval_c2.py`, `tla/ChainApproval.tla` | Destructive and scope-adjacent actions |
-| Protocol models as source of truth | `tla/README.md`, `tla/BeaconLifecycleAcked.tla`, `tla/LoopLifecycle.tla`, `tla/check.sh` | Beacon tasking, loop leases, approval, token budget |
+| Protocol models as source of truth | `tla/README.md`, `tla/BeaconLifecycleAcked.tla`, `tla/LoopLifecycle.tla`, `tla/LeaseFencing.tla`, `tla/BeaconPlanLedger.tla`, `tla/check.sh` | Beacon tasking, loop leases/fencing tokens, queue replay, approval, token budget |
 | Fail-closed EDR measurement oracle | `modules/beacon_mutation/oracle.py`, `tests/test_beacon_mutation.py`, `docs/beacon-mutation.md` | Positive control, telemetry liveness, dwell, independent ground truth, matrix |
 | Capability claim lint | `scripts/check_claims.py`, `core/claims.py`, `tests/test_capability_honesty.py` | CI and release gate |
 | Documentation count sync and surface freeze | `scripts/sync_doc_stats.py`, `scripts/check_freeze.py`, `scripts/freeze_baseline.json` | CI and release gate |

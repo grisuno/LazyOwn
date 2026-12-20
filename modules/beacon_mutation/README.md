@@ -4,10 +4,11 @@ Mutation recipes and lab evaluation for the Windows `beacon` lazyaddon and the
 Linux `blacksandbeacon` BlackWraith v4 variant.
 
 Responsibilities: `oracle.py` orchestrates lab gates, `detection.py` parses
-alerts/telemetry and computes the baseline delta, `matrix.py` owns the row
+alerts/telemetry and computes the baseline delta, `surfaces.py` maps every
+recipe knob to the detection surface it can change, `matrix.py` owns the row
 schema, promotion gate, summary and Markdown rendering, `service.py` runs
 candidates and fallback delivery, and `sandbox_linux.py` builds the Linux
-compile-on-victim candidate.
+compile-on-victim candidate with recorded toolchain metadata.
 
 The subsystem never edits `external/.exploit/beacon`,
 `external/.exploit/blacksandbeacon`, `lazyaddons/beacon.yaml`,
@@ -66,6 +67,20 @@ The last-resort Windows handoff stage is armed with
 `loop_windows_mutation_fallback: true` in `payload.json` and runs only after
 `agent_beacon`, `compressloader`, `CVE-2022-22077` and `beacon.exe` fail to
 produce a check-in.
+
+## Measurement instrumentation
+
+Every allowlisted knob declares its detection surfaces in `surfaces.py`
+(`artifact_static`, `process_behavior`, `memory`, `network`). When the EDR
+profile declares `matrix.detection_surface`, the mutation planner rejects
+LLM proposals whose declared knobs cannot change that surface; the seed
+baseline still runs. Candidate report rows carry `change_surfaces`.
+
+LLM proposals are validated before build and retried with the previous
+validation error (bounded by `MutationEngine(llm_retries=...)`) so malformed
+YAML does not silently end a candidate budget. Linux candidates record
+`build_metadata` in reports: make/compiler identity, source and toolchain git
+revisions and effective build flags.
 
 
 ## Lab reachability and detection

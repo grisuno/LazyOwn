@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 import requests
 
-from modules.c2_client import C2Client, C2ClientConfig, resolve_tls_verify
+from modules.c2_client import C2Client, C2ClientConfig, C2TlsConfigError, resolve_tls_verify
 
 
 class _Response:
@@ -120,16 +120,17 @@ def test_resolve_tls_verify_modes(tmp_path: Path, monkeypatch) -> None:
         is True
     )
     missing = tmp_path / "missing.pem"
-    assert resolve_tls_verify(
-        {},
-        payload_loader=lambda: {"c2_tls_verify": str(missing)},
-        cwd=tmp_path,
-        path_exists=lambda p: Path(p).exists(),
-        warn=warnings.append,
-    ) == str(tmp_path / "cert.pem")
+    with pytest.raises(C2TlsConfigError):
+        resolve_tls_verify(
+            {},
+            payload_loader=lambda: {"c2_tls_verify": str(missing)},
+            cwd=tmp_path,
+            path_exists=lambda p: Path(p).exists(),
+            warn=warnings.append,
+        )
     empty = tmp_path / "empty"
     empty.mkdir()
-    assert (
+    with pytest.raises(C2TlsConfigError):
         resolve_tls_verify(
             {},
             payload_loader=lambda: {},
@@ -137,8 +138,6 @@ def test_resolve_tls_verify_modes(tmp_path: Path, monkeypatch) -> None:
             path_exists=lambda p: Path(p).exists(),
             warn=warnings.append,
         )
-        is False
-    )
     assert any("cert.pem" in line for line in warnings)
 
 
@@ -147,3 +146,23 @@ def test_shell_uses_extracted_c2_client() -> None:
     assert "requests.post(" not in source
     assert "self._c2_client(" in source
     assert "def _c2_client(" in source
+
+
+def test_upload_file_rewinds_handle_between_retries(tmp_path: Path) -> None:
+    payload = tmp_path / "payload.bin"
+    payload.write_bytes(b"abcdef")
+    seen: list[bytes] = []
+
+    class _RetryUploadSession(_FakeSession):
+        def post(self, url: str, **kwargs: object) -> object:
+            handle = kwargs["files"]["file"]
+            seen.append(handle.read())
+            if len(seen) == 1:
+                return _Response(503)
+            return super().post(url, **kwargs)
+
+    session = _RetryUploadSession()
+    client = _client(session, retries=2)
+    response = client.upload_file(payload, "beacon-1")
+    assert response.status_code == 200
+    assert seen == [b"abcdef", b"abcdef"]

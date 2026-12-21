@@ -659,6 +659,15 @@ def _spin_scenario(scenario: str, notify: Callable[[str], None] | None = None) -
             }
         except Exception:
             return {}
+    if scenario == "macos-beacon":
+        try:
+            from modules import macos_gym
+
+            result = dict(macos_gym.start(notify=notify))
+            result.setdefault("scenario", scenario)
+            return result
+        except Exception:
+            return {}
     if scenario == "winbox":
         try:
             from modules import winbox_gym

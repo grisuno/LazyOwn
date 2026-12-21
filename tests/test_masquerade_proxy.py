@@ -47,12 +47,17 @@ class _EchoBackend(threading.Thread):
         self.port = self.server.getsockname()[1]
         self.server.listen(4)
         self._running.set()
+        poller = select.poll()
+        try:
+            poller.register(self.server, select.POLLIN)
+        except (OSError, ValueError):
+            return
         while self._running.is_set():
             try:
-                readable, _, _ = select.select([self.server], [], [], 0.2)
+                events = poller.poll(200)
             except OSError:
                 return
-            if not readable:
+            if not events:
                 continue
             try:
                 conn, _addr = self.server.accept()

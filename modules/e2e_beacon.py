@@ -55,7 +55,12 @@ def _c2_base(payload: dict[str, Any]) -> str:
 
 
 def _c2_tls_verify(payload: dict[str, Any]) -> bool | str:
-    """Resolve the C2 TLS trust anchor from the payload ``c2_tls_verify`` mode."""
+    """Resolve the C2 TLS trust anchor from the payload ``c2_tls_verify`` mode.
+
+    Raises:
+        RuntimeError: When verification is requested but no trust anchor is
+            available. The e2e harness must not silently disable TLS checks.
+    """
     mode = payload.get("c2_tls_verify", "auto")
     if mode is False:
         return False
@@ -70,8 +75,11 @@ def _c2_tls_verify(payload: dict[str, Any]) -> bool | str:
         candidate = Path(text).expanduser()
         if candidate.is_file():
             return str(candidate)
+        raise RuntimeError(f"c2_tls_verify CA bundle not found: {text}")
     cert = REPO_ROOT / "cert.pem"
-    return str(cert) if cert.is_file() else False
+    if cert.is_file():
+        return str(cert)
+    raise RuntimeError("no cert.pem to pin and c2_tls_verify is not explicitly false")
 
 
 def _c2_ssl_context(payload: dict[str, Any]) -> ssl.SSLContext:

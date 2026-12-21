@@ -110,11 +110,11 @@ C2_PROFILES: dict[str, C2Profile] = {
     "darwin": C2Profile(
         name="darwin",
         goos="darwin",
-        goarch="amd64",
-        cc="x86_64-apple-darwin",
-        cgo=1,
+        goarch="arm64",
+        cc=None,
+        cgo=0,
         ext="",
-        loader="loader_linux.go",
+        loader="loader_darwin.go",
         user_agent_key="user_agent_win",
         required_tools=["go"],
     ),
@@ -452,7 +452,7 @@ def _build_compile_commands(
     cc = f"CC={profile.cc} " if profile.cc else ""
     main_cmd = (
         f"cd {sessions_dir} && CGO_ENABLED={profile.cgo} {cc}GOOS={profile.goos} GOARCH={profile.goarch} "
-        f"{gocompiler} {compile_flags} -o {main_out} {main_src} {profile.loader}"
+        f"{gocompiler} {compile_flags} -o {main_out} {main_src} {profile.loader} beacon_protocol.go"
     )
     listener_cmd = (
         f"cd {sessions_dir} && CGO_ENABLED=0 GOOS={profile.goos} GOARCH={profile.goarch} "
@@ -867,7 +867,7 @@ chmod +x /tmp/stub && \
 
         # --- Go module setup ---
         self.cmd(
-            "cd sessions ; rm go.mod ; go mod init main ; go mod tidy ; cp implant/loader_*.go . ; go get golang.org/x/sys/windows"
+            "cd sessions ; rm go.mod ; go mod init main ; go mod tidy ; cp implant/loader_*.go implant/beacon_protocol.go . ; go get golang.org/x/sys/windows"
         )
 
         # --- Compilation ---

@@ -112,7 +112,7 @@
 
 <script>
 async function verifyChain() {
-    const resp = await fetch('{{ url_for("compliance_verify_evidence") }}');
+    const resp = await fetch('{{ url_for("compliance.compliance_verify_evidence") }}');
     const data = await resp.json();
     const pre = document.getElementById('verify-result');
     pre.style.display = 'block';

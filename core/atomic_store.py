@@ -49,6 +49,20 @@ def _ensure_parent(path: Path) -> None:
         pass
 
 
+def _fsync_directory(directory: Path) -> None:
+    """Best-effort fsync of a directory after an atomic rename."""
+    try:
+        fd = os.open(str(directory), os.O_RDONLY)
+    except OSError:
+        return
+    try:
+        os.fsync(fd)
+    except OSError:
+        pass
+    finally:
+        os.close(fd)
+
+
 def write_bytes_atomic(path: Path, data: bytes) -> None:
     """Write bytes to ``path`` atomically via a unique temp file and replace.
 
@@ -62,8 +76,12 @@ def write_bytes_atomic(path: Path, data: bytes) -> None:
     _ensure_parent(path)
     tmp = _unique_tmp(path)
     try:
-        tmp.write_bytes(data)
+        with open(tmp, "wb") as handle:
+            handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())
         os.replace(tmp, path)
+        _fsync_directory(path.parent)
     finally:
         try:
             tmp.unlink()

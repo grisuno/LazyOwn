@@ -68,10 +68,11 @@ confirm the checker still finds the trace.
 ## Lease fencing and beacon queue replay
 
 `LeaseFencing.tla` models the fencing-token change in
-`modules/loop/leases.py`: expiry lets a new worker claim and increments the
-token, while a stale owner still holding the old token attempts an operation
-(`StaleOp`). `Fencing = TRUE` rejects the stale operation; `Fencing = FALSE`
-is the pre-change tokenless witness.
+`modules/loop/leases.py`: expiry, release and sweep let a new worker claim
+and increment the persistent token counter (`loop_lease_tokens`), while a
+stale owner still holding the old token attempts an operation (`StaleOp`).
+`Fencing = TRUE` rejects the stale operation; `Fencing = FALSE` is the
+pre-change tokenless witness.
 
 `BeaconPlanLedger.tla` models `queue_beacon_command`/plan-ledger recovery in
 `modules/beacon_loop.py`: a crash after the queue write but before the ledger
@@ -80,10 +81,14 @@ the queue count stays one; `Dedupe = FALSE` models the old duplicate append.
 
 | Model | Property | Verdict |
 | --- | --- | --- |
-| LeaseFencing `Fencing = TRUE` | `OwnerHasCurrentToken`, `NoStaleOperations` | holds (9 distinct states) |
+| LeaseFencing `Fencing = TRUE` | `OwnerHasCurrentToken`, `NoStaleOperations` | holds (19 distinct states) |
 | LeaseFencing `Fencing = FALSE` | `NoStaleOperations` | **violated**: a stale token can operate after reclaim |
-| BeaconPlanLedger `Dedupe = TRUE` | `NoDuplicateQueued`, `LedgerSubsetQueue` | holds (14 distinct states) |
+| BeaconPlanLedger `Dedupe = TRUE` | `NoDuplicateQueued`, `LedgerSubsetQueue`, `DrainedSubsetQueue` | holds: crash, partial write, concurrent writers and drain stay idempotent |
 | BeaconPlanLedger `Dedupe = FALSE` | `NoDuplicateQueued` | **violated**: crash + replay appends the same command twice |
+| BeaconProtocol `ReplayCheck = TRUE` | `NoReplayAccepted`, `CounterMonotonic`, `SessionBound` | holds: LazyBeacon/2 counters reject replay and rotation resets the session |
+| BeaconProtocol `ReplayCheck = FALSE` | `NoReplayAccepted` | **violated**: legacy receiver accepts a replayed frame |
+| BeaconMutation `StrictGates = TRUE` | `PromotionRequiresOracle`, `OnlyCleanPromoted` | holds: promotion requires canary, telemetry, ground truth and beacon_loop |
+| BeaconMutation `StrictGates = FALSE` | `OnlyCleanPromoted` | **violated**: a non-clean candidate can leak into promoted coverage |
 
 ## Chain approval
 

@@ -5,10 +5,11 @@ from __future__ import annotations
 from modules.beacon_loop import filter_authorized
 
 
-def test_none_authorizer_allows_every_command():
+def test_none_authorizer_fails_closed():
     approved, refusals = filter_authorized(["id", "uname -a"], None)
-    assert approved == ["id", "uname -a"]
-    assert refusals == []
+    assert approved == []
+    assert len(refusals) == 2
+    assert all("authorization unavailable" in reason for _command, reason in refusals)
 
 
 def test_refused_commands_are_dropped_and_reported():

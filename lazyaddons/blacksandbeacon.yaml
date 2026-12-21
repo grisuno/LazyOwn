@@ -2,9 +2,11 @@ name: blacksandbeacon
 description: 'BlackSandBeacon is a Linux-native, memory-resident C2 beacon with native
   in-memory ELF BOF loading: position-independent objects are fetched from the C2 and
   executed through W^X trampolines (RunELF) so nothing ever touches the target disk.
-  Wire contract (v1.1 fileless): AES-256-CFB (CFB-128), HKDF-SHA256 derived keys
-  (salt blacksandbeacon-v2, info enc/hmac) and replay-protected reports
-  (counter + timestamp envelope) — the exact protocol lazyc2.py speaks.
+  Wire contract: unified LazyBeacon/2 hybrid post-quantum protocol
+  (X25519 + ML-KEM-768, HKDF-SHA256 directional keys, AES-256-GCM frames with
+  direction/counter/AAD and replay windows). Legacy AES-CFB fields remain
+  only for retired v1-v3 compatibility and are not used by the BlackWraith v4
+  transport.
 
   Repo layout: beacons/v4 (BlackWraith compile-on-victim variant: in-process
   miniGCC/ld -> sealed CVM resident slots, direct syscalls, optional

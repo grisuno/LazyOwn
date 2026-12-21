@@ -37,7 +37,7 @@ def apply_active_gym_context(config: Any, params: dict | None = None) -> dict:
     if not challenge_id:
         return {}
     config.lab = challenge_id
-    from utils import print_msg
+    from core.console import print_msg
 
     print_msg(
         f"[*] active gym detected: {challenge_id} (run {run.get('run_id', '')}) "

@@ -72,7 +72,9 @@ def _bool_query(name: str) -> bool:
     return str(request.args.get(name, "") or "").strip().lower() in ("1", "true", "yes", "on")
 
 
-def _sse_stream(service: Any, *, after_id: int, task_id: str, kind: str, follow: bool, once: bool, poll_sec: float, max_sec: float):
+def _sse_stream(
+    service: Any, *, after_id: int, task_id: str, kind: str, follow: bool, once: bool, poll_sec: float, max_sec: float
+):
     """Yield SSE frames for loop engine events from a cursor.
 
     Replays stored events first. When ``follow`` is enabled and ``once`` is
@@ -358,7 +360,7 @@ def api_task_question_answer(task_id: str, question_id: str):
     except KeyError:
         return jsonify({"error": "question not found"}), 404
     except ValueError as exc:
-        return jsonify({"error": str(exc)}), 400
+        return jsonify({"error": "invalid answer"}), 400
     return jsonify(result), 200
 
 
@@ -374,7 +376,7 @@ def api_task_question_cancel(task_id: str, question_id: str):
     try:
         return jsonify({"question": store.cancel(question_id, actor="c2")}), 200
     except (KeyError, ValueError) as exc:
-        return jsonify({"error": str(exc)}), 400
+        return jsonify({"error": "invalid cancel request"}), 400
 
 
 @loop_console_bp.route("/api/loop/task/<task_id>/outcome", methods=["GET"])
@@ -647,9 +649,9 @@ def api_loop_task_identity(task_id: str):
     try:
         return jsonify(_loop_service().task_identity(str(task_id), baseline, comparison)), 200
     except KeyError as exc:
-        return jsonify({"error": str(exc) or "unknown task"}), 404
+        return jsonify({"error": "unknown task"}), 404
     except (ValueError, PermissionError) as exc:
-        return jsonify({"error": str(exc)}), 400
+        return jsonify({"error": "invalid task request"}), 400
     except Exception as exc:
         _log.warning("task identity unavailable: %s", exc)
         return jsonify({"error": "task identity unavailable"}), 500
@@ -707,9 +709,7 @@ def api_loop_apt_distil():
     edr = str(request.args.get("edr", "") or "").strip()
     limit = _int_query("limit", 10, 1, 50)
     try:
-        payload = _loop_service().apt_distil(
-            task_id=task_id, scenario_key=scenario, edr_profile=edr, limit=limit
-        )
+        payload = _loop_service().apt_distil(task_id=task_id, scenario_key=scenario, edr_profile=edr, limit=limit)
     except KeyError:
         return jsonify({"error": "unknown task"}), 404
     except Exception as exc:
@@ -725,9 +725,7 @@ def api_task_apt_distil(task_id: str):
     edr = str(request.args.get("edr", "") or "").strip()
     limit = _int_query("limit", 10, 1, 50)
     try:
-        payload = _loop_service().task_apt_distil(
-            str(task_id), scenario_key=scenario, edr_profile=edr, limit=limit
-        )
+        payload = _loop_service().task_apt_distil(str(task_id), scenario_key=scenario, edr_profile=edr, limit=limit)
     except KeyError:
         return jsonify({"error": "unknown task"}), 404
     except Exception as exc:
@@ -758,7 +756,7 @@ def api_apt_distil_scan():
     try:
         parsed = scan_ingest.parse_text(text, format_name=fmt, target=target)
     except ValueError as exc:
-        return jsonify({"error": str(exc)}), 400
+        return jsonify({"error": "invalid apt-distil request"}), 400
     applied = {}
     if task_id and bool(data.get("apply", True)):
         engine = _engine()
@@ -942,9 +940,7 @@ def api_task_signals(task_id: str):
     except (TypeError, ValueError):
         limit = 30
     try:
-        payload = _loop_service().task_signals(
-            str(task_id), host=str(request.args.get("host", "") or ""), limit=limit
-        )
+        payload = _loop_service().task_signals(str(task_id), host=str(request.args.get("host", "") or ""), limit=limit)
     except KeyError:
         return jsonify({"error": "unknown task"}), 404
     except Exception as exc:
@@ -1007,9 +1003,9 @@ def api_task_traffic_diff(task_id: str, digest: str, other: str):
     try:
         return jsonify(identity_diff.diff_task_identity(task_id, digest, other)), 200
     except KeyError as exc:
-        return jsonify({"error": str(exc)}), 404
+        return jsonify({"error": "unknown traffic record"}), 404
     except (ValueError, PermissionError) as exc:
-        return jsonify({"error": str(exc)}), 400
+        return jsonify({"error": "invalid traffic request"}), 400
     except Exception as exc:
         _log.warning("traffic diff unavailable: %s", exc)
         return jsonify({"error": "traffic diff unavailable"}), 500
@@ -1355,7 +1351,7 @@ def api_loop_bedrock_gateway():
     try:
         config = gateway_config(load_payload())
     except BedrockGatewayError as exc:
-        return jsonify({"error": str(exc)}), 400
+        return jsonify({"error": "invalid bedrock gateway request"}), 400
     if config is None:
         return jsonify({"configured": False}), 200
     return (
@@ -1382,7 +1378,7 @@ def api_loop_scopesentry_sync():
     try:
         config = scopesentry_sync.sentry_config(load_payload())
     except scopesentry_sync.ScopeSentryError as exc:
-        return jsonify({"error": str(exc)}), 400
+        return jsonify({"error": "invalid scopesentry request"}), 400
     if not config.url:
         return jsonify({"error": "scopesentry_url is not configured"}), 400
     body = _body()
@@ -1391,7 +1387,7 @@ def api_loop_scopesentry_sync():
     try:
         summary = scopesentry_sync.sync(config, _engine().assets, tool=tool, arguments=arguments)
     except scopesentry_sync.ScopeSentryError as exc:
-        return jsonify({"error": str(exc)}), 502
+        return jsonify({"error": "scopesentry sync failed"}), 502
     return jsonify(summary), 200
 
 
@@ -1568,7 +1564,7 @@ def api_llm_profile_set():
     try:
         save_patch(patch)
     except (KeyError, ValueError) as exc:
-        return jsonify({"error": str(exc).strip("'")}), 400
+        return jsonify({"error": "invalid llm profile"}), 400
     except Exception as exc:
         _log.warning("local LLM profile write failed: %s", exc)
         return jsonify({"error": "local LLM profile write failed"}), 500

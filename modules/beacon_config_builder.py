@@ -117,6 +117,14 @@ class BeaconConfig:
     beacon_scan_ports: list[int] = field(default_factory=lambda: [22, 80, 443, 445, 3389, 8080, 8443])
     reverse_shell_port: int = 5555
     enable_debug: bool = False
+    protocol: str = "lazybeacon/2"
+    protocol_mode: str = "hybrid_pq"
+    kem_suite: str = "X25519+ML-KEM-768"
+    cipher_suite: str = "AES-256-GCM"
+    replay_window: int = 1024
+    beacon_family: str = ""
+    beacon_platform: str = ""
+    allow_legacy_fallback: bool = False
 
     def to_gen_beacon_args(self) -> list[str]:
         """Produce CLI arguments for gen_beacon.sh."""
@@ -159,6 +167,10 @@ class BeaconConfig:
             "sleep_technique": self.sleep_obfuscation_technique,
             "socks_bind_port": str(self.socks_bind_port),
             "socks_enabled": str(self.socks_proxy_enabled),
+            "protocol": self.protocol,
+            "protocol_mode": self.protocol_mode,
+            "kem_suite": self.kem_suite,
+            "cipher_suite": self.cipher_suite,
         }
 
     def to_config_json(self) -> dict[str, Any]:
@@ -184,6 +196,16 @@ class BeaconConfig:
             "socks_enabled": self.socks_proxy_enabled,
             "socks_bind_address": self.socks_bind_address,
             "socks_bind_port": self.socks_bind_port,
+            "protocol": {
+                "id": self.protocol,
+                "mode": self.protocol_mode,
+                "kem": self.kem_suite,
+                "cipher": self.cipher_suite,
+                "replay_window": self.replay_window,
+                "allow_legacy_fallback": self.allow_legacy_fallback,
+            },
+            "beacon_family": self.beacon_family,
+            "beacon_platform": self.beacon_platform,
         }
 
     def to_dict(self) -> dict[str, Any]:
@@ -235,6 +257,16 @@ class BeaconConfig:
             },
             "stealth_mode": self.stealth_mode,
             "beacon_scan_ports": self.beacon_scan_ports,
+            "protocol": {
+                "id": self.protocol,
+                "mode": self.protocol_mode,
+                "kem": self.kem_suite,
+                "cipher": self.cipher_suite,
+                "replay_window": self.replay_window,
+                "allow_legacy_fallback": self.allow_legacy_fallback,
+            },
+            "beacon_family": self.beacon_family,
+            "beacon_platform": self.beacon_platform,
         }
 
 
@@ -315,8 +347,36 @@ class BeaconConfigBuilder:
         self._inject_profile_engine(config)
         self._inject_sleep_engine(config)
         self._inject_socks_engine(config)
+        self._inject_beaconing_contract(config)
 
         return config
+
+    def _inject_beaconing_contract(self, config: BeaconConfig) -> None:
+        """Hydrate unified protocol fields from the beaconing registry.
+
+        Precedence: registry/protocol fallback < ``orchestrator.yaml``
+        ``beaconing`` < payload ``orchestrator.beaconing``. Legacy crypto
+        fallback is always forced off.
+        """
+        try:
+            from modules.beacon_registry import load_catalog
+            from modules.orchestrator_config import beaconing_config
+
+            settings = beaconing_config()
+            cat = load_catalog(settings.get("catalogue"))
+            protocol = dict(cat.get("protocol") or {})
+            config.protocol = str(protocol.get("id", config.protocol))
+            config.protocol_mode = str(protocol.get("mode", "hybrid_pq"))
+            config.kem_suite = str(protocol.get("kem", config.kem_suite))
+            config.cipher_suite = str(protocol.get("cipher", config.cipher_suite))
+            config.replay_window = int(protocol.get("replay_window", config.replay_window) or 1024)
+            config.allow_legacy_fallback = False
+            default_id = str(settings.get("default_beacon", "") or "")
+            spec = (cat.get("beacons") or {}).get(default_id) or {}
+            config.beacon_family = str(spec.get("family", config.beacon_family) or "")
+            config.beacon_platform = str(spec.get("platform", config.beacon_platform) or "")
+        except Exception:
+            config.allow_legacy_fallback = False
 
     def _inject_profile_engine(self, config: BeaconConfig) -> None:
         """Hydrate TLS, DNS, SMB, WebSocket configs from ProfileEngine."""

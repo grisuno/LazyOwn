@@ -237,7 +237,10 @@ class LabCommandSet(LazyOwnCommandSet):
             print_error(f"Unknown scenario: {scenario}. Use 'lab list' to see options.")
             return
 
-        if scenario in lab_runtime.vm_scenarios():
+        if (
+            scenario in lab_runtime.vm_scenarios()
+            or lab_runtime.LAB_SCENARIOS.get(scenario, {}).get("vm_backend") == "macos"
+        ):
             result = lab_runtime.start(scenario)
             if not result.get("success"):
                 print_error(f"Failed to start VM lab '{scenario}': {result.get('error', '')}")

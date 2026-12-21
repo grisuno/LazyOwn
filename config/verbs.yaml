@@ -255,6 +255,12 @@ verbs:
     description: Executes ad-ldap-enum to enumerate Active Directory objects (users,
       groups, computers)
     source: cli
+  adb:
+    enabled: false
+    phase: misc
+    risk: safe
+    description: Android Debug Bridge client.
+    source: cli
   adcs_attacks:
     enabled: false
     phase: privesc
@@ -701,6 +707,13 @@ verbs:
       and assign url http://127.0.0.1:8787. Shows asset counts. Sync ScopeSentry via
       POST /api/sync/scopesentry/sync. Save with free arg -o sessions/artex_assets.json.
     source: addon
+  addon:artex_core:
+    enabled: false
+    phase: exploit
+    risk: safe
+    description: 'ARTEX: autonomous multi-agent pentest platform (planner + workers
+      + dual'
+    source: addon
   addon:artex_findings:
     enabled: false
     phase: exploit
@@ -1043,6 +1056,83 @@ verbs:
       HTTP client is not required. It also includes an HTML filter that strips tags
       and converts HTML entities to plain text.
     source: addon
+  addon:cve_attack:
+    enabled: false
+    phase: exploit
+    risk: safe
+    description: MITRE ATT&CK (Enterprise, Mobile, ICS) techniques and mitigations
+      plus the
+    source: addon
+  addon:cve_epss:
+    enabled: false
+    phase: exploit
+    risk: safe
+    description: 'FIRST EPSS: the daily probability (0..1) and percentile that a CVE
+      is'
+    source: addon
+  addon:cve_exploitdb:
+    enabled: false
+    phase: exploit
+    risk: exploit
+    description: Exploit-DB (OffSec) public exploit archive index, mapped to CVEs
+      through its
+    source: addon
+  addon:cve_kev:
+    enabled: false
+    phase: exploit
+    risk: safe
+    description: 'CISA Known Exploited Vulnerabilities (KEV) catalog: every vulnerability
+      with'
+    source: addon
+  addon:cve_metasploit:
+    enabled: false
+    phase: exploit
+    risk: safe
+    description: 'Rapid7 Metasploit Framework module metadata: every module with its
+      CVE'
+    source: addon
+  addon:cve_mitre:
+    enabled: false
+    phase: exploit
+    risk: safe
+    description: MITRE CWE (weaknesses) and CAPEC (attack patterns) catalogs. Turns
+      a bare
+    source: addon
+  addon:cve_nuclei:
+    enabled: false
+    phase: exploit
+    risk: safe
+    description: 'ProjectDiscovery nuclei-templates CVE index: one detection template
+      per CVE'
+    source: addon
+  addon:cve_nvd:
+    enabled: false
+    phase: exploit
+    risk: safe
+    description: 'NIST NVD 2.0 JSON feeds: the CVE corpus with CVSS vectors, CWE ids,
+      CPE'
+    source: addon
+  addon:cve_osv:
+    enabled: false
+    phase: exploit
+    risk: safe
+    description: 'OSV.dev bulk exports per ecosystem: GitHub Security Advisories and
+      each'
+    source: addon
+  addon:cve_pocgithub:
+    enabled: false
+    phase: exploit
+    risk: safe
+    description: 'nomi-sec PoC-in-GitHub index: public proof-of-concept repositories
+      per CVE,'
+    source: addon
+  addon:cve_vulhub:
+    enabled: false
+    phase: exploit
+    risk: safe
+    description: 'Vulhub: ready-made docker-compose labs reproducing one CVE each,
+      with a'
+    source: addon
   addon:davtest:
     enabled: true
     phase: enum
@@ -1075,6 +1165,13 @@ verbs:
     phase: exploit
     risk: safe
     description: DirtyInit - one-touch root for Samsung devices as u:r:init:s0 (DirtyFrag).
+    source: addon
+  addon:dirtywrap:
+    enabled: false
+    phase: exploit
+    risk: safe
+    description: dirtywrap is an extensible privesc linux explpoit It overwrites the
+      page-cache pages of a root-owned setuid binary
     source: addon
   addon:dmitry:
     enabled: false
@@ -1609,6 +1706,13 @@ verbs:
     risk: safe
     description: 'LazyArtex: autonomous multi-agent pentest platform (Go backend with
       an'
+    source: addon
+  addon:lazyartex_mcp:
+    enabled: false
+    phase: exploit
+    risk: safe
+    description: 'LazyArtex MCP bridge: builds and runs the MCP stdio server exposing
+      a'
     source: addon
   addon:lazyexploit:
     enabled: false
@@ -2568,6 +2672,12 @@ verbs:
     risk: safe
     description: Run a fully YAML-administered APT chain with one command.
     source: builtin
+  apt_distil:
+    enabled: false
+    phase: misc
+    risk: safe
+    description: 'Scenario experience ledger: ingest|stats|block|edr|epochs|clear.'
+    source: cli
   apt_playbook:
     enabled: true
     phase: c2
@@ -2629,6 +2739,14 @@ verbs:
     description: Read ARTEX v0.3.12 asset graph coverage in English. Needs artex up
       and assign url http://127.0.0.1:8787. Shows asset counts. Sync ScopeSentry via
       POST /api/sync
+    source: cli
+  artex_core:
+    enabled: false
+    phase: ai
+    risk: safe
+    description: 'ARTEX: autonomous multi-agent pentest platform (planner + workers
+      + dual asset/exploration graphs + recording proxy + approval guard). First run
+      builds the Go b'
     source: cli
   artex_findings:
     enabled: false
@@ -2913,11 +3031,23 @@ verbs:
     risk: safe
     description: Run the autonomous beacon loop against one connected implant.
     source: cli
+  beacon_mutate:
+    enabled: false
+    phase: exploit
+    risk: safe
+    description: Run and manage sandboxed beacon mutation recipes.
+    source: cli
   beaconcfg:
     enabled: true
     phase: persist
     risk: safe
     description: Generate a C2 beacon profile with traffic morphing and domain fronting.
+    source: cli
+  bedrock_gateway:
+    enabled: false
+    phase: uncategorized
+    risk: safe
+    description: Inspect the Bedrock gateway configuration.
     source: cli
   bin2shellcode:
     enabled: false
@@ -3851,6 +3981,86 @@ verbs:
     risk: safe
     description: Search for a CVE using the CIRCL API.
     source: cli
+  cve_attack:
+    enabled: false
+    phase: uncategorized
+    risk: safe
+    description: MITRE ATT&CK (Enterprise, Mobile, ICS) techniques and mitigations
+      plus the Center for Threat-Informed Defense KEV -> ATT&CK mappings. Syncs into
+      sessions/feeds/
+    source: cli
+  cve_epss:
+    enabled: false
+    phase: uncategorized
+    risk: safe
+    description: 'FIRST EPSS: the daily probability (0..1) and percentile that a CVE
+      is exploited in the next 30 days. Syncs into sessions/feeds/epss.json and feeds
+      `lazyfeed int'
+    source: cli
+  cve_exploitdb:
+    enabled: false
+    phase: uncategorized
+    risk: exploit
+    description: Exploit-DB (OffSec) public exploit archive index, mapped to CVEs
+      through its `codes` column. Syncs into sessions/feeds/exploitdb.json and contributes
+      runnable/s
+    source: cli
+  cve_kev:
+    enabled: false
+    phase: uncategorized
+    risk: safe
+    description: 'CISA Known Exploited Vulnerabilities (KEV) catalog: every vulnerability
+      with confirmed in-the-wild exploitation, its ransomware use, due date and required
+      actio'
+    source: cli
+  cve_metasploit:
+    enabled: false
+    phase: uncategorized
+    risk: safe
+    description: 'Rapid7 Metasploit Framework module metadata: every module with its
+      CVE references, platform, rank, default remote port and target list. Syncs into
+      sessions/feed'
+    source: cli
+  cve_mitre:
+    enabled: false
+    phase: uncategorized
+    risk: safe
+    description: 'MITRE CWE (weaknesses) and CAPEC (attack patterns) catalogs. Turns
+      a bare "CWE-89" into the explanation layer: root cause, consequences, detection,
+      mitigations '
+    source: cli
+  cve_nuclei:
+    enabled: false
+    phase: uncategorized
+    risk: safe
+    description: 'ProjectDiscovery nuclei-templates CVE index: one detection template
+      per CVE with severity, CVSS and description. Syncs into sessions/feeds/nuclei.json
+      and adds '
+    source: cli
+  cve_nvd:
+    enabled: false
+    phase: uncategorized
+    risk: safe
+    description: 'NIST NVD 2.0 JSON feeds: the CVE corpus with CVSS vectors, CWE ids,
+      CPE product/version ranges and references. Syncs into sessions/feeds/nvd.json.
+      Only the `mod'
+    source: cli
+  cve_osv:
+    enabled: false
+    phase: uncategorized
+    risk: safe
+    description: 'OSV.dev bulk exports per ecosystem: GitHub Security Advisories and
+      each language ecosystem database, adding affected packages with their fixed
+      versions and advi'
+    source: cli
+  cve_pocgithub:
+    enabled: false
+    phase: uncategorized
+    risk: safe
+    description: 'nomi-sec PoC-in-GitHub index: public proof-of-concept repositories
+      per CVE, parsed from the upstream README. Syncs into sessions/feeds/pocgithub.json
+      and stages'
+    source: cli
   cve_search:
     enabled: false
     phase: uncategorized
@@ -3862,6 +4072,14 @@ verbs:
     phase: uncategorized
     risk: safe
     description: Refresh the local NVD/Exploit-DB snapshot for instant searches.
+    source: cli
+  cve_vulhub:
+    enabled: false
+    phase: uncategorized
+    risk: safe
+    description: 'Vulhub: ready-made docker-compose labs reproducing one CVE each,
+      with a README write-up of the exploitation. Syncs into sessions/feeds/vulhub.json
+      and registers'
     source: cli
   d3monizedshell:
     enabled: false
@@ -4119,6 +4337,13 @@ verbs:
     description: 'DirtyInit - one-touch root for Samsung devices as u:r:init:s0 (DirtyFrag).
       Clones upstream, cross-compiles the init client and the exploit APK with the
       Android '
+    source: cli
+  dirtywrap:
+    enabled: false
+    phase: c2
+    risk: safe
+    description: dirtywrap is an extensible privesc linux explpoit It overwrites the
+      page-cache pages of a root-owned setuid binary
     source: cli
   disableav:
     enabled: false
@@ -5741,6 +5966,13 @@ verbs:
     description: 'Addon trigger runner: list [service]|run <name> [--target T]|update
       [name|--all] [--dry-run].'
     source: cli
+  lazy_affinity:
+    enabled: false
+    phase: uncategorized
+    risk: safe
+    description: 'Provider session-affinity policy preview. Usage: lazy_affinity [key]
+      [--json]'
+    source: cli
   lazy_agent:
     enabled: false
     phase: uncategorized
@@ -5864,6 +6096,20 @@ verbs:
     description: 'List planned-versus-actual deviations. Usage: lazy_deviations [scope]
       [--limit N] [--md]'
     source: cli
+  lazy_diff_identity:
+    enabled: false
+    phase: uncategorized
+    risk: safe
+    description: 'Compare two captured exchanges from different sessions. Usage: lazy_diff_identity
+      <baseline-digest> <comparison-digest> [--task T] [--json]'
+    source: cli
+  lazy_discovery:
+    enabled: false
+    phase: uncategorized
+    risk: safe
+    description: 'Show discovery coverage artifacts. Usage: lazy_discovery [--host
+      H] [--task T]'
+    source: cli
   lazy_dispatch:
     enabled: false
     phase: uncategorized
@@ -5871,6 +6117,13 @@ verbs:
     description: "Dispatch one detached task to an external agent: opencode|hermes\
       \ [--in DIR] [--resume S] [--max-turns N] [--run-budget S] [--timeout S] <task...>.\
       \ Usage: lazy_\u2026"
+    source: cli
+  lazy_dreamer:
+    enabled: false
+    phase: uncategorized
+    risk: safe
+    description: 'Dreamer memory consolidation: list|show <id>|run [--force]|approve
+      <id> [--candidates N,N]|reject <id>. Usage: lazy_dreamer ... [--task T]'
     source: cli
   lazy_enrich:
     enabled: false
@@ -6000,6 +6253,13 @@ verbs:
     phase: uncategorized
     risk: safe
     description: 'Terminate running intent. Usage: lazy_kill <intent> [--task T]'
+    source: cli
+  lazy_knowledge:
+    enabled: false
+    phase: uncategorized
+    risk: safe
+    description: 'Offline ATT&CK/CWE/WSTG lookup. Usage: lazy_knowledge <attack|cwe|wstg>
+      <query> [--limit N]'
     source: cli
   lazy_llamacpp:
     enabled: false
@@ -6300,6 +6560,14 @@ verbs:
       an embedded web UI and a traffic recording proxy). The agents decompose a goal,
       run real too'
     source: cli
+  lazyartex_mcp:
+    enabled: false
+    phase: ai
+    risk: safe
+    description: 'LazyArtex MCP bridge: builds and runs the MCP stdio server exposing
+      a running ARTEX instance (tasks, coverage, findings, reports) to MCP clients.
+      First run clon'
+    source: cli
   lazyautofire:
     enabled: false
     phase: misc
@@ -6325,6 +6593,12 @@ verbs:
     description: "LazyExploit \u2014 TopoExploit local exploit-development model driving\
       \ the LazyOwn ExploitGym harness. Clones grisuno/TopoExploit (a 122M complex-valued\
       \ autoregressi"
+    source: cli
+  lazyfeed:
+    enabled: false
+    phase: uncategorized
+    risk: safe
+    description: Operate the vulnerability feed library.
     source: cli
   lazyftpsniff:
     enabled: false
@@ -8294,6 +8568,12 @@ verbs:
     phase: misc
     risk: safe
     description: Manage the authorized engagement scope and the scope-guard posture.
+    source: cli
+  scopesentry:
+    enabled: false
+    phase: misc
+    risk: safe
+    description: ScopeSentry attack-surface-management sync.
     source: cli
   scoutsuite:
     enabled: false

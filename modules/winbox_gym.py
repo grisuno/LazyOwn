@@ -1072,6 +1072,11 @@ def _stream_command(
     deadline = time.monotonic() + max(MIN_TIMEOUT_SEC, timeout)
     last_heartbeat = 0.0
     buffer = b""
+    poller = select.poll()
+    try:
+        poller.register(master, select.POLLIN)
+    except (OSError, ValueError):
+        poller = None
     try:
         while True:
             if time.monotonic() >= deadline:
@@ -1079,10 +1084,10 @@ def _stream_command(
                 os.kill(child.pid, signal.SIGKILL)
                 break
             try:
-                readable, _, _ = select.select([master], [], [], 1.0)
+                events = poller.poll(1000) if poller is not None else [()]
             except (InterruptedError, OSError):
                 break
-            if not readable:
+            if not events:
                 if child.poll() is not None:
                     try:
                         tail = os.read(master, 65_536)

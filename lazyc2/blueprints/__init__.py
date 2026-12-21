@@ -19,6 +19,7 @@ from lazyc2.blueprints.addons import addons_bp
 from lazyc2.blueprints.api import api_bp
 from lazyc2.blueprints.api_v1 import api_v1_bp
 from lazyc2.blueprints.auth import auth_bp, init_auth_bp
+from lazyc2.blueprints.beacon_creator import beacon_creator_bp, init_beacon_creator_bp
 from lazyc2.blueprints.beacons import beacons_bp, init_beacons_bp
 from lazyc2.blueprints.bots import bots_bp
 from lazyc2.blueprints.campaign import campaign_bp
@@ -57,6 +58,7 @@ _BLUEPRINTS = (
     graphs_bp,
     promptpacks_bp,
     beacons_bp,
+    beacon_creator_bp,
     tools_bp,
     bots_bp,
 )
@@ -123,6 +125,7 @@ def register_blueprints(
         register_limit=str(limits.get("register", "5 per minute")),
     )
     init_beacons_bp(app, limiter)
+    init_beacon_creator_bp(app, limiter)
     return registered
 
 
@@ -131,6 +134,7 @@ __all__ = [
     "api_bp",
     "api_v1_bp",
     "auth_bp",
+    "beacon_creator_bp",
     "beacons_bp",
     "bots_bp",
     "campaign_bp",
@@ -139,6 +143,7 @@ __all__ = [
     "emulation_bp",
     "graphs_bp",
     "tools_bp",
+    "init_beacon_creator_bp",
     "init_beacons_bp",
     "promptpacks_bp",
     "gym_bp",

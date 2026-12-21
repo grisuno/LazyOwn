@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="container mt-5">
+    <div class="card bg-secondary text-light p-4 mb-4">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <h1 class="mb-0">Events</h1>
+            <a class="btn btn-primary" href="{{ url_for('operations.event_config_view') }}">Event Manager</a>
+        </div>
+        <ul class="list-group">
+            {% for event in config.events %}
+            <li class="list-group-item d-flex justify-content-between align-items-center">
+                <span><strong>{{ event.name }}</strong> <small class="text-muted">{{ event.status }}</small></span>
+                <span class="badge bg-secondary">{{ event.size }}</span>
+            </li>
+            {% else %}
+            <li class="list-group-item">No events configured.</li>
+            {% endfor %}
+        </ul>
+    </div>
+</div>
+{% endblock %}

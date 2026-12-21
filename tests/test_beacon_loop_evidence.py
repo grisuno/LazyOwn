@@ -54,3 +54,36 @@ def test_queue_command_dedupe_prevents_crash_replay(tmp_path):
     assert queue_beacon_command("b1", "id", sessions_dir=tmp_path) is True
     assert queue_beacon_command("b1", "id", sessions_dir=tmp_path, dedupe=True) is True
     assert json.loads((tmp_path / "cmd_b1.json").read_text(encoding="utf-8")) == ["id"]
+
+
+def test_net_user_error_output_is_not_evidence():
+    from modules.beacon_loop import record_evidence
+
+    error = record_evidence({"command": "net user", "output": "The syntax of this command is incorrect."})
+    assert error["observed"] is False
+    accounts = record_evidence(
+        {"command": "net user", "output": "User accounts for \\\\HOST\n\n----\nAdministrator Guest"}
+    )
+    assert accounts["observed"] is True
+    assert evidence_verdict([{"command": "net user", "output": "The user name could not be found."}]) == "partial"
+
+
+def test_corrupt_queue_file_is_quarantined_and_rebuilt(tmp_path):
+    from modules.beacon_loop import queue_beacon_command
+
+    queue = tmp_path / "cmd_b1.json"
+    queue.write_text("[not-json", encoding="utf-8")
+    assert queue_beacon_command("b1", "id", sessions_dir=tmp_path) is True
+    assert json.loads(queue.read_text(encoding="utf-8")) == ["id"]
+    quarantined = list(tmp_path.glob("cmd_b1.json.corrupt.*"))
+    assert len(quarantined) == 1
+
+
+def test_validate_candidate_rejects_unlisted_shell_commands():
+    from modules.beacon_loop import _validate_candidate
+
+    for command in ("chmod 777 /tmp/x", "chown root /tmp/x", "mv /etc/passwd /tmp", "curl http://x", "python3 -c x"):
+        assert _validate_candidate(command) is None
+    assert _validate_candidate("/bin/sh") is None
+    assert _validate_candidate("/bin/bash") is None
+    assert _validate_candidate("cat /etc/shadow") == "cat /etc/shadow"

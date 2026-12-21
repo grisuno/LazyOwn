@@ -147,8 +147,7 @@ class AptDistilCommandSet(LazyOwnCommandSet):
             return
         print_succ(
             f"scan {payload['format']}: assets={payload['assets']} facts={payload['facts']} "
-            f"findings={payload['findings']}"
-            + (f" applied={applied}" if applied else "")
+            f"findings={payload['findings']}" + (f" applied={applied}" if applied else "")
         )
 
     def _edr(self, args: list[str]) -> None:

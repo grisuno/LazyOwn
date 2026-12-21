@@ -935,9 +935,7 @@ class LazyOwnDashboard(App):
             )
         self._update_skills_detail(self._selected_table_key("skills-table"))
         try:
-            self.query_one("#skills-status", Static).update(
-                f"Loop skill packs ({len(rows)}) - select a row to toggle"
-            )
+            self.query_one("#skills-status", Static).update(f"Loop skill packs ({len(rows)}) - select a row to toggle")
         except Exception:
             pass
 
@@ -1030,7 +1028,9 @@ class LazyOwnDashboard(App):
                     for goal in objectives.get("goals", []) or []:
                         rows.append(("goal", str(goal.get("text", ""))[:120], str(goal.get("state", ""))))
                     for objective in objectives.get("objectives", []) or []:
-                        rows.append(("objective", str(objective.get("text", ""))[:120], str(objective.get("status", ""))))
+                        rows.append(
+                            ("objective", str(objective.get("text", ""))[:120], str(objective.get("status", "")))
+                        )
             experiments = service.experiments(task_id)
             for row in experiments.get("experiments", []) or []:
                 rows.append(("experiment", str(row.get("name", ""))[:120], str(row.get("status", ""))))
@@ -1173,8 +1173,7 @@ class LazyOwnDashboard(App):
                     ("pacing.enabled", str(bool((orchestrator_config.pacing() or {}).get("enabled", True))).lower()),
                     (
                         "selectors.disabled",
-                        ",".join(sorted(k for k, v in (orchestrator_config.selectors() or {}).items() if not v))
-                        or "-",
+                        ",".join(sorted(k for k, v in (orchestrator_config.selectors() or {}).items() if not v)) or "-",
                     ),
                 ]
             )
@@ -1198,7 +1197,7 @@ class LazyOwnDashboard(App):
                     ("local_llm.metrics_enabled", str(profile.metrics_enabled).lower()),
                 ]
             )
-            totals = (llm_metrics.summary(days=30).get("totals") or {})
+            totals = llm_metrics.summary(days=30).get("totals") or {}
             from modules.loop import action_spec
 
             rows.extend(

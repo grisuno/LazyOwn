@@ -377,12 +377,17 @@ class MasqueradeProxyManager:
             port: Served port (lookup key for TLS/backends).
         """
         stop_event = self._stop_events.get(port)
+        poller = select.poll()
+        try:
+            poller.register(server, select.POLLIN)
+        except (OSError, ValueError):
+            return
         while stop_event is None or not stop_event.is_set():
             try:
-                readable, _, _ = select.select([server], [], [], 0.5)
+                events = poller.poll(500)
             except OSError:
                 return
-            if not readable:
+            if not events:
                 continue
             try:
                 conn, _addr = server.accept()
@@ -476,18 +481,27 @@ class MasqueradeProxyManager:
     def _pump(self, client: socket.socket, upstream: socket.socket) -> None:
         """Select-loop bidirectional pump until either side closes."""
         sockets = [client, upstream]
+        poller = select.poll()
+        by_fd = {client.fileno(): client, upstream.fileno(): upstream}
         try:
+            for sock in sockets:
+                poller.register(sock, select.POLLIN)
             while True:
-                readable, _, _ = select.select(sockets, [], [], _SPLICE_IDLE_SEC)
-                if not readable:
+                events = poller.poll(int(_SPLICE_IDLE_SEC * 1000))
+                if not events:
                     return
-                for sock in readable:
+                for fd, mask in events:
+                    if mask & (select.POLLHUP | select.POLLERR | select.POLLNVAL):
+                        return
+                    sock = by_fd.get(fd)
+                    if sock is None:
+                        continue
                     data = sock.recv(_SPLICE_CHUNK)
                     if not data:
                         return
                     other = upstream if sock is client else client
                     other.sendall(data)
-        except OSError:
+        except (OSError, ValueError):
             pass
         finally:
             for sock in sockets:

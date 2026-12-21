@@ -8,6 +8,7 @@ Lab and in-scope targets only.
 from __future__ import annotations
 
 import json
+import os
 import time
 from pathlib import Path
 
@@ -246,18 +247,28 @@ def _tls_verify():
     """Resolve TLS verification for CLI-to-C2 requests.
 
     Pins the repository ``cert.pem`` (the C2's own self-signed CA) when
-    present so the operator channel authenticates the server; falls back
-    to disabled verification with a warning only when no certificate is
-    available to pin.
+    present so the operator channel authenticates the server; refuses to
+    connect when no trust anchor is available.
 
     Returns:
         The ``verify`` argument accepted by ``requests``.
+
+    Raises:
+        C2TlsConfigError: When no certificate is available to pin.
     """
-    cert_path = _BASE_DIR / "cert.pem"
-    if cert_path.is_file():
-        return str(cert_path)
-    print_warn("TLS verification disabled: no cert.pem to pin. Set c2_tls_verify in payload.json")
-    return False
+    from modules.c2_client import resolve_tls_verify
+
+    try:
+        payload = json.loads((_BASE_DIR / "payload.json").read_text())
+    except (json.JSONDecodeError, OSError):
+        payload = {}
+    return resolve_tls_verify(
+        {},
+        payload_loader=lambda: payload,
+        cwd=_BASE_DIR,
+        path_exists=os.path.isfile,
+        warn=print_warn,
+    )
 
 
 def _issue(client_id: str, command: str, auth: tuple[str, str], https_port: int) -> bool:

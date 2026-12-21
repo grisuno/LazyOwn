@@ -189,9 +189,11 @@ def apply(body: dict[str, Any]) -> dict[str, Any]:
             validated_pacing.append((name, number))
     applied: list[str] = []
     if loop_engine:
-        from utils import lazyown_set_config
+        from core.config import load_payload, save_payload
 
-        lazyown_set_config("loop_engine", loop_engine)
+        payload = load_payload()
+        payload["loop_engine"] = loop_engine
+        save_payload(payload)
     if confirm_destructive is not None:
         orchestrator_config.set_confirm_destructive(confirm_destructive)
     if profile:

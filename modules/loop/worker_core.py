@@ -1009,7 +1009,7 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
                 if chained is not None:
                     return chained
             output = self._run(command, executor, surface=resolved_surface)
-            budget.record_toolcall(self.task_id, intent.node_id)
+            budget.record_toolcall(self.task_id, intent.node_id, intent.meta.get("lease_token"))
             try:
                 from modules.outcome_attribution import classify as _classify
 
@@ -1036,7 +1036,7 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
                 )
                 time.sleep(delay)
                 output = self._run(command, executor, surface=resolved_surface)
-                budget.record_toolcall(self.task_id, intent.node_id)
+                budget.record_toolcall(self.task_id, intent.node_id, intent.meta.get("lease_token"))
             if output.startswith("execution failed:") and target:
                 try:
                     memory.record_failure(target, "bash", command)

@@ -683,8 +683,15 @@ class Budget:
             "rounds": int(used.get("rounds", 0)),
         }
 
-    def record_toolcall(self, task_id: str, intent_id: int = 0) -> None:
-        """Count one executed tool call and heartbeat its claim lease."""
+    def record_toolcall(self, task_id: str, intent_id: int = 0, lease_token: int | None = None) -> None:
+        """Count one executed tool call and heartbeat its claim lease.
+
+        Args:
+            task_id: Task identifier.
+            intent_id: Claimed intent node id.
+            lease_token: Fencing token from the claim; stale workers fail the
+                heartbeat instead of extending a newer claim.
+        """
         if self._store is None:
             return
         record = self._store.get(task_id)
@@ -697,7 +704,7 @@ class Budget:
         leases = _lease_store()
         if leases is not None and intent_id:
             try:
-                leases.heartbeat(task_id, int(intent_id))
+                leases.heartbeat(task_id, int(intent_id), token=lease_token)
             except Exception:
                 pass
 

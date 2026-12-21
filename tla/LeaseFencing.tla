@@ -1,39 +1,54 @@
 ---- MODULE LeaseFencing ----
-\* LeaseStore fencing tokens: a reclaimed lease increments its token and
-\* stale owners cannot heartbeat or settle the newer claim. Fencing = FALSE
-\* models the old tokenless store and exposes the stale-owner race.
+\* LeaseStore fencing tokens with persistent token counter, including the
+\* release and sweep paths that delete lease rows. A deleted row must never
+\* reset the token: otherwise a stale worker could match a fresh claim.
+\* Fencing = FALSE models the old tokenless store and exposes the stale race.
 EXTENDS Naturals, FiniteSets
 
 CONSTANTS Workers, MaxClaims, Fencing
 
-VARIABLES owner, token, held, expired, staleOps
+VARIABLES owner, token, held, active, staleOps
 
-vars == <<owner, token, held, expired, staleOps>>
+vars == <<owner, token, held, active, staleOps>>
 
 Init ==
     /\ owner = "none"
     /\ token = 0
     /\ held = [w \in Workers |-> 0]
-    /\ expired = FALSE
+    /\ active = FALSE
     /\ staleOps = {}
 
-\* A worker takes the lease when free or after expiry; the token increases.
+\* A worker takes the lease when free or after expiry/release/sweep.
+\* The token comes from the persistent counter and increases monotonically.
 Claim(w) ==
     /\ w \in Workers
-    /\ owner # w
+    /\ ~active
     /\ token < MaxClaims
-    /\ (owner = "none" \/ expired)
     /\ token' = token + 1
     /\ owner' = w
     /\ held' = [held EXCEPT ![w] = token + 1]
-    /\ expired' = FALSE
+    /\ active' = TRUE
     /\ UNCHANGED staleOps
 
 Expire ==
-    /\ owner # "none"
-    /\ ~expired
-    /\ expired' = TRUE
+    /\ active
+    /\ active' = FALSE
     /\ UNCHANGED <<owner, token, held, staleOps>>
+
+\* release() deletes the row without resetting the persistent counter.
+Release(w) ==
+    /\ active
+    /\ owner = w
+    /\ active' = FALSE
+    /\ owner' = "none"
+    /\ UNCHANGED <<token, held, staleOps>>
+
+\* sweep() deletes an expired row; the counter is still monotonic.
+Sweep ==
+    /\ ~active
+    /\ owner # "none"
+    /\ owner' = "none"
+    /\ UNCHANGED <<token, held, active, staleOps>>
 
 \* A worker whose held token is not the current token attempts an operation.
 \* With Fencing the operation is rejected and state is unchanged; without it
@@ -45,15 +60,16 @@ StaleOp(w) ==
     /\ IF Fencing
        THEN UNCHANGED vars
        ELSE /\ staleOps' = staleOps \cup {w}
-            /\ UNCHANGED <<owner, token, held, expired>>
+            /\ UNCHANGED <<owner, token, held, active>>
 
-Next == \E w \in Workers: Claim(w) \/ StaleOp(w) \/ Expire
+Next == \E w \in Workers: Claim(w) \/ StaleOp(w) \/ Release(w) \/ Expire \/ Sweep
 
 Spec == Init /\ [][Next]_vars
 
 \* --- Invariants -----------------------------------------------------------
 
-OwnerHasCurrentToken == (owner # "none") => (held[owner] = token)
+OwnerHasCurrentToken ==
+    active => (owner # "none" /\ owner \in Workers /\ held[owner] = token)
 
 NoStaleOperations == staleOps = {}
 

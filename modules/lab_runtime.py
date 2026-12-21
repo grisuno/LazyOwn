@@ -62,6 +62,12 @@ LAB_SCENARIOS: dict[str, dict] = {
         "description": "VirtualBox Windows Server AD DC (external host-only lab, headless VM)",
         "difficulty": "medium",
     },
+    "macos-beacon": {
+        "vm_backend": "macos",
+        "ports": {},
+        "description": "macOS Go beacon gym (operator-supplied macOS QEMU image; cross-build works without VM)",
+        "difficulty": "medium",
+    },
     "metasploitable": {
         "image": "tleemcjr/metasploitable2:latest",
         "ports": {"21/tcp": 2121, "22/tcp": 2222, "80/tcp": 8081, "445/tcp": 1445},
@@ -408,6 +414,10 @@ def vm_status(scenario: str) -> dict:
     Returns:
         The status mapping, or an empty mapping for non-VM scenarios.
     """
+    if LAB_SCENARIOS.get(scenario, {}).get("vm_backend") == "macos":
+        from modules import macos_gym
+
+        return dict(macos_gym.status())
     if scenario not in vm_scenarios():
         return {}
     from modules import ad_training_lab
@@ -433,6 +443,13 @@ def start(scenario: str) -> dict:
         from modules import ad_training_lab
 
         result = dict(ad_training_lab.start())
+        result.setdefault("ports", {})
+        result["artifacts"] = artifacts_report
+        return result
+    if info.get("vm_backend") == "macos":
+        from modules import macos_gym
+
+        result = dict(macos_gym.start())
         result.setdefault("ports", {})
         result["artifacts"] = artifacts_report
         return result
@@ -494,6 +511,10 @@ def stop(scenario: str) -> dict:
         from modules import ad_training_lab
 
         return dict(ad_training_lab.stop())
+    if LAB_SCENARIOS.get(scenario, {}).get("vm_backend") == "macos":
+        from modules import macos_gym
+
+        return dict(macos_gym.stop())
     name = container_name(scenario)
     if name not in running_containers():
         return {"success": False, "error": f"{scenario} is not running"}

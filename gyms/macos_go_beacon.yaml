@@ -1,0 +1,18 @@
+id: macos_go_beacon
+name: macOS Go Beacon Lab
+description: Cross-compiled Go beacon validation for macOS (darwin/arm64) with the unified LazyBeacon/2 protocol.
+scenario: macos-beacon
+objective: Build and verify the Go beacon for macOS and confirm the unified beacon loop itinerary.
+difficulty: medium
+phases:
+- c2
+- postexp
+required_techniques:
+- beacon_loop
+bonus_techniques:
+- mutation
+hints:
+- python3 -c "from modules import macos_gym; print(macos_gym.status())"
+- python3 -c "from modules import macos_gym; print(macos_gym.build_go_beacon())"
+success_check: darwin/arm64 Go beacon builds and the beacon loop reaches success
+elo_bonus: 150

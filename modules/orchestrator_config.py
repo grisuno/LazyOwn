@@ -188,6 +188,16 @@ FALLBACK_CAMPAIGN: dict[str, Any] = {
     "recall_facts": 4,
 }
 
+FALLBACK_BEACONING: dict[str, Any] = {
+    "enabled": True,
+    "catalogue": "config/beaconing.yaml",
+    "default_beacon": "go_linux",
+    "protocol": "hybrid_pq",
+    "allow_legacy_fallback": False,
+    "auto_loop_require_full_itinerary": True,
+    "mutation_enabled": True,
+}
+
 FALLBACK_CHAINS: dict[str, Any] = {
     "extra_dirs": [],
 }
@@ -1345,6 +1355,64 @@ def chains_config() -> dict[str, Any]:
         raw = [item for item in raw.split(os.pathsep) if item.strip()]
     merged["extra_dirs"] = [str(item).strip() for item in raw if str(item or "").strip()]
     return merged
+
+
+def beaconing_config() -> dict[str, Any]:
+    """Return resolved beaconing defaults and YAML catalogue path.
+
+    Precedence: module fallback < ``config/orchestrator.yaml``
+    ``beaconing`` section < payload ``orchestrator.beaconing``. The
+    catalogue is the single YAML home for every beacon family and the
+    unified LazyBeacon/2 protocol; legacy fallback is always disabled in
+    the resolved view so a stale payload cannot downgrade cryptography.
+
+    Returns:
+        Mapping with ``enabled``, ``catalogue`` (absolute path),
+        ``default_beacon``, ``protocol``, ``allow_legacy_fallback``,
+        ``auto_loop_require_full_itinerary`` and ``mutation_enabled``.
+    """
+    merged = dict(FALLBACK_BEACONING)
+    document = _read_yaml() or {}
+    if isinstance(document.get("beaconing"), dict):
+        merged.update(document["beaconing"])
+    merged.update(_section().get("beaconing") or {})
+    merged["enabled"] = bool(merged.get("enabled", True))
+    catalogue = str(merged.get("catalogue", "") or "").strip() or FALLBACK_BEACONING["catalogue"]
+    catalogue_path = Path(catalogue)
+    if not catalogue_path.is_absolute():
+        catalogue_path = BASE_DIR / catalogue_path
+    merged["catalogue"] = str(catalogue_path)
+    merged["default_beacon"] = str(merged.get("default_beacon", "") or "go_linux").strip()
+    protocol = str(merged.get("protocol", "") or "hybrid_pq").strip()
+    merged["protocol"] = "hybrid_pq" if protocol in ("hybrid_pq", "lazybeacon/2") else "hybrid_pq"
+    merged["allow_legacy_fallback"] = False
+    merged["auto_loop_require_full_itinerary"] = bool(
+        merged.get("auto_loop_require_full_itinerary", True)
+    )
+    merged["mutation_enabled"] = bool(merged.get("mutation_enabled", True))
+    return merged
+
+
+def set_beaconing(patch: dict[str, Any]) -> dict[str, Any]:
+    """Persist an operator-supplied ``orchestrator.beaconing`` patch.
+
+    Args:
+        patch: Mapping of beaconing defaults to merge into payload.json.
+
+    Returns:
+        The resolved beaconing config after the write.
+    """
+    section = dict(_payload().get("orchestrator") or {})
+    current = dict(section.get("beaconing") or {})
+    for key, value in (patch or {}).items():
+        if value is not None:
+            current[str(key)] = value
+    current["allow_legacy_fallback"] = False
+    section["beaconing"] = current
+    payload = _payload()
+    payload["orchestrator"] = section
+    _save(payload)
+    return beaconing_config()
 
 
 def reference_corpus_config() -> dict[str, Any]:

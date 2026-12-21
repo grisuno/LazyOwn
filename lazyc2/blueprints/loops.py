@@ -201,6 +201,7 @@ def init_loops_bp(limiter=None, guard=None) -> None:
     """
     from flask import current_app
 
+    loops_bp._got_registered_once = False
     loops_bp.deferred_functions.clear()
 
     if guard is None:

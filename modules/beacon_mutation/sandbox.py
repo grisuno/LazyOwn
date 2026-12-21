@@ -35,7 +35,7 @@ SOURCE_FILES = (
     "COFFLoader3.c",
     "COFFLoader.h",
 )
-SOURCE_DIRS = ("bof",)
+SOURCE_DIRS = ("bof", "lb2")
 BEACON_REL = Path("external") / ".exploit" / "beacon"
 BLACKSANDBEACON_REL = Path("external") / ".exploit" / "blacksandbeacon"
 DEFAULT_CLIENT_ID = "lazyown_auto"

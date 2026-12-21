@@ -1,6 +1,9 @@
 {% extends "base.html" %}
 
 {% block content %}
+{% set ad_data = ad_data | default({'privileged_accounts': [], 'dangerous_permissions': [], 'potential_attack_paths': [], 'misconfigurations': []}, true) %}
+{% set nodes = nodes | default([], true) %}
+{% set edges = edges | default([], true) %}
 <div class="main-container">
   <!-- Sidebar -->
   <div class="sidebar">

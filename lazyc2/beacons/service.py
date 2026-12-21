@@ -142,7 +142,8 @@ def prune_stale(connected_clients: set, results: dict, ttl_sec: float | None = N
         for client_id, seen in list(_LAST_SEEN.items()):
             if now - float(seen) <= ttl:
                 continue
-            dead.append(client_id)
+            if client_id in known:
+                dead.append(client_id)
             _LAST_SEEN.pop(client_id, None)
         for client_id in dead:
             try:

@@ -91,9 +91,7 @@ def _clean_url(raw: str) -> str:
     return raw.rstrip(_TRAILING_PUNCT)
 
 
-def extract_scope_targets(
-    command: str, *, ignore_hosts: Iterable[str] = ()
-) -> tuple[list[str], list[str]]:
+def extract_scope_targets(command: str, *, ignore_hosts: Iterable[str] = ()) -> tuple[list[str], list[str]]:
     """Return the distinct ``(hosts, networks)`` a command references.
 
     Args:

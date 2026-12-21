@@ -13,6 +13,8 @@ from __future__ import annotations
 import ast
 import os
 import types
+
+import pytest
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -159,13 +161,14 @@ class TestC2TlsVerification:
         (tmp_path / "cert.pem").write_text("-----BEGIN CERTIFICATE-----\n")
         assert fn(fake) == str(tmp_path / "cert.pem")
 
-    def test_resolve_c2_tls_verify_auto_falls_back_openly(self, tmp_path, monkeypatch) -> None:
+    def test_resolve_c2_tls_verify_auto_fails_closed(self, tmp_path, monkeypatch) -> None:
         fn, payload_ref = _resolve_c2_tls_verify_fn()
         fake = types.SimpleNamespace()
         fake.__dict__["params"] = {}
         payload_ref["c2_tls_verify"] = "auto"
         monkeypatch.chdir(tmp_path)
-        assert fn(fake) is False
+        with pytest.raises(Exception):
+            fn(fake)
 
     def test_resolve_c2_tls_verify_runtime_override_false(self, tmp_path, monkeypatch) -> None:
         fn, payload_ref = _resolve_c2_tls_verify_fn()

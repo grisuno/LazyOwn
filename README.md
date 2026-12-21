@@ -6,6 +6,11 @@
 [![ci](https://github.com/grisuno/LazyOwn/actions/workflows/ci.yml/badge.svg)](https://github.com/grisuno/LazyOwn/actions/workflows/ci.yml)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
 
+<p align="center">
+  <img src="docs/images/readme/lazyown-logo.png" alt="LazyOwn RedTeam Framework logo" width="320">
+  <img src="docs/images/readme/animegirl-red.png" alt="LazyOwn red team anime artwork" width="640">
+</p>
+
 LazyOwn is an authorized red-team framework and purple-team validation lab:
 operator CLI and C2, AI-assisted autonomy under explicit contracts, defensive
 detection artifacts, repeatable gyms and an evidence-first EDR measurement
@@ -41,6 +46,20 @@ Guides: [`TUTORIAL_5_MINUTES.md`](TUTORIAL_5_MINUTES.md),
 [`docs/examples/htb-lame-walkthrough.md`](docs/examples/htb-lame-walkthrough.md).
 The 18-command path is the recommended operating surface before reaching for
 the full catalogue.
+
+## Flask C2 evidence
+
+Screenshots of the Flask C2 surface captured by
+`scripts/capture_flask_evidence.py` with a dedicated isolated evidence-only
+operator account (the real `users.json` is never modified). Deployment
+regressions such as blank pages, login redirects or server errors are caught
+by `pytest tests/test_flask_evidence.py`; the complete gallery of every
+captured endpoint is in
+[`docs/flask-endpoints-evidence.md`](docs/flask-endpoints-evidence.md).
+
+| Operator dashboard | Beacon creator | Loop console |
+|---|---|---|
+| ![Operator dashboard](docs/evidence/flask/000_root.jpg) | ![Beacon creator](docs/evidence/flask/112_beacons.jpg) | ![Loop console](docs/evidence/flask/149_loop.jpg) |
 
 ## Capability matrix (v0.5.4)
 
@@ -175,20 +194,24 @@ next gate in [`docs/security-posture.md`](docs/security-posture.md).
 | [`docs/lab-gym-toolkit.md`](docs/lab-gym-toolkit.md) | AD lab, WinBox, gym auto-chain and lab tooling |
 | [`docs/metasploitable-gym.md`](docs/metasploitable-gym.md) | Metasploitable 2 gym and verified vectors |
 | [`docs/autonomous-loop.md`](docs/autonomous-loop.md) | Loop pipeline, observability, teardown and retry |
+| [`docs/beaconing.md`](docs/beaconing.md) | Unified LazyBeacon/2 protocol, beacon catalogue and creation |
 | [`tla/README.md`](tla/README.md) | TLA+ models and model-checking results |
 | [`COMMANDS.md`](COMMANDS.md) | Generated command reference |
 | [`CHANGELOG.md`](CHANGELOG.md) | Release history |
 
 The generated command and API references are `COMMANDS.md`, `UTILS.md`,
 `KNOWLEDGE_BASE.md` and `skills/lazyown.md`; the README intentionally keeps
-only the front-page navigation and evidence links.
+only the front-page navigation and evidence links. The original launch demo
+GIF is kept out of the tracked tree at `assets/demo/golden-path.gif`.
 
 ## License
 
-LazyOwn is free software under the GNU Affero General Public License v3
-(AGPL-3.0). Commercial use is allowed under AGPL-3.0 terms, including the
-network-use source-disclosure obligation. See [`LICENSE`](LICENSE). Comes
-with ABSOLUTELY NO WARRANTY.
+LazyOwn is free software under the `AGPL-NOAI-1.0` terms: GNU Affero General
+Public License v3 (AGPL-3.0) plus the excluded-party and reserved-rights
+terms in Part I of [`LICENSE`](LICENSE) (no Anthropic, OpenAI, Google or xAI
+use; the AGPLv3 otherwise remains in force for every other licensee).
+Commercial use is allowed under those terms, including the network-use
+source-disclosure obligation. Comes with ABSOLUTELY NO WARRANTY.
 
 ## Credits
 
@@ -197,3 +220,60 @@ LazyOwn, including HackTricks, KitPloit, Spook.news, offensive.agency,
 intel.cybersecurityit.com.br, Vulners, EQSTLab, mcpharbor.app and the
 pwntomate and Sicat authors. Full credit notes and release history live in
 [`CHANGELOG.md`](CHANGELOG.md) and [`CONTRIBUTING.md`](CONTRIBUTING.md).
+
+<!-- readmenator-kb-link -->
+## Knowledge Base
+
+This project has been analyzed by [ReadMenator](https://github.com/grisuno/ReadMenator),
+a zero-token polyglot static analysis tool. Regenerate with
+`pip install readmenator && readmenator . --rebuild`. Analysis outputs:
+
+- **[KNOWLEDGE_BASE.md](./KNOWLEDGE_BASE.md)** -- Full architecture reference with all
+  classes, functions, imports, dependency graphs, UML class diagrams, security
+  audit findings, community analysis, taint paths, hotspots, cycles, and more.
+- **[readmenator-agent/](./readmenator-agent/)** -- Agent-friendly, grep-optimized index.
+  - `INDEX.md` -- Quick reference: what each file does
+  - `SYMBOLS.md` -- Every symbol with file:line
+  - `ARCHITECTURE.md` -- Internal dependency pairs + external imports
+  - `API.md` -- Public function contracts
+  - `GOTCHAS.md` -- Change warnings (blast radius, cycles, hotspots)
+  - `SECURITY.md` -- Findings by severity with fix hints
+  - `MEMORY.md` -- Rules, workflow, style, deliverables, session log
+  - `MANIFEST.json` -- Freshness (git_commit + source_fingerprint) + read order
+  - `KB_<subsystem>.md` -- Per-subsystem context
+  - `recipes/*.md` -- Grounded task guides (add-function, fix-cycle, ...)
+- **[readmenator-wiki/](./readmenator-wiki/)** -- Navigable wiki (start here for the big picture).
+  - `index.md` -- Entry point: overview, reading order, god nodes, connections
+  - `community_*.md` -- One synthesis page per code community
+  - `connections.json` -- Typed bridges between communities
+  - `queries.md` -- Suggested questions + answer log
+  - `REPORT.md` -- Honest audit: coverage, confidence, limits
+- **[readmenator-graphrag/](./readmenator-graphrag/)** -- Zero-token GraphRAG index.
+  - `index.json` + `REPORTS.md` -- Query with `readmenator . ask "<question>"`
+- **[readmenator-apidocs/](./readmenator-apidocs/)** -- API reference (Sphinx/Doxygen style).
+  - `index.md` + `modules/*.md` -- Signatures, parameters, returns, raises, examples, call graphs
+  - `architecture.md` -- Tiered architecture + execution flows (control flow, call tree, sequence)
+  - `classes.md`, `genindex.md`, `COVERAGE.md` -- Hierarchy, A-Z index, doc coverage + warnings
+  - `index.html` + `api/` -- Offline searchable browser and machine-readable model (`api/index.json`, `api/modules/*.jsonl` one entity per line)
+- **[readmenator-maps/](./readmenator-maps/)** -- Interactive gallery (`index.html`).
+  - 5 system maps: architecture, workflow, sequence, dataflow, lifecycle
+  - `graph-force.html` -- Force-graph explorer (2D/3D, reach, paths, lenses)
+  - `graph-bundle.html` -- Edge bundle explorer (circle + sphere)
+  - `components.html` -- Component diagrams
+- **[docs/](./docs/)** -- Static site (GitHub Pages ready).
+  - Gallery copy + `llms.txt` (agent entry point) + `md/` docs + video
+- **[readmenator-diagrams/](./readmenator-diagrams/)** -- Component diagrams.
+  - `analysis.json` + `graph LR` markdown + per-component pages + `index.html`
+- **[readmenator-rules/](./readmenator-rules/)** -- Suggested Semgrep rules (`*.yml`),
+  `yara_rules.yar` (YARA-lite) + `exclusions.yaml` (false-positive blocklist)
+- **[readmenator.mp4](./readmenator.mp4)** -- Cinematic synthwave overview video
+- **[.cursorrules](./.cursorrules)** -- Generated AI assistant rules
+- **[readmenator_audit.sarif](./readmenator_audit.sarif)** -- SARIF v2.1.0 audit (when security scan is on)
+
+Cache (`.readmenator_cache/`), packaged agent skills (`.claude/skills/`), and the
+GitHub wiki mirror are also produced on `run`/`--rebuild`.
+
+AI agents: Read `readmenator-wiki/index.md` first for the big picture, then `readmenator-agent/INDEX.md` for grep-friendly lookup.
+Developers: Read `KNOWLEDGE_BASE.md` for full architecture reference, open `readmenator-maps/index.html` for the visual gallery.
+<!-- /readmenator-kb-link -->
+

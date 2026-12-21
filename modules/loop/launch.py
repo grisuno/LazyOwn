@@ -15,7 +15,7 @@ from dataclasses import asdict, dataclass
 from typing import Any
 
 from modules.loop_limits import DEFAULT_ROUNDS, DEFAULT_WORKERS
-from utils import print_warn
+from core.console import print_warn
 
 SCHEMA_LAUNCH = "loop-launch/v1"
 ENGAGEMENT_MODES = ("pentest", "redteam", "ctf")
@@ -141,6 +141,26 @@ LOOP_OPTIONS: tuple[OptionSpec, ...] = (
     ),
     OptionSpec(
         "experiment", "--experiment", "Experiment tag recorded on the task", "research", "value", "slug", "", "TAG"
+    ),
+    OptionSpec(
+        "beacon_client_id",
+        "--beacon",
+        "Run the complete beacon_loop itinerary for a connected beacon",
+        "beacon",
+        "value",
+        "id",
+        "",
+        "CLIENT",
+    ),
+    OptionSpec(
+        "beacon_platform",
+        "--beacon-platform",
+        "Override the beacon platform (linux/windows/macos)",
+        "beacon",
+        "value",
+        "slug",
+        "",
+        "OS",
     ),
     OptionSpec(
         "dry_run", "--dry-run", "Plan and print the launch without executing", "flow", "flag", default=False, set_value=True

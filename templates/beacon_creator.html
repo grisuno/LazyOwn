@@ -1,0 +1,213 @@
+{% extends "base.html" %}
+
+{% block content %}
+<meta name="csrf-token" content="{{ csrf_token }}">
+<div class="container-fluid mt-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <div>
+            <h1 class="mb-0">Beacon Creator</h1>
+            <p class="text-muted mb-0">YAML-driven catalogue: Go, Windows C, BlackSandBeacon, CompressLoader and fileless families. Protocol: <strong>{{ catalog.protocol.id }} / {{ catalog.protocol.kem }} / {{ catalog.protocol.cipher }}</strong>.</p>
+        </div>
+        <span class="badge bg-primary">{{ catalog.beacons | length }} beacons</span>
+    </div>
+
+    <div class="row">
+        <div class="col-lg-7">
+            <div class="card bg-dark text-light mb-4">
+                <div class="card-header">Create beacon</div>
+                <div class="card-body">
+                    <form id="beacon-form">
+                        <div class="mb-3">
+                            <label for="beacon_id" class="form-label">Beacon family</label>
+                            <select id="beacon_id" name="beacon_id" class="form-control" required>
+                                {% for row in catalog.beacons %}
+                                <option value="{{ row.id }}" {% if not row.enabled %}disabled{% endif %}>
+                                    {{ row.id }} ({{ row.family }} / {{ row.platform }}){% if not row.enabled %} [disabled]{% endif %}
+                                </option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="row g-2">
+                            <div class="col-md-6 mb-3">
+                                <label for="client_id" class="form-label">Client ID (optional)</label>
+                                <input id="client_id" name="client_id" class="form-control" placeholder="auto-generated" maxlength="128">
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <label for="lhost" class="form-label">C2 host / lhost</label>
+                                <input id="lhost" name="lhost" class="form-control" value="{{ defaults.lhost }}" required>
+                            </div>
+                            <div class="col-md-4 mb-3">
+                                <label for="c2_port" class="form-label">C2 port</label>
+                                <input id="c2_port" name="c2_port" type="number" min="1" max="65535" class="form-control" value="{{ defaults.c2_port }}" required>
+                            </div>
+                            <div class="col-md-4 mb-3">
+                                <label for="http_port" class="form-label">HTTP stage port</label>
+                                <input id="http_port" name="http_port" type="number" min="1" max="65535" class="form-control" value="{{ defaults.http_port }}" required>
+                            </div>
+                            <div class="col-md-4 mb-3">
+                                <label for="stage_token" class="form-label">Stage token (optional)</label>
+                                <input id="stage_token" name="stage_token" class="form-control" placeholder="auto-generated">
+                            </div>
+                        </div>
+                        <button type="submit" class="btn btn-primary" id="create-btn">Create descriptor</button>
+                        <span id="form-status" class="ms-2 small text-muted"></span>
+                    </form>
+                    <div id="form-error" class="text-danger small mt-2"></div>
+                </div>
+            </div>
+
+            <div id="result-card" class="card bg-dark text-light mb-4 d-none">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <span>Created descriptor</span>
+                    <button class="btn btn-sm btn-outline-light" id="copy-oneliner" type="button">Copy one-liner</button>
+                </div>
+                <div class="card-body">
+                    <div class="mb-2"><strong>Beacon:</strong> <span id="result-beacon"></span> <strong>Client:</strong> <span id="result-client"></span></div>
+                    <div class="mb-2"><strong>Build plan:</strong> <pre id="result-build" class="bg-black text-success p-2 rounded small mb-2"></pre></div>
+                    <div class="mb-2"><strong>One-liner:</strong><pre id="result-oneliner" class="bg-black text-warning p-2 rounded small mb-2"></pre></div>
+                    <details>
+                        <summary>Full JSON</summary>
+                        <pre id="result-json" class="bg-black text-info p-2 rounded small mt-2"></pre>
+                    </details>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-5">
+            <div class="card bg-dark text-light mb-4">
+                <div class="card-header">Catalogue details</div>
+                <div class="card-body small" id="catalog-details"></div>
+            </div>
+            <div class="card bg-dark text-light mb-4">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <span>Created beacons</span>
+                    <button class="btn btn-sm btn-outline-light" id="refresh-list" type="button">Refresh</button>
+                </div>
+                <div class="card-body">
+                    <div id="created-list" class="small text-muted">Loading...</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  var catalog = {{ catalog | tojson }};
+  var csrf = (document.querySelector('meta[name="csrf-token"]') || {}).content || "";
+  var byId = {};
+  catalog.beacons.forEach(function (row) { byId[row.id] = row; });
+
+  function esc(v) {
+    return String(v === undefined || v === null ? "" : v)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  }
+
+  function headers(json) {
+    var h = { "X-XSRF-TOKEN": csrf };
+    if (json) { h["Content-Type"] = "application/json"; }
+    return h;
+  }
+
+  function showDetails() {
+    var row = byId[document.getElementById("beacon_id").value] || {};
+    var details = document.getElementById("catalog-details");
+    details.innerHTML = "<p><strong>Family:</strong> " + esc(row.family) + " / <strong>Platform:</strong> " + esc(row.platform) + "</p>" +
+      "<p><strong>Builder:</strong> " + esc((row.builder || {}).kind) + " -> " + esc((row.builder || {}).artifact || (row.builder || {}).output) + "</p>" +
+      "<p><strong>Delivery:</strong> " + esc((row.delivery || {}).kind) + " " + esc((row.delivery || {}).chain || "") + "</p>" +
+      "<p><strong>Mutation:</strong> " + esc((row.mutation || {}).target) + " / " + esc((row.mutation || {}).recipe) + "</p>" +
+      "<p><strong>Capabilities:</strong> " + esc((row.capabilities || []).join(", ")) + "</p>" +
+      "<pre class='bg-black text-info p-2 rounded small mb-0'>" + esc((row.delivery || {}).template || "") + "</pre>";
+  }
+
+  function loadCreated() {
+    var box = document.getElementById("created-list");
+    box.textContent = "Loading...";
+    fetch("/api/beacons/created", { credentials: "same-origin" })
+      .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, data: d }; }); })
+      .then(function (res) {
+        if (!res.ok) { throw new Error((res.data || {}).error || "list failed"); }
+        var rows = (res.data || {}).descriptors || [];
+        if (!rows.length) { box.textContent = "No beacon descriptors created yet."; return; }
+        box.innerHTML = rows.map(function (row) {
+          return "<div class='border-bottom border-secondary py-2'>" +
+            "<div><strong>" + esc(row.beacon_id) + "</strong> / " + esc(row.client_id) + "</div>" +
+            "<div class='text-muted'>" + esc(row.created_at) + " · " + esc(row.protocol.id || "") + "</div>" +
+            "<button class='btn btn-sm btn-outline-info mt-1 mr-1' data-download='" + esc(row.file) + "'>View</button>" +
+            "<button class='btn btn-sm btn-outline-danger mt-1' data-delete='" + esc(row.file) + "'>Delete</button>" +
+            "</div>";
+        }).join("");
+        box.querySelectorAll("[data-download]").forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            fetch("/api/beacons/created/" + encodeURIComponent(btn.getAttribute("data-download")), { credentials: "same-origin" })
+              .then(function (r) { return r.json(); })
+              .then(function (data) { showResult(data); });
+          });
+        });
+        box.querySelectorAll("[data-delete]").forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            fetch("/api/beacons/created/" + encodeURIComponent(btn.getAttribute("data-delete")), {
+              method: "DELETE", credentials: "same-origin", headers: headers(false)
+            }).then(function (r) { return r.json(); }).then(loadCreated);
+          });
+        });
+      })
+      .catch(function (err) { box.textContent = err.message; });
+  }
+
+  function showResult(desc) {
+    document.getElementById("result-card").classList.remove("d-none");
+    document.getElementById("result-beacon").textContent = desc.beacon_id || "";
+    document.getElementById("result-client").textContent = desc.client_id || "";
+    var build = desc.build || {};
+    document.getElementById("result-build").textContent = JSON.stringify({
+      source: build.source, target: build.target, artifact: build.artifact,
+      argv: build.argv, env: build.env, cwd: build.cwd
+    }, null, 2);
+    document.getElementById("result-oneliner").textContent = (desc.delivery || {}).one_liner || "";
+    document.getElementById("result-json").textContent = JSON.stringify(desc, null, 2);
+  }
+
+  document.getElementById("beacon_id").addEventListener("change", showDetails);
+  document.getElementById("refresh-list").addEventListener("click", loadCreated);
+  document.getElementById("copy-oneliner").addEventListener("click", function () {
+    var text = document.getElementById("result-oneliner").textContent || "";
+    if (navigator.clipboard) { navigator.clipboard.writeText(text); }
+  });
+  document.getElementById("beacon-form").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var status = document.getElementById("form-status");
+    var errBox = document.getElementById("form-error");
+    errBox.textContent = "";
+    status.textContent = "Creating...";
+    var body = {
+      beacon_id: document.getElementById("beacon_id").value,
+      lhost: document.getElementById("lhost").value.trim(),
+      c2_port: Number(document.getElementById("c2_port").value),
+      http_port: Number(document.getElementById("http_port").value)
+    };
+    var cid = document.getElementById("client_id").value.trim();
+    if (cid) { body.client_id = cid; }
+    var token = document.getElementById("stage_token").value.trim();
+    if (token) { body.stage_token = token; }
+    fetch("/api/beacons/create", {
+      method: "POST", credentials: "same-origin", headers: headers(true), body: JSON.stringify(body)
+    }).then(function (r) {
+      return r.json().then(function (data) { return { ok: r.ok, data: data }; });
+    }).then(function (res) {
+      if (!res.ok) { throw new Error((res.data || {}).error || "create failed"); }
+      status.textContent = "Created " + res.data.client_id;
+      showResult(res.data);
+      loadCreated();
+    }).catch(function (err) {
+      status.textContent = "";
+      errBox.textContent = err.message;
+    });
+  });
+  showDetails();
+  loadCreated();
+})();
+</script>
+{% endblock %}

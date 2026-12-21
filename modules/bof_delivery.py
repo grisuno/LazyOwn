@@ -309,9 +309,10 @@ def beacon_runtime_config(
             "upload_dir": "sessions/uploads",
         },
         "crypto": {
+            "protocol": "lazybeacon/2",
             "master_key_hex": key_hex,
             "aes_key_hex": key_hex,
-            "mode": "cfb",
+            "mode": "hybrid_pq",
             "replay_window_seconds": 300,
         },
         "timing": {

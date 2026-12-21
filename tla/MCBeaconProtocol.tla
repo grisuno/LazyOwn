@@ -1,0 +1,4 @@
+---- MODULE MCBeaconProtocol ----
+EXTENDS BeaconProtocol
+
+====

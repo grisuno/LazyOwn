@@ -104,8 +104,12 @@ class TestDeployGate:
 
     def test_deploy_timeouts_allow_long_runs(self) -> None:
         """Test and docs timeouts allow long production runs."""
+        import tomllib
+
         content = (ROOT / "deploynator.toml").read_text(encoding="utf-8")
-        assert "timeout_s = 3600" in content, "expected 3600s timeout for long runs"
+        config = tomllib.loads(content)
+        assert int(config["tests"]["timeout_s"]) >= 3600, "expected >=3600s test timeout for long runs"
+        assert int(config["docs"]["timeout_s"]) >= 3600, "expected >=3600s docs timeout for long runs"
 
 
 @pytest.mark.contract

@@ -1,0 +1,4 @@
+---- MODULE MCBeaconMutation ----
+EXTENDS BeaconMutation
+
+====

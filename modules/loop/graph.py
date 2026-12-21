@@ -286,15 +286,25 @@ class ExplorationGraph:
         self._sync_lease(node, state)
         return True
 
+    def _node_lease_token(self, node: ExplorationNode) -> int | None:
+        """Return the fencing token recorded on a node, if any."""
+        raw = (node.meta or {}).get("lease_token")
+        try:
+            value = int(raw)
+        except (TypeError, ValueError):
+            return None
+        return value if value > 0 else None
+
     def _sync_lease(self, node: ExplorationNode, state: str) -> None:
         """Settle or release the intent lease to match the node state."""
         if self._leases is None or node.kind != "intent":
             return
+        token = self._node_lease_token(node)
         try:
             if state in INTENT_OPEN_STATES:
-                self._leases.release(self.task_id, int(node.node_id))
+                self._leases.release(self.task_id, int(node.node_id), token=token)
             elif state != "running":
-                self._leases.settle(self.task_id, int(node.node_id))
+                self._leases.settle(self.task_id, int(node.node_id), token=token)
         except Exception:
             pass
 
@@ -409,6 +419,7 @@ class ExplorationGraph:
         truth.
         """
         store = self._leases
+        lease_token: int | None = None
         if store is not None:
             ttl = 0.0
             try:
@@ -417,8 +428,10 @@ class ExplorationGraph:
                 ttl = float(_oc.leases_config().get("ttl_sec", 900.0))
             except Exception:
                 ttl = 900.0
-            if store.try_claim(self.task_id, int(node_id), worker="engine", ttl_sec=ttl) is None:
+            lease = store.try_claim(self.task_id, int(node_id), worker="engine", ttl_sec=ttl)
+            if lease is None:
                 return False
+            lease_token = int(lease.token)
         lock_path = self._path.with_suffix(".lock")
         try:
             import fcntl as _fcntl
@@ -431,11 +444,13 @@ class ExplorationGraph:
                 self.reload()
                 node = self.nodes.get(int(node_id))
                 if node is None or node.kind != "intent":
-                    self._release_lease(node_id)
+                    self._release_lease(node_id, lease_token)
                     return False
                 if node.state not in INTENT_OPEN_STATES:
-                    self._release_lease(node_id)
+                    self._release_lease(node_id, lease_token)
                     return False
+                if lease_token is not None:
+                    node.meta["lease_token"] = lease_token
                 node.state = "running"
                 node.updated = _now()
                 self._persist()
@@ -444,18 +459,22 @@ class ExplorationGraph:
             self.reload()
             node = self.nodes.get(int(node_id))
             if node is None or node.state not in INTENT_OPEN_STATES:
-                self._release_lease(node_id)
+                self._release_lease(node_id, lease_token)
                 return False
+            if lease_token is not None:
+                node.meta["lease_token"] = lease_token
+                self.set_state(node.node_id, "running")
+                return self.nodes.get(int(node_id)) is not None and self.nodes[int(node_id)].state == "running"
             if not self.set_state(node.node_id, "running"):
-                self._release_lease(node_id)
+                self._release_lease(node_id, lease_token)
                 return False
             return True
 
-    def _release_lease(self, node_id: int) -> None:
+    def _release_lease(self, node_id: int, token: int | None = None) -> None:
         """Drop the claim lease when the CAS could not finish."""
         if self._leases is not None:
             try:
-                self._leases.release(self.task_id, int(node_id))
+                self._leases.release(self.task_id, int(node_id), token=token)
             except Exception:
                 pass
 

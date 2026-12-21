@@ -106,3 +106,24 @@ def test_lateral_capability_commands_are_allowed():
     assert beacon_loop._validate_candidate("lateral:10.0.0.5") == "lateral:10.0.0.5"
     assert beacon_loop._validate_candidate("socks:1080") == "socks:1080"
     assert beacon_loop._validate_candidate("proxy:0.0.0.0:18080:10.0.0.5:445") is not None
+
+
+def test_scope_predicate_fails_closed_on_payload_error(monkeypatch):
+    import core.config as config
+
+    def _broken():
+        raise RuntimeError("payload unreadable")
+
+    monkeypatch.setattr(config, "load_payload", _broken)
+    predicate = beacon_loop._scope_predicate()
+    assert predicate("10.0.0.5") is False
+
+
+def test_scope_predicate_denies_when_scope_missing_under_enforcement(monkeypatch):
+    import core.config as config
+
+    monkeypatch.setattr(config, "load_payload", lambda: {"scope_enforcement": "enforce", "scope": []})
+    predicate = beacon_loop._scope_predicate()
+    assert predicate("10.0.0.5") is False
+    monkeypatch.setattr(config, "load_payload", lambda: {"scope_enforcement": "off"})
+    assert beacon_loop._scope_predicate()("10.0.0.5") is True

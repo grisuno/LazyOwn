@@ -160,6 +160,8 @@ class LoopRunConfig:
     experiment: str = ""
     dry_run: bool = False
     confirm_destructive: bool | None = None
+    beacon_client_id: str = ""
+    beacon_platform: str = ""
 
     def clamped(self) -> LoopRunConfig:
         """Clamp numeric knobs to the supported operating range."""
@@ -193,6 +195,8 @@ FLAG_VALUES = (
     "--lab",
     "--gym",
     "--experiment",
+    "--beacon",
+    "--beacon-platform",
 )
 FLAG_TOGGLES = (
     "--no-bootstrap",
@@ -250,6 +254,8 @@ def parse_loop_line(line: str) -> LoopRunConfig:
     return LoopRunConfig(
         goal=parsed.goal,
         task_id=str(options.get("task_id", "") or ""),
+        beacon_client_id=str(options.get("beacon_client_id", "") or "").strip(),
+        beacon_platform=str(options.get("beacon_platform", "") or "").strip().lower(),
         target=str(options.get("target", "") or ""),
         profile=str(options.get("profile", "") or ""),
         rounds=int(options.get("rounds", DEFAULT_ROUNDS) or DEFAULT_ROUNDS),
@@ -1873,6 +1879,7 @@ def _arm_honeytokens() -> list:
         return []
 
 
+
 def _run_loop(shell, params: dict, config: LoopRunConfig) -> dict:
     """Execute one complete loop run and return its summary.
 
@@ -1891,6 +1898,16 @@ def _run_loop(shell, params: dict, config: LoopRunConfig) -> dict:
         config.no_bootstrap = True
         config.no_preflight = True
         config.progress = False
+    if config.beacon_client_id:
+        from modules.loop.beacon_itinerary import run_beacon_itinerary
+
+        return run_beacon_itinerary(
+            params,
+            config,
+            print_msg=print_msg,
+            report_result=report_result,
+            sessions_dir=SESSIONS_DIR,
+        )
     if config.targets_file and not config.task_id:
         return _run_targets_file(shell, params, config)
     raw_verb_timeout = (params or {}).get("verb_timeout", 0)
@@ -2243,7 +2260,7 @@ def run_loop_command(shell, params: dict, line: str, verb: str) -> dict:
         explicit_targets = [config.target]
     if not config.target:
         config.target = str((params or {}).get("rhost", "") or "")
-    if not config.goal and not config.task_id and not config.target:
+    if not config.goal and not config.task_id and not config.target and not config.beacon_client_id:
         print_error(f"Usage: {verb} [--target T] <goal>")
         return {"error": "no goal, task or target"}
     if explicit_targets:

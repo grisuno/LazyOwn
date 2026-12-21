@@ -1,5 +1,13 @@
 version: 1
 default_profile: default
+beaconing:
+  enabled: true
+  catalogue: config/beaconing.yaml
+  default_beacon: go_linux
+  protocol: hybrid_pq
+  allow_legacy_fallback: false
+  auto_loop_require_full_itinerary: true
+  mutation_enabled: true
 stages:
   enrich:
     enabled: true

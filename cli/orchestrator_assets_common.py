@@ -118,6 +118,16 @@ CONFIG_FIELDS = (
     ConfigField("orchestrator.loop_intel.noise_governor.enabled", "Target noise governor", "false", kind="bool"),
     ConfigField("orchestrator.loop_intel.noise_governor.rps", "Noise governor req/s per host", "2", kind="number"),
     ConfigField("orchestrator.loop_intel.ask_operator.enabled", "Worker can ask the operator", "true", kind="bool"),
+    ConfigField("orchestrator.beaconing.enabled", "Beaconing catalogue enabled", "true", kind="bool"),
+    ConfigField("orchestrator.beaconing.default_beacon", "Default beacon family", "go_linux"),
+    ConfigField("orchestrator.beaconing.protocol", "Beacon protocol (hybrid_pq)", "hybrid_pq", kind="enum"),
+    ConfigField(
+        "orchestrator.beaconing.auto_loop_require_full_itinerary",
+        "auto_loop requires complete beacon itinerary",
+        "true",
+        kind="bool",
+    ),
+    ConfigField("orchestrator.beaconing.mutation_enabled", "Beacon mutation enabled", "true", kind="bool"),
     ConfigField(
         "orchestrator.loop_intel.ask_operator.timeout_sec", "Operator question timeout (s)", "900", kind="number"
     ),

@@ -79,7 +79,7 @@ def compliance_report():
 
         current_app.logger.warning("compliance report failed: %s", type(e).__name__)
         flash("Error generating compliance report.", "error")
-    return redirect(url_for("compliance_dashboard"))
+    return redirect(url_for("compliance.compliance_dashboard"))
 
 
 @compliance_bp.route("/compliance/evidence/add", methods=["POST"])

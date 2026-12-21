@@ -130,7 +130,8 @@ def api_loop_configurator_apply():
     try:
         return jsonify(configurator.apply(body)), 200
     except (KeyError, ValueError) as exc:
-        return jsonify({"error": str(exc).strip("'")}), 400
+        _log.info("configurator request rejected: %s", exc)
+        return jsonify({"error": "invalid configurator request"}), 400
     except Exception as exc:
         _log.warning("configurator apply failed: %s", exc)
         return jsonify({"error": "configurator write failed"}), 500

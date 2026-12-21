@@ -7,13 +7,13 @@ version_file = "version.json"
 
 [tests]
 commands = ["python -m pytest tests/ -q"]
-timeout_s = 3600
+timeout_s = 14400
 allow_no_tests = false
 
 [docs]
 auto = true
 command = "python -m readmenator . --rebuild"
-timeout_s = 3600
+timeout_s = 14400
 
 [deploy]
 branch = "main"

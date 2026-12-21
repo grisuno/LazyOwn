@@ -221,7 +221,7 @@ def _guard_verdict(test: ast.expr, bindings: dict[str, Any]) -> bool | None:
     if any(node.id not in bindings for node in names):
         return None
     try:
-        expression = eval(
+        expression = eval(  # noqa: S307 - sandboxed AST expression with empty builtins
             compile(ast.Expression(body=_replace_names(test, bindings)), "<guard>", "eval"),
             {"__builtins__": {}},
         )

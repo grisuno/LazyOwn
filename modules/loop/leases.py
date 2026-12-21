@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from modules.loop.state_db import thread_connection
@@ -28,7 +29,17 @@ CREATE TABLE IF NOT EXISTS loop_leases (
     token INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (task_id, node_id)
 );
+CREATE TABLE IF NOT EXISTS loop_lease_tokens (
+    task_id TEXT NOT NULL,
+    node_id INTEGER NOT NULL,
+    token INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (task_id, node_id)
+);
 """
+
+
+class LeaseStoreError(RuntimeError):
+    """Raised when the lease store cannot complete an operation."""
 
 DEFAULT_LEASE_TTL_SEC = 900.0
 DEFAULT_LEASE_WAIT_SEC = 120.0
@@ -56,15 +67,56 @@ class LeaseStore:
             ``sessions/db/loop_state.db``.
     """
 
-    def __init__(self, db_path: str | None = None) -> None:
+    def __init__(self, db_path: str | None = None, *, clock: Callable[[], float] | None = None) -> None:
         self._db_path = db_path
+        self._clock = clock
         self._local = threading.local()
         conn = self._conn()
         conn.executescript(SCHEMA_SQL)
         columns = {str(row["name"]) for row in conn.execute("PRAGMA table_info(loop_leases)").fetchall()}
         if "token" not in columns:
             conn.execute("ALTER TABLE loop_leases ADD COLUMN token INTEGER NOT NULL DEFAULT 0")
+        self._seed_tokens(conn)
         conn.commit()
+
+    def _seed_tokens(self, conn) -> None:
+        """Seed the monotonic token table from legacy lease rows."""
+        for row in conn.execute("SELECT task_id, node_id, token FROM loop_leases WHERE token > 0").fetchall():
+            current = conn.execute(
+                "SELECT token FROM loop_lease_tokens WHERE task_id = ? AND node_id = ?",
+                (row["task_id"], int(row["node_id"])),
+            ).fetchone()
+            value = int(row["token"] or 0)
+            if current is None:
+                conn.execute(
+                    "INSERT INTO loop_lease_tokens (task_id, node_id, token) VALUES (?, ?, ?)",
+                    (row["task_id"], int(row["node_id"]), value),
+                )
+            elif value > int(current["token"] or 0):
+                conn.execute(
+                    "UPDATE loop_lease_tokens SET token = ? WHERE task_id = ? AND node_id = ?",
+                    (value, row["task_id"], int(row["node_id"])),
+                )
+
+    def _next_token(self, conn, task_id: str, node_id: int, observed: int = 0) -> int:
+        """Allocate the next monotonic fencing token for one lease key."""
+        row = conn.execute(
+            "SELECT token FROM loop_lease_tokens WHERE task_id = ? AND node_id = ?",
+            (task_id, int(node_id)),
+        ).fetchone()
+        current = max(observed, int(row["token"] or 0) if row is not None else 0)
+        token = current + 1
+        if row is None:
+            conn.execute(
+                "INSERT INTO loop_lease_tokens (task_id, node_id, token) VALUES (?, ?, ?)",
+                (task_id, int(node_id), token),
+            )
+        else:
+            conn.execute(
+                "UPDATE loop_lease_tokens SET token = ? WHERE task_id = ? AND node_id = ?",
+                (token, task_id, int(node_id)),
+            )
+        return token
 
     def _conn(self):
         """Return the per-thread connection."""
@@ -72,7 +124,7 @@ class LeaseStore:
 
     def _now(self) -> float:
         """Return the reference clock."""
-        return time.time()
+        return self._clock() if self._clock is not None else time.time()
 
     def try_claim(
         self, task_id: str, node_id: int, worker: str = "", ttl_sec: float = DEFAULT_LEASE_TTL_SEC
@@ -96,6 +148,7 @@ class LeaseStore:
                 (task_id, int(node_id)),
             ).fetchone()
             if row is None:
+                token = self._next_token(conn, task_id, node_id, 0)
                 conn.execute(
                     "INSERT INTO loop_leases (task_id, node_id, worker, created, expires_at, token) "
                     "VALUES (?, ?, ?, ?, ?, ?)",
@@ -108,19 +161,19 @@ class LeaseStore:
                 conn.execute("ROLLBACK")
                 return None
             else:
-                token = int(row["token"] or 0) + 1
+                token = self._next_token(conn, task_id, node_id, int(row["token"] or 0))
                 conn.execute(
                     "UPDATE loop_leases SET worker = ?, created = ?, expires_at = ?, settled = 0, settled_at = 0, "
                     "token = ? WHERE task_id = ? AND node_id = ?",
                     (str(worker or ""), now, now + float(ttl_sec), token, task_id, int(node_id)),
                 )
             conn.commit()
-        except Exception:
+        except Exception as exc:
             try:
                 conn.execute("ROLLBACK")
             except Exception:
                 pass
-            return None
+            raise LeaseStoreError(f"lease claim failed: {exc}") from exc
         return Lease(
             task_id=task_id,
             node_id=int(node_id),
@@ -150,8 +203,8 @@ class LeaseStore:
         try:
             cur = conn.execute(query, params)
             conn.commit()
-        except Exception:
-            return False
+        except Exception as exc:
+            raise LeaseStoreError(f"lease heartbeat failed: {exc}") from exc
         return cur.rowcount > 0
 
     def settle(self, task_id: str, node_id: int, *, token: int | None = None) -> bool:
@@ -166,8 +219,8 @@ class LeaseStore:
         try:
             cur = conn.execute(query, params)
             conn.commit()
-        except Exception:
-            return False
+        except Exception as exc:
+            raise LeaseStoreError(f"lease settle failed: {exc}") from exc
         return cur.rowcount > 0
 
     def release(self, task_id: str, node_id: int, *, token: int | None = None) -> bool:
@@ -181,8 +234,8 @@ class LeaseStore:
         try:
             cur = conn.execute(query, params)
             conn.commit()
-        except Exception:
-            return False
+        except Exception as exc:
+            raise LeaseStoreError(f"lease release failed: {exc}") from exc
         return cur.rowcount > 0
 
     def list_active(self, task_id: str) -> list[dict]:
@@ -333,9 +386,10 @@ class LeaseStore:
                 (now, now),
             ).fetchone()
         except Exception:
-            return {"live": 0, "expired": 0, "settled": 0}
+            return {"live": 0, "expired": 0, "settled": 0, "degraded": 1}
         return {
             "live": int(row["live"] or 0),
             "expired": int(row["expired"] or 0),
             "settled": int(row["settled"] or 0),
+            "degraded": 0,
         }

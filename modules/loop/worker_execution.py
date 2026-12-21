@@ -70,9 +70,7 @@ class WorkerExecutionMixin:
     ``_jobs``, ``_shell_session``, ``_shell_queue``).
     """
 
-    def _start_background_job(
-        self, command: str, intent: ExplorationNode, transcripts: list, surface: str = ""
-    ) -> str:
+    def _start_background_job(self, command: str, intent: ExplorationNode, transcripts: list, surface: str = "") -> str:
         """Launch one guarded command as a tracked background job.
 
         Args:
@@ -109,21 +107,15 @@ class WorkerExecutionMixin:
                     if refusal:
                         entry["result"] = f"execution failed: shell surface refused: {refusal}"
                     else:
-                        entry["result"] = execute_argv_streaming(
-                            argv, on_output=entry["output"].append
-                        )
+                        entry["result"] = execute_argv_streaming(argv, on_output=entry["output"].append)
                 else:
                     shell_obj = getattr(self, "shell", None)
                     if shell_obj is None:
-                        entry["result"] = (
-                            "execution failed: LazyOwn verb needs a shell context for a background job"
-                        )
+                        entry["result"] = "execution failed: LazyOwn verb needs a shell context for a background job"
                     else:
                         from modules.auto_registry import execute_shell_verb
 
-                        entry["result"] = execute_shell_verb(
-                            shell_obj, command, on_output=entry["output"].append
-                        )
+                        entry["result"] = execute_shell_verb(shell_obj, command, on_output=entry["output"].append)
             except Exception as exc:
                 entry["result"] = f"execution failed: {exc}"
             finally:
@@ -377,6 +369,11 @@ class WorkerExecutionMixin:
             if callable(execute_surface):
                 try:
                     return str(execute_surface(command, "shell") or "")
+                except Exception as exc:
+                    return f"execution failed: {exc}"
+            if executor is not None:
+                try:
+                    return str(executor(command) or "")
                 except Exception as exc:
                     return f"execution failed: {exc}"
             from modules.loop.command_surface import execute_shell_argv

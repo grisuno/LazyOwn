@@ -2937,7 +2937,7 @@ class LazyCommandSet(LazyOwnCommandSet):
             pairs = {}
             for item in args[1:]:
                 if "=" not in item:
-                    print_error(f"Usage: lazy_llm profile [{ '|'.join(sorted(EDITABLE)) }=value ...]")
+                    print_error(f"Usage: lazy_llm profile [{'|'.join(sorted(EDITABLE))}=value ...]")
                     return
                 key, _, value = item.partition("=")
                 pairs[key.strip()] = value.strip()

@@ -31,6 +31,7 @@ class EpochRecord:
     epoch: int
     task_id: str = ""
     status: str = ""
+    verdict: str = ""
     success: bool = False
     wall_seconds: float = 0.0
     commands: int = 0
@@ -42,6 +43,7 @@ class EpochRecord:
     intents_exhausted: int = 0
     findings: int = 0
     detection_alerts: int = 0
+    phase_verdicts: dict[str, dict[str, Any]] = field(default_factory=dict)
     scenario_key: str = ""
     edr_profile: str = ""
     error: str = ""
@@ -53,6 +55,7 @@ class EpochRecord:
             "epoch": int(self.epoch),
             "task_id": self.task_id,
             "status": self.status,
+            "verdict": self.verdict,
             "success": bool(self.success),
             "wall_seconds": round(float(self.wall_seconds), 3),
             "commands": int(self.commands),
@@ -64,6 +67,7 @@ class EpochRecord:
             "intents_exhausted": int(self.intents_exhausted),
             "findings": int(self.findings),
             "detection_alerts": int(self.detection_alerts),
+            "phase_verdicts": {str(key): dict(value) for key, value in self.phase_verdicts.items()},
             "scenario_key": self.scenario_key,
             "edr_profile": self.edr_profile,
             "error": self.error,
@@ -75,9 +79,7 @@ def _slug(value: str) -> str:
     return _SLUG_RE.sub("_", str(value or "").strip().lower()).strip("_")[:64] or "gym"
 
 
-def metrics_from_task(
-    task_id: str, *, extra: Mapping[str, Any] | None = None, record: bool = True
-) -> dict[str, Any]:
+def metrics_from_task(task_id: str, *, extra: Mapping[str, Any] | None = None, record: bool = True) -> dict[str, Any]:
     """Collect comparable epoch metrics for one finished loop task.
 
     Args:
@@ -134,9 +136,7 @@ def metrics_from_task(
         "rounds": int(extra_map.get("rounds", metrics.get("rounds", 0)) or 0),
         "tokens": int(extra_map.get("tokens", (outcome.get("tokens") or {}).get("total", 0)) or 0),
         "intents_total": int(extra_map.get("intents_total", metrics.get("intents_total", 0)) or 0),
-        "intents_exhausted": int(
-            extra_map.get("intents_exhausted", metrics.get("intents_exhausted", 0)) or 0
-        ),
+        "intents_exhausted": int(extra_map.get("intents_exhausted", metrics.get("intents_exhausted", 0)) or 0),
         "findings": findings,
         "detection_alerts": detections,
     }
@@ -188,6 +188,50 @@ def summarize(records: list[Mapping[str, Any]]) -> dict[str, Any]:
         "detection_curve": det_values,
         "success_curve": success_values,
     }
+
+
+def _phase_verdicts(steps: list[Any]) -> dict[str, dict[str, Any]]:
+    """Summarize chain step outcomes by declared kill-chain phase.
+
+    Args:
+        steps: Chain step outcomes (objects exposing ``phase`` and ``ok``).
+
+    Returns:
+        Mapping from each non-empty phase to its evidence status counts and
+        phase verdict (``achieved``/``partial``/``failed``).
+    """
+    grouped: dict[str, list[Any]] = {}
+    for step in steps:
+        phase = str(getattr(step, "phase", "") or "").strip()
+        if not phase:
+            continue
+        grouped.setdefault(phase, []).append(step)
+    verdicts: dict[str, dict[str, Any]] = {}
+    for phase, items in grouped.items():
+        total = len(items)
+        ok_count = sum(1 for item in items if bool(getattr(item, "ok", False)))
+        failed = total - ok_count
+        verdict = "achieved" if failed == 0 else ("failed" if ok_count == 0 else "partial")
+        verdicts[phase] = {"verdict": verdict, "steps": total, "ok": ok_count, "failed": failed}
+    return verdicts
+
+
+def _chain_verdict(result: Any, dry_run: bool) -> str:
+    """Return the evidence-gated verdict for one chain run.
+
+    Dry runs resolve without executing and are marked by ``result.ok``.
+    Live runs use the chain finalization verdict so a chain that completed
+    without captured evidence never counts as an achieved epoch.
+    """
+    if dry_run:
+        return "achieved" if bool(getattr(result, "ok", False)) else "failed"
+    finalization = getattr(result, "finalization", None) or {}
+    verdict = str(finalization.get("verdict", "") or "") if isinstance(finalization, Mapping) else ""
+    if verdict:
+        return verdict
+    if bool(getattr(result, "aborted", False)) or not bool(getattr(result, "ok", False)):
+        return "failed"
+    return "partial"
 
 
 def _persist_report(report: dict[str, Any], *, report_dir: Path | str | None = None) -> str:
@@ -257,6 +301,7 @@ def run_epochs(
             epoch=epoch,
             task_id=task_id,
             status=str(collected.get("status", "") or ""),
+            verdict=str(collected.get("verdict", "") or ""),
             success=bool(collected.get("success", False)),
             wall_seconds=float(collected.get("wall_seconds", 0.0) or 0.0),
             commands=int(collected.get("commands", 0) or 0),
@@ -268,13 +313,33 @@ def run_epochs(
             intents_exhausted=int(collected.get("intents_exhausted", 0) or 0),
             findings=int(collected.get("findings", 0) or 0),
             detection_alerts=int(collected.get("detection_alerts", 0) or 0),
+            phase_verdicts=dict(collected.get("phase_verdicts") or {}),
             scenario_key=fp["scenario_key"],
             edr_profile=fp.get("edr_profile", ""),
             error=str(collected.get("error", "") or ""),
-            extra={key: value for key, value in collected.items() if key not in {
-                "task_id", "status", "success", "wall_seconds", "commands", "commands_ok", "commands_failed",
-                "rounds", "tokens", "intents_total", "intents_exhausted", "findings", "detection_alerts", "error",
-            }},
+            extra={
+                key: value
+                for key, value in collected.items()
+                if key
+                not in {
+                    "task_id",
+                    "status",
+                    "verdict",
+                    "success",
+                    "wall_seconds",
+                    "commands",
+                    "commands_ok",
+                    "commands_failed",
+                    "rounds",
+                    "tokens",
+                    "intents_total",
+                    "intents_exhausted",
+                    "findings",
+                    "detection_alerts",
+                    "phase_verdicts",
+                    "error",
+                }
+            },
         )
         records.append(record.to_dict())
     summary = summarize(records)
@@ -408,6 +473,7 @@ def record_auto_epoch(
                 epoch=len(rows) + 1,
                 task_id=str(task_id),
                 status=status if status in _TERMINAL_TASK_STATUSES else str(collected.get("status", "") or status),
+                verdict=str(collected.get("verdict", "") or ""),
                 success=bool(collected.get("success", False)),
                 wall_seconds=float(collected.get("wall_seconds", 0.0) or 0.0),
                 commands=int(collected.get("commands", 0) or 0),
@@ -419,6 +485,7 @@ def record_auto_epoch(
                 intents_exhausted=int(collected.get("intents_exhausted", 0) or 0),
                 findings=int(collected.get("findings", 0) or 0),
                 detection_alerts=int(collected.get("detection_alerts", 0) or 0),
+                phase_verdicts=dict(collected.get("phase_verdicts") or {}),
                 scenario_key=str(fp.get("scenario_key", "") or ""),
                 edr_profile=str(fp.get("edr_profile", "") or ""),
                 error=str(collected.get("error", "") or ""),
@@ -499,12 +566,22 @@ def render_summary(report: Mapping[str, Any]) -> str:
         f"less_detected={report.get('less_detected')}",
     ]
     for row in report.get("rows", []) or []:
+        verdict_text = f" verdict={row.get('verdict')}" if row.get("verdict") else ""
         lines.append(
-            f"  epoch {row.get('epoch')}: status={row.get('status')} success={row.get('success')} "
+            f"  epoch {row.get('epoch')}: status={row.get('status')}{verdict_text} success={row.get('success')} "
             f"wall={row.get('wall_seconds')}s commands={row.get('commands')} "
             f"detections={row.get('detection_alerts')} findings={row.get('findings')} "
             f"task={row.get('task_id')}" + (f" error={row.get('error')}" if row.get("error") else "")
         )
+        phase_verdicts = row.get("phase_verdicts") or {}
+        if isinstance(phase_verdicts, Mapping) and phase_verdicts:
+            phases = " ".join(
+                f"{phase}={str(detail.get('verdict', ''))}"
+                for phase, detail in phase_verdicts.items()
+                if isinstance(detail, Mapping)
+            )
+            if phases:
+                lines.append(f"    phases: {phases}")
     if report.get("report_path"):
         lines.append(f"report: {report['report_path']}")
     return "\n".join(lines)
@@ -568,19 +645,30 @@ def run_gym_epochs(
         base_context.setdefault("scenario", str(definition.get("scenario", "")))
     if edr_profile:
         base_context["edr_profile"] = edr_profile
-    fp = scenario_fingerprint({}, gym_id=str(gym_id), scenario=str(definition.get("scenario", "")), edr_profile=edr_profile, **{
-        key: value for key, value in base_context.items() if key not in {"gym_id", "scenario", "edr_profile"}
-    })
+    fp = scenario_fingerprint(
+        {},
+        gym_id=str(gym_id),
+        scenario=str(definition.get("scenario", "")),
+        edr_profile=edr_profile,
+        **{key: value for key, value in base_context.items() if key not in {"gym_id", "scenario", "edr_profile"}},
+    )
 
     def _run_chain(epoch: int) -> dict[str, Any]:
         runner = ChainRunner(
             chain,
-            tokens={"target": target, "lhost": str(getattr(shell, "params", {}).get("lhost", "") if hasattr(shell, "params") else "")},
+            tokens={
+                "target": target,
+                "lhost": str(getattr(shell, "params", {}).get("lhost", "") if hasattr(shell, "params") else ""),
+            },
             shell=shell,
             executor=executor,
             dry_run=dry_run,
         )
         result = runner.run()
+        verdict = _chain_verdict(result, dry_run)
+        success = verdict == "achieved" and not bool(getattr(result, "aborted", False))
+        phase_verdicts = _phase_verdicts(list(result.steps))
+        finalization = dict(getattr(result, "finalization", None) or {})
         try:
             for step in result.steps:
                 store.record_attempt(
@@ -614,8 +702,8 @@ def run_gym_epochs(
                     "phase": "chain",
                     "action_kind": "chain",
                     "action_id": str(chain_name or "chain")[:240],
-                    "outcome": store.OUTCOME_SUCCESS if result.ok else store.OUTCOME_FAILURE,
-                    "success": bool(result.ok),
+                    "outcome": store.OUTCOME_SUCCESS if success else store.OUTCOME_FAILURE,
+                    "success": success,
                     "detected": any(
                         bool(step.detection and str(step.detection).lower() not in ("none", "unknown", ""))
                         for step in result.steps
@@ -624,21 +712,38 @@ def run_gym_epochs(
                     "steps": len(result.steps),
                     "wall_seconds": max(0.0, (result.finished_at - result.started_at) if result.finished_at else 0.0),
                     "evidence_digest": str(result.run_id or f"{gym_id}:{epoch}")[:80],
-                    "metadata": {"gym_id": str(gym_id), "epoch": epoch, "ok": bool(result.ok)},
+                    "metadata": {
+                        "gym_id": str(gym_id),
+                        "epoch": epoch,
+                        "ok": success,
+                        "verdict": verdict,
+                        "evidence_verified": bool(finalization.get("evidence_verified", False)),
+                    },
                 }
             )
         except Exception:
             pass
         outputs = "\n".join(step.output for step in result.steps if step.output)
+        captured_steps = sum(1 for step in result.steps if step.ok and step.captured)
+        if dry_run:
+            status = "dry-run"
+        elif success:
+            status = "done"
+        else:
+            status = "partial" if verdict == "partial" else "failed"
         return {
             "_direct": True,
-            "status": "dry-run" if dry_run else ("done" if result.ok else "failed"),
-            "success": bool(result.ok),
+            "status": status,
+            "verdict": verdict,
+            "success": success,
+            "findings": captured_steps,
             "wall_seconds": max(0.0, (result.finished_at - result.started_at) if result.finished_at else 0.0),
             "commands": len(result.steps),
             "commands_ok": sum(1 for step in result.steps if step.ok),
             "commands_failed": sum(1 for step in result.steps if not step.ok),
             "steps": [step.to_dict() for step in result.steps],
+            "phase_verdicts": phase_verdicts,
+            "finalization": finalization,
             "output": outputs[:MAX_OUTPUT_CHARS],
         }
 
@@ -656,7 +761,13 @@ def run_gym_epochs(
         )
         result = run_loop(shell, getattr(shell, "params", {}) if shell is not None else {}, config)
         task_id = str(result.get("task_id", "") or config.task_id or "")
-        return {"task_id": task_id, "status": str(result.get("status", "") or ""), "success": bool(result.get("success", False) or result.get("status") in ("done", "pentest_proven"))}
+        verdict_block = result.get("verdict") if isinstance(result.get("verdict"), Mapping) else {}
+        return {
+            "task_id": task_id,
+            "status": str(result.get("status", "") or ""),
+            "verdict": str(verdict_block.get("verdict", "") or ""),
+            "success": bool(result.get("success", False) or result.get("status") in ("done", "pentest_proven")),
+        }
 
     execute = (lambda epoch: _run_chain(epoch)) if chain is not None else _run_loop
     return run_epochs(

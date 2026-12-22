@@ -34,9 +34,7 @@ def test_fingerprint_is_stable_across_target_ips_and_conditioned_on_edr():
     )
     assert first["scenario_key"] == second["scenario_key"]
     assert first["services"] == ["http:apache_2_4_49", "ssh"]
-    other_edr = fingerprint.scenario_fingerprint(
-        {}, gym_id="first_blood_web", scenario="dvwa", edr_profile="defender"
-    )
+    other_edr = fingerprint.scenario_fingerprint({}, gym_id="first_blood_web", scenario="dvwa", edr_profile="defender")
     assert other_edr["scenario_key"] != first["scenario_key"]
     assert first["fingerprint_parts"][0] == "first_blood_web"
 
@@ -84,10 +82,26 @@ def test_store_is_idempotent_and_aggregates_success_and_detection(distil_db):
 
 def test_ranker_prefers_proven_low_detection_action():
     rows = [
-        {"action_id": "noisy", "attempts": 10, "successes": 9, "failures": 1, "detections": 8,
-         "avg_wall_seconds": 20, "avg_commands": 2, "avg_tokens": 100},
-        {"action_id": "clean", "attempts": 10, "successes": 9, "failures": 1, "detections": 0,
-         "avg_wall_seconds": 20, "avg_commands": 2, "avg_tokens": 100},
+        {
+            "action_id": "noisy",
+            "attempts": 10,
+            "successes": 9,
+            "failures": 1,
+            "detections": 8,
+            "avg_wall_seconds": 20,
+            "avg_commands": 2,
+            "avg_tokens": 100,
+        },
+        {
+            "action_id": "clean",
+            "attempts": 10,
+            "successes": 9,
+            "failures": 1,
+            "detections": 0,
+            "avg_wall_seconds": 20,
+            "avg_commands": 2,
+            "avg_tokens": 100,
+        },
     ]
     ranked = ranker.rank_actions(rows)
     assert [row["action_id"] for row in ranked] == ["clean", "noisy"]
@@ -98,10 +112,25 @@ def test_prompt_block_shows_proven_and_avoided_actions(distil_db):
     fingerprint_row = {"scenario_key": "gym:abc", "gym_id": "gym", "edr_profile": "wazuh"}
     store.record_attempts(
         [
-            {**fingerprint_row, "task_id": "t1", "action_kind": "verb", "action_id": "sqlmap -u {host}",
-             "outcome": "success", "success": True, "evidence_digest": "a"},
-            {**fingerprint_row, "task_id": "t2", "action_kind": "verb", "action_id": "nikto -h {host}",
-             "outcome": "failure", "success": False, "detected": True, "evidence_digest": "b"},
+            {
+                **fingerprint_row,
+                "task_id": "t1",
+                "action_kind": "verb",
+                "action_id": "sqlmap -u {host}",
+                "outcome": "success",
+                "success": True,
+                "evidence_digest": "a",
+            },
+            {
+                **fingerprint_row,
+                "task_id": "t2",
+                "action_kind": "verb",
+                "action_id": "nikto -h {host}",
+                "outcome": "failure",
+                "success": False,
+                "detected": True,
+                "evidence_digest": "b",
+            },
         ]
     )
     block = prompt.render_block("gym:abc", action_kind="verb")
@@ -139,7 +168,9 @@ def test_ingest_task_extracts_success_failure_and_intents(tmp_path, monkeypatch,
     (sessions / "run" / f"traffic_{task_id}.jsonl").write_text(
         "\n".join(json.dumps(row) for row in traffic) + "\n", encoding="utf-8"
     )
-    result = distill.ingest_task(task_id, sessions_dir=sessions, context={"gym_id": "first_blood_web", "edr_profile": "wazuh"})
+    result = distill.ingest_task(
+        task_id, sessions_dir=sessions, context={"gym_id": "first_blood_web", "edr_profile": "wazuh"}
+    )
     assert result["stored"] >= 3
     rows = store.list_attempts(result["scenario_key"])
     ids = {row["action_id"] for row in rows}
@@ -304,3 +335,76 @@ def test_terminal_outcome_records_active_gym_epoch_idempotently(tmp_path, monkey
     assert second["epochs"] == 1 and len(second["rows"]) == 1
     recent = apt_epochs.recent_reports(limit=5, report_dir=tmp_path / "epochs")
     assert any(row["gym_id"] == "ad-training-lab" and row["epochs"] == 1 for row in recent)
+
+
+def _install_fake_chain_runner(monkeypatch, result):
+    import modules.chain_runner as chain_runner
+
+    class _FakeRunner:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def run(self):
+            return result
+
+    monkeypatch.setattr(chain_runner, "ChainRunner", _FakeRunner)
+
+
+def test_run_gym_epochs_uses_finalization_verdict_and_phase_summary(tmp_path, distil_db, monkeypatch):
+    from modules.chain_runner import ChainRunResult, StepOutcome
+
+    result = ChainRunResult(
+        name="gym_metasploitable_samba_usermap",
+        target="10.0.0.5",
+        ok=True,
+        run_id="run-1",
+        started_at=10.0,
+        finished_at=12.5,
+        steps=[
+            StepOutcome(id="recon", run="echo recon", phase="recon", status="ok", output="found"),
+            StepOutcome(id="exploit-ok", run="echo exploit", phase="exploit", status="ok", output=""),
+            StepOutcome(id="exploit-fail", run="echo fail", phase="exploit", status="failed", output=""),
+        ],
+        finalization={"verdict": "partial", "evidence_verified": False},
+    )
+    _install_fake_chain_runner(monkeypatch, result)
+    report = epochs.run_gym_epochs(
+        "first_blood_smb",
+        count=1,
+        target="10.0.0.5",
+        report_dir=tmp_path / "epochs",
+    )
+    row = report["rows"][0]
+    assert row["success"] is False
+    assert row["status"] == "partial"
+    assert row["verdict"] == "partial"
+    assert row["phase_verdicts"]["recon"] == {"verdict": "achieved", "steps": 1, "ok": 1, "failed": 0}
+    assert row["phase_verdicts"]["exploit"] == {"verdict": "partial", "steps": 2, "ok": 1, "failed": 1}
+    assert "phases: recon=achieved exploit=partial" in epochs.render_summary(report)
+
+
+def test_run_gym_epochs_marks_achieved_only_with_finalized_evidence(tmp_path, distil_db, monkeypatch):
+    from modules.chain_runner import ChainRunResult, StepOutcome
+
+    result = ChainRunResult(
+        name="gym_metasploitable_samba_usermap",
+        target="10.0.0.5",
+        ok=True,
+        run_id="run-2",
+        started_at=20.0,
+        finished_at=21.0,
+        steps=[StepOutcome(id="recon", run="echo recon", phase="recon", status="ok", output="found")],
+        finalization={"verdict": "achieved", "evidence_verified": True},
+    )
+    _install_fake_chain_runner(monkeypatch, result)
+    report = epochs.run_gym_epochs(
+        "first_blood_smb",
+        count=1,
+        target="10.0.0.5",
+        report_dir=tmp_path / "epochs",
+    )
+    row = report["rows"][0]
+    assert row["success"] is True
+    assert row["status"] == "done"
+    assert row["verdict"] == "achieved"
+    assert row["phase_verdicts"]["recon"]["verdict"] == "achieved"

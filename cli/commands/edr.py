@@ -241,7 +241,7 @@ class EdrCommandSet(LazyOwnCommandSet):
             if not self._download(profile, local):
                 return
             if machine.platform == edr_targets.LINUX_PLATFORM:
-                guest_path = f"/tmp/{installer_name}"
+                guest_path = f"/tmp/{installer_name}"  # nosec B108 - remote guest path
             else:
                 guest_path = f"C:\\Windows\\Temp\\{installer_name}"
             if not self._guest_upload(machine, local, guest_path):

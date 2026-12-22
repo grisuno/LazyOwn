@@ -83,7 +83,7 @@ def _llamacpp_loaded_size_b() -> float | None:
     try:
         from urllib.request import urlopen
 
-        with urlopen(f"{host}/v1/models", timeout=2.0) as response:  # noqa: S310 - operator-configured local host
+        with urlopen(f"{host}/v1/models", timeout=2.0) as response:  # noqa: S310  # nosec B310 - operator-configured local host
             data = json.loads(response.read().decode("utf-8", "replace"))
         for row in data.get("data", []) or []:
             meta = row.get("meta") if isinstance(row, dict) else None
@@ -96,7 +96,7 @@ def _llamacpp_loaded_size_b() -> float | None:
         try:
             from urllib.request import urlopen
 
-            with urlopen(f"{host}/props", timeout=2.0) as response:  # noqa: S310 - operator-configured local host
+            with urlopen(f"{host}/props", timeout=2.0) as response:  # noqa: S310  # nosec B310 - operator-configured local host
                 props = json.loads(response.read().decode("utf-8", "replace"))
             match = _MODEL_SIZE_TAG_RE.search(str(props.get("model_path", "") or ""))
             if match:

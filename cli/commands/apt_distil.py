@@ -192,7 +192,7 @@ class AptDistilCommandSet(LazyOwnCommandSet):
             gym_id,
             count=count,
             target=extract_flag(args, "--target") or "",
-            shell=shell,
+            shell=shell,  # nosec B604 - LazyOwn shell object, not subprocess
             rounds=rounds,
             dry_run="--dry-run" in args,
             edr_profile=extract_flag(args, "--edr") or "",

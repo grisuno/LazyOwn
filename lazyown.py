@@ -1,3 +1,5 @@
+from core.network import is_unspecified_bind
+
 #!/usr/bin/env python3
 # _*_ coding: utf8 _*_
 """
@@ -496,7 +498,7 @@ class LazyOwnShell(
         # (c2_bind_address); payload lhost may point at a NIC this host
         # never serves on.
         bind = str(load_payload().get("c2_bind_address", "") or "").strip()
-        if not bind or bind in ("0.0.0.0", "::", "*"):
+        if is_unspecified_bind(bind):
             bind = lhost
         self.c2_url = f"https://{bind}:{c2_port}"
         self.c2_auth = (c2_user, c2_pass)

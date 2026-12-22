@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from core.network import is_unspecified_bind
 from core.safe_exec import safe_run_argv
 from modules.beacon_mutation.recipes import (
     LINUX_TARGET,
@@ -114,9 +115,9 @@ def _copy_source(live_beacon: Path, target_beacon: Path) -> None:
         source_dir = live_beacon / directory
         if source_dir.is_dir():
             shutil.copytree(source_dir, target_beacon / directory, dirs_exist_ok=True, symlinks=False)
-    os.chmod(target_beacon / "gen_beacon.sh", 0o755)
+    os.chmod(target_beacon / "gen_beacon.sh", 0o755)  # nosec B103 - sandbox launcher must be executable
     if (target_beacon / "build.sh").is_file():
-        os.chmod(target_beacon / "build.sh", 0o755)
+        os.chmod(target_beacon / "build.sh", 0o755)  # nosec B103 - sandbox launcher must be executable
 
 
 def _copy_state(live_sessions: Path, workspace: Path, payload: dict[str, Any]) -> None:
@@ -305,7 +306,7 @@ class SandboxBuilder:
         output_name: str,
     ) -> list[str]:
         host = str(payload.get("c2_bind_address", "") or "").strip()
-        if host in ("", "0.0.0.0", "::", "*"):
+        if is_unspecified_bind(host):
             host = str(payload.get("lhost", "127.0.0.1") or "127.0.0.1")
         c2_port = str(payload.get("c2_port", 4444) or 4444)
         route = str(params.get("malleable_route") or payload.get("c2_malleable_route") or "/")

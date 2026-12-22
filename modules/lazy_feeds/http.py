@@ -71,7 +71,7 @@ def network_enabled() -> bool:
 
 def _default_open(request: urllib.request.Request, timeout: float):
     """Open one request with urllib (the injectable network seam)."""
-    return urllib.request.urlopen(request, timeout=timeout)  # noqa: S310 - URL validated
+    return urllib.request.urlopen(request, timeout=timeout)  # noqa: S310  # nosec B310 - URL validated
 
 
 _OPEN: Callable[[urllib.request.Request, float], Any] = _default_open

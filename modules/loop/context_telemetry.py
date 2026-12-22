@@ -181,7 +181,7 @@ def record(
         conn = _conn()
         columns = list(row)
         conn.execute(
-            f"INSERT INTO llm_context ({', '.join(columns)}) VALUES ({', '.join('?' for _ in columns)})",
+            f"INSERT INTO llm_context ({', '.join(columns)}) VALUES ({', '.join('?' for _ in columns)})",  # nosec B608 - fixed table, internal columns
             tuple(row[column] for column in columns),
         )
         conn.commit()
@@ -226,7 +226,7 @@ def summary(days: int = 30, task_id: str = "", top: int = 20) -> dict:
             args.append(str(task_id))
         sums = ", ".join(f"COALESCE(SUM({column}), 0) AS {column}" for column in _SUMMARY_COLUMNS)
         rows = conn.execute(
-            f"SELECT lane, model, COUNT(*) AS calls, {sums} FROM llm_context WHERE {where} "
+            f"SELECT lane, model, COUNT(*) AS calls, {sums} FROM llm_context WHERE {where} "  # nosec B608 - fixed columns, bound filters
             "GROUP BY lane, model ORDER BY input_tokens DESC, calls DESC LIMIT ?",
             (*args, max(1, int(top or 20))),
         ).fetchall()

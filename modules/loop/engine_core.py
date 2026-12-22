@@ -793,7 +793,7 @@ class LazyLoopEngine(
                         traffic,
                         guard,
                         self.store,
-                        shell=getattr(self, "shell", None),
+                        shell=getattr(self, "shell", None),  # nosec B604 - LazyOwn shell object, not subprocess
                         ephemeral=owns_pool,
                     )
                     pool[index] = worker
@@ -806,7 +806,7 @@ class LazyLoopEngine(
                         traffic,
                         guard,
                         self.store,
-                        shell=getattr(self, "shell", None),
+                        shell=getattr(self, "shell", None),  # nosec B604 - LazyOwn shell object, not subprocess
                     )
                 return worker
 
@@ -888,7 +888,7 @@ class LazyLoopEngine(
                         traffic,
                         guard,
                         self.store,
-                        shell=getattr(self, "shell", None),
+                        shell=getattr(self, "shell", None),  # nosec B604 - LazyOwn shell object, not subprocess
                     )
                 return own
 

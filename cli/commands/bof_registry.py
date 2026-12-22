@@ -25,6 +25,7 @@ import shutil
 import cmd2
 
 from cli.commands._base import LazyOwnCommandSet
+from core.network import is_unspecified_bind
 from utils import (
     GREEN,
     RED,
@@ -709,7 +710,7 @@ class BofMarketplaceCommandSet(LazyOwnCommandSet):
         )
 
         lhost = str(self.params.get("c2_bind_address", "") or "").strip()
-        if lhost in ("", "0.0.0.0", "::", "*"):
+        if is_unspecified_bind(lhost):
             lhost = str(self.params.get("lhost", "127.0.0.1") or "127.0.0.1")
         c2_port = str(self.params.get("c2_port", "4444") or "4444")
         stage_payload_b64 = _stage_payload_b64() or ""

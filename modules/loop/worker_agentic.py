@@ -2406,7 +2406,7 @@ class WorkerAgenticMixin:
             cred_lines = []
         cred_block = f"Known credentials: {', '.join(cred_lines)}\n" if cred_lines else ""
         return (
-            "You are the LazyOwn worker agent driving ONE intent with tools.\n"
+            "You are the LazyOwn worker agent driving ONE intent with tools.\n"  # nosec B608 - prompt template, not SQL
             "\n"
             "# Tools\n"
             "Reply with exactly one JSON object per turn. No prose, no markdown fences.\n"

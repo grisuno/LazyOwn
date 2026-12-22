@@ -1451,7 +1451,7 @@ def execute_streaming(command: str, on_output=None, timeout_sec: float = DEFAULT
     """
     if not (command or "").strip():
         return ""
-    return _stream_process(command, command, shell=True, on_output=on_output, timeout_sec=timeout_sec)
+    return _stream_process(command, command, shell=True, on_output=on_output, timeout_sec=timeout_sec)  # nosec B604 - guard-gated shell surface
 
 
 def execute_argv_streaming(argv, on_output=None, timeout_sec: float = DEFAULT_SHELL_TIMEOUT_SEC) -> str:

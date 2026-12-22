@@ -29,9 +29,9 @@ from typing import Any
 
 log = logging.getLogger("lazyown.mrhyde")
 
-REMOTE_PATH: str = "/tmp/.mrhyde.so"
-REMOTE_SOURCE: str = "/tmp/.mrhyde.c"
-REMOTE_SCRIPT: str = "/tmp/.mrhyde_install.sh"
+REMOTE_PATH: str = "/tmp/.mrhyde.so"  # nosec B108 - remote target path
+REMOTE_SOURCE: str = "/tmp/.mrhyde.c"  # nosec B108 - remote target path
+REMOTE_SCRIPT: str = "/tmp/.mrhyde_install.sh"  # nosec B108 - remote target path
 SCRIPT_NAME: str = "mrhyde_install.sh"
 STAGE_URL_SEGMENT: str = "s"
 BINARY_NAME: str = "mrhyde.so"

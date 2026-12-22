@@ -318,7 +318,7 @@ class OllamaModel(AIModel):
             The model completion or a human-readable error string.
         """
         try:
-            response = requests.post(
+            response = requests.post(  # nosec B113 - timeout is bounded
                 f"{self.host}/api/generate",
                 json={"model": self.model, "prompt": prompt, "stream": False},
                 timeout=request_timeout(),
@@ -339,7 +339,7 @@ class OllamaModel(AIModel):
             Successive ``response`` fields from the Ollama stream.
         """
         try:
-            response = requests.post(
+            response = requests.post(  # nosec B113 - timeout is bounded
                 f"{self.host}/api/generate",
                 json={"model": self.model, "prompt": prompt, "stream": True},
                 timeout=request_timeout(),
@@ -419,7 +419,7 @@ class LlamaCppModel(AIModel):
         if profile is not None:
             payload["top_p"] = float(profile.top_p)
             payload["seed"] = int(profile.seed)
-        return requests.post(
+        return requests.post(  # nosec B113 - timeout is bounded
             f"{self.host}/v1/chat/completions",
             json=payload,
             timeout=request_timeout(),

@@ -660,7 +660,7 @@ def run_gym_epochs(
                 "target": target,
                 "lhost": str(getattr(shell, "params", {}).get("lhost", "") if hasattr(shell, "params") else ""),
             },
-            shell=shell,
+            shell=shell,  # nosec B604 - LazyOwn shell object, not subprocess
             executor=executor,
             dry_run=dry_run,
         )

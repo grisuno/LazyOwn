@@ -50,6 +50,7 @@ from typing import Any
 
 import yaml
 
+from core.network import is_unspecified_bind
 from modules.beacon_config_builder import generate_bof_execution_command, sanitize_client_id
 from modules.bof_registry import (
     BofMarketplace,
@@ -657,7 +658,7 @@ def _beacon_transport(data: dict[str, Any]) -> tuple[str, str, str]:
         ``(scheme, port, base_url)`` where ``port`` is a string.
     """
     host = str(data.get("c2_bind_address", "") or "").strip()
-    if host in ("", "0.0.0.0", "::", "*"):
+    if is_unspecified_bind(host):
         host = str(data.get("lhost", "127.0.0.1") or "127.0.0.1")
     if _bool_flag(data.get("beacon_http_transport")):
         port = str(data.get("http_port", "8080") or "8080")
@@ -722,9 +723,9 @@ def _c2_channel_base(cfg: BofDeliveryConfig, payload: dict[str, Any]) -> str:
         A base URL without a trailing slash.
     """
     host = str(payload.get("c2_bind_address", "") or "").strip()
-    if host in ("", "0.0.0.0", "::", "*"):
+    if is_unspecified_bind(host):
         host = str(payload.get("lhost", "") or "").strip()
-    if not host or host in ("0.0.0.0", "::", ""):
+    if is_unspecified_bind(host):
         host = cfg.c2_host
     port = str(payload.get("c2_port", "4444"))
     return f"https://{host}:{port}"
@@ -824,7 +825,7 @@ def _authed_c2_call(
             },
         )
         try:
-            with urllib.request.urlopen(request, timeout=timeout, context=context) as response:
+            with urllib.request.urlopen(request, timeout=timeout, context=context) as response:  # nosec B310 - validated C2 URL
                 response.read()
                 return request
         except urllib.error.HTTPError as exc:
@@ -931,7 +932,7 @@ def recent_beacons(
             cfg.request_timeout,
         )
         if request is not None:
-            with urllib.request.urlopen(request, timeout=cfg.request_timeout, context=_c2_ssl_context()) as response:
+            with urllib.request.urlopen(request, timeout=cfg.request_timeout, context=_c2_ssl_context()) as response:  # nosec B310 - validated C2 URL
                 body = json.loads(response.read().decode("utf-8", "replace"))
             beacons = body.get("active_beacons") or []
             if isinstance(beacons, list):
@@ -979,7 +980,7 @@ def connected_clients(
         )
         if request is None:
             return set()
-        with urllib.request.urlopen(request, timeout=cfg.request_timeout, context=_c2_ssl_context()) as response:
+        with urllib.request.urlopen(request, timeout=cfg.request_timeout, context=_c2_ssl_context()) as response:  # nosec B310 - validated C2 URL
             body = json.loads(response.read().decode("utf-8", "replace"))
     except Exception as exc:
         log.debug("connected-clients query failed at %s: %s", url, exc)
@@ -1056,7 +1057,7 @@ def beacon_last_seen(
         )
         if request is None:
             return ""
-        with urllib.request.urlopen(request, timeout=cfg.request_timeout, context=_c2_ssl_context()) as response:
+        with urllib.request.urlopen(request, timeout=cfg.request_timeout, context=_c2_ssl_context()) as response:  # nosec B310 - validated C2 URL
             body = json.loads(response.read().decode("utf-8", "replace"))
     except Exception as exc:
         log.debug("beacon last-seen query failed at %s: %s", url, exc)
@@ -1335,7 +1336,7 @@ def _deploy_paths(addon: ClientAddon) -> dict[str, str]:
         (runtime config) on the target.
     """
     manifest = Path(ADDONS_DIR) / f"{addon.name}.yaml"
-    binary_path = "/tmp/.svc"
+    binary_path = "/tmp/.svc"  # nosec B108 - remote target path
     try:
         with open(manifest, "r", encoding="utf-8") as handle:
             data = yaml.safe_load(handle) or {}
@@ -1408,7 +1409,7 @@ def deploy_client(
         )
     data = payload if payload is not None else load_payload()
     payload_lhost = str(data.get("c2_bind_address", "") or "").strip()
-    if payload_lhost in ("", "0.0.0.0", "::", "*"):
+    if is_unspecified_bind(payload_lhost):
         payload_lhost = str(data.get("lhost", "127.0.0.1"))
     stage_scheme, c2_port, _stage_base = _beacon_transport(data)
     hmac_ok = not bool(data.get("c2_require_beacon_hmac", False))

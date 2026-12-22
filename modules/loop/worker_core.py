@@ -1191,7 +1191,7 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
                 description=f"loop step output carries interactive-shell evidence ({command[:120]})",
                 severity="critical",
                 success=True,
-                shell=True,
+                shell=True,  # nosec B604 - event metadata boolean, not subprocess
                 source="lazy_loop",
                 command=command[:400],
                 output=(output or "")[:1500],

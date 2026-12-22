@@ -23,6 +23,8 @@ from typing import Any
 
 import yaml
 
+from core.network import is_unspecified_bind
+
 log = logging.getLogger("beacon_registry")
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -300,7 +302,7 @@ def resolve_beacon(
     merged["protocol"] = protocol
     if payload_data:
         lhost = str(payload_data.get("c2_bind_address") or payload_data.get("lhost") or "").strip()
-        if lhost in ("0.0.0.0", "::", "*"):
+        if is_unspecified_bind(lhost):
             lhost = str(payload_data.get("lhost") or "127.0.0.1").strip()
         merged["lhost"] = lhost or str(merged.get("lhost", "127.0.0.1"))
         merged["c2_port"] = int(payload_data.get("c2_port", merged.get("c2_port", 4444)) or 4444)

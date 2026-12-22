@@ -23,6 +23,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from core.network import is_unspecified_bind
 from core.safe_exec import safe_run_argv
 
 ACTIVE_STATES = frozenset({"running", "starting", "paused", "saved", "resuming"})
@@ -779,7 +780,7 @@ def prepare_payload_for_machine(machine: EdrMachine | None, payload: dict[str, A
     if machine is None or not machine.ip:
         return data
     bind_host = str(data.get("c2_bind_address", "") or "").strip()
-    if bind_host in ("", "0.0.0.0", "::", "*"):
+    if is_unspecified_bind(bind_host):
         bind_host = str(data.get("lhost", "") or "").strip()
     if not bind_host:
         return data
@@ -788,7 +789,7 @@ def prepare_payload_for_machine(machine: EdrMachine | None, payload: dict[str, A
         return data
     from modules.c2_relay import ensure_forwarder
 
-    upstream = "127.0.0.1" if bind_host in ("0.0.0.0", "::") else bind_host
+    upstream = "127.0.0.1" if is_unspecified_bind(bind_host) else bind_host
     ports = {
         int(data.get("c2_port", 4444) or 4444),
         int(data.get("http_port", 8080) or 8080),

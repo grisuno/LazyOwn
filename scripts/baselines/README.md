@@ -9,22 +9,26 @@ so the set can only shrink or stay equal — never grow.
 
 ## Triage state (generated 2026-11-27)
 
-No HIGH-severity findings exist in first-party code. The 182 baselined
+No HIGH-severity findings exist in first-party code. The 163 baselined
 findings are MEDIUM, dominated by families expected in a red-team
 framework that shells out and scrapes feeds:
 
-- **B310** (`urllib_urlopen` over user-controlled URLs, 39): the whole
+- **B108** (hardcoded `/tmp`, 46): sandbox/remote guest paths; burns down
+  as call sites adopt `tempfile` + `core.paths` or explicit nosec triage.
+- **B310** (`urllib_urlopen` over user-controlled URLs, 35): the whole
   point of the tool — feed scrapers and web probes. Shrinks per-module
   as callers migrate to `requests` + `core` hardening helpers.
-- **B108** (hardcoded `/tmp`, 49): sandbox/test paths; burns down as
-  call sites adopt `tempfile` + `core.paths`.
-- **B104** (hardcoded bind `0.0.0.0`, 45): listeners intentionally bind
+- **B104** (hardcoded bind `0.0.0.0`, 25): listeners intentionally bind
   all interfaces; the operator chooses `lhost` via `payload.json`.
-- **B314** (`xml.etree` parse, 10): remaining call sites of the shared
+- **B608** (SQL construction, 24): fixed clauses with bound values or
+  allowlisted columns; triaged individually.
+- **B604** (shell parameter false positives, 20): LazyOwn shell objects
+  and guarded shell surfaces; triaged individually.
+- **B314** (`xml.etree` parse, 8): remaining call sites of the shared
   defusedxml parser (`modules/nmap_fingerprint.py`); each one is a
   migration candidate.
-- **B103/B303/B601/B113/B604/B608** (long tail): triaged individually;
-  do not add to this file by hand.
+- **B103/B113/B601** (long tail): triaged individually; do not add to
+  this file by hand.
 
 B404/B603/B607 (subprocess import/invocation) are below the `-ll`
 medium-only threshold by design: the framework shells out to security

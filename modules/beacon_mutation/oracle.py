@@ -636,7 +636,7 @@ class LabOracle:
         from modules import edr_targets
 
         safe_id = re.sub(r"[^A-Za-z0-9_]", "_", candidate.client_id) or "lazyown_candidate"
-        guest_dir = f"/tmp/lzmut_{safe_id}"
+        guest_dir = f"/tmp/lzmut_{safe_id}"  # nosec B108 - remote guest path
         guest_bin = f"{guest_dir}/{candidate.output_name}"
         guest_config = f"{guest_dir}/config.json"
         mkdir_ok, mkdir_out = self._guest_exec(machine, f"mkdir -p {shlex.quote(guest_dir)}", 45)
@@ -667,7 +667,7 @@ class LabOracle:
         safe_id = re.sub(r"[^A-Za-z0-9_]", "_", candidate.client_id)
         try:
             if candidate.platform == "linux":
-                guest_dir = f"/tmp/lzmut_{safe_id}"
+                guest_dir = f"/tmp/lzmut_{safe_id}"  # nosec B108 - remote guest path
                 pidfile = shlex.quote(guest_dir + "/beacon.pid")
                 command = (
                     f"if [ -f {pidfile} ]; then p=$(cat {pidfile} 2>/dev/null); "

@@ -41,6 +41,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+from core.network import is_unspecified_bind
 from modules.c2_credentials import write_credentials
 from modules.security_sanitizers import sanitize_client_id
 
@@ -768,7 +769,7 @@ class C2Server:
             payload = json.loads((_BASE_DIR / "payload.json").read_text())
             for key in ("c2_bind_address", "lhost"):
                 host = str(payload.get(key, "") or "").strip()
-                if host and host not in ("0.0.0.0", "::", "*") and host not in hosts:
+                if host and not is_unspecified_bind(host) and host not in hosts:
                     hosts.append(host)
         except Exception:
             pass

@@ -320,7 +320,7 @@ class TrafficRecorder:
             clauses.append("task = ?")
             params.append(str(task))
         where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
-        query = f"SELECT * FROM exchanges {where} ORDER BY ts DESC LIMIT ? OFFSET ?"
+        query = f"SELECT * FROM exchanges {where} ORDER BY ts DESC LIMIT ? OFFSET ?"  # nosec B608 - fixed clauses, bound values
         params.extend([max(1, int(limit)), max(0, int(offset))])
         with self._connect() as conn:
             rows = conn.execute(query, params).fetchall()
@@ -885,17 +885,17 @@ class TrafficRecorder:
                     placeholders = ", ".join("?" for _ in rows)
                     ids = tuple(str(row["id"]) for row in rows)
                     conn.execute(
-                        f"DELETE FROM exchange_blobs WHERE exchange_id IN ({placeholders})",
+                        f"DELETE FROM exchange_blobs WHERE exchange_id IN ({placeholders})",  # nosec B608 - placeholders only
                         ids,
                     )
                     conn.execute(
-                        f"DELETE FROM exchanges WHERE id IN ({placeholders})",
+                        f"DELETE FROM exchanges WHERE id IN ({placeholders})",  # nosec B608 - placeholders only
                         ids,
                     )
                     if self._fts:
                         try:
                             conn.execute(
-                                f"DELETE FROM bodies_fts WHERE exchange_id IN ({placeholders})",
+                                f"DELETE FROM bodies_fts WHERE exchange_id IN ({placeholders})",  # nosec B608 - placeholders only
                                 ids,
                             )
                         except sqlite3.OperationalError as exc:
@@ -906,7 +906,7 @@ class TrafficRecorder:
                 if candidates:
                     placeholders = ", ".join("?" for _ in candidates)
                     for row in conn.execute(
-                        f"SELECT DISTINCT sha256 FROM exchange_blobs WHERE sha256 IN ({placeholders})",
+                        f"SELECT DISTINCT sha256 FROM exchange_blobs WHERE sha256 IN ({placeholders})",  # nosec B608 - placeholders only
                         tuple(candidates),
                     ).fetchall():
                         referenced.add(str(row["sha256"]))

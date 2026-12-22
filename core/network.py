@@ -7,6 +7,7 @@ detection, and network parsing utilities.
 from __future__ import annotations
 
 import binascii
+import ipaddress
 import logging
 import re
 import socket
@@ -118,6 +119,27 @@ def get_open_ports() -> list[tuple[str, int]]:
     return open_ports
 
 
+def is_unspecified_bind(host: str | None) -> bool:
+    """Return True when a bind address targets every interface or is empty.
+
+    Treats empty strings, ``*`` and unspecified IPv4/IPv6 literals as
+    wildcard binds so callers never accidentally expose a listener.
+
+    Args:
+        host: Candidate bind address or hostname.
+
+    Returns:
+        True for empty, ``*`` or unspecified IP addresses.
+    """
+    value = str(host or "").strip()
+    if not value or value == "*":
+        return True
+    try:
+        return ipaddress.ip_address(value).is_unspecified
+    except ValueError:
+        return False
+
+
 def is_port_in_use(port: int, host: str = "127.0.0.1") -> bool:
     """Check whether a TCP port is already bound.
 
@@ -185,6 +207,7 @@ __all__ = [
     "get_network_info",
     "get_open_ports",
     "is_port_in_use",
+    "is_unspecified_bind",
     "parse_ip_mac",
     "parse_proc_net_file",
     "send_packet",

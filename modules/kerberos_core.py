@@ -393,7 +393,7 @@ class KerberosCrypto:
         tkey = password_bytes
 
         result = PBKDF2HMAC(
-            algorithm=hashes.SHA1(),
+            algorithm=hashes.SHA1(),  # nosec B303 - RFC 3961 string-to-key mandates SHA1
             length=key_len,
             salt=salt_bytes,
             iterations=iterations,

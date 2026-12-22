@@ -18,6 +18,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from core.network import is_unspecified_bind
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SESSIONS_DIR = REPO_ROOT / "sessions"
 E2E_DIR = SESSIONS_DIR / "e2e"
@@ -48,7 +50,7 @@ def _payload() -> dict[str, Any]:
 def _c2_base(payload: dict[str, Any]) -> str:
     """Resolve the live C2 base URL from the payload."""
     host = str(payload.get("c2_bind_address", "") or payload.get("lhost", "") or "127.0.0.1").strip()
-    if host in ("0.0.0.0", "::", "*"):
+    if is_unspecified_bind(host):
         host = "127.0.0.1"
     port = str(payload.get("c2_port", 4444) or 4444)
     return f"https://{host}:{port}"
@@ -108,7 +110,7 @@ def _check_c2_auth(payload: dict[str, Any]) -> tuple[bool, str, str]:
     request.add_header("Authorization", f"Basic {token}")
     context = _c2_ssl_context(payload)
     try:
-        with urllib.request.urlopen(request, context=context, timeout=10) as response:
+        with urllib.request.urlopen(request, context=context, timeout=10) as response:  # noqa: S310  # nosec B310 - validated C2 URL
             return (
                 response.status == 200,
                 f"HTTP {response.status} for {user}",

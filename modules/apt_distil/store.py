@@ -244,7 +244,7 @@ def action_stats(
         where += " AND phase = ?" if where else " WHERE phase = ?"
         params.append(phase)
     sql = (
-        "SELECT scenario_key, edr_profile, phase, action_kind, action_id, "
+        "SELECT scenario_key, edr_profile, phase, action_kind, action_id, "  # nosec B608 - fixed SQL, bound filters
         "COUNT(*) AS attempts, SUM(success) AS successes, "
         "SUM(CASE WHEN success = 0 THEN 1 ELSE 0 END) AS failures, "
         "SUM(detected) AS detections, AVG(wall_seconds) AS avg_wall_seconds, "
@@ -290,7 +290,7 @@ def list_attempts(
     """Return recent attempt rows newest first."""
     where, params = _filters(scenario_key, task_id, edr_profile)
     limit = max(1, min(1000, int(limit or 100)))
-    sql = f"SELECT * FROM attempts{where} ORDER BY id DESC LIMIT ?"
+    sql = f"SELECT * FROM attempts{where} ORDER BY id DESC LIMIT ?"  # nosec B608 - fixed SQL, bound filters
     params.append(limit)
     try:
         with _connect(path) as conn:

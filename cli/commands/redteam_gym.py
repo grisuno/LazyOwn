@@ -219,7 +219,7 @@ class RedTeamGymCommandSet(LazyOwnCommandSet):
             gym_id,
             count=count,
             target=target,
-            shell=self._resolve_shell(),
+            shell=self._resolve_shell(),  # nosec B604 - LazyOwn shell object, not subprocess
             rounds=rounds,
             dry_run=dry_run,
         )

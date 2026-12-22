@@ -44,7 +44,6 @@ PROXY_READY_PREFIX = "PROXY_READY"
 DISCOVERED_PREFIX = "DISCOVERED_IPS"
 
 _COMMON_LATERAL_PORTS = (445, 5985, 22, 3389)
-_SELF_NAMES = frozenset({"", "127.0.0.1", "0.0.0.0", "::1"})
 _OUTCOME_RE = re.compile(r"LATERAL_(OK|FAIL)\s+(\d{1,3}(?:\.\d{1,3}){3})(?:\s+(\S+))?", re.IGNORECASE)
 _DISCOVERED_RE = re.compile(r"DISCOVERED_IPS\s+([0-9.,\s]+)", re.IGNORECASE)
 

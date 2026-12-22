@@ -18,6 +18,7 @@ import shutil
 from pathlib import Path
 from typing import Any
 
+from core.network import is_unspecified_bind
 from modules.beacon_config_builder import sanitize_client_id
 from modules.beacon_history import BeaconHistoryConfig, read_records
 
@@ -152,9 +153,9 @@ def _channel_for_target(
     except Exception:
         machine = None
     host = str(data.get("c2_bind_address", "") or "").strip()
-    if host in ("", "0.0.0.0", "::", "*"):
+    if is_unspecified_bind(host):
         host = str(data.get("lhost", "") or "").strip()
-    if host in ("", "0.0.0.0", "::", "*"):
+    if is_unspecified_bind(host):
         host = "127.0.0.1"
     return (
         host,

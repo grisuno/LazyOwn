@@ -16,6 +16,7 @@ import cmd2
 import requests
 
 from cli.commands._base import LazyOwnCommandSet
+from core.network import is_unspecified_bind
 from modules.c2_credentials import read_credentials, scrub_lab_credentials, write_credentials
 from utils import print_error, print_msg, print_warn
 
@@ -278,7 +279,7 @@ def _issue(client_id: str, command: str, auth: tuple[str, str], https_port: int)
     try:
         payload = json.loads((_BASE_DIR / "payload.json").read_text())
         bind = str(payload.get("c2_bind_address", "") or "").strip()
-        if bind and bind not in ("0.0.0.0", "::", "*"):
+        if bind and not is_unspecified_bind(bind):
             hosts.append(bind)
         lhost = str(payload.get("lhost", "") or "")
         if lhost and lhost not in hosts:

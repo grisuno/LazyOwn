@@ -33,6 +33,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from core.network import is_unspecified_bind
 from modules.beacon_history import BeaconHistoryConfig, read_records, sanitize_client_id
 
 DEFAULT_ROUNDS = 6
@@ -90,8 +91,8 @@ DOCKER_CAPS_PROBE = "grep CapEff /proc/self/status"
 DOCKER_ESCAPE_FLAG = "beacon_docker_escape"
 ESCAPE_SCRIPT_NAME = "docker_escape.sh"
 ESCAPE_SCRIPT_SOURCE = Path(__file__).resolve().parent.parent / "scripts" / ESCAPE_SCRIPT_NAME
-ESCAPE_REMOTE_PATH = "/tmp/.lz_esc.sh"
-ESCAPE_REMOTE_PREFIX = "/tmp/.lz_"
+ESCAPE_REMOTE_PATH = "/tmp/.lz_esc.sh"  # nosec B108 - remote target path
+ESCAPE_REMOTE_PREFIX = "/tmp/.lz_"  # nosec B108 - remote target path
 ESCAPE_RUN_TEMPLATE = "sh {path}"
 ESCAPE_RUN_COMMAND = ESCAPE_RUN_TEMPLATE.format(path=ESCAPE_REMOTE_PATH)
 ESCAPE_VERIFY_TEMPLATE = "sha256sum {path}"
@@ -1026,7 +1027,7 @@ def _delivery_endpoint(sessions_dir: Path | None) -> tuple[str, str]:
         # (c2_bind_address); payload lhost may point at a NIC the target
         # never routes to.
         lhost = str(payload.get("c2_bind_address", "") or "").strip()
-        if lhost in ("", "0.0.0.0", "::", "*"):
+        if is_unspecified_bind(lhost):
             lhost = str(payload.get("lhost", "") or "127.0.0.1").strip()
         c2_port = str(payload.get("c2_port", "") or "4444").strip()
         return lhost or "127.0.0.1", c2_port or "4444"

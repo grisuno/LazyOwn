@@ -92,7 +92,7 @@ def record(
         conn = _conn()
         columns = list(row)
         conn.execute(
-            f"INSERT INTO llm_runtime ({', '.join(columns)}) VALUES ({', '.join('?' for _ in columns)})",
+            f"INSERT INTO llm_runtime ({', '.join(columns)}) VALUES ({', '.join('?' for _ in columns)})",  # nosec B608 - fixed table, internal columns
             tuple(row[column] for column in columns),
         )
         conn.commit()
@@ -122,7 +122,7 @@ def summary(days: int = 30, task_id: str = "", top: int = 20) -> dict:
             where += " AND task_id = ?"
             args.append(str(task_id))
         totals = conn.execute(
-            "SELECT COUNT(*) AS calls, COALESCE(SUM(ok), 0) AS ok, "
+            "SELECT COUNT(*) AS calls, COALESCE(SUM(ok), 0) AS ok, "  # nosec B608 - fixed SQL, bound filters
             "COALESCE(SUM(elapsed_ms), 0) AS elapsed_ms, COALESCE(SUM(queue_ms), 0) AS queue_ms, "
             "COALESCE(SUM(prompt_tokens), 0) AS prompt_tokens, COALESCE(SUM(output_tokens), 0) AS output_tokens, "
             "COALESCE(SUM(attempts), 0) AS attempts, COALESCE(SUM(fallback), 0) AS fallback "
@@ -130,7 +130,7 @@ def summary(days: int = 30, task_id: str = "", top: int = 20) -> dict:
             tuple(args),
         ).fetchone()
         rows = conn.execute(
-            "SELECT member, model, COUNT(*) AS calls, COALESCE(SUM(ok), 0) AS ok, "
+            "SELECT member, model, COUNT(*) AS calls, COALESCE(SUM(ok), 0) AS ok, "  # nosec B608 - fixed SQL, bound filters
             "COALESCE(SUM(elapsed_ms), 0) AS elapsed_ms, COALESCE(SUM(queue_ms), 0) AS queue_ms, "
             "COALESCE(SUM(prompt_tokens), 0) AS prompt_tokens, COALESCE(SUM(output_tokens), 0) AS output_tokens, "
             "COALESCE(SUM(attempts), 0) AS attempts, COALESCE(SUM(fallback), 0) AS fallback "

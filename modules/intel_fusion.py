@@ -26,6 +26,8 @@ import re
 import time
 from pathlib import Path
 
+from modules.graph_rank import pagerank
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 SESSIONS_DIR = BASE_DIR / "sessions"
 
@@ -601,36 +603,6 @@ def _host_mentions(text: str) -> list[str]:
     return re.findall(r"\b(?:\d{1,3}\.){3}\d{1,3}\b", text or "")
 
 
-def _file_pagerank(
-    ids: list[str], pairs: list[tuple[str, str]], alpha: float = 0.85, max_iter: int = 100, tol: float = 1e-6
-) -> dict[str, float]:
-    """PageRank over node ids (same contract as ReadMenator rank)."""
-    n = len(ids)
-    if not n:
-        return {}
-    index = {nid: i for i, nid in enumerate(ids)}
-    out_links: dict[int, list[int]] = {i: [] for i in range(n)}
-    for src, dst in pairs:
-        if src in index and dst in index and src != dst:
-            out_links[index[src]].append(index[dst])
-    rank = [1.0 / n] * n
-    for _ in range(max_iter):
-        nxt = [(1.0 - alpha) / n] * n
-        dangling = sum(rank[i] for i in range(n) if not out_links[i])
-        for i in range(n):
-            nxt[i] += alpha * dangling / n
-        for i in range(n):
-            if out_links[i]:
-                share = alpha * rank[i] / len(out_links[i])
-                for j in out_links[i]:
-                    nxt[j] += share
-        if sum(abs(nxt[i] - rank[i]) for i in range(n)) < tol:
-            rank = nxt
-            break
-        rank = nxt
-    return {nid: rank[index[nid]] for nid in ids}
-
-
 def build_intel_graph(
     sessions_dir: str | Path = SESSIONS_DIR,
     est_cap: int = 300,
@@ -1014,7 +986,7 @@ def _symbol_list(node: dict) -> list[dict]:
 def _enrich_readmenator_fields(nodes: dict[str, dict], edges: list[dict]) -> None:
     """Add ReadMenator explorer fields in place (type/file/layer/rank/doc)."""
     pairs = [(e["source"], e["target"]) for e in edges if e["source"] in nodes and e["target"] in nodes]
-    rank = _file_pagerank(sorted(nodes), pairs)
+    rank = pagerank(sorted(nodes), pairs)
     ordered = sorted(rank.values(), reverse=True)
     finding_targets: dict[str, int] = {}
     for edge in edges:

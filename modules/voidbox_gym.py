@@ -30,6 +30,8 @@ import logging
 from pathlib import Path
 from typing import Any
 
+from core.atomic_store import read_jsonl
+
 log = logging.getLogger("voidbox_gym")
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -97,21 +99,7 @@ def _load_doc(path: Path) -> dict[str, Any]:
 
 def _load_events(path: Path) -> list[dict[str, Any]]:
     """Load one JSONL event stream, empty list on any failure."""
-    events: list[dict[str, Any]] = []
-    try:
-        for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
-            line = line.strip()
-            if not line:
-                continue
-            try:
-                parsed = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            if isinstance(parsed, dict):
-                events.append(parsed)
-    except OSError:
-        return []
-    return events
+    return read_jsonl(path)
 
 
 def _heuristic_mitre_ids(report: dict[str, Any]) -> list[str]:

@@ -24,6 +24,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+from core.repo_tree import strip_git_traces
+
 SOURCES: dict[str, dict[str, str]] = {
     "nuclei-templates": {
         "repo": "https://github.com/projectdiscovery/nuclei-templates.git",
@@ -108,25 +110,6 @@ def clone_templates(repo: str, staging: Path) -> tuple[Path, str]:
         raise SystemExit(1)
     head = run(["git", "rev-parse", "--short", "HEAD"], cwd=tree)
     return tree, head.stdout.strip()
-
-
-def strip_git_traces(tree: Path) -> int:
-    """Remove every .git file or directory under the staged tree.
-
-    Args:
-        tree: Staged working tree to clean.
-
-    Returns:
-        Number of .git traces removed.
-    """
-    removed = 0
-    for candidate in list(tree.rglob(".git")):
-        if candidate.is_dir() and not candidate.is_symlink():
-            shutil.rmtree(candidate, ignore_errors=True)
-        else:
-            candidate.unlink(missing_ok=True)
-        removed += 1
-    return removed
 
 
 def count_templates(tree: Path) -> int:

@@ -219,17 +219,6 @@ def _compare(actual: Any, expected: Any, op: str) -> tuple[bool, bool]:
     return equal, evaluable
 
 
-def _scalar_present(value: Any) -> bool:
-    """Return whether one JSON value is a present scalar."""
-    if isinstance(value, str):
-        return value.strip() != ""
-    if isinstance(value, (bool, int, float)):
-        return True
-    if isinstance(value, list):
-        return len(value) == 1 and _scalar_present(value[0])
-    return False
-
-
 def evaluate_event(conditions: list[Condition], fields: dict[str, Any]) -> Evaluation:
     """Apply every condition to one event.
 

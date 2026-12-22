@@ -22,6 +22,8 @@ import os
 from datetime import datetime
 from pathlib import Path
 
+from core.atomic_store import read_jsonl
+
 BASE_DIR = Path(__file__).parent.parent
 SESSIONS = BASE_DIR / "sessions"
 EVENTS_FILE = SESSIONS / "events.jsonl"
@@ -55,20 +57,7 @@ Style rules:
 
 
 def _load_events(n: int = _MAX_EVENTS) -> list[dict]:
-    if not EVENTS_FILE.exists():
-        return []
-    events = []
-    try:
-        for line in EVENTS_FILE.read_text().splitlines():
-            line = line.strip()
-            if line:
-                try:
-                    events.append(json.loads(line))
-                except Exception:
-                    pass
-    except Exception:
-        pass
-    return events[-n:]
+    return read_jsonl(EVENTS_FILE, n)
 
 
 # ── Event formatter ───────────────────────────────────────────────────────────

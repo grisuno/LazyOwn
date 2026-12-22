@@ -44,6 +44,8 @@ except ImportError:  # minimal envs without the cmd2-based cli package
     NODE_C2 = _MOD.NODE_C2
     SurfaceGraphBuilder = _MOD.SurfaceGraphBuilder
     SurfaceGraphConfig = _MOD.SurfaceGraphConfig
+
+from modules.graph_rank import pagerank
 from modules.intel_fusion import (
     AD_EDGE_COLORS,
     DOC_MAX_CHARS,
@@ -118,36 +120,6 @@ def _family_color(name: str) -> str:
     sat = 55 + ((digest >> 8) % 12)
     lit = 58 + ((digest >> 16) % 10)
     return f"hsl({hue}, {sat}%, {lit}%)"
-
-
-def _pagerank(
-    ids: list[str], pairs: list[tuple[str, str]], alpha: float = 0.85, max_iter: int = 100, tol: float = 1e-6
-) -> dict[str, float]:
-    """PageRank over node ids (same contract as ReadMenator rank)."""
-    n = len(ids)
-    if not n:
-        return {}
-    index = {nid: i for i, nid in enumerate(ids)}
-    out_links: dict[int, list[int]] = {i: [] for i in range(n)}
-    for src, dst in pairs:
-        if src in index and dst in index and src != dst:
-            out_links[index[src]].append(index[dst])
-    rank = [1.0 / n] * n
-    for _ in range(max_iter):
-        nxt = [(1.0 - alpha) / n] * n
-        dangling = sum(rank[i] for i in range(n) if not out_links[i])
-        for i in range(n):
-            nxt[i] += alpha * dangling / n
-        for i in range(n):
-            if out_links[i]:
-                share = alpha * rank[i] / len(out_links[i])
-                for j in out_links[i]:
-                    nxt[j] += share
-        if sum(abs(nxt[i] - rank[i]) for i in range(n)) < tol:
-            rank = nxt
-            break
-        rank = nxt
-    return {nid: rank[index[nid]] for nid in ids}
 
 
 def _host_of(node: dict) -> str:
@@ -475,7 +447,7 @@ def _symbols(node: dict) -> list[dict]:
 def _enrich(nodes: dict[str, dict], edges: list[dict]) -> None:
     """Add ReadMenator explorer fields in place (type/layer/rank/doc)."""
     pairs = [(e["source"], e["target"]) for e in edges if e["source"] in nodes and e["target"] in nodes]
-    rank = _pagerank(sorted(nodes), pairs)
+    rank = pagerank(sorted(nodes), pairs)
     ordered = sorted(rank.values(), reverse=True)
     port_counts: dict[str, int] = {}
     finding_targets: dict[str, int] = {}

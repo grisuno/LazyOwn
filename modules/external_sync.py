@@ -40,6 +40,8 @@ import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
 
+from core.repo_tree import strip_git_traces
+
 SOURCES: dict[str, dict[str, str]] = {
     "atomic-red-team": {
         "repo": "https://github.com/redcanaryco/atomic-red-team.git",
@@ -155,25 +157,6 @@ def clone_source(repo: str, staging: Path, ref: str = "") -> tuple[Path, str]:
         print(f"ERROR: could not resolve a full HEAD commit for {repo}.", file=sys.stderr)
         raise SystemExit(1)
     return tree, commit
-
-
-def strip_git_traces(tree: Path) -> int:
-    """Remove every .git file or directory under the staged tree.
-
-    Args:
-        tree: Staged working tree to clean.
-
-    Returns:
-        Number of .git traces removed.
-    """
-    removed = 0
-    for candidate in list(tree.rglob(".git")):
-        if candidate.is_dir() and not candidate.is_symlink():
-            shutil.rmtree(candidate, ignore_errors=True)
-        else:
-            candidate.unlink(missing_ok=True)
-        removed += 1
-    return removed
 
 
 def validate_tree(tree: Path, spec: dict[str, str]) -> int:

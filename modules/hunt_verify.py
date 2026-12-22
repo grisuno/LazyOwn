@@ -16,6 +16,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
+from core.json_value import scalar_present
+
 STATUS_COMPLETED = "completed"
 STATUS_INSUFFICIENT = "insufficient_data"
 
@@ -158,29 +160,18 @@ def field_present(fields: dict[str, Any], field_name: str) -> bool:
         True when the field exists and holds a present scalar.
     """
     if field_name in fields:
-        return _scalar_present(fields.get(field_name))
+        return scalar_present(fields.get(field_name))
     value: Any = fields
     for segment in field_name.split("."):
         if not isinstance(value, dict) or segment not in value:
             return False
         value = value[segment]
-    return _scalar_present(value)
+    return scalar_present(value)
 
 
 def _field_present(event: EventRecord, field_name: str) -> bool:
     """Return whether one required field exists with a present scalar value."""
     return field_present(event.fields, field_name)
-
-
-def _scalar_present(value: Any) -> bool:
-    """Return whether one JSON value is a present scalar."""
-    if isinstance(value, str):
-        return value.strip() != ""
-    if isinstance(value, (bool, int, float)):
-        return True
-    if isinstance(value, list):
-        return len(value) == 1 and _scalar_present(value[0])
-    return False
 
 
 def _stage_matches(spec: StageSpec, event: EventRecord) -> bool:

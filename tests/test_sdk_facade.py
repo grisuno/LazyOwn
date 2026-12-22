@@ -119,3 +119,68 @@ def test_scope_dormant_without_check(tmp_path):
     )
     lazy.recon.ports("10.0.0.1")
     assert "command" not in captured
+
+
+def test_bof_catalog_filters_and_info(tmp_path):
+    lazy = Lazy(payload_path=_write_payload(tmp_path, {}), sessions_dir=tmp_path / "sessions")
+    rows = lazy.bof.catalog("whoami", platform="linux")
+    assert rows
+    assert all(row["platform"] == "linux" for row in rows)
+    assert any(row["name"] == "whoami_linux" for row in rows)
+    info = lazy.bof.info("whoami_linux")
+    assert info["catalog"]["name"] == "whoami_linux"
+    assert "error" in lazy.bof.info("ghost_bof")
+
+
+def test_bof_stage_uses_sessions_dir(tmp_path, monkeypatch):
+    import modules.bof_delivery as delivery
+
+    captured = {}
+
+    def fake_stage(name, config=None):
+        captured["name"] = name
+        captured["sessions_dir"] = config.sessions_dir
+        return "/tmp/staged.o"
+
+    monkeypatch.setattr(delivery, "stage_bof", fake_stage)
+    lazy = Lazy(payload_path=_write_payload(tmp_path, {}), sessions_dir=tmp_path / "sessions")
+    assert lazy.bof.stage("whoami_linux") == "/tmp/staged.o"
+    assert captured == {"name": "whoami_linux", "sessions_dir": tmp_path / "sessions"}
+
+
+def test_bof_run_checks_scope(tmp_path):
+    def enforcing(command, target):
+        if target == "beacon_out":
+            raise ScopeBlocked(target)
+
+    lazy = Lazy(
+        payload_path=_write_payload(tmp_path, {}),
+        sessions_dir=tmp_path / "sessions",
+        scope_check=enforcing,
+    )
+    with pytest.raises(ScopeBlocked):
+        lazy.bof.run("whoami_linux", "beacon_out")
+
+
+def test_bof_run_and_results_delegate(tmp_path, monkeypatch):
+    import modules.bof_delivery as delivery
+
+    captured = {}
+
+    def fake_run(name, client_id, args=None, *, wait=0.0, config=None, payload=None):
+        captured["run"] = (name, client_id, args, wait, config.sessions_dir)
+        return {"delivered": True}
+
+    def fake_results(client_id, limit=20, config=None):
+        captured["results"] = (client_id, limit, config.sessions_dir)
+        return [{"command": "bof:x"}]
+
+    monkeypatch.setattr(delivery, "run_bof", fake_run)
+    monkeypatch.setattr(delivery, "bof_results", fake_results)
+    lazy = Lazy(payload_path=_write_payload(tmp_path, {}), sessions_dir=tmp_path / "sessions")
+    outcome = lazy.bof.run("whoami_linux", "beacon_1", args=["-a"], wait=5)
+    rows = lazy.bof.results("beacon_1", limit=3)
+    assert outcome == {"delivered": True}
+    assert rows == [{"command": "bof:x"}]
+    assert captured["run"] == ("whoami_linux", "beacon_1", ["-a"], 5, tmp_path / "sessions")
+    assert captured["results"] == ("beacon_1", 3, tmp_path / "sessions")

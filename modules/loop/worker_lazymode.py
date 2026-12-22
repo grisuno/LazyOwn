@@ -353,6 +353,8 @@ class WorkerLazymodeMixin:
             return (
                 "lazy.sh(command) - run a shell command, returns output\n"
                 "lazy.recon.scan(target) / lazy.recon.ports(target) - nmap + parse\n"
+                "lazy.bof.catalog(query) / lazy.bof.stage(name) - BOF catalog and staging\n"
+                "lazy.bof.run(name, client_id, args, wait) / lazy.bof.results(client_id) - BOF delivery\n"
                 "lazy.search_exploits(query) - searchsploit\n"
                 "lazy.config.get(key) / lazy.sessions.read(path)"
             )

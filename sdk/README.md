@@ -16,7 +16,7 @@ operation is implemented once here instead of duplicated per surface.
 | File | Role |
 |------|------|
 | `__init__.py` | Public exports: `Lazy` and the SDK error types. |
-| `facade.py` | `Lazy` facade and its namespaces (`config`, `sessions`, `recon`, `sh`, `search_exploits`). |
+| `facade.py` | `Lazy` facade and its namespaces (`config`, `sessions`, `recon`, `bof`, `sh`, `search_exploits`). |
 | `errors.py` | Typed errors: `SdkError`, `ScopeBlocked`, `ConfigValidationError`, `SessionPathError`. |
 | `lazymode/` | The lazymode code runners (Python subprocess + Lua in-process) and the API index for tool search. |
 
@@ -30,6 +30,8 @@ operation is implemented once here instead of duplicated per surface.
   through a whitelist filter plus an `os.path.realpath` prefix check, so
   a name cannot escape the sessions directory.
 - `lazy.recon` — run and parse nmap against a scope-checked target.
+- `lazy.bof` — search and inspect the BOF catalog, stage artifacts, run a
+  scope-checked BOF on a beacon and read its results.
 - `lazy.sh(command)` — escape hatch for a single shell command.
 - `lazy.search_exploits(query)` — searchsploit lookup.
 

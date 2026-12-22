@@ -19,7 +19,7 @@ Two gains:
 
 | Component | Path | Role |
 |-----------|------|------|
-| SDK facade | `sdk/facade.py` (`Lazy`) | Single programmatic surface: `config`, `sessions`, `recon`, `sh`, `search_exploits`. Standalone (no cmd2, no Flask). |
+| SDK facade | `sdk/facade.py` (`Lazy`) | Single programmatic surface: `config`, `sessions`, `recon`, `bof`, `sh`, `search_exploits`. Standalone (no cmd2, no Flask). |
 | Runners | `sdk/lazymode/runner.py` | Hybrid: `run_python` (bounded subprocess) and `run_lua` (in-process lupa). Shared `LazymodeResult`. |
 | Surface index | `sdk/lazymode/index.py` | Live introspection of the facade for search. |
 | MCP search tool | `skills/mcp_tools/lazymode_search.py` | `lazyown_lazymode_search`: discover the callable surface. |

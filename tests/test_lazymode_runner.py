@@ -102,6 +102,8 @@ def test_index_contains_core_methods():
     paths = {entry["path"] for entry in build_index()}
     assert "lazy.config.set" in paths
     assert "lazy.recon.nmap" in paths
+    assert "lazy.bof.catalog" in paths
+    assert "lazy.bof.run" in paths
     assert "lazy.sh" in paths
 
 

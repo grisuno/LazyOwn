@@ -354,6 +354,17 @@ bof_run <name> <beacon_client_id> [args...] [--wait 30]
 bof_results <beacon_client_id>
 ```
 
+From a lazymode script (or any SDK caller) the same flow is available on
+the facade, with `run` scope-checked against the beacon client id:
+
+```python
+rows = lazy.bof.catalog("whoami", platform="linux")
+path = lazy.bof.stage("<name>")
+outcome = lazy.bof.run("<name>", "<beacon_client_id>", args=["arg1"], wait=30)
+records = lazy.bof.results("<beacon_client_id>")
+result = {"catalog": rows, "staged": path, "outcome": outcome, "records": records}
+```
+
 A suite (archetype G) is packaged like probofs: one lazyaddon that clones,
 cross-compiles and stages every object, plus one YAML per BOF
 (`lazyaddons/probofs.yaml`, `bofs/probofs_*.yaml`, `scripts/stage_probofs_bofs.sh`).

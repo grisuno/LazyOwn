@@ -265,6 +265,111 @@ class ReconApi:
         return []
 
 
+class BofApi:
+    """Catalog, stage, run and collect Beacon Object File operations.
+
+    Offensive delivery calls pass the beacon client id through the injected
+    scope check before any C2 interaction. Catalog reads and staging stay
+    local to the sessions directory.
+    """
+
+    def __init__(self, sessions_dir: Path, scope_check: ScopeCheck) -> None:
+        """Bind the BOF API to its sessions directory and scope check.
+
+        Args:
+            sessions_dir: Directory holding BOF staging and history state.
+            scope_check: Callback raising when a target is out of scope.
+        """
+        self._sessions_dir = sessions_dir
+        self._scope_check = scope_check
+
+    def catalog(self, query: str = "", platform: str = "", category: str = "") -> list[dict[str, Any]]:
+        """Return catalog BOFs filtered by query, platform or category.
+
+        Args:
+            query: Free-text search over name, description and technique.
+            platform: Optional platform filter (``windows`` or ``linux``).
+            category: Optional category filter.
+
+        Returns:
+            Catalog rows with metadata and install status.
+        """
+        from modules.bof_registry import BofMarketplace
+
+        rows = BofMarketplace(sessions_dir=str(self._sessions_dir)).search(query)
+        wanted_platform = str(platform or "").strip().lower()
+        wanted_category = str(category or "").strip().lower()
+        return [
+            row
+            for row in rows
+            if (not wanted_platform or str(row.get("platform", "")).lower() == wanted_platform)
+            and (not wanted_category or str(row.get("category", "")).lower() == wanted_category)
+        ]
+
+    def info(self, name: str) -> dict[str, Any]:
+        """Return catalog metadata and install state for one BOF.
+
+        Args:
+            name: Catalog BOF name.
+
+        Returns:
+            Catalog and install details, or an error mapping when unknown.
+        """
+        from modules.bof_registry import BofMarketplace
+
+        return BofMarketplace(sessions_dir=str(self._sessions_dir)).info(name)
+
+    def stage(self, name: str) -> str | None:
+        """Stage one catalog BOF for delivery through its beacon client.
+
+        Args:
+            name: Catalog BOF name.
+
+        Returns:
+            The staged artifact path, or None when no compiled object exists.
+        """
+        from modules.bof_delivery import BofDeliveryConfig, stage_bof
+
+        return stage_bof(name, BofDeliveryConfig(sessions_dir=self._sessions_dir))
+
+    def run(
+        self,
+        name: str,
+        client_id: str,
+        args: list[str] | None = None,
+        wait: float = 0.0,
+    ) -> dict[str, Any]:
+        """Queue one BOF on a live beacon and optionally wait for output.
+
+        Args:
+            name: Catalog BOF name.
+            client_id: Target beacon client id, checked against scope.
+            args: Argument list joined for the BOF argument contract.
+            wait: Seconds to await a result record (0 = fire and forget).
+
+        Returns:
+            Delivery outcome with command and optional result record.
+        """
+        self._scope_check(f"bof_run {name}", client_id)
+        from modules.bof_delivery import BofDeliveryConfig, run_bof
+
+        return run_bof(name, client_id, args=args, wait=wait, config=BofDeliveryConfig(sessions_dir=self._sessions_dir))
+
+    def results(self, client_id: str, limit: int = 20) -> list[dict[str, Any]]:
+        """Return recent BOF execution records for one beacon client.
+
+        Args:
+            client_id: Beacon client id to read.
+            limit: Maximum records to return.
+
+        Returns:
+            Newest-first BOF history records.
+        """
+        from modules.bof_delivery import BofDeliveryConfig, bof_results
+
+        return bof_results(client_id, limit=limit, config=BofDeliveryConfig(sessions_dir=self._sessions_dir))
+
+
 class Lazy:
     """The LazyOwn programmatic facade.
 
@@ -298,6 +403,7 @@ class Lazy:
         self.config = ConfigApi(self._payload_path)
         self.sessions = SessionsApi(self._sessions_dir)
         self.recon = ReconApi(self._sessions_dir, self._run, self._scope_check)
+        self.bof = BofApi(self._sessions_dir, self._scope_check)
 
     def sh(self, command: str, timeout: float | None = _DEFAULT_SH_TIMEOUT) -> str:
         """Run one shell command and return its combined output.

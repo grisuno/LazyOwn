@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 
 from modules.beacon_loop import (
+    evidence_phase_verdicts,
     evidence_verdict,
     load_plan_ledger,
     save_plan_ledger,
@@ -87,3 +88,16 @@ def test_validate_candidate_rejects_unlisted_shell_commands():
     assert _validate_candidate("/bin/sh") is None
     assert _validate_candidate("/bin/bash") is None
     assert _validate_candidate("cat /etc/shadow") == "cat /etc/shadow"
+
+
+def test_phase_verdicts_group_evidence_by_killchain_phase():
+    records = [
+        {"command": "cat /etc/passwd", "output": "root:x:0:0:root:/root:/bin/sh"},
+        {"command": "cat /etc/shadow", "output": "permission denied"},
+        {"command": "socks:1080", "output": "SOCKS_READY 1080"},
+        {"command": "id", "output": "uid=0(root)"},
+    ]
+    phases = evidence_phase_verdicts(records)
+    assert phases["exfil"] == {"verdict": "success", "commands": 2, "observed": 1}
+    assert phases["lateral"] == {"verdict": "success", "commands": 1, "observed": 1}
+    assert set(phases) == {"exfil", "lateral"}

@@ -218,6 +218,13 @@ profiles:
     mode: redteam
     chain: apt_chain
     playbook: rocke
+    lazymode:
+      enabled: true
+      max_tokens: 1200
+      timeout_sec: 180
+      min_model_b: 7.0
+      repair_attempts: 3
+      backend: ''
     ss_cve:
       enabled: true
       max_services: 5
@@ -319,6 +326,10 @@ profiles:
     description: Low-noise engagement, fewer probes and scan reuse so hosts are never scanned twice.
     extends: default
     mode: pentest
+    lazymode:
+      max_tokens: 900
+      timeout_sec: 120
+      repair_attempts: 2
     pacing:
       enabled: true
       jitter_pct_min: 30
@@ -391,6 +402,9 @@ profiles:
   gym:
     description: Metasploitable gym profile with full reporting and sink fan-out.
     extends: default
+    lazymode:
+      max_tokens: 1600
+      timeout_sec: 240
     limits:
       rounds: 15
       workers: 4

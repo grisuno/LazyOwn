@@ -165,9 +165,9 @@ class WorkerLazymodeMixin:
     def _codemode_repair_attempts(self) -> int:
         """Return how many model-driven repair rounds follow a failed script.
 
-        Reads ``payload.json:loop_lazymode_repair_attempts`` (default 3,
-        bounded 0..8). Each repair round sends the previous script and the
-        real error back to the model and asks for a corrected complete script.
+        Reads resolved ``lazymode.repair_attempts`` (default 3, bounded
+        0..8). Each repair round sends the previous script and the real
+        error back to the model and asks for a corrected complete script.
 
         Returns:
             Maximum repair attempts after the initial script call.
@@ -202,7 +202,7 @@ class WorkerLazymodeMixin:
     def _lazymode_enabled(self) -> bool:
         """Return whether the code-mode first attempt is active.
 
-        Reads ``payload.json:loop_lazymode_first`` (default True).
+        Reads resolved ``lazymode.enabled`` (default True).
 
         Returns:
             True when the worker should try a code-mode script first.
@@ -216,13 +216,24 @@ class WorkerLazymodeMixin:
 
     @staticmethod
     def _lazymode_payload() -> dict[str, Any]:
-        """Return the loaded payload, or an empty mapping on failure."""
+        """Return resolved code-mode settings mapped to the worker keys."""
         try:
-            from core.config import load_payload
+            from modules import orchestrator_config
 
-            return load_payload() or {}
+            resolved = orchestrator_config.lazymode_config()
         except Exception:
-            return {}
+            resolved = {}
+        mapped = {
+            LAZYMODE_FIRST_KEY: resolved.get("enabled", True),
+            LAZYMODE_MAX_TOKENS_KEY: resolved.get("max_tokens", _DEFAULT_MAX_TOKENS),
+            LAZYMODE_TIMEOUT_KEY: resolved.get("timeout_sec", _DEFAULT_TIMEOUT_SEC),
+            LAZYMODE_MIN_MODEL_B_KEY: resolved.get("min_model_b", _DEFAULT_MIN_MODEL_B),
+            LAZYMODE_REPAIR_ATTEMPTS_KEY: resolved.get("repair_attempts", _DEFAULT_REPAIR_ATTEMPTS),
+        }
+        backend = str(resolved.get("backend", "") or "").strip()
+        if backend:
+            mapped["llm_backend"] = backend
+        return mapped
 
     def _codemode_max_tokens(self) -> int:
         """Return the output-token cap for the script-authoring call."""
@@ -248,8 +259,7 @@ class WorkerLazymodeMixin:
         attempt costs minutes of wall time. A member with a known large size
         clears the gate even when another pool leg is tiny, and a member with
         no resolvable size never blocks (unknown is not small). The floor is
-        configurable via ``payload.json:loop_lazymode_min_model_b`` (default
-        7.0).
+        configurable via resolved ``lazymode.min_model_b`` (default 7.0).
 
         Args:
             members: Chain members (task-bound chain, else pool members).

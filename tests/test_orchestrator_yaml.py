@@ -273,6 +273,45 @@ def test_validate_config_rejects_bad_environment(payload_store):
     assert any("UNKNOWN_KNOB" in error for error in errors)
 
 
+def test_lazymode_config_precedence(payload_store):
+    """Given profile, legacy payload and structured payload, When resolved, Then each layer wins in order."""
+    from modules import orchestrator_config as config
+
+    config.set_profile("stealth")
+    resolved = config.lazymode_config()
+    assert resolved["timeout_sec"] == 120.0
+    assert resolved["repair_attempts"] == 2
+
+    payload_store["payload"]["loop_lazymode_timeout"] = 45
+    config.reload()
+    assert config.lazymode_config()["timeout_sec"] == 45.0
+
+    payload_store["payload"]["orchestrator"] = {
+        "profile": "stealth",
+        "lazymode": {"timeout_sec": 33, "repair_attempts": 7, "backend": "LlamaCpp"},
+    }
+    config.reload()
+    resolved = config.lazymode_config()
+    assert resolved["timeout_sec"] == 33.0
+    assert resolved["repair_attempts"] == 7
+    assert resolved["backend"] == "llamacpp"
+
+
+def test_lazymode_config_clamps_values(payload_store):
+    """Given out-of-range or malformed values, When resolved, Then safe fallbacks win."""
+    from modules import orchestrator_config as config
+
+    payload_store["payload"]["orchestrator"] = {
+        "lazymode": {"max_tokens": 0, "timeout_sec": -1, "repair_attempts": 99, "enabled": "off"},
+    }
+    config.reload()
+    resolved = config.lazymode_config()
+    assert resolved["enabled"] is False
+    assert resolved["max_tokens"] == config.FALLBACK_LAZYMODE["max_tokens"]
+    assert resolved["timeout_sec"] == config.FALLBACK_LAZYMODE["timeout_sec"]
+    assert resolved["repair_attempts"] == 8
+
+
 def test_document_cache_invalidated_by_reload(payload_store, tmp_path, monkeypatch):
     """Given a cached YAML document, When it changes and reload runs, Then the new value is visible."""
     import yaml

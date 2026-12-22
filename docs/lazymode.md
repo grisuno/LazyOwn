@@ -55,6 +55,19 @@ operation against an out-of-scope target when the posture is `enforce`
 to `sessions/`. Captured stdout is bounded so a chatty command cannot
 flood the context.
 
+## Configuration
+
+The loop worker's code-mode settings resolve through
+`modules.orchestrator_config.lazymode_config()`:
+
+`module fallback < config/orchestrator.yaml profile lazymode < legacy
+payload loop_lazymode_* / llm_backend < payload orchestrator.lazymode`
+
+Keys are `enabled`, `max_tokens`, `timeout_sec`, `min_model_b`,
+`repair_attempts` and `backend`. The shipped `default`, `stealth` and
+`gym` profiles declare defaults, while existing flat payload keys remain
+accepted as overrides.
+
 ## Playbooks
 
 A lazymode playbook captures a whole exploitation path (recon-informed

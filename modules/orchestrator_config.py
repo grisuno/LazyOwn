@@ -332,6 +332,24 @@ FALLBACK_PLANNER: dict[str, Any] = {
     "bridge_enabled": True,
 }
 
+FALLBACK_LAZYMODE: dict[str, Any] = {
+    "enabled": True,
+    "max_tokens": 1200,
+    "timeout_sec": 180.0,
+    "min_model_b": 7.0,
+    "repair_attempts": 3,
+    "backend": "",
+}
+
+_LAZYMODE_LEGACY_KEYS: dict[str, str] = {
+    "loop_lazymode_first": "enabled",
+    "loop_lazymode_max_tokens": "max_tokens",
+    "loop_lazymode_timeout": "timeout_sec",
+    "loop_lazymode_min_model_b": "min_model_b",
+    "loop_lazymode_repair_attempts": "repair_attempts",
+    "llm_backend": "backend",
+}
+
 FALLBACK_PROMPT_PACKS: dict[str, Any] = {
     "enabled": False,
     "targets": [],
@@ -513,6 +531,7 @@ def _fallback_profile() -> dict[str, Any]:
         "chains": dict(FALLBACK_CHAINS),
         "local_llm": dict(FALLBACK_LOCAL_LLM),
         "overlays": copy.deepcopy(FALLBACK_OVERLAYS),
+        "lazymode": dict(FALLBACK_LAZYMODE),
     }
 
 
@@ -1029,6 +1048,52 @@ def planner_config() -> dict[str, Any]:
     merged.update(profile_config().get("planner") or {})
     merged.update(_section().get("planner") or {})
     merged["bridge_enabled"] = bool(merged.get("bridge_enabled", True))
+    return merged
+
+
+def lazymode_config() -> dict[str, Any]:
+    """Return resolved code-mode worker settings.
+
+    Precedence: module fallback < YAML profile ``lazymode`` < legacy flat
+    payload keys (``loop_lazymode_*`` / ``llm_backend``) < payload
+    ``orchestrator.lazymode``.
+
+    Returns:
+        Mapping with ``enabled``, ``max_tokens``, ``timeout_sec``,
+        ``min_model_b``, ``repair_attempts`` and ``backend``.
+    """
+    merged = dict(FALLBACK_LAZYMODE)
+    merged.update(profile_config().get("lazymode") or {})
+    payload = _payload()
+    for legacy_key, resolved_key in _LAZYMODE_LEGACY_KEYS.items():
+        if legacy_key in payload:
+            merged[resolved_key] = payload[legacy_key]
+    structured = _section(payload).get("lazymode") or {}
+    if isinstance(structured, dict):
+        merged.update(structured)
+    raw_enabled = merged.get("enabled", True)
+    merged["enabled"] = (
+        str(raw_enabled).strip().lower() not in ("0", "false", "no", "off", "")
+        if isinstance(raw_enabled, str)
+        else bool(raw_enabled)
+    )
+    for key, fallback, minimum in (
+        ("max_tokens", FALLBACK_LAZYMODE["max_tokens"], 1),
+        ("timeout_sec", FALLBACK_LAZYMODE["timeout_sec"], 1.0),
+        ("min_model_b", FALLBACK_LAZYMODE["min_model_b"], 0.1),
+    ):
+        try:
+            value = float(merged.get(key, fallback))
+        except (TypeError, ValueError):
+            value = float(fallback)
+        if value < minimum:
+            value = float(fallback)
+        merged[key] = int(value) if key == "max_tokens" else value
+    try:
+        merged["repair_attempts"] = max(0, min(8, int(merged.get("repair_attempts", 3))))
+    except (TypeError, ValueError):
+        merged["repair_attempts"] = FALLBACK_LAZYMODE["repair_attempts"]
+    merged["backend"] = str(merged.get("backend", "") or "").strip().lower()
     return merged
 
 
@@ -2264,6 +2329,7 @@ def validate_config(data: Any) -> list[str]:
             "chains",
             "local_llm",
             "overlays",
+            "lazymode",
         ):
             if key in profile and not isinstance(profile[key], dict):
                 errors.append(f"profile {name} {key} must be a mapping")

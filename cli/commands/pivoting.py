@@ -16,6 +16,7 @@ import time
 import cmd2
 
 from cli.commands._base import LazyOwnCommandSet
+from cli.commands._base import extract_flag as _extract_flag
 from utils import (
     print_error,
     print_msg,
@@ -539,15 +540,6 @@ def _save_pivot_chain(chain: dict) -> None:
     os.makedirs(os.path.dirname(PIVOT_CHAIN_FILE), exist_ok=True)
     with open(PIVOT_CHAIN_FILE, "w") as f:
         json.dump(chain, f, indent=2)
-
-
-def _extract_flag(args: list[str], flag: str) -> str | None:
-    """Extract a ``--flag <value>`` pair from a list of arguments."""
-    try:
-        idx = args.index(flag)
-        return args[idx + 1]
-    except (ValueError, IndexError):
-        return None
 
 
 __all__ = ["PivotingCommandSet"]

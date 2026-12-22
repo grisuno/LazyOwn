@@ -15,7 +15,7 @@ import subprocess
 
 import cmd2
 
-from cli.commands._base import LazyOwnCommandSet
+from cli.commands._base import LazyOwnCommandSet, consume_bool_flag, consume_option
 from modules import winbox_gym
 from utils import (
     BLUE,
@@ -431,10 +431,10 @@ class WinboxCommandSet(LazyOwnCommandSet):
         top_k = 0
         if rest and rest[0].isdigit():
             top_k = int(rest.pop(0))
-        only_arg = _extract_flag(rest, "only")
+        only_arg = consume_option(rest, "only")
         only = [name.strip() for name in (only_arg or "").split(",") if name.strip()] or None
-        dry_run = _extract_bool(rest, "dry-run") or action == "plan"
-        target = _extract_flag(rest, "target") or str(self.params.get("rhost") or "")
+        dry_run = consume_bool_flag(rest, "dry-run") or action == "plan"
+        target = consume_option(rest, "target") or str(self.params.get("rhost") or "")
         if action == "plan":
             if not target:
                 print_error("Set rhost first: winbox resolve")
@@ -518,43 +518,3 @@ class WinboxCommandSet(LazyOwnCommandSet):
         """
         lowered = {str(token).lower() for token in rest}
         return any(token in lowered for token in _CONFIRM_TOKENS)
-
-
-def _extract_flag(args: list[str], flag: str) -> str | None:
-    """Extract ``--flag <value>`` from tokenised arguments.
-
-    Args:
-        args: Tokenised argument list (mutated to remove the pair).
-        flag: Flag name without dashes.
-
-    Returns:
-        The value or None.
-    """
-    marker = f"--{flag}"
-    try:
-        index = args.index(marker)
-    except ValueError:
-        return None
-    if index + 1 < len(args):
-        value = args[index + 1]
-        args.pop(index)
-        args.pop(index)
-        return value
-    return None
-
-
-def _extract_bool(args: list[str], flag: str) -> bool:
-    """Extract a boolean flag from tokenised arguments.
-
-    Args:
-        args: Tokenised argument list.
-        flag: Flag name without dashes.
-
-    Returns:
-        True when the flag was present.
-    """
-    marker = f"--{flag}"
-    if marker in args:
-        args.remove(marker)
-        return True
-    return False

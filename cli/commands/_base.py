@@ -50,6 +50,50 @@ def extract_flag(args: list[str], flag: str) -> str | None:
         return None
 
 
+def consume_option(args: list[str], flag: str) -> str | None:
+    """Remove one ``--flag value`` pair from tokenised arguments.
+
+    A trailing flag without a value is removed and yields an empty string so
+    callers can distinguish it from an absent flag.
+
+    Args:
+        args: Tokenised argument list, mutated in place.
+        flag: Flag name with or without leading dashes.
+
+    Returns:
+        The value following the flag, an empty string for a trailing flag, or
+        None when the flag is absent.
+    """
+    marker = flag if flag.startswith("-") else f"--{flag}"
+    try:
+        index = args.index(marker)
+    except ValueError:
+        return None
+    if index + 1 < len(args):
+        value = args[index + 1]
+        del args[index : index + 2]
+        return value
+    args.pop(index)
+    return ""
+
+
+def consume_bool_flag(args: list[str], flag: str) -> bool:
+    """Remove one boolean flag from tokenised arguments.
+
+    Args:
+        args: Tokenised argument list, mutated in place.
+        flag: Flag name with or without leading dashes.
+
+    Returns:
+        True when the flag was present.
+    """
+    marker = flag if flag.startswith("-") else f"--{flag}"
+    if marker in args:
+        args.remove(marker)
+        return True
+    return False
+
+
 class LazyOwnCommandSet(CommandSet):
     """Base class for every phase ``CommandSet`` defined under ``cli.commands``.
 
@@ -97,6 +141,23 @@ class LazyOwnCommandSet(CommandSet):
         from core.autonomous import is_autonomous
 
         return is_autonomous() or not _sys.stdin.isatty()
+
+    def _print_external_labs(self) -> None:
+        """Show labs configured through orchestrator install paths."""
+        from modules import external_labs
+        from utils import print_msg, print_warn
+
+        try:
+            lines = external_labs.render()
+        except Exception as exc:
+            print_warn(f"External lab probe failed: {exc}")
+            return
+        if not lines:
+            return
+        print_msg("\nExternal labs (lazy_orchestrator install paths):\n")
+        for line in lines:
+            print_msg(line)
+        print_msg("")
 
     def ask(self, label: str, default: str = "") -> str:
         """Prompt the operator once, honouring headless execution.
@@ -227,6 +288,8 @@ class LazyOwnCommandSet(CommandSet):
 __all__ = [
     "LazyOwnCommandSet",
     "SHELL_INJECTION_ATTRIBUTE",
+    "consume_bool_flag",
+    "consume_option",
     "extract_flag",
     "require_lhost",
     "require_lport",

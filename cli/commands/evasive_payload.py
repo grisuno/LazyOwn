@@ -15,6 +15,7 @@ import time
 import cmd2
 
 from cli.commands._base import LazyOwnCommandSet
+from cli.commands._base import extract_flag as _extract_flag
 from utils import (
     copy2clip,
     print_error,
@@ -731,15 +732,6 @@ def _auto_select_bypass(target_os: str) -> str:
 def _format_ext(fmt: str) -> str:
     """Return the file extension for a given format."""
     return {"raw": "bin", "hex": "txt", "c": "c", "ps1": "ps1", "py": "py", "vba": "vba"}.get(fmt, "bin")
-
-
-def _extract_flag(args: list[str], flag: str) -> str | None:
-    """Extract a ``--flag <value>`` pair from a list of arguments."""
-    try:
-        idx = args.index(flag)
-        return args[idx + 1]
-    except (ValueError, IndexError):
-        return None
 
 
 __all__ = ["EvasivePayloadCommandSet"]

@@ -16,7 +16,7 @@ import shlex
 
 import cmd2
 
-from cli.commands._base import LazyOwnCommandSet
+from cli.commands._base import LazyOwnCommandSet, consume_bool_flag, consume_option
 from modules import ctf_capture, gym_matrix_runner
 from utils import (
     BLUE,
@@ -30,44 +30,6 @@ from utils import (
     print_error,
     print_msg,
 )
-
-
-def _extract_flag(args: list[str], flag: str) -> str | None:
-    """Extract ``--flag <value>`` from tokenised arguments.
-
-    Args:
-        args: Tokenised argument list (mutated to remove the pair).
-        flag: Flag name without dashes.
-
-    Returns:
-        The value or None.
-    """
-    marker = f"--{flag}"
-    try:
-        index = args.index(marker)
-    except ValueError:
-        return None
-    if index + 1 < len(args):
-        return args[index + 1]
-    args.pop(index)
-    return ""
-
-
-def _extract_bool(args: list[str], flag: str) -> bool:
-    """Extract a boolean flag from tokenised arguments.
-
-    Args:
-        args: Tokenised argument list.
-        flag: Flag name without dashes.
-
-    Returns:
-        True when the flag was present.
-    """
-    marker = f"--{flag}"
-    if marker in args:
-        args.remove(marker)
-        return True
-    return False
 
 
 class GymMetasploitableCommandSet(LazyOwnCommandSet):
@@ -92,9 +54,9 @@ class GymMetasploitableCommandSet(LazyOwnCommandSet):
         top_k = 0
         if rest and rest[0].isdigit():
             top_k = int(rest.pop(0))
-        only_arg = _extract_flag(rest, "only")
+        only_arg = consume_option(rest, "only")
         only = [name.strip() for name in (only_arg or "").split(",") if name.strip()] or None
-        dry_run = _extract_bool(rest, "dry-run") or action == "plan"
+        dry_run = consume_bool_flag(rest, "dry-run") or action == "plan"
         if action == "plan":
             self._plan(top_k, only)
             return

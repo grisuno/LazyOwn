@@ -21,6 +21,7 @@ from email.mime.text import MIMEText
 import cmd2
 
 from cli.commands._base import LazyOwnCommandSet
+from cli.commands._base import extract_flag as _extract_flag
 from modules.phishing_orchestrator import (
     SESSIONS_DIR,
     _decrypt_credential,
@@ -570,15 +571,6 @@ class PhishingWizardCommandSet(LazyOwnCommandSet):
             print_error(f"phishing_orchestrator module not available: {exc}")
         except Exception as exc:
             print_error(f"Phisher operation failed: {exc}")
-
-
-def _extract_flag(args: list[str], flag: str) -> str | None:
-    """Extract a ``--flag <value>`` pair from a list of arguments."""
-    try:
-        idx = args.index(flag)
-        return args[idx + 1]
-    except (ValueError, IndexError):
-        return None
 
 
 __all__ = ["PhishingWizardCommandSet"]

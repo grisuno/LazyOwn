@@ -66,6 +66,11 @@ ADDON_PHASE_MAP: dict[str, str] = {
     "18": "exploit",
     "20": "exploit",
 }
+ADDON_CATEGORY_PHASE_MAP: dict[str, str] = {
+    "05. Exploitation": "exploit",
+    "05. Lateral Movement": "lateral",
+    "07. Credential Access": "cred",
+}
 
 _CACHE_TTL_SEC = 2.0
 _CACHE_LOCK = threading.Lock()
@@ -215,7 +220,9 @@ def _addon_discoveries(config: VerbCatalogConfig) -> dict[str, dict[str, str]]:
             seen.add(name.lower())
             category = str(data.get("category", "") or "")
             prefix = re.match(r"\A(\d{2})", category.strip())
-            phase = ADDON_PHASE_MAP.get(prefix.group(1), "exploit") if prefix else "exploit"
+            phase = ADDON_CATEGORY_PHASE_MAP.get(category.strip())
+            if phase is None:
+                phase = ADDON_PHASE_MAP.get(prefix.group(1), "exploit") if prefix else "exploit"
             summary = (
                 str(data.get("description", "") or "").strip().splitlines()[0]
                 if str(data.get("description", "")).strip()

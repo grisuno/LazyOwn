@@ -1,0 +1,51 @@
+name: ad_ldap_enum_headless
+description: |
+  Headless Active Directory LDAP enumeration, the non-interactive surface of
+  the `ad_ldap_enum` command. Runs the local ad-ldap-enum v3 tool with the
+  current Impacket-style target syntax instead of the legacy flags the
+  interactive command still passes.
+
+  Operator flow:
+    assign rhost 10.0.0.10
+    assign domain redlab.local
+    assign username Administrator
+    assign password 'DomainAdminPassword.'
+    ad_ldap_enum_headless
+
+  Output CSVs are written under sessions/ with the `ad-ldap-enum_` prefix
+  (users, groups, computers, and extended attributes).
+
+  Requirements: python3, external/.exploit/ad_ldap_enum/ad-ldap-enum.py and
+  its requirements (msldap). Install requirements inside the tool checkout
+  if missing: `cd external/.exploit/ad_ldap_enum && python3 -m pip install -r requirements.txt`.
+author: LazyOwn RedTeam
+version: '1.0'
+enabled: true
+update: false
+os: any
+quote_classic: true
+trigger: []
+params:
+- name: rhost
+  type: string
+  required: true
+  description: Domain controller IP address.
+- name: domain
+  type: string
+  required: true
+  description: Active Directory domain (FQDN).
+- name: username
+  type: string
+  required: true
+  description: LDAP username.
+- name: password
+  type: string
+  required: true
+  description: LDAP password.
+tool:
+  name: ad-ldap-enum
+  execute_command: >-
+    python3 external/.exploit/ad_ldap_enum/ad-ldap-enum.py
+    {domain}/{username}:{password}@{rhost} -o sessions/ad-ldap-enum_
+category: 02. Scanning & Enumeration
+module_type: scanner

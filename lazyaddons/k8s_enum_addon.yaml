@@ -1,4 +1,4 @@
-name: k8s_enum
+name: k8s_enum_addon
 description: >
   Enumerate Kubernetes cluster: pods, secrets, service accounts, RBAC.
   Detects pod escape vectors (hostPID, privileged, sensitive mounts),

@@ -294,7 +294,7 @@ class WinboxBootstrapSpec(unittest.TestCase):
     def test_lazyaddon_install_command_covers_prereqs(self):
         import yaml
 
-        addon = yaml.safe_load((Path(winbox_gym.BASE_DIR) / "lazyaddons" / "winbox.yaml").read_text())
+        addon = yaml.safe_load((Path(winbox_gym.BASE_DIR) / "lazyaddons" / "winbox_addon.yaml").read_text())
         install_command = addon["tool"]["install_command"]
         self.assertIn("apt-get install -y", install_command)
         for package in ("qemu-system-x86", "virtiofsd", "libwin-hivex-perl"):

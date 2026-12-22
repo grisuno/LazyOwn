@@ -1,4 +1,4 @@
-name: lazy_adaptive
+name: lazy_adaptive_addon
 description: |
   LazyAdaptive - failure-verdict-driven adaptive fallback for apt_chain.
 

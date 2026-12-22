@@ -71,6 +71,13 @@ MIGRATED_COMMANDS: list[MigratedCommand] = [
     MigratedCommand(addon="chisel_client", origin_command="chisel", mode=MODE_HEADLESS),
     MigratedCommand(addon="ligolo_proxy_headless", origin_command="ligolo", mode=MODE_HEADLESS),
     MigratedCommand(addon="ligolo_agent_headless", origin_command="ligolo", mode=MODE_HEADLESS),
+    MigratedCommand(addon="getadusers_headless", origin_command="getadusers", mode=MODE_HEADLESS),
+    MigratedCommand(addon="evilwinrm_headless", origin_command="evilwinrm", mode=MODE_HEADLESS),
+    MigratedCommand(addon="psexec_py_headless", origin_command="psexec_py", mode=MODE_HEADLESS),
+    MigratedCommand(addon="adgetpass_headless", origin_command="adgetpass", mode=MODE_HEADLESS),
+    MigratedCommand(addon="ad_ldap_enum_headless", origin_command="ad_ldap_enum", mode=MODE_HEADLESS),
+    MigratedCommand(addon="cme_headless", origin_command="cme", mode=MODE_HEADLESS),
+    MigratedCommand(addon="ldapsearch_headless", origin_command="ldapsearch", mode=MODE_HEADLESS),
 ]
 
 GOLDEN_CASES: list[GoldenCase] = [
@@ -124,6 +131,95 @@ GOLDEN_CASES: list[GoldenCase] = [
         expected=(
             "python3 modules/lazysqli.py --url 'http://target/page.php?id=1' "
             "--db dbname --table users --col username,password"
+        ),
+    ),
+    GoldenCase(
+        addon="getadusers_headless",
+        params={
+            "rhost": "10.0.0.10",
+            "domain": "redlab.local",
+            "username": "Administrator",
+            "password": "DomainAdminPassword.",
+        },
+        cli_args={},
+        expected="impacket-GetADUsers redlab.local/Administrator:DomainAdminPassword. -dc-ip 10.0.0.10 -all",
+    ),
+    GoldenCase(
+        addon="evilwinrm_headless",
+        params={
+            "rhost": "10.0.0.20",
+            "username": "Administrator",
+            "password": "DomainAdminPassword.",
+        },
+        cli_args={"arg1": "whoami"},
+        expected=("printf '%s\\nexit\\n' whoami | evil-winrm -i 10.0.0.20 -u Administrator -p DomainAdminPassword. -n"),
+    ),
+    GoldenCase(
+        addon="psexec_py_headless",
+        params={
+            "rhost": "10.0.0.20",
+            "domain": "redlab.local",
+            "username": "Administrator",
+            "password": "DomainAdminPassword.",
+        },
+        cli_args={"arg1": "cmd.exe /c whoami"},
+        expected=("impacket-psexec redlab.local/Administrator:DomainAdminPassword.@10.0.0.20 'cmd.exe /c whoami'"),
+    ),
+    GoldenCase(
+        addon="adgetpass_headless",
+        params={"subdomain": "dc01"},
+        cli_args={
+            "arg1": "ADSync",
+            "arg2": "1",
+            "arg3": "11111111-2222-3333-4444-555555555555",
+            "arg4": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+        },
+        expected=(
+            "python3 -m modules.adconnect --server dc01 --database ADSync --keyset-id 1 "
+            "--instance-id 11111111-2222-3333-4444-555555555555 "
+            "--entropy aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee --output sessions/adconnect.ps1"
+        ),
+    ),
+    GoldenCase(
+        addon="ad_ldap_enum_headless",
+        params={
+            "rhost": "10.0.0.10",
+            "domain": "redlab.local",
+            "username": "Administrator",
+            "password": "DomainAdminPassword.",
+        },
+        cli_args={},
+        expected=(
+            "python3 external/.exploit/ad_ldap_enum/ad-ldap-enum.py "
+            "redlab.local/Administrator:DomainAdminPassword.@10.0.0.10 -o sessions/ad-ldap-enum_"
+        ),
+    ),
+    GoldenCase(
+        addon="cme_headless",
+        params={
+            "rhost": "10.0.0.20",
+            "domain": "redlab.local",
+            "username": "Administrator",
+            "password": "DomainAdminPassword.",
+        },
+        cli_args={"arg1": "--shares"},
+        expected=("nxc smb 10.0.0.20 -d redlab.local -u Administrator -p DomainAdminPassword. --shares"),
+    ),
+    GoldenCase(
+        addon="ldapsearch_headless",
+        params={
+            "rhost": "10.0.0.10",
+            "domain": "redlab.local",
+            "username": "Administrator",
+            "password": "DomainAdminPassword.",
+        },
+        cli_args={},
+        expected=(
+            "ldapsearch -x -LLL -H ldap://10.0.0.10 -D Administrator@redlab.local "
+            "-w DomainAdminPassword. -b \"$(printf '%s' redlab.local | "
+            "sed 's/\\./,dc=/g; s/^/dc=/')"
+            "\" -s sub '(objectClass=user)' "
+            "sAMAccountName > sessions/ldapsearch_10.0.0.10.txt"
         ),
     ),
 ]

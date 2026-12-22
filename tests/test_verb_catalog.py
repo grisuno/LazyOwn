@@ -264,3 +264,33 @@ def test_validate_catalog_rejects_non_string_phases(sandbox: catalog.VerbCatalog
     errors = catalog.validate_catalog({"version": 1, "verbs": {"x": {"phases": "exploit"}}})
     assert any("phases" in error for error in errors)
     assert catalog.validate_catalog({"version": 1, "verbs": {"x": {"phases": ["exploit"]}}}) == []
+
+
+def test_addon_category_phases_cover_legacy_lateral_and_credential_labels(tmp_path: Path):
+    """Given legacy category labels, addon pseudo-verbs get canonical phases."""
+    addons_dir = tmp_path / "lazyaddons"
+    addons_dir.mkdir()
+    (addons_dir / "legacy_lateral.yaml").write_text(
+        "name: legacy_lateral\nenabled: true\ncategory: 05. Lateral Movement\ntrigger: []\n",
+        encoding="utf-8",
+    )
+    (addons_dir / "credential.yaml").write_text(
+        "name: credential\nenabled: true\ncategory: 07. Credential Access\ntrigger: []\n",
+        encoding="utf-8",
+    )
+    (addons_dir / "legacy_exploit.yaml").write_text(
+        "name: legacy_exploit\nenabled: true\ncategory: 05. Exploitation\ntrigger: []\n",
+        encoding="utf-8",
+    )
+    index_path = tmp_path / "command_index.json"
+    index_path.write_text(json.dumps({"commands": []}), encoding="utf-8")
+    cfg = catalog.VerbCatalogConfig(
+        catalog_path=tmp_path / "verbs.yaml",
+        index_path=index_path,
+        addons_dir=addons_dir,
+    )
+    catalog.sync(cfg)
+    entries = catalog.entries(cfg)
+    assert entries["addon:legacy_lateral"]["phase"] == "lateral"
+    assert entries["addon:credential"]["phase"] == "cred"
+    assert entries["addon:legacy_exploit"]["phase"] == "exploit"

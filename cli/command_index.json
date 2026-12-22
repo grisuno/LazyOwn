@@ -163,7 +163,7 @@
     "cli/commands/enum.py": "87d2d1fc4abcfb4483a0e87827ecee632bba9574cfe3306a35d4c863c234760d",
     "cli/commands/estorides.py": "8f34ae1b021447d59b70fd5cf7b730a179cca3b57d752de0653657e32e697c2f",
     "cli/commands/evasive_payload.py": "4baddb2157121733419873d54b4676a649199a50af56578265708b6ce6774498",
-    "cli/commands/exfiltration.py": "2511a2562904b0a150509a6cc53d744a0c1e856276e87abb8cf9cc0ee46368b9",
+    "cli/commands/exfiltration.py": "3ec8cd3e02322cbdc729b7f0670d7e0a358e2433b9e7d46a30c8a112aaacf384",
     "cli/commands/exploit.py": "a1977b3d5d7ff51020ef556c5823f0e1be5c583c50d769bae4959e5d600e0ddc",
     "cli/commands/exploitdb.py": "407063f813231b43cadcd003464e1a791dc1a660b23ec7df2372c67262a751f0",
     "cli/commands/exploitgym.py": "365c98a1002f589c8d2143f605e0ed8d6d8668417fe14a5b1f8fd475d4398831",
@@ -239,9 +239,9 @@
     "cli/commands/winbox_gym.py": "2cbfedc771147a4a846dd8646ad1cccb2aab2e8dd27cca14717083393c5ffda4"
   },
   "totals": {
-    "method_definitions": 1162,
-    "unique_commands": 1153,
-    "duplicates": 9,
+    "method_definitions": 1169,
+    "unique_commands": 1169,
+    "duplicates": 0,
     "phases": 15,
     "categories": 30
   },
@@ -337,6 +337,7 @@
       "do_detect_edr",
       "do_detect_rule",
       "do_docker_enum",
+      "do_docker_enum_addon",
       "do_dotnet_payload",
       "do_edr_detect",
       "do_edr_profile",
@@ -362,6 +363,7 @@
       "do_jenkins_enum",
       "do_k8s_attack",
       "do_k8s_enum",
+      "do_k8s_enum_addon",
       "do_k8s_pods",
       "do_k8s_secrets",
       "do_kerberoast",
@@ -630,7 +632,7 @@
       "do_killchain",
       "do_l00t",
       "do_lab",
-      "do_lazy_adaptive",
+      "do_lazy_adaptive_addon",
       "do_lazy_campaign",
       "do_lazy_cortex",
       "do_lazyautofire",
@@ -808,7 +810,7 @@
       "do_exploitdb_run",
       "do_exploitdb_scan",
       "do_exploitdb_sync",
-      "do_exploitgym",
+      "do_exploitgym_addon",
       "do_filtering",
       "do_fragnesia",
       "do_gets4uticket_py",
@@ -887,6 +889,7 @@
       "do_vulns-2026-fatfs-chance",
       "do_winbase64payload",
       "do_winbox",
+      "do_winbox_addon",
       "do_wrapper",
       "do_www",
       "do_xss",
@@ -902,6 +905,7 @@
       "do_dcomexec",
       "do_dominion",
       "do_evilginx2",
+      "do_evilwinrm_headless",
       "do_getTGT",
       "do_gospherus",
       "do_id_rsa",
@@ -913,6 +917,7 @@
       "do_ntlm_relay_kit",
       "do_nxc_lateral",
       "do_penelope",
+      "do_psexec_py_headless",
       "do_regeorg",
       "do_ridenum",
       "do_rnc",
@@ -979,8 +984,8 @@
       "do_caldera_import",
       "do_chain_distill",
       "do_dirtywrap",
-      "do_dns_beacon",
-      "do_doh_beacon",
+      "do_dns_beacon_addon",
+      "do_doh_beacon_addon",
       "do_duckyspark",
       "do_emp3r0r",
       "do_empire",
@@ -1008,6 +1013,7 @@
     ],
     "cred": [
       "do_addusers",
+      "do_adgetpass_headless",
       "do_adsso_spray",
       "do_cewl",
       "do_crack_cisco_7_password",
@@ -1118,6 +1124,7 @@
       "do_AuroraPatch",
       "do_PTMultiTools_scan",
       "do_ad_ldap_enum",
+      "do_ad_ldap_enum_headless",
       "do_allin",
       "do_arjun",
       "do_arpscan",
@@ -1134,9 +1141,10 @@
       "do_certipy",
       "do_certipy_ad",
       "do_changeme",
-      "do_cloud_enum",
+      "do_cloud_enum_addon",
       "do_cloudsploit",
       "do_cme",
+      "do_cme_headless",
       "do_curlfree",
       "do_davtest",
       "do_dirsearch",
@@ -1149,6 +1157,7 @@
       "do_feroxbuster",
       "do_finger_user_enum",
       "do_fuzz",
+      "do_getadusers_headless",
       "do_getnpusers",
       "do_gobuster",
       "do_grype",
@@ -1166,6 +1175,7 @@
       "do_lazyvnc",
       "do_ldapdomaindump",
       "do_ldapsearch",
+      "do_ldapsearch_headless",
       "do_llm",
       "do_lookupsid",
       "do_lookupsid_py",
@@ -1248,7 +1258,7 @@
       "do_gosearch",
       "do_gospider",
       "do_graudit",
-      "do_hostdiscover",
+      "do_hostdiscover_addon",
       "do_httprobe",
       "do_ipinfo",
       "do_launchpad",
@@ -1552,7 +1562,7 @@
       "do_killchain",
       "do_l00t",
       "do_lab",
-      "do_lazy_adaptive",
+      "do_lazy_adaptive_addon",
       "do_lazy_campaign",
       "do_lazy_cortex",
       "do_lazyautofire",
@@ -1739,7 +1749,7 @@
       "do_exploitdb_run",
       "do_exploitdb_scan",
       "do_exploitdb_sync",
-      "do_exploitgym",
+      "do_exploitgym_addon",
       "do_filtering",
       "do_fragnesia",
       "do_gets4uticket_py",
@@ -1818,6 +1828,7 @@
       "do_vulns-2026-fatfs-chance",
       "do_winbase64payload",
       "do_winbox",
+      "do_winbox_addon",
       "do_wrapper",
       "do_www",
       "do_xss",
@@ -1833,6 +1844,7 @@
       "do_dcomexec",
       "do_dominion",
       "do_evilginx2",
+      "do_evilwinrm_headless",
       "do_getTGT",
       "do_gospherus",
       "do_id_rsa",
@@ -1844,6 +1856,7 @@
       "do_ntlm_relay_kit",
       "do_nxc_lateral",
       "do_penelope",
+      "do_psexec_py_headless",
       "do_regeorg",
       "do_ridenum",
       "do_rnc",
@@ -1910,8 +1923,8 @@
       "do_caldera_import",
       "do_chain_distill",
       "do_dirtywrap",
-      "do_dns_beacon",
-      "do_doh_beacon",
+      "do_dns_beacon_addon",
+      "do_doh_beacon_addon",
       "do_duckyspark",
       "do_emp3r0r",
       "do_empire",
@@ -1939,6 +1952,7 @@
     ],
     "07. Credential Access": [
       "do_addusers",
+      "do_adgetpass_headless",
       "do_adsso_spray",
       "do_cewl",
       "do_crack_cisco_7_password",
@@ -2049,6 +2063,7 @@
       "do_AuroraPatch",
       "do_PTMultiTools_scan",
       "do_ad_ldap_enum",
+      "do_ad_ldap_enum_headless",
       "do_allin",
       "do_arjun",
       "do_arpscan",
@@ -2065,9 +2080,10 @@
       "do_certipy",
       "do_certipy_ad",
       "do_changeme",
-      "do_cloud_enum",
+      "do_cloud_enum_addon",
       "do_cloudsploit",
       "do_cme",
+      "do_cme_headless",
       "do_curlfree",
       "do_davtest",
       "do_dirsearch",
@@ -2080,6 +2096,7 @@
       "do_feroxbuster",
       "do_finger_user_enum",
       "do_fuzz",
+      "do_getadusers_headless",
       "do_getnpusers",
       "do_gobuster",
       "do_grype",
@@ -2097,6 +2114,7 @@
       "do_lazyvnc",
       "do_ldapdomaindump",
       "do_ldapsearch",
+      "do_ldapsearch_headless",
       "do_llm",
       "do_lookupsid",
       "do_lookupsid_py",
@@ -2179,7 +2197,7 @@
       "do_gosearch",
       "do_gospider",
       "do_graudit",
-      "do_hostdiscover",
+      "do_hostdiscover_addon",
       "do_httprobe",
       "do_ipinfo",
       "do_launchpad",
@@ -2416,8 +2434,8 @@
     "18. Container & Kubernetes": [
       "do_cloudpeass_k8s",
       "do_container_escape_check",
-      "do_docker_enum",
-      "do_k8s_enum"
+      "do_docker_enum_addon",
+      "do_k8s_enum_addon"
     ],
     "00. Feeds": [
       "do_cve_attack",
@@ -2446,143 +2464,7 @@
       "do_opencode_recon"
     ]
   },
-  "duplicates": [
-    {
-      "name": "do_cloud_enum",
-      "occurrences": [
-        {
-          "line": 239,
-          "source_file": "cli/commands/cloud.py",
-          "class_name": "CloudCommandSet"
-        },
-        {
-          "line": 1,
-          "source_file": "lazyaddons/cloud_enum.yaml",
-          "class_name": "YamlAddon"
-        }
-      ]
-    },
-    {
-      "name": "do_dns_beacon",
-      "occurrences": [
-        {
-          "line": 51,
-          "source_file": "cli/commands/dns_exfil.py",
-          "class_name": "DNSExfilCommandSet"
-        },
-        {
-          "line": 1,
-          "source_file": "lazyaddons/dns_beacon.yaml",
-          "class_name": "YamlAddon"
-        }
-      ]
-    },
-    {
-      "name": "do_docker_enum",
-      "occurrences": [
-        {
-          "line": 37,
-          "source_file": "cli/commands/containers.py",
-          "class_name": "ContainerCommandSet"
-        },
-        {
-          "line": 1,
-          "source_file": "lazyaddons/docker_enum.yaml",
-          "class_name": "YamlAddon"
-        }
-      ]
-    },
-    {
-      "name": "do_doh_beacon",
-      "occurrences": [
-        {
-          "line": 97,
-          "source_file": "cli/commands/dns_exfil.py",
-          "class_name": "DNSExfilCommandSet"
-        },
-        {
-          "line": 1,
-          "source_file": "lazyaddons/doh_beacon.yaml",
-          "class_name": "YamlAddon"
-        }
-      ]
-    },
-    {
-      "name": "do_exploitgym",
-      "occurrences": [
-        {
-          "line": 43,
-          "source_file": "cli/commands/exploitgym.py",
-          "class_name": "ExploitGymCommandSet"
-        },
-        {
-          "line": 1,
-          "source_file": "lazyaddons/exploitgym.yaml",
-          "class_name": "YamlAddon"
-        }
-      ]
-    },
-    {
-      "name": "do_hostdiscover",
-      "occurrences": [
-        {
-          "line": 443,
-          "source_file": "cli/commands/scan.py",
-          "class_name": "ScanCommandSet"
-        },
-        {
-          "line": 1,
-          "source_file": "lazyaddons/hostdiscover.yaml",
-          "class_name": "YamlAddon"
-        }
-      ]
-    },
-    {
-      "name": "do_k8s_enum",
-      "occurrences": [
-        {
-          "line": 101,
-          "source_file": "cli/commands/containers.py",
-          "class_name": "ContainerCommandSet"
-        },
-        {
-          "line": 1,
-          "source_file": "lazyaddons/k8s_enum.yaml",
-          "class_name": "YamlAddon"
-        }
-      ]
-    },
-    {
-      "name": "do_lazy_adaptive",
-      "occurrences": [
-        {
-          "line": 24,
-          "source_file": "cli/commands/lazy_adaptive.py",
-          "class_name": "LazyAdaptiveCommandSet"
-        },
-        {
-          "line": 1,
-          "source_file": "lazyaddons/lazy_adaptive.yaml",
-          "class_name": "YamlAddon"
-        }
-      ]
-    },
-    {
-      "name": "do_winbox",
-      "occurrences": [
-        {
-          "line": 51,
-          "source_file": "cli/commands/winbox_gym.py",
-          "class_name": "WinboxCommandSet"
-        },
-        {
-          "line": 1,
-          "source_file": "lazyaddons/winbox.yaml",
-          "class_name": "YamlAddon"
-        }
-      ]
-    }
-  ],
+  "duplicates": [],
   "commands": [
     {
       "name": "do_kerberos_ticket",
@@ -5545,7 +5427,7 @@
     },
     {
       "name": "do_encrypt",
-      "line": 334,
+      "line": 308,
       "summary": "Encrypt a file with XOR using a caller-supplied key.",
       "category": "09. Data Exfiltration",
       "phase": "exfil",
@@ -5556,7 +5438,7 @@
     },
     {
       "name": "do_decrypt",
-      "line": 361,
+      "line": 335,
       "summary": "Decrypt an XOR-encrypted file using the matching key.",
       "category": "09. Data Exfiltration",
       "phase": "exfil",
@@ -5567,7 +5449,7 @@
     },
     {
       "name": "do_evilwinrm",
-      "line": 389,
+      "line": 363,
       "summary": "Drive Evil-WinRM through password, hash or kerberos-only auth.",
       "category": "09. Data Exfiltration",
       "phase": "exfil",
@@ -5578,7 +5460,7 @@
     },
     {
       "name": "do_secretsdump",
-      "line": 460,
+      "line": 434,
       "summary": "Run impacket-secretsdump for SAM, credentials, or NTDS payloads.",
       "category": "09. Data Exfiltration",
       "phase": "exfil",
@@ -5589,7 +5471,7 @@
     },
     {
       "name": "do_getuserspns",
-      "line": 534,
+      "line": 508,
       "summary": "Run impacket-GetUserSPNs to request roastable service tickets.",
       "category": "09. Data Exfiltration",
       "phase": "exfil",
@@ -5600,7 +5482,7 @@
     },
     {
       "name": "do_gitdumper",
-      "line": 568,
+      "line": 542,
       "summary": "Install ``git-dumper`` if missing and pull a remote ``.git`` tree.",
       "category": "09. Data Exfiltration",
       "phase": "exfil",
@@ -5611,7 +5493,7 @@
     },
     {
       "name": "do_evidence",
-      "line": 593,
+      "line": 567,
       "summary": "Encode the ``sessions/`` tree into a video file or decode one back.",
       "category": "09. Data Exfiltration",
       "phase": "exfil",
@@ -5622,7 +5504,7 @@
     },
     {
       "name": "do_getadusers",
-      "line": 673,
+      "line": 647,
       "summary": "Run impacket-GetADUsers to enumerate AD accounts on the DC.",
       "category": "09. Data Exfiltration",
       "phase": "exfil",
@@ -5633,7 +5515,7 @@
     },
     {
       "name": "do_adgetpass",
-      "line": 734,
+      "line": 708,
       "summary": "Generate a PowerShell script to extract Azure AD Connect credentials.",
       "category": "09. Data Exfiltration",
       "phase": "exfil",
@@ -5644,7 +5526,7 @@
     },
     {
       "name": "do_samdump2",
-      "line": 799,
+      "line": 773,
       "summary": "Run samdump2 against ``sessions/SYSTEM`` and ``sessions/SAM``.",
       "category": "09. Data Exfiltration",
       "phase": "exfil",
@@ -5655,7 +5537,7 @@
     },
     {
       "name": "do_reg_py",
-      "line": 824,
+      "line": 798,
       "summary": "Query a remote registry hive with impacket-reg.py over hash auth.",
       "category": "09. Data Exfiltration",
       "phase": "exfil",
@@ -5666,7 +5548,7 @@
     },
     {
       "name": "do_unzip",
-      "line": 851,
+      "line": 825,
       "summary": "Extract a zip archive located under ``sessions/``.",
       "category": "09. Data Exfiltration",
       "phase": "exfil",
@@ -5677,7 +5559,7 @@
     },
     {
       "name": "do_getnthash_py",
-      "line": 873,
+      "line": 847,
       "summary": "Recover the NT hash from a Kerberos U2U TGS via PKINITtools.",
       "category": "09. Data Exfiltration",
       "phase": "exfil",
@@ -5688,7 +5570,7 @@
     },
     {
       "name": "do_upload_gofile",
-      "line": 905,
+      "line": 879,
       "summary": "Upload a file from ``sessions/`` to Gofile via its HTTP API.",
       "category": "09. Data Exfiltration",
       "phase": "exfil",
@@ -5699,7 +5581,7 @@
     },
     {
       "name": "do_rsync",
-      "line": 967,
+      "line": 941,
       "summary": "Push the ``sessions/`` tree to ``rhost`` over SCP with sshpass.",
       "category": "09. Data Exfiltration",
       "phase": "exfil",
@@ -5710,7 +5592,7 @@
     },
     {
       "name": "do_gmsadumper",
-      "line": 1004,
+      "line": 978,
       "summary": "Run gMSADumper to read gMSA password blobs visible to the user.",
       "category": "09. Data Exfiltration",
       "phase": "exfil",
@@ -5721,7 +5603,7 @@
     },
     {
       "name": "do_dploot",
-      "line": 1043,
+      "line": 1017,
       "summary": "Run dploot to loot DPAPI-protected secrets.",
       "category": "09. Data Exfiltration",
       "phase": "exfil",
@@ -5732,7 +5614,7 @@
     },
     {
       "name": "do_download_c2",
-      "line": 1165,
+      "line": 1139,
       "summary": "Download a file from the C2 implant via the upload command.",
       "category": "09. Data Exfiltration",
       "phase": "exfil",
@@ -5743,7 +5625,7 @@
     },
     {
       "name": "do_exfil_s3",
-      "line": 1182,
+      "line": 1156,
       "summary": "Upload a file to an AWS S3 bucket.",
       "category": "09. Data Exfiltration",
       "phase": "exfil",
@@ -5754,7 +5636,7 @@
     },
     {
       "name": "do_exfil_telegram",
-      "line": 1227,
+      "line": 1201,
       "summary": "Exfiltrate a file via Telegram Bot API.",
       "category": "09. Data Exfiltration",
       "phase": "exfil",
@@ -5765,7 +5647,7 @@
     },
     {
       "name": "do_exfil_discord",
-      "line": 1272,
+      "line": 1246,
       "summary": "Exfiltrate a file via Discord webhook.",
       "category": "09. Data Exfiltration",
       "phase": "exfil",
@@ -5776,7 +5658,7 @@
     },
     {
       "name": "do_exfil_gcs",
-      "line": 1315,
+      "line": 1289,
       "summary": "Upload a file to Google Cloud Storage.",
       "category": "09. Data Exfiltration",
       "phase": "exfil",
@@ -5787,7 +5669,7 @@
     },
     {
       "name": "do_exfil_dns",
-      "line": 1357,
+      "line": 1331,
       "summary": "Exfiltrate data via DNS tunneling.",
       "category": "09. Data Exfiltration",
       "phase": "exfil",
@@ -5798,7 +5680,7 @@
     },
     {
       "name": "do_exfil_http",
-      "line": 1416,
+      "line": 1390,
       "summary": "Exfiltrate a file via HTTP POST to a controlled server.",
       "category": "09. Data Exfiltration",
       "phase": "exfil",
@@ -5809,7 +5691,7 @@
     },
     {
       "name": "do_exfil_auto",
-      "line": 1486,
+      "line": 1460,
       "summary": "Auto-detect flags and sensitive files, then exfiltrate.",
       "category": "09. Data Exfiltration",
       "phase": "exfil",
@@ -5820,7 +5702,7 @@
     },
     {
       "name": "do_stage",
-      "line": 1544,
+      "line": 1518,
       "summary": "Stage data for exfiltration: compress, encrypt, and split.",
       "category": "09. Data Exfiltration",
       "phase": "exfil",
@@ -12727,12 +12609,34 @@
       "duplicate_of": null
     },
     {
+      "name": "do_ad_ldap_enum_headless",
+      "line": 1,
+      "summary": "Headless Active Directory LDAP enumeration, the non-interactive surface of the `ad_ldap_enum` command. Runs the local ad-ldap-enum v3 tool with the current Impa",
+      "category": "02. Scanning & Enumeration",
+      "phase": "enum",
+      "source_file": "lazyaddons/ad_ldap_enum_headless.yaml",
+      "class_name": "YamlAddon",
+      "community": null,
+      "duplicate_of": null
+    },
+    {
       "name": "do_adcs_attacks",
       "line": 1,
       "summary": "Active Directory Certificate Services ESC1-ESC8 attacks via Certipy. Enumerate vulnerable templates and exploit misconfigurations.",
       "category": "06. Privilege Escalation",
       "phase": "privesc",
       "source_file": "lazyaddons/adcs_attacks.yaml",
+      "class_name": "YamlAddon",
+      "community": null,
+      "duplicate_of": null
+    },
+    {
+      "name": "do_adgetpass_headless",
+      "line": 1,
+      "summary": "Headless Azure AD Connect credential-extraction script generator, the non-interactive surface of the `adgetpass` command. Renders the standard mcrypt.dll key-ma",
+      "category": "07. Credential Access",
+      "phase": "cred",
+      "source_file": "lazyaddons/adgetpass_headless.yaml",
       "class_name": "YamlAddon",
       "community": null,
       "duplicate_of": null
@@ -13222,15 +13126,15 @@
       "duplicate_of": null
     },
     {
-      "name": "do_cloud_enum",
+      "name": "do_cloud_enum_addon",
       "line": 1,
       "summary": "Native cloud enumeration for AWS, Azure, and GCP. IMDS scraping, storage, and IAM enumeration with privilege escalation detection.",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
-      "source_file": "lazyaddons/cloud_enum.yaml",
+      "source_file": "lazyaddons/cloud_enum_addon.yaml",
       "class_name": "YamlAddon",
       "community": null,
-      "duplicate_of": "do_cloud_enum"
+      "duplicate_of": null
     },
     {
       "name": "do_cloud_metadata_harvester",
@@ -13305,6 +13209,17 @@
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
       "source_file": "lazyaddons/cloudsploit.yaml",
+      "class_name": "YamlAddon",
+      "community": null,
+      "duplicate_of": null
+    },
+    {
+      "name": "do_cme_headless",
+      "line": 1,
+      "summary": "Headless SMB enumeration with NetExec (nxc), the non-interactive modern successor to the `cme` command. Where `cme` accepts only action words and ignores genera",
+      "category": "02. Scanning & Enumeration",
+      "phase": "enum",
+      "source_file": "lazyaddons/cme_headless.yaml",
       "class_name": "YamlAddon",
       "community": null,
       "duplicate_of": null
@@ -13563,15 +13478,15 @@
       "duplicate_of": null
     },
     {
-      "name": "do_dns_beacon",
+      "name": "do_dns_beacon_addon",
       "line": 1,
       "summary": "DNS tunneling beacon for covert C2 communication. Uses A/AAAA/TXT record queries to encode heartbeats, commands, and results. Ideal for environments where only ",
       "category": "10. Command & Control",
       "phase": "c2",
-      "source_file": "lazyaddons/dns_beacon.yaml",
+      "source_file": "lazyaddons/dns_beacon_addon.yaml",
       "class_name": "YamlAddon",
       "community": null,
-      "duplicate_of": "do_dns_beacon"
+      "duplicate_of": null
     },
     {
       "name": "do_dns_exfil_server",
@@ -13585,26 +13500,26 @@
       "duplicate_of": null
     },
     {
-      "name": "do_docker_enum",
+      "name": "do_docker_enum_addon",
       "line": 1,
       "summary": "Enumerate Docker host: containers, images, privileges, mounts. Detects privileged containers, Docker socket mounts (escape vector), sensitive host path mounts, ",
       "category": "18. Container & Kubernetes",
       "phase": "uncategorized",
-      "source_file": "lazyaddons/docker_enum.yaml",
+      "source_file": "lazyaddons/docker_enum_addon.yaml",
       "class_name": "YamlAddon",
       "community": null,
-      "duplicate_of": "do_docker_enum"
+      "duplicate_of": null
     },
     {
-      "name": "do_doh_beacon",
+      "name": "do_doh_beacon_addon",
       "line": 1,
       "summary": "DNS-over-HTTPS (DoH) beacon for covert C2 communication. Tunnels heartbeats, commands, and results as DNS TXT queries carried over HTTPS to public DoH resolvers",
       "category": "10. Command & Control",
       "phase": "c2",
-      "source_file": "lazyaddons/doh_beacon.yaml",
+      "source_file": "lazyaddons/doh_beacon_addon.yaml",
       "class_name": "YamlAddon",
       "community": null,
-      "duplicate_of": "do_doh_beacon"
+      "duplicate_of": null
     },
     {
       "name": "do_download_nuclei_templates",
@@ -13750,15 +13665,26 @@
       "duplicate_of": null
     },
     {
-      "name": "do_exploitgym",
+      "name": "do_evilwinrm_headless",
+      "line": 1,
+      "summary": "Headless Evil-WinRM command runner, the non-interactive surface of the `evilwinrm` command. Where `evilwinrm` opens a persistent PowerShell prompt and asks for ",
+      "category": "08. Lateral Movement",
+      "phase": "lateral",
+      "source_file": "lazyaddons/evilwinrm_headless.yaml",
+      "class_name": "YamlAddon",
+      "community": null,
+      "duplicate_of": null
+    },
+    {
+      "name": "do_exploitgym_addon",
       "line": 1,
       "summary": "ExploitGym — real-world vulnerability-to-exploit benchmark harness (userspace, V8, Linux kernel). Clones sunblaze-ucb/exploitgym, installs Python deps with uv, ",
       "category": "03. Exploitation",
       "phase": "exploit",
-      "source_file": "lazyaddons/exploitgym.yaml",
+      "source_file": "lazyaddons/exploitgym_addon.yaml",
       "class_name": "YamlAddon",
       "community": null,
-      "duplicate_of": "do_exploitgym"
+      "duplicate_of": null
     },
     {
       "name": "do_fakesystemD",
@@ -13833,6 +13759,17 @@
       "category": "04. Post-Exploitation",
       "phase": "postexp",
       "source_file": "lazyaddons/gen_dll_rev.yaml",
+      "class_name": "YamlAddon",
+      "community": null,
+      "duplicate_of": null
+    },
+    {
+      "name": "do_getadusers_headless",
+      "line": 1,
+      "summary": "Headless Active Directory account enumeration with impacket-GetADUsers, the non-interactive surface of the `getadusers` command. Where `getadusers` selects a cr",
+      "category": "02. Scanning & Enumeration",
+      "phase": "enum",
+      "source_file": "lazyaddons/getadusers_headless.yaml",
       "class_name": "YamlAddon",
       "community": null,
       "duplicate_of": null
@@ -14047,15 +13984,15 @@
       "duplicate_of": null
     },
     {
-      "name": "do_hostdiscover",
+      "name": "do_hostdiscover_addon",
       "line": 1,
       "summary": "Ejecuta el script hostdiscover.sh que se encuentra en la carpeta modules.",
       "category": "01. Reconnaissance",
       "phase": "recon",
-      "source_file": "lazyaddons/hostdiscover.yaml",
+      "source_file": "lazyaddons/hostdiscover_addon.yaml",
       "class_name": "YamlAddon",
       "community": null,
-      "duplicate_of": "do_hostdiscover"
+      "duplicate_of": null
     },
     {
       "name": "do_hound",
@@ -14157,15 +14094,15 @@
       "duplicate_of": null
     },
     {
-      "name": "do_k8s_enum",
+      "name": "do_k8s_enum_addon",
       "line": 1,
       "summary": "Enumerate Kubernetes cluster: pods, secrets, service accounts, RBAC. Detects pod escape vectors (hostPID, privileged, sensitive mounts), extracts service accoun",
       "category": "18. Container & Kubernetes",
       "phase": "uncategorized",
-      "source_file": "lazyaddons/k8s_enum.yaml",
+      "source_file": "lazyaddons/k8s_enum_addon.yaml",
       "class_name": "YamlAddon",
       "community": null,
-      "duplicate_of": "do_k8s_enum"
+      "duplicate_of": null
     },
     {
       "name": "do_keylogger",
@@ -14201,15 +14138,15 @@
       "duplicate_of": null
     },
     {
-      "name": "do_lazy_adaptive",
+      "name": "do_lazy_adaptive_addon",
       "line": 1,
       "summary": "LazyAdaptive - failure-verdict-driven adaptive fallback for apt_chain.  Classifies every failed chain step into a verdict (lockout, scope, auth, permission, too",
       "category": "12. Miscellaneous",
       "phase": "misc",
-      "source_file": "lazyaddons/lazy_adaptive.yaml",
+      "source_file": "lazyaddons/lazy_adaptive_addon.yaml",
       "class_name": "YamlAddon",
       "community": null,
-      "duplicate_of": "do_lazy_adaptive"
+      "duplicate_of": null
     },
     {
       "name": "do_lazy_hermes",
@@ -14394,6 +14331,17 @@
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
       "source_file": "lazyaddons/lazyvnc.yaml",
+      "class_name": "YamlAddon",
+      "community": null,
+      "duplicate_of": null
+    },
+    {
+      "name": "do_ldapsearch_headless",
+      "line": 1,
+      "summary": "Headless LDAP user enumeration with ldapsearch, the non-interactive surface of the `ldapsearch` command. Where `ldapsearch` prompts for credentials and prints r",
+      "category": "02. Scanning & Enumeration",
+      "phase": "enum",
+      "source_file": "lazyaddons/ldapsearch_headless.yaml",
       "class_name": "YamlAddon",
       "community": null,
       "duplicate_of": null
@@ -14861,6 +14809,17 @@
       "duplicate_of": null
     },
     {
+      "name": "do_psexec_py_headless",
+      "line": 1,
+      "summary": "Headless Impacket PSExec command runner, the non-interactive surface of the `psexec_py` command. Where `psexec_py` selects credential files and asks for the rem",
+      "category": "08. Lateral Movement",
+      "phase": "lateral",
+      "source_file": "lazyaddons/psexec_py_headless.yaml",
+      "class_name": "YamlAddon",
+      "community": null,
+      "duplicate_of": null
+    },
+    {
       "name": "do_pyrit",
       "line": 1,
       "summary": "Python Risk Identification Tool for generative AI (PyRIT) by Microsoft/Azure. Empowers red teamers to proactively identify risks in generative AI systems. Launc",
@@ -15323,15 +15282,15 @@
       "duplicate_of": null
     },
     {
-      "name": "do_winbox",
+      "name": "do_winbox_addon",
       "line": 1,
       "summary": "WinBox — isolated Windows vulnerability-research platform for Kali and AI agents.  Turns a headless Windows VM (Server Core 2022/2025, Windows 11 or Windows 10)",
       "category": "03. Exploitation",
       "phase": "exploit",
-      "source_file": "lazyaddons/winbox.yaml",
+      "source_file": "lazyaddons/winbox_addon.yaml",
       "class_name": "YamlAddon",
       "community": null,
-      "duplicate_of": "do_winbox"
+      "duplicate_of": null
     },
     {
       "name": "do_wspcoerce",

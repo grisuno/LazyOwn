@@ -1,4 +1,4 @@
-name: winbox
+name: winbox_addon
 description: |
   WinBox — isolated Windows vulnerability-research platform for Kali and AI agents.
 

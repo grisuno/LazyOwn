@@ -1,4 +1,4 @@
-name: dns_beacon
+name: dns_beacon_addon
 description: 'DNS tunneling beacon for covert C2 communication. Uses A/AAAA/TXT record
   queries to encode heartbeats, commands, and results. Ideal for environments where
   only DNS egress is permitted. Supports base32/base64/hex encoding with configurable

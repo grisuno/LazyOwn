@@ -1,4 +1,4 @@
-name: cloud_enum
+name: cloud_enum_addon
 description: "Native cloud enumeration for AWS, Azure, and GCP. IMDS scraping, storage, and IAM enumeration with privilege escalation detection."
 author: LazyOwn
 version: "1.0.0"

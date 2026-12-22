@@ -185,26 +185,26 @@ cli/command_index.json.</p>
 <li><a href="#01-reconnaissance">01. Reconnaissance</a> (48
 commands)</li>
 <li><a href="#02-scanning-&amp;-enumeration">02. Scanning &amp;
-Enumeration</a> (106 commands)</li>
-<li><a href="#03-exploitation">03. Exploitation</a> (131 commands)</li>
+Enumeration</a> (111 commands)</li>
+<li><a href="#03-exploitation">03. Exploitation</a> (132 commands)</li>
 <li><a href="#04-post-exploitation">04. Post-Exploitation</a> (65
 commands)</li>
 <li><a href="#05-persistence">05. Persistence</a> (33 commands)</li>
 <li><a href="#06-privilege-escalation">06. Privilege Escalation</a> (25
 commands)</li>
-<li><a href="#07-credential-access">07. Credential Access</a> (33
+<li><a href="#07-credential-access">07. Credential Access</a> (34
 commands)</li>
-<li><a href="#08-lateral-movement">08. Lateral Movement</a> (36
+<li><a href="#08-lateral-movement">08. Lateral Movement</a> (38
 commands)</li>
-<li><a href="#09-data-exfiltration">09. Data Exfiltration</a> (37
+<li><a href="#09-data-exfiltration">09. Data Exfiltration</a> (39
 commands)</li>
 <li><a href="#10-command-&amp;-control">10. Command &amp; Control</a>
 (73 commands)</li>
 <li><a href="#11-reporting">11. Reporting</a> (31 commands)</li>
-<li><a href="#12-miscellaneous">12. Miscellaneous</a> (242
+<li><a href="#12-miscellaneous">12. Miscellaneous</a> (243
 commands)</li>
 <li><a href="#13-diagnostics">13. Diagnostics</a> (3 commands)</li>
-<li><a href="#uncategorized">Uncategorized</a> (265 commands)</li>
+<li><a href="#uncategorized">Uncategorized</a> (269 commands)</li>
 <li><a href="#ai">Ai</a> (25 commands)</li>
 </ul>
 <hr />
@@ -327,10 +327,11 @@ websites</p>
 <code>cli/commands/recon.py</code></p>
 <p>Executes the graudit command to perform a static code analysis with
 the specified options.</p>
-<h3 id="hostdiscover"><code>hostdiscover</code></h3>
+<h3 id="hostdiscover_addon"><code>hostdiscover_addon</code></h3>
 <p><strong>Phase:</strong> recon | <strong>Source:</strong>
-<code>lazyaddons/hostdiscover.yaml</code></p>
-<p>Discover active hosts in a subnet by performing a ping sweep.</p>
+<code>lazyaddons/hostdiscover_addon.yaml</code></p>
+<p>Ejecuta el script hostdiscover.sh que se encuentra en la carpeta
+modules.</p>
 <h3 id="httprobe"><code>httprobe</code></h3>
 <p><strong>Phase:</strong> recon | <strong>Source:</strong>
 <code>cli/commands/recon.py</code></p>
@@ -462,6 +463,12 @@ engagements.</p>
 <code>cli/commands/scan.py</code></p>
 <p>Executes ad-ldap-enum to enumerate Active Directory objects (users,
 groups, computers)</p>
+<h3 id="ad_ldap_enum_headless"><code>ad_ldap_enum_headless</code></h3>
+<p><strong>Phase:</strong> enum | <strong>Source:</strong>
+<code>lazyaddons/ad_ldap_enum_headless.yaml</code></p>
+<p>Headless Active Directory LDAP enumeration, the non-interactive
+surface of the <code>ad_ldap_enum</code> command. Runs the local
+ad-ldap-enum v3 tool with the current Impa</p>
 <h3 id="allin"><code>allin</code></h3>
 <p><strong>Phase:</strong> enum | <strong>Source:</strong>
 <code>cli/commands/scan.py</code></p>
@@ -546,10 +553,11 @@ Certificate Services.</p>
 <p>changeme default-credential scan against the bound rhost, saving the
 output to sessions/. Operator flow: assign rhost <ip>; then run
 <code>changeme</code>. Examples: c</p>
-<h3 id="cloud_enum"><code>cloud_enum</code></h3>
+<h3 id="cloud_enum_addon"><code>cloud_enum_addon</code></h3>
 <p><strong>Phase:</strong> enum | <strong>Source:</strong>
-<code>lazyaddons/cloud_enum.yaml</code></p>
-<p>Enumerate cloud provider metadata, storage, and IAM.</p>
+<code>lazyaddons/cloud_enum_addon.yaml</code></p>
+<p>Native cloud enumeration for AWS, Azure, and GCP. IMDS scraping,
+storage, and IAM enumeration with privilege escalation detection.</p>
 <h3 id="cloudsploit"><code>cloudsploit</code></h3>
 <p><strong>Phase:</strong> enum | <strong>Source:</strong>
 <code>lazyaddons/cloudsploit.yaml</code></p>
@@ -561,6 +569,12 @@ resources: publicly expos</p>
 <code>cli/commands/scan.py</code></p>
 <p>Execute CrackMapExec (CME) for SMB enumeration and authentication
 attempts against a target.</p>
+<h3 id="cme_headless"><code>cme_headless</code></h3>
+<p><strong>Phase:</strong> enum | <strong>Source:</strong>
+<code>lazyaddons/cme_headless.yaml</code></p>
+<p>Headless SMB enumeration with NetExec (nxc), the non-interactive
+modern successor to the <code>cme</code> command. Where <code>cme</code>
+accepts only action words and ignores genera</p>
 <h3 id="curlfree"><code>curlfree</code></h3>
 <p><strong>Phase:</strong> enum | <strong>Source:</strong>
 <code>lazyaddons/curlfree.yaml</code></p>
@@ -629,6 +643,13 @@ on the target host.</p>
 <code>cli/commands/scan.py</code></p>
 <p>Executes a web server fuzzing script with user-provided
 parameters.</p>
+<h3 id="getadusers_headless"><code>getadusers_headless</code></h3>
+<p><strong>Phase:</strong> enum | <strong>Source:</strong>
+<code>lazyaddons/getadusers_headless.yaml</code></p>
+<p>Headless Active Directory account enumeration with
+impacket-GetADUsers, the non-interactive surface of the
+<code>getadusers</code> command. Where <code>getadusers</code> selects a
+cr</p>
 <h3 id="getnpusers"><code>getnpusers</code></h3>
 <p><strong>Phase:</strong> enum | <strong>Source:</strong>
 <code>cli/commands/enum.py</code></p>
@@ -664,6 +685,10 @@ findings, reopened attack ro</p>
 <p>HorusEye attack-path planning — prints the shortest route from a
 foothold to Domain Admin (or –target) as an ordered step list with the
 command for each hop, p</p>
+<h3 id="hostdiscover"><code>hostdiscover</code></h3>
+<p><strong>Phase:</strong> enum | <strong>Source:</strong>
+<code>cli/commands/scan.py</code></p>
+<p>Discover active hosts in a subnet by performing a ping sweep.</p>
 <h3 id="hound"><code>hound</code></h3>
 <p><strong>Phase:</strong> enum | <strong>Source:</strong>
 <code>lazyaddons/hound.yaml</code></p>
@@ -719,6 +744,12 @@ credentials from a file.</p>
 <code>cli/commands/scan.py</code></p>
 <p>Executes an LDAP search against a target remote host
 (self.params[‘rhost’]) and saves the results.</p>
+<h3 id="ldapsearch_headless"><code>ldapsearch_headless</code></h3>
+<p><strong>Phase:</strong> enum | <strong>Source:</strong>
+<code>lazyaddons/ldapsearch_headless.yaml</code></p>
+<p>Headless LDAP user enumeration with ldapsearch, the non-interactive
+surface of the <code>ldapsearch</code> command. Where
+<code>ldapsearch</code> prompts for credentials and prints r</p>
 <h3 id="llm"><code>llm</code></h3>
 <p><strong>Phase:</strong> enum | <strong>Source:</strong>
 <code>lazyaddons/llm.yaml</code></p>
@@ -1258,11 +1289,12 @@ CVEs.</p>
 <p><strong>Phase:</strong> exploit | <strong>Source:</strong>
 <code>cli/commands/exploitdb.py</code></p>
 <p>Sync Tier0 script exploits from ExploitDB into the local feed.</p>
-<h3 id="exploitgym"><code>exploitgym</code></h3>
+<h3 id="exploitgym_addon"><code>exploitgym_addon</code></h3>
 <p><strong>Phase:</strong> exploit | <strong>Source:</strong>
-<code>lazyaddons/exploitgym.yaml</code></p>
-<p>ExploitGym — real-world exploit benchmark via containerised
-tasks.</p>
+<code>lazyaddons/exploitgym_addon.yaml</code></p>
+<p>ExploitGym — real-world vulnerability-to-exploit benchmark harness
+(userspace, V8, Linux kernel). Clones sunblaze-ucb/exploitgym, installs
+Python deps with uv,</p>
 <h3 id="filtering"><code>filtering</code></h3>
 <p><strong>Phase:</strong> exploit | <strong>Source:</strong>
 <code>cli/commands/exploit.py</code></p>
@@ -1649,8 +1681,14 @@ a PowerShell command or download a file using
 <code>self.params['lhost']</code>.</p>
 <h3 id="winbox"><code>winbox</code></h3>
 <p><strong>Phase:</strong> exploit | <strong>Source:</strong>
-<code>lazyaddons/winbox.yaml</code></p>
+<code>cli/commands/winbox_gym.py</code></p>
 <p>Control the WinBox isolated Windows lab from the LazyOwn shell.</p>
+<h3 id="winbox_addon"><code>winbox_addon</code></h3>
+<p><strong>Phase:</strong> exploit | <strong>Source:</strong>
+<code>lazyaddons/winbox_addon.yaml</code></p>
+<p>WinBox — isolated Windows vulnerability-research platform for Kali
+and AI agents. Turns a headless Windows VM (Server Core 2022/2025,
+Windows 11 or Windows 10)</p>
 <h3 id="wrapper"><code>wrapper</code></h3>
 <p><strong>Phase:</strong> exploit | <strong>Source:</strong>
 <code>cli/commands/exploit.py</code></p>
@@ -2281,6 +2319,12 @@ target.</p>
 <code>cli/commands/cred.py</code></p>
 <p>Opens or creates the users.txt file in the sessions directory for
 editing using nano.</p>
+<h3 id="adgetpass_headless"><code>adgetpass_headless</code></h3>
+<p><strong>Phase:</strong> cred | <strong>Source:</strong>
+<code>lazyaddons/adgetpass_headless.yaml</code></p>
+<p>Headless Azure AD Connect credential-extraction script generator, the
+non-interactive surface of the <code>adgetpass</code> command. Renders
+the standard mcrypt.dll key-ma</p>
 <h3 id="adsso_spray"><code>adsso_spray</code></h3>
 <p><strong>Phase:</strong> cred | <strong>Source:</strong>
 <code>cli/commands/cred.py</code></p>
@@ -2470,6 +2514,12 @@ system using DCOM.</p>
 <p>Standalone man-in-the-middle attack framework used for phishing login
 credentials along with session cookies, allowing for the bypass of
 2-factor authentication</p>
+<h3 id="evilwinrm_headless"><code>evilwinrm_headless</code></h3>
+<p><strong>Phase:</strong> lateral | <strong>Source:</strong>
+<code>lazyaddons/evilwinrm_headless.yaml</code></p>
+<p>Headless Evil-WinRM command runner, the non-interactive surface of
+the <code>evilwinrm</code> command. Where <code>evilwinrm</code> opens a
+persistent PowerShell prompt and asks for</p>
 <h3 id="gettgt"><code>getTGT</code></h3>
 <p><strong>Phase:</strong> lateral | <strong>Source:</strong>
 <code>cli/commands/lateral.py</code></p>
@@ -2524,6 +2574,12 @@ the protocol you found and pass auth/action flags as free arguments
 <code>cli/commands/lateral.py</code></p>
 <p>Command penelope: Installs and runs Penelope for handling reverse and
 bind shells.</p>
+<h3 id="psexec_py_headless"><code>psexec_py_headless</code></h3>
+<p><strong>Phase:</strong> lateral | <strong>Source:</strong>
+<code>lazyaddons/psexec_py_headless.yaml</code></p>
+<p>Headless Impacket PSExec command runner, the non-interactive surface
+of the <code>psexec_py</code> command. Where <code>psexec_py</code>
+selects credential files and asks for the rem</p>
 <h3 id="regeorg"><code>regeorg</code></h3>
 <p><strong>Phase:</strong> lateral | <strong>Source:</strong>
 <code>cli/commands/lateral.py</code></p>
@@ -2615,6 +2671,10 @@ credentials.</p>
 <p><strong>Phase:</strong> exfil | <strong>Source:</strong>
 <code>cli/commands/exfiltration.py</code></p>
 <p>Decrypt an XOR-encrypted file using the matching key.</p>
+<h3 id="dns_beacon"><code>dns_beacon</code></h3>
+<p><strong>Phase:</strong> exfil | <strong>Source:</strong>
+<code>cli/commands/dns_exfil.py</code></p>
+<p>Start a DNS tunneling beacon.</p>
 <h3 id="dns_beacon_status"><code>dns_beacon_status</code></h3>
 <p><strong>Phase:</strong> exfil | <strong>Source:</strong>
 <code>cli/commands/dns_exfil.py</code></p>
@@ -2629,6 +2689,10 @@ credentials.</p>
 <p>DNS exfiltration listener that receives encoded data via DNS
 subdomain queries. Listens on UDP port 53, decodes incoming queries, and
 reconstructs exfiltrated f</p>
+<h3 id="doh_beacon"><code>doh_beacon</code></h3>
+<p><strong>Phase:</strong> exfil | <strong>Source:</strong>
+<code>cli/commands/dns_exfil.py</code></p>
+<p>Start a DNS-over-HTTPS (DoH) tunneling beacon.</p>
 <h3 id="download_c2"><code>download_c2</code></h3>
 <p><strong>Phase:</strong> exfil | <strong>Source:</strong>
 <code>cli/commands/exfiltration.py</code></p>
@@ -2974,14 +3038,18 @@ abilities). First-time setup: start the server once with the
 <code>lazyaddons/dirtywrap.yaml</code></p>
 <p>dirtywrap is an extensible privesc linux explpoit It overwrites the
 page-cache pages of a root-owned setuid binary</p>
-<h3 id="dns_beacon"><code>dns_beacon</code></h3>
+<h3 id="dns_beacon_addon"><code>dns_beacon_addon</code></h3>
 <p><strong>Phase:</strong> c2 | <strong>Source:</strong>
-<code>lazyaddons/dns_beacon.yaml</code></p>
-<p>Start a DNS tunneling beacon.</p>
-<h3 id="doh_beacon"><code>doh_beacon</code></h3>
+<code>lazyaddons/dns_beacon_addon.yaml</code></p>
+<p>DNS tunneling beacon for covert C2 communication. Uses A/AAAA/TXT
+record queries to encode heartbeats, commands, and results. Ideal for
+environments where only</p>
+<h3 id="doh_beacon_addon"><code>doh_beacon_addon</code></h3>
 <p><strong>Phase:</strong> c2 | <strong>Source:</strong>
-<code>lazyaddons/doh_beacon.yaml</code></p>
-<p>Start a DNS-over-HTTPS (DoH) tunneling beacon.</p>
+<code>lazyaddons/doh_beacon_addon.yaml</code></p>
+<p>DNS-over-HTTPS (DoH) beacon for covert C2 communication. Tunnels
+heartbeats, commands, and results as DNS TXT queries carried over HTTPS
+to public DoH resolvers</p>
 <h3 id="duckyspark"><code>duckyspark</code></h3>
 <p><strong>Phase:</strong> c2 | <strong>Source:</strong>
 <code>cli/commands/command_and_control.py</code></p>
@@ -3568,6 +3636,11 @@ kind shellcode emits fn</p>
 <p><strong>Phase:</strong> misc | <strong>Source:</strong>
 <code>cli/commands/misc.py</code></p>
 <p>Exit the command line interface.</p>
+<h3 id="exploitgym"><code>exploitgym</code></h3>
+<p><strong>Phase:</strong> misc | <strong>Source:</strong>
+<code>cli/commands/exploitgym.py</code></p>
+<p>ExploitGym — real-world exploit benchmark via containerised
+tasks.</p>
 <h3 id="explore"><code>explore</code></h3>
 <p><strong>Phase:</strong> misc | <strong>Source:</strong>
 <code>cli/commands/misc.py</code></p>
@@ -3751,10 +3824,12 @@ address with a given MAC address.</p>
 <p><strong>Phase:</strong> misc | <strong>Source:</strong>
 <code>cli/commands/lab.py</code></p>
 <p>Manage local CTF practice labs.</p>
-<h3 id="lazy_adaptive"><code>lazy_adaptive</code></h3>
+<h3 id="lazy_adaptive_addon"><code>lazy_adaptive_addon</code></h3>
 <p><strong>Phase:</strong> misc | <strong>Source:</strong>
-<code>lazyaddons/lazy_adaptive.yaml</code></p>
-<p>LazyAdaptive policy inspector.</p>
+<code>lazyaddons/lazy_adaptive_addon.yaml</code></p>
+<p>LazyAdaptive - failure-verdict-driven adaptive fallback for
+apt_chain. Classifies every failed chain step into a verdict (lockout,
+scope, auth, permission, too</p>
 <h3 id="lazy_campaign"><code>lazy_campaign</code></h3>
 <p><strong>Phase:</strong> misc | <strong>Source:</strong>
 <code>cli/commands/campaign.py</code></p>
@@ -4566,6 +4641,10 @@ prefix. Identifies o</p>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
 <code>cli/commands/cloud.py</code></p>
 <p>Enumerate cloud storage buckets for a given prefix.</p>
+<h3 id="cloud_enum"><code>cloud_enum</code></h3>
+<p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
+<code>cli/commands/cloud.py</code></p>
+<p>Enumerate cloud provider metadata, storage, and IAM.</p>
 <h3 id="cloud_iam"><code>cloud_iam</code></h3>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
 <code>cli/commands/cloud.py</code></p>
@@ -4751,8 +4830,14 @@ commands.</p>
 <p>Synthesize the matching Sigma/YARA rule for an offensive action.</p>
 <h3 id="docker_enum"><code>docker_enum</code></h3>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
-<code>lazyaddons/docker_enum.yaml</code></p>
+<code>cli/commands/containers.py</code></p>
 <p>Enumerate Docker host: containers, images, privileges, mounts.</p>
+<h3 id="docker_enum_addon"><code>docker_enum_addon</code></h3>
+<p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
+<code>lazyaddons/docker_enum_addon.yaml</code></p>
+<p>Enumerate Docker host: containers, images, privileges, mounts.
+Detects privileged containers, Docker socket mounts (escape vector),
+sensitive host path mounts,</p>
 <h3 id="dotnet_payload"><code>dotnet_payload</code></h3>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
 <code>cli/commands/payload_arsenal.py</code></p>
@@ -4859,8 +4944,14 @@ Windows Hypervisor Platform:</p>
 persistence.</p>
 <h3 id="k8s_enum"><code>k8s_enum</code></h3>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
-<code>lazyaddons/k8s_enum.yaml</code></p>
+<code>cli/commands/containers.py</code></p>
 <p>Enumerate Kubernetes cluster: pods, secrets, SAs, RBAC.</p>
+<h3 id="k8s_enum_addon"><code>k8s_enum_addon</code></h3>
+<p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
+<code>lazyaddons/k8s_enum_addon.yaml</code></p>
+<p>Enumerate Kubernetes cluster: pods, secrets, service accounts, RBAC.
+Detects pod escape vectors (hostPID, privileged, sensitive mounts),
+extracts service accoun</p>
 <h3 id="k8s_pods"><code>k8s_pods</code></h3>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
 <code>cli/commands/containers.py</code></p>
@@ -4881,6 +4972,10 @@ persistence.</p>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
 <code>cli/commands/active_directory.py</code></p>
 <p>Forge Kerberos tickets for persistence and lateral movement.</p>
+<h3 id="lazy_adaptive"><code>lazy_adaptive</code></h3>
+<p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
+<code>cli/commands/lazy_adaptive.py</code></p>
+<p>LazyAdaptive policy inspector.</p>
 <h3 id="lazy_addon"><code>lazy_addon</code></h3>
 <p><strong>Phase:</strong> uncategorized | <strong>Source:</strong>
 <code>cli/commands/lazyops.py</code></p>

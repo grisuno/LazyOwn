@@ -1,0 +1,49 @@
+name: evilwinrm_headless
+description: |
+  Headless Evil-WinRM command runner, the non-interactive surface of the
+  `evilwinrm` command. Where `evilwinrm` opens a persistent PowerShell prompt
+  and asks for credentials or hashes interactively, this addon authenticates
+  with the payload credentials, pipes one PowerShell command over stdin and
+  exits.
+
+  Operator flow:
+    assign rhost 10.0.0.20
+    assign username Administrator
+    assign password 'DomainAdminPassword.'
+    evilwinrm_headless --arg1 whoami
+  or use the default command:
+    evilwinrm_headless
+
+  Requirements: evil-winrm in PATH and a reachable WinRM service (5985 or
+  5986 with -S).
+
+  The command is delivered to winrm over piped stdin; the addon exits after
+  one command instead of dropping into an interactive shell.
+author: LazyOwn RedTeam
+version: '1.0'
+enabled: true
+update: false
+os: any
+quote_classic: true
+trigger: []
+params:
+- name: rhost
+  type: string
+  required: true
+  description: Target WinRM host.
+- name: username
+  type: string
+  required: true
+  description: WinRM username.
+- name: password
+  type: string
+  required: true
+  description: WinRM password.
+args:
+  arg1: whoami
+tool:
+  name: evil-winrm
+  execute_command: |
+    printf '%s\nexit\n' {arg1} | evil-winrm -i {rhost} -u {username} -p {password} -n
+category: 08. Lateral Movement
+module_type: auxiliary

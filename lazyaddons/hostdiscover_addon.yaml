@@ -1,4 +1,4 @@
-name: hostdiscover
+name: hostdiscover_addon
 description: 'Ejecuta el script hostdiscover.sh que se encuentra en la carpeta modules.
 
   '

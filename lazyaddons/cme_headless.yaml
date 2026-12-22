@@ -1,0 +1,54 @@
+name: cme_headless
+description: |
+  Headless SMB enumeration with NetExec (nxc), the non-interactive modern
+  successor to the `cme` command. Where `cme` accepts only action words and
+  ignores general flags, this addon binds to the payload credentials and
+  forwards one nxc action selected through `--arg1`.
+
+  Operator flow:
+    assign rhost 10.0.0.20
+    assign domain redlab.local
+    assign username Administrator
+    assign password 'DomainAdminPassword.'
+    cme_headless
+  or pick another nxc action:
+    cme_headless --arg1 '--users'
+    cme_headless --arg1 '--groups'
+    cme_headless --arg1 '--rid-brute'
+    cme_headless --arg1 '--pass-pol'
+
+  Default action: `--shares` (share enumeration only). Only one extra action
+  token is supported; for arbitrary nxc flags use `surface='shell'`.
+
+  Requirements: nxc in PATH (`sudo apt install netexec`).
+author: LazyOwn RedTeam
+version: '1.0'
+enabled: true
+update: false
+os: any
+quote_classic: true
+trigger: []
+params:
+- name: rhost
+  type: string
+  required: true
+  description: Target host running SMB.
+- name: domain
+  type: string
+  required: true
+  description: Active Directory domain.
+- name: username
+  type: string
+  required: true
+  description: SMB username.
+- name: password
+  type: string
+  required: true
+  description: SMB password.
+args:
+  arg1: '--shares'
+tool:
+  name: nxc
+  execute_command: nxc smb {rhost} -d {domain} -u {username} -p {password} {arg1}
+category: 02. Scanning & Enumeration
+module_type: scanner

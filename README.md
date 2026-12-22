@@ -65,9 +65,9 @@ captured endpoint is in
 
 | Area | Shipped surface in this version | Evidence |
 |---|---|---|
-| Operator CLI | 1153 CLI commands and 130 aliases in the shell; 18-command golden path in `ESSENTIALS.md` | `cli/command_index.json`, [`tests/test_command_registration.py`](tests/test_command_registration.py), [`tests/test_command_namespace_uniqueness.py`](tests/test_command_namespace_uniqueness.py) |
+| Operator CLI | 1169 CLI commands and 130 aliases in the shell; 18-command golden path in `ESSENTIALS.md` | `cli/command_index.json`, [`tests/test_command_registration.py`](tests/test_command_registration.py), [`tests/test_command_namespace_uniqueness.py`](tests/test_command_namespace_uniqueness.py) |
 | MCP for agents | 839 MCP tools with curated, registry and generated dispatch | `skills/lazyown_mcp.py`, `skills/mcp_tools/`, [`tests/test_mcp_tools_registry.py`](tests/test_mcp_tools_registry.py), [`tests/test_mcp_dispatch.py`](tests/test_mcp_dispatch.py) |
-| Addons and tools | 270 YAML addons, 26 Lua plugins and 58 plugin files; capability proofs for discovery | `lazyaddons/`, `plugins/`, `modules/capability_manifest.py`, [`tests/test_capability_manifest.py`](tests/test_capability_manifest.py) |
+| Addons and tools | 277 YAML addons, 26 Lua plugins and 58 plugin files; capability proofs for discovery | `lazyaddons/`, `plugins/`, `modules/capability_manifest.py`, [`tests/test_capability_manifest.py`](tests/test_capability_manifest.py) |
 | C2 and beacons | Multi-operator Flask C2, tasking/redelivery, phishing engine and Linux/Windows/macOS beacon paths | `lazyc2/`, `modules/beacon_loop.py`, [`tests/test_c2_beacons_blueprint.py`](tests/test_c2_beacons_blueprint.py), [`tests/test_beacons_store.py`](tests/test_beacons_store.py) |
 | Linux BOF delivery | ELF BOF staging/delivery with source-compatible `datap` contract; loader provenance is documented in the capability matrix | `modules/bof_delivery.py`, `bofs/`, [`tests/test_bof_delivery.py`](tests/test_bof_delivery.py), [`docs/capability-matrix.md`](docs/capability-matrix.md) |
 | Detection kit | 6 Sigma rules, 6 Suricata rules and a MISP event for the LazyOwn C2/beacon surface | [`detection_kit/README.md`](detection_kit/README.md), `detection_kit/`, [`tests/test_detection_kit.py`](tests/test_detection_kit.py) |

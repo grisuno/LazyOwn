@@ -1,0 +1,51 @@
+name: ldapsearch_headless
+description: |
+  Headless LDAP user enumeration with ldapsearch, the non-interactive surface
+  of the `ldapsearch` command. Where `ldapsearch` prompts for credentials and
+  prints results to the terminal, this addon binds with the payload
+  credentials, derives the base DN from the payload domain and writes the
+  sAMAccountName list to sessions/ldapsearch_<rhost>.txt.
+
+  Operator flow:
+    assign rhost 10.0.0.10
+    assign domain redlab.local
+    assign username Administrator
+    assign password 'DomainAdminPassword.'
+    ldapsearch_headless
+
+  Requirements: ldapsearch in PATH (`sudo apt install ldap-utils`).
+
+  The base DN is derived in-shell from `domain` (`redlab.local` becomes
+  `dc=redlab,dc=local`) so multi-label domains work without extra config.
+author: LazyOwn RedTeam
+version: '1.0'
+enabled: true
+update: false
+os: any
+quote_classic: true
+trigger: []
+params:
+- name: rhost
+  type: string
+  required: true
+  description: Directory server IP address.
+- name: domain
+  type: string
+  required: true
+  description: Active Directory domain (FQDN).
+- name: username
+  type: string
+  required: true
+  description: LDAP username.
+- name: password
+  type: string
+  required: true
+  description: LDAP password.
+tool:
+  name: ldapsearch
+  execute_command: >-
+    ldapsearch -x -LLL -H ldap://{rhost} -D {username}@{domain} -w {password}
+    -b "$(printf '%s' {domain} | sed 's/\./,dc=/g; s/^/dc=/')"
+    -s sub '(objectClass=user)' sAMAccountName > sessions/ldapsearch_{rhost}.txt
+category: 02. Scanning & Enumeration
+module_type: scanner

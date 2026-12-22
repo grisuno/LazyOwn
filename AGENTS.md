@@ -15,7 +15,7 @@ Domain: penetration testing, red teaming, C2 operations
 
 LazyOwn is a professional pentest/red-team framework:
 
-- **CLI** (`lazyown.py`): cmd2 shell with 1153 commands and 130 aliases covering the full kill chain.
+- **CLI** (`lazyown.py`): cmd2 shell with 1169 commands and 130 aliases covering the full kill chain.
 - **C2** (`lazyc2.py`): Flask + Socket.IO web dashboard, beacon protocol, phishing, multi-operator collaboration.
 - **MCP** (`skills/lazyown_mcp.py`): 839 tools exposing the framework to AI agents.
 - **DB** (`modules/db.py`): SQLite database layer — workspaces, hosts, services, vulns, creds, loot, notes, nmap import.
@@ -226,7 +226,7 @@ LazyOwn uses three branches. Autonomous agents (Claude, Groq, SWAN) operate on `
 | `QUICKSTART.md` | ~140 | First-time setup and onboarding |
 | `skills/lazyown/SKILL.md` | ~120 | Hermes skill definition |
 | `skills/lazyown.md` | ~1600 | Complete 839-tool MCP playbook |
-| `COMMANDS.md` | ~1600 | Full 1153-command reference (auto-generated) |
+| `COMMANDS.md` | ~1600 | Full 1169-command reference (auto-generated) |
 | `CLAUDE.md` | ~540 | Architecture and developer reference |
 
 ---
@@ -362,7 +362,7 @@ gets an alternative.
 (`compose_replanners`); `chain_loop` (autonomous loop chain steps) always
 carries it. Every rendered failed step shows `classified <class> ->
 <action>`. CLI inspector: `lazy_adaptive [graph]`, lazyaddon
-`lazyaddons/lazy_adaptive.yaml` (trigger-only over the built-in).
+`lazyaddons/lazy_adaptive_addon.yaml` (trigger-only over the built-in).
 
 ### `modules/lazy_blindspot.py` + `modules/lazy_deviations.py` — Loop self-awareness (rebranded from sapper-v2)
 
@@ -587,7 +587,7 @@ gating (guidance-only when the binary or prerequisites are missing).
   LockBit playbook emulation → event-log evidence → snapshot).
 - MCP: 9 `lazyown_winbox_*` tools; agents can also attach the upstream
   `winbox mcp` server (97 research tools) directly.
-- Skill: `skills/winbox/SKILL.md`. Lazyaddon: `lazyaddons/winbox.yaml`
+- Skill: `skills/winbox/SKILL.md`. Lazyaddon: `lazyaddons/winbox_addon.yaml`
   (trigger-only registration; the shell command is the built-in CommandSet).
 
 ### `modules/ad_gym.py` — AD lab gym (v1 — disposable Docker Samba DC)

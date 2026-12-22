@@ -44,7 +44,7 @@ All commands read their arguments from `payload.json` and `self.params`.
 ## Configuration
 
 ```yaml
-lazyaddons/doh_beacon.yaml:
+lazyaddons/doh_beacon_addon.yaml:
   params: domain (required), resolver, sleep, jitter, dga_seed
   env: DOMAIN, RESOLVER, DGA_SEED
 payload.json:

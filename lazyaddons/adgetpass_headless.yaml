@@ -1,0 +1,47 @@
+name: adgetpass_headless
+description: |
+  Headless Azure AD Connect credential-extraction script generator, the
+  non-interactive surface of the `adgetpass` command. Renders the standard
+  mcrypt.dll key-manager PowerShell script to `sessions/adconnect.ps1` without
+  prompting for SQL server, database, keyset, GUIDs, DLL path or config
+  parameter names.
+
+  Operator flow: assign the SQL server name (defaults to payload `subdomain`)
+    assign subdomain dc01
+    adgetpass_headless --arg3 '<instance_id GUID>' --arg4 '<entropy GUID>'
+
+  Runtime arguments:
+    --arg1 database name (default ADSync)
+    --arg2 keyset id (default 1)
+    --arg3 AD Connect instance GUID (required at runtime)
+    --arg4 AD Connect entropy GUID (required at runtime)
+
+  The two GUIDs are target-specific and are not stored in payload.json;
+  provide them inline so the generator can render a valid script. The
+  generated file is written to sessions/adconnect.ps1 for upload to the
+  target.
+
+  Requirements: python3 and modules/adconnect.py (shipped with LazyOwn).
+author: LazyOwn RedTeam
+version: '1.0'
+enabled: true
+update: false
+os: any
+quote_classic: true
+trigger: []
+params:
+- name: subdomain
+  type: string
+  required: true
+  description: SQL Server instance name (typically the AD Connect server).
+args:
+  arg1: ADSync
+  arg2: '1'
+tool:
+  name: adgetpass
+  execute_command: >-
+    python3 -m modules.adconnect --server {subdomain} --database {arg1}
+    --keyset-id {arg2} --instance-id {arg3} --entropy {arg4}
+    --output sessions/adconnect.ps1
+category: 07. Credential Access
+module_type: auxiliary

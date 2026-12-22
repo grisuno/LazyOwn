@@ -50,13 +50,13 @@ _SURFACE_ALIASES = {
 _LAZYOWN_PREFIXES = ("custom tool ", "lazy_addon ", "lazy_workspace ")
 
 _HEADLESS_UNSAFE_VERBS: dict[str, str] = {
-    "getadusers": "use surface='shell' with GetADUsers.py <domain>/<user> -dc-ip <target> -debug (or explicit credentials)",
-    "evilwinrm": "use surface='shell' with evil-winrm -i <target> -u <user> -p <password> (non-interactive flags)",
-    "psexec_py": "use surface='shell' with psexec.py <user>:<password>@<target> or impacket-psexec",
-    "adgetpass": "supply all arguments or use surface='shell' with the underlying tool",
-    "ad_ldap_enum": "this LazyOwn verb ignores target flags and opens an interactive credential-file menu; use surface='shell' with python3 external/.exploit/ad_ldap_enum/ad-ldap-enum.py -d <domain> -l <target> -u <user> -p <password>, or nxc ldap",
-    "cme": "this LazyOwn verb only accepts action words (rid/shares/user/brute/hash) and ignores general flags; use surface='shell' with nxc smb <target> ...",
-    "ldapsearch": "this LazyOwn verb ignores passed flags and prompts for credentials; use surface='shell' with ldapsearch -x -H ldap://<target> -D <user> -w <password> -b <base>, or nxc ldap",
+    "getadusers": "use LazyOwn verb 'getadusers_headless' (payload credentials) or surface='shell' with impacket-GetADUsers <domain>/<user> -dc-ip <target> -all",
+    "evilwinrm": "use LazyOwn verb 'evilwinrm_headless' or surface='shell' with evil-winrm -i <target> -u <user> -p <password> -n (non-interactive flags)",
+    "psexec_py": "use LazyOwn verb 'psexec_py_headless' or surface='shell' with impacket-psexec <target> <command>",
+    "adgetpass": "use LazyOwn verb 'adgetpass_headless' with instance/entropy GUIDs, or supply all arguments to the interactive command",
+    "ad_ldap_enum": "this LazyOwn verb ignores target flags and opens an interactive credential-file menu; use LazyOwn verb 'ad_ldap_enum_headless' or surface='shell' with python3 external/.exploit/ad_ldap_enum/ad-ldap-enum.py <domain>/<user>:<password>@<target> -o sessions/ad-ldap-enum_, or nxc ldap",
+    "cme": "this LazyOwn verb only accepts action words (rid/shares/user/brute/hash) and ignores general flags; use LazyOwn verb 'cme_headless' or surface='shell' with nxc smb <target> ...",
+    "ldapsearch": "this LazyOwn verb ignores passed flags and prompts for credentials; use LazyOwn verb 'ldapsearch_headless' or surface='shell' with ldapsearch -x -H ldap://<target> -D <user> -w <password> -b <base>, or nxc ldap",
     "msfconsole": "use a non-interactive LazyOwn verb (automsf/atomic_exploit) instead of the interactive console",
     "shell": "interactive operator shell is unavailable headless; use surface='shell' for one external program",
     "py": "interactive Python REPL is unavailable headless",

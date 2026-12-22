@@ -22,7 +22,7 @@ LazyOwn as a first-class Red Team Gym scenario (`scenario: winbox`).
 - **Shell command**: `winbox <action>` (module: `modules/winbox_gym.py`, CommandSet: `cli/commands/winbox_gym.py`)
 - **Gym catalogue**: `playbooks/gym_winbox.yaml` + `exploits/winbox_*.yaml` + `chains/gym_winbox_*.yaml`
 - **Gym definitions**: `gyms/winbox_*.yaml`
-- **Lazyaddon**: `lazyaddons/winbox.yaml` (upstream repo under `external/.exploit/winbox`)
+- **Lazyaddon**: `lazyaddons/winbox_addon.yaml` (upstream repo under `external/.exploit/winbox`)
 - **MCP**: 9 `lazyown_winbox_*` tools in `skills/lazyown_mcp.py`, plus the upstream `winbox mcp` server (97 tools)
 
 ## Hard rules

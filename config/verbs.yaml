@@ -255,6 +255,14 @@ verbs:
     description: Executes ad-ldap-enum to enumerate Active Directory objects (users,
       groups, computers)
     source: cli
+  ad_ldap_enum_headless:
+    enabled: true
+    phase: enum
+    risk: safe
+    description: Headless Active Directory LDAP enumeration, the non-interactive surface
+      of the `ad_ldap_enum` command. Runs the local ad-ldap-enum v3 tool with the
+      current Impa
+    source: cli
   adb:
     enabled: false
     phase: misc
@@ -576,12 +584,26 @@ verbs:
       KVM/x86 hosts that accept untrusted guests and expose nested virtualization,
       particularly multi-tenant x86 public clouds.
     source: addon
+  addon:ad_ldap_enum_headless:
+    enabled: true
+    phase: enum
+    risk: safe
+    description: Headless Active Directory LDAP enumeration, the non-interactive surface
+      of
+    source: addon
   addon:adcs_attacks:
     enabled: true
     phase: privesc
     risk: safe
     description: Active Directory Certificate Services ESC1-ESC8 attacks via Certipy.
       Enumerate vulnerable templates and exploit misconfigurations.
+    source: addon
+  addon:adgetpass_headless:
+    enabled: true
+    phase: cred
+    risk: safe
+    description: Headless Azure AD Connect credential-extraction script generator,
+      the
     source: addon
   addon:agent_honeypot:
     enabled: false
@@ -939,7 +961,7 @@ verbs:
       AWS S3, Azure Blob Storage, and GCP Storage buckets derived from a company prefix.
       Identifies open buckets that may leak data.
     source: addon
-  addon:cloud_enum:
+  addon:cloud_enum_addon:
     enabled: false
     phase: enum
     risk: safe
@@ -1017,6 +1039,13 @@ verbs:
     risk: safe
     description: Cloud security configuration scanner for AWS, Azure, GCP, and Oracle
       Cloud.
+    source: addon
+  addon:cme_headless:
+    enabled: true
+    phase: enum
+    risk: safe
+    description: Headless SMB enumeration with NetExec (nxc), the non-interactive
+      modern
     source: addon
   addon:commix2:
     enabled: false
@@ -1179,7 +1208,7 @@ verbs:
     risk: safe
     description: 'dmitry deepwhois recon against the assigned domain: whois, Netcraft,'
     source: addon
-  addon:dns_beacon:
+  addon:dns_beacon_addon:
     enabled: false
     phase: exploit
     risk: safe
@@ -1199,7 +1228,7 @@ verbs:
       sessions/ directory with SHA256 verification. MITRE: T1048 Exfiltration Over
       Alternative Protocol.'
     source: addon
-  addon:docker_enum:
+  addon:docker_enum_addon:
     enabled: false
     phase: exploit
     risk: safe
@@ -1207,7 +1236,7 @@ verbs:
       privileged containers, Docker socket mounts (escape vector), sensitive host
       path mounts, and dangerous Linux capabilities.'
     source: addon
-  addon:doh_beacon:
+  addon:doh_beacon_addon:
     enabled: false
     phase: exploit
     risk: safe
@@ -1324,7 +1353,14 @@ verbs:
       credentials along with session cookies, allowing for the bypass of 2-factor
       authentication
     source: addon
-  addon:exploitgym:
+  addon:evilwinrm_headless:
+    enabled: true
+    phase: lateral
+    risk: safe
+    description: Headless Evil-WinRM command runner, the non-interactive surface of
+      the
+    source: addon
+  addon:exploitgym_addon:
     enabled: false
     phase: exploit
     risk: exploit
@@ -1393,6 +1429,12 @@ verbs:
       \ empowers attackers to deploy stealthy, payloads that execute directly in memory\
       \ \u2014 bypassing traditional AV/EDR detection mechanisms using Early Bird\
       \ APC Injection and NT Native API Calls."
+    source: addon
+  addon:getadusers_headless:
+    enabled: true
+    phase: enum
+    risk: safe
+    description: Headless Active Directory account enumeration with impacket-GetADUsers,
     source: addon
   addon:ghidra_mcp_server:
     enabled: false
@@ -1534,7 +1576,7 @@ verbs:
     description: "HorusEye attack-path planning \u2014 prints the shortest route from\
       \ a foothold"
     source: addon
-  addon:hostdiscover:
+  addon:hostdiscover_addon:
     enabled: false
     phase: recon
     risk: safe
@@ -1617,7 +1659,7 @@ verbs:
       Copy to the lab host and run it there for a root shell. Lab only never on the
       operator. Takes no free args.
     source: addon
-  addon:k8s_enum:
+  addon:k8s_enum_addon:
     enabled: false
     phase: exploit
     risk: safe
@@ -1651,7 +1693,7 @@ verbs:
     risk: safe
     description: Dumping LAPS from Python
     source: addon
-  addon:lazy_adaptive:
+  addon:lazy_adaptive_addon:
     enabled: false
     phase: exploit
     risk: safe
@@ -1785,6 +1827,13 @@ verbs:
     phase: enum
     risk: safe
     description: 'VNC surface probe: nmap VNC scripts (vnc-info, realvnc-auth-bypass,'
+    source: addon
+  addon:ldapsearch_headless:
+    enabled: true
+    phase: enum
+    risk: safe
+    description: Headless LDAP user enumeration with ldapsearch, the non-interactive
+      surface
     source: addon
   addon:ligolo_agent_headless:
     enabled: false
@@ -2096,6 +2145,13 @@ verbs:
     phase: enum
     risk: safe
     description: Multi-cloud security assessment tool for AWS, Azure, and GCP.
+    source: addon
+  addon:psexec_py_headless:
+    enabled: true
+    phase: lateral
+    risk: safe
+    description: Headless Impacket PSExec command runner, the non-interactive surface
+      of the
     source: addon
   addon:pyrit:
     enabled: false
@@ -2418,7 +2474,7 @@ verbs:
       records a signed oracle manifest and validates the rule pack. Use for detection
       engineering and ATT&CK coverage research in a lab.'
     source: addon
-  addon:winbox:
+  addon:winbox_addon:
     enabled: true
     phase: exploit
     risk: safe
@@ -2458,6 +2514,14 @@ verbs:
     phase: exfil
     risk: safe
     description: Generate a PowerShell script to extract Azure AD Connect credentials.
+    source: cli
+  adgetpass_headless:
+    enabled: true
+    phase: cred
+    risk: safe
+    description: Headless Azure AD Connect credential-extraction script generator,
+      the non-interactive surface of the `adgetpass` command. Renders the standard
+      mcrypt.dll key-ma
     source: cli
   adsso_spray:
     enabled: true
@@ -3592,6 +3656,13 @@ verbs:
     risk: safe
     description: Enumerate cloud provider metadata, storage, and IAM.
     source: cli
+  cloud_enum_addon:
+    enabled: false
+    phase: enum
+    risk: safe
+    description: Native cloud enumeration for AWS, Azure, and GCP. IMDS scraping,
+      storage, and IAM enumeration with privilege escalation detection.
+    source: cli
   cloud_exfil:
     enabled: false
     phase: exfil
@@ -3678,6 +3749,14 @@ verbs:
     risk: safe
     description: Execute CrackMapExec (CME) for SMB enumeration and authentication
       attempts against a target.
+    source: cli
+  cme_headless:
+    enabled: true
+    phase: enum
+    risk: safe
+    description: Headless SMB enumeration with NetExec (nxc), the non-interactive
+      modern successor to the `cme` command. Where `cme` accepts only action words
+      and ignores genera
     source: cli
   collab_join:
     enabled: false
@@ -4364,6 +4443,14 @@ verbs:
     risk: safe
     description: Start a DNS tunneling beacon.
     source: cli
+  dns_beacon_addon:
+    enabled: false
+    phase: c2
+    risk: safe
+    description: 'DNS tunneling beacon for covert C2 communication. Uses A/AAAA/TXT
+      record queries to encode heartbeats, commands, and results. Ideal for environments
+      where only '
+    source: cli
   dns_beacon_status:
     enabled: false
     phase: exfil
@@ -4417,6 +4504,14 @@ verbs:
     risk: safe
     description: 'Enumerate Docker host: containers, images, privileges, mounts.'
     source: cli
+  docker_enum_addon:
+    enabled: false
+    phase: uncategorized
+    risk: safe
+    description: 'Enumerate Docker host: containers, images, privileges, mounts. Detects
+      privileged containers, Docker socket mounts (escape vector), sensitive host
+      path mounts, '
+    source: cli
   doctor:
     enabled: false
     phase: misc
@@ -4429,6 +4524,14 @@ verbs:
     phase: exfil
     risk: safe
     description: Start a DNS-over-HTTPS (DoH) tunneling beacon.
+    source: cli
+  doh_beacon_addon:
+    enabled: false
+    phase: c2
+    risk: safe
+    description: DNS-over-HTTPS (DoH) beacon for covert C2 communication. Tunnels
+      heartbeats, commands, and results as DNS TXT queries carried over HTTPS to public
+      DoH resolvers
     source: cli
   dominion:
     enabled: true
@@ -4777,6 +4880,14 @@ verbs:
     risk: safe
     description: Drive Evil-WinRM through password, hash or kerberos-only auth.
     source: cli
+  evilwinrm_headless:
+    enabled: true
+    phase: lateral
+    risk: safe
+    description: 'Headless Evil-WinRM command runner, the non-interactive surface
+      of the `evilwinrm` command. Where `evilwinrm` opens a persistent PowerShell
+      prompt and asks for '
+    source: cli
   excelntdonut:
     enabled: false
     phase: exploit
@@ -4905,6 +5016,14 @@ verbs:
     risk: exploit
     description: "ExploitGym \u2014 real-world exploit benchmark via containerised\
       \ tasks."
+    source: cli
+  exploitgym_addon:
+    enabled: false
+    phase: exploit
+    risk: exploit
+    description: "ExploitGym \u2014 real-world vulnerability-to-exploit benchmark\
+      \ harness (userspace, V8, Linux kernel). Clones sunblaze-ucb/exploitgym, installs\
+      \ Python deps with uv, "
     source: cli
   explore:
     enabled: false
@@ -5140,6 +5259,14 @@ verbs:
     phase: exfil
     risk: safe
     description: Run impacket-GetADUsers to enumerate AD accounts on the DC.
+    source: cli
+  getadusers_headless:
+    enabled: true
+    phase: enum
+    risk: safe
+    description: Headless Active Directory account enumeration with impacket-GetADUsers,
+      the non-interactive surface of the `getadusers` command. Where `getadusers`
+      selects a cr
     source: cli
   getcap:
     enabled: true
@@ -5563,6 +5690,13 @@ verbs:
     risk: safe
     description: Discover active hosts in a subnet by performing a ping sweep.
     source: cli
+  hostdiscover_addon:
+    enabled: false
+    phase: recon
+    risk: safe
+    description: Ejecuta el script hostdiscover.sh que se encuentra en la carpeta
+      modules.
+    source: cli
   hound:
     enabled: false
     phase: enum
@@ -5822,6 +5956,14 @@ verbs:
     risk: safe
     description: 'Enumerate Kubernetes cluster: pods, secrets, SAs, RBAC.'
     source: cli
+  k8s_enum_addon:
+    enabled: false
+    phase: uncategorized
+    risk: safe
+    description: 'Enumerate Kubernetes cluster: pods, secrets, service accounts, RBAC.
+      Detects pod escape vectors (hostPID, privileged, sensitive mounts), extracts
+      service accoun'
+    source: cli
   k8s_pods:
     enabled: false
     phase: uncategorized
@@ -5958,6 +6100,13 @@ verbs:
     phase: uncategorized
     risk: safe
     description: LazyAdaptive policy inspector.
+    source: cli
+  lazy_adaptive_addon:
+    enabled: false
+    phase: misc
+    risk: safe
+    description: LazyAdaptive - failure-verdict-driven adaptive fallback for apt_chain.  Classifies
+      every failed chain step into a verdict (lockout, scope, auth, permission, too
     source: cli
   lazy_addon:
     enabled: true
@@ -6796,6 +6945,14 @@ verbs:
     risk: safe
     description: Executes an LDAP search against a target remote host (self.params['rhost'])
       and saves the results.
+    source: cli
+  ldapsearch_headless:
+    enabled: true
+    phase: enum
+    risk: safe
+    description: Headless LDAP user enumeration with ldapsearch, the non-interactive
+      surface of the `ldapsearch` command. Where `ldapsearch` prompts for credentials
+      and prints r
     source: cli
   les:
     enabled: false
@@ -8095,6 +8252,14 @@ verbs:
     risk: safe
     description: Executes the Impacket PSExec tool to attempt remote execution on
       the specified target.
+    source: cli
+  psexec_py_headless:
+    enabled: true
+    phase: lateral
+    risk: safe
+    description: Headless Impacket PSExec command runner, the non-interactive surface
+      of the `psexec_py` command. Where `psexec_py` selects credential files and asks
+      for the rem
     source: cli
   pspy:
     enabled: true
@@ -9671,6 +9836,14 @@ verbs:
     phase: exploit
     risk: safe
     description: Control the WinBox isolated Windows lab from the LazyOwn shell.
+    source: cli
+  winbox_addon:
+    enabled: false
+    phase: exploit
+    risk: safe
+    description: "WinBox \u2014 isolated Windows vulnerability-research platform for\
+      \ Kali and AI agents.  Turns a headless Windows VM (Server Core 2022/2025, Windows\
+      \ 11 or Windows 10)"
     source: cli
   windapsearch:
     enabled: true

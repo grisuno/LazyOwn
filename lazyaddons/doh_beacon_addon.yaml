@@ -1,4 +1,4 @@
-name: doh_beacon
+name: doh_beacon_addon
 description: 'DNS-over-HTTPS (DoH) beacon for covert C2 communication. Tunnels heartbeats,
   commands, and results as DNS TXT queries carried over HTTPS to public DoH resolvers
   (cloudflare-dns.com, dns.google), so egress sensors see plain DNS-over-HTTPS instead

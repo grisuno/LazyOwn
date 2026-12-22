@@ -1,4 +1,4 @@
-name: docker_enum
+name: docker_enum_addon
 description: "Enumerate Docker host: containers, images, privileges, mounts. Detects\
   \ privileged containers, Docker socket mounts (escape vector), sensitive host path\
   \ mounts, and dangerous Linux capabilities.\nUsage:\n  docker_enum\n\nMITRE ATT&CK:\

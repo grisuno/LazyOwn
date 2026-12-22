@@ -43,7 +43,7 @@ class RedTeamGymCommandSet(LazyOwnCommandSet):
 
         Usage:
             gym list                              - show available challenges
-            gym start <challenge_id> [--target IP] - begin a challenge
+            gym start <challenge_id> [--target IP] [--no-chain] - begin a challenge
             gym status [run_id]                   - list active gyms or inspect one
             gym stop [run_id|gym_id|name]         - stop one gym; no argument stops all
             gym submit [run_id] [--failed] [--techniques t1,t2,...]
@@ -331,7 +331,12 @@ class RedTeamGymCommandSet(LazyOwnCommandSet):
         def _lab_notify(message: str) -> None:
             print(message, flush=True)
 
-        result = start_challenge(challenge_id, target=target, notify=_lab_notify)
+        result = start_challenge(
+            challenge_id,
+            target=target,
+            spin_lab=not bool(target),
+            notify=_lab_notify,
+        )
         if not result.get("success"):
             print_error(result.get("error", "Failed to start challenge."))
             return
@@ -377,11 +382,13 @@ class RedTeamGymCommandSet(LazyOwnCommandSet):
         hints = chal.get("hints", [])
         if hints:
             print_msg(f"Hint: {hints[0]}")
-        if chal.get("chain") and (lab.get("success")) and lab.get("ip") and "--no-chain" not in args:
-            print_msg(f"{CYAN}Auto-launching chain: apt_chain {chal['chain']} {lab['ip']}{RESET}")
+        lab_ip = str(lab.get("ip", "") or "") if lab.get("success") else ""
+        chain_target = target or lab_ip
+        if chal.get("chain") and chain_target and "--no-chain" not in args:
+            print_msg(f"{CYAN}Auto-launching chain: apt_chain {chal['chain']} {chain_target}{RESET}")
             shell = self._resolve_shell()
             if shell is not None:
-                shell.onecmd(f"apt_chain {chal['chain']} {lab['ip']}")
+                shell.onecmd(f"apt_chain {chal['chain']} {chain_target}")
         print_msg("")
         print_msg(f"When done: gym submit {result['run_id']} --techniques <t1,t2,...>")
         print_msg(f"Stop it:   gym stop {result['run_id']}  (or gym stop for all)")

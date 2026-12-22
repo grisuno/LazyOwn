@@ -136,3 +136,74 @@ def test_atomic_shell_marks_target_compromised(sandbox, monkeypatch, capsys):
     assert snapshot["hosts"]["172.17.0.2"]["state"] == "exploited"
     assert "atomic_shell" in " ".join(snapshot["hosts"]["172.17.0.2"]["notes"])
     assert "Shell is live" in capsys.readouterr().out
+
+
+def test_gym_start_with_target_skips_lab_spin(monkeypatch):
+    """An explicit target avoids spinning a lab and passes spin_lab=False."""
+    import modules.redteam_gym as gym_module
+    from cli.commands import redteam_gym as command_module
+
+    captured = {}
+
+    def _fake_start(challenge_id, target="", spin_lab=True, notify=None):
+        captured.update(challenge_id=challenge_id, target=target, spin_lab=spin_lab)
+        return {
+            "success": True,
+            "run_id": "gym0001",
+            "active_count": 1,
+            "challenge": {
+                "id": challenge_id,
+                "name": "First Blood - SMB",
+                "objective": "test",
+                "difficulty": "easy",
+                "scenario": "metasploitable",
+                "chain": "",
+                "max_points": 1000,
+                "phases": ["enum", "exploit"],
+                "hints": [],
+            },
+            "next_steps": [],
+        }
+
+    monkeypatch.setattr(gym_module, "start_challenge", _fake_start)
+    command_module.RedTeamGymCommandSet().do_gym("start first_blood_smb --target 10.0.0.9")
+    assert captured == {"challenge_id": "first_blood_smb", "target": "10.0.0.9", "spin_lab": False}
+
+
+def test_gym_start_auto_launches_chain_against_explicit_target(monkeypatch, capsys):
+    """The auto-launched chain follows --target instead of a lab IP."""
+    import modules.redteam_gym as gym_module
+    from cli.commands import redteam_gym as command_module
+
+    monkeypatch.setattr(
+        gym_module,
+        "start_challenge",
+        lambda *args, **kwargs: {
+            "success": True,
+            "run_id": "gym0001",
+            "active_count": 1,
+            "challenge": {
+                "id": "first_blood_smb",
+                "name": "First Blood - SMB",
+                "objective": "test",
+                "difficulty": "easy",
+                "scenario": "metasploitable",
+                "chain": "gym_metasploitable_samba_usermap",
+                "max_points": 1000,
+                "phases": ["enum", "exploit"],
+                "hints": [],
+            },
+            "next_steps": [],
+        },
+    )
+    calls = []
+
+    class _Shell:
+        def onecmd(self, line):
+            calls.append(line)
+
+    command = command_module.RedTeamGymCommandSet()
+    command._resolve_shell = lambda: _Shell()
+    command.do_gym("start first_blood_smb --target 10.0.0.9")
+    assert calls == ["apt_chain gym_metasploitable_samba_usermap 10.0.0.9"]
+    assert "Auto-launching chain" in capsys.readouterr().out

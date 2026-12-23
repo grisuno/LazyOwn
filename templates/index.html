@@ -703,7 +703,10 @@
                 timer: null,
                 taskTail: "",
                 detachScheduled: false,
-                detachTimer: null
+                detachTimer: null,
+                logPending: "",
+                logCodeLang: null,
+                logCode: []
             };
             var loopViewer = null;
             var loopModelFeed = null;
@@ -746,6 +749,100 @@
                     loopViewer = document.getElementById('loopLogViewer');
                 }
                 return loopViewer;
+            }
+            function loopLogEscape(text) {
+                return String(text === null || text === undefined ? '' : text)
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;')
+                    .replace(/'/g, '&#39;');
+            }
+            function loopLogHighlight(code) {
+                var keywords = /^(?:def|class|import|from|return|if|elif|else|for|while|in|not|and|or|try|except|finally|with|as|lambda|yield|raise|pass|break|continue|global|nonlocal|assert|del|is|None|True|False|await|async|function|var|let|const|new|typeof|echo|cd|curl|wget|powershell|cmd|invoke|iex)$/;
+                var pattern = /(#[^\n]*|\/\/[^\n]*)|("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`)|(\b\d+(?:\.\d+)?\b)|([A-Za-z_][A-Za-z0-9_-]*)/g;
+                var out = '';
+                var last = 0;
+                var match;
+                while ((match = pattern.exec(code))) {
+                    out += loopLogEscape(code.slice(last, match.index));
+                    var token = match[0];
+                    if (match[1]) {
+                        out += '<span class="hl-comment">' + loopLogEscape(token) + '</span>';
+                    } else if (match[2]) {
+                        out += '<span class="hl-string">' + loopLogEscape(token) + '</span>';
+                    } else if (match[3]) {
+                        out += '<span class="hl-number">' + loopLogEscape(token) + '</span>';
+                    } else if (match[4] && keywords.test(token)) {
+                        out += '<span class="hl-keyword">' + loopLogEscape(token) + '</span>';
+                    } else {
+                        out += loopLogEscape(token);
+                    }
+                    last = pattern.lastIndex;
+                }
+                return out + loopLogEscape(code.slice(last));
+            }
+            function flushLoopLogCode(viewer) {
+                if (loopsState.logCodeLang === null) {
+                    return;
+                }
+                var code = loopsState.logCode.join('');
+                loopsState.logCodeLang = null;
+                loopsState.logCode = [];
+                if (!code) {
+                    return;
+                }
+                var block = document.createElement('code');
+                block.className = 'loop-log-code';
+                block.innerHTML = loopLogHighlight(code);
+                viewer.appendChild(block);
+            }
+            function appendLoopLog(viewer, chunk) {
+                if (!viewer || !chunk) {
+                    return;
+                }
+                var lines = (loopsState.logPending + chunk).split('\n');
+                loopsState.logPending = lines.pop() || '';
+                for (var i = 0; i < lines.length; i++) {
+                    var line = lines[i] + '\n';
+                    var fence = /^```([A-Za-z0-9_+-]*)\s*$/.exec(line.replace(/\n$/, ''));
+                    if (loopsState.logCodeLang === null) {
+                        if (fence) {
+                            loopsState.logCodeLang = fence[1] || 'text';
+                            continue;
+                        }
+                        viewer.appendChild(document.createTextNode(line));
+                        continue;
+                    }
+                    if (fence && !fence[1]) {
+                        flushLoopLogCode(viewer);
+                        continue;
+                    }
+                    loopsState.logCode.push(line);
+                }
+            }
+            function resetLoopLog() {
+                var viewer = getLoopViewer();
+                loopsState.logPending = '';
+                loopsState.logCodeLang = null;
+                loopsState.logCode = [];
+                if (viewer) {
+                    viewer.textContent = '';
+                }
+            }
+            function finalizeLoopLog(viewer) {
+                if (!viewer) {
+                    return;
+                }
+                if (loopsState.logPending) {
+                    if (loopsState.logCodeLang !== null) {
+                        loopsState.logCode.push(loopsState.logPending);
+                    } else {
+                        viewer.appendChild(document.createTextNode(loopsState.logPending));
+                    }
+                    loopsState.logPending = '';
+                }
+                flushLoopLogCode(viewer);
             }
             function loopStatusLabel(status) {
                 var labels = {
@@ -965,10 +1062,13 @@
                         return;
                     }
                     if (loopsState.logOffset === 0) {
-                        viewer.textContent = '';
+                        resetLoopLog();
                     }
                     if (data.chunk) {
-                        viewer.appendChild(document.createTextNode(data.chunk));
+                        appendLoopLog(viewer, data.chunk);
+                        if (current && current.status !== 'running') {
+                            finalizeLoopLog(viewer);
+                        }
                         if (loopsState.autoscroll) {
                             viewer.scrollTop = viewer.scrollHeight;
                         }
@@ -1329,10 +1429,7 @@
                 if (clearBtn) {
                     clearBtn.addEventListener('click', function() {
                         loopsState.logOffset = 0;
-                        var viewer = getLoopViewer();
-                        if (viewer) {
-                            viewer.textContent = '';
-                        }
+                        resetLoopLog();
                         pollSelectedLog();
                     });
                 }

@@ -236,7 +236,7 @@ def refresh_session_report(timeout: int = 120) -> bool:
 
     try:
         completed = _sp.run(
-            ["python3", "modules/session_state.py"],
+            [sys.executable, "-m", "modules.session_state"],
             cwd=str(_BASE_DIR),
             capture_output=True,
             text=True,

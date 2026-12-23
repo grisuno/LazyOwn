@@ -74,3 +74,20 @@ def test_mark_beacon_connected_is_once(monkeypatch):
     monkeypatch.setattr(service, "_CONNECTED_SEEN", set())
     assert service.mark_beacon_connected("beacon-9") is True
     assert service.mark_beacon_connected("beacon-9") is False
+
+
+def test_register_poll_marks_liveness_and_first_checkin_once(monkeypatch):
+    from lazyc2.beacons import service
+
+    monkeypatch.setattr(service, "_FIRST_CHECKIN", set())
+    monkeypatch.setattr(service, "_LAST_SEEN", {})
+    calls = _stub_world(monkeypatch)
+    rt = _runtime([{"ips": "10.0.0.5"}])
+    rt.connected_clients = set()
+    rt.results = {}
+
+    assert service.register_poll(rt, "beacon-1") is True
+    assert service.register_poll(rt, "beacon-1") is False
+
+    assert "beacon-1" in rt.connected_clients
+    assert len([call for call in calls if call[0] == "advance"]) == 1

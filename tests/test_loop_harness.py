@@ -318,3 +318,18 @@ def test_lazyown_goal_closes_only_with_observed_evidence(tmp_path, monkeypatch):
     assert tools["prove_goal"](goal.node_id, evidence_id=fact.node_id) == "goal met"
     assert graph.get(goal.node_id).state == "done"
     assert graph.get(goal.node_id).meta["evidence_id"] == fact.node_id
+
+
+def test_activity_log_bounds_and_keeps_structured_script_data(tmp_path, monkeypatch):
+    from modules.loop.state import ACTIVITY_DATA_CHAR_LIMIT
+
+    loop, _engine_instance = _engine(tmp_path, monkeypatch)
+    record = loop.ActivityLog("t-data").emit(
+        "worker-1",
+        "script",
+        "python script",
+        data={"lang": "python", "script": "x" * (ACTIVITY_DATA_CHAR_LIMIT + 5000)},
+    )
+
+    assert record["data"]["lang"] == "python"
+    assert len(record["data"]["script"]) <= ACTIVITY_DATA_CHAR_LIMIT

@@ -120,21 +120,21 @@
     "cli/commands/winbox_gym.py"
   ],
   "source_sha256": {
-    "lazyown.py": "b847d54b704dbd1a283ca5822a1a3332ecff9b2af3f3f917575fd68023998911",
+    "lazyown.py": "e8265c4816f30a34a4dbc86c7228fca06dc65f058e3156bf1996bdcafc2062fb",
     "cli/commands/active_directory.py": "ce9005f612864c2cd2968611928317b8ac175a221d5b61cf8f4495a70dc440fd",
     "cli/commands/ai.py": "54f6f733d22e66240264bef9525d114a01bc5967ece7378698d4c26a0063ab09",
     "cli/commands/android.py": "dea78467f8aa4b2f1effcac6661d9a0da19120a4afd8d1ce78b9f7c460cadbc9",
     "cli/commands/anti_forensics.py": "8aa4e0ceaa3c58c24f884dc828edd4557288108825331c600f1143074591b791",
     "cli/commands/applocker_bypass.py": "b8338d5a39be0d9424409d9e5e2dc83f966a1ec4bf829bdf380c471fcea7ec40",
-    "cli/commands/apt_distil.py": "cd75dd64f3128415e88edf729002f0f762469b765dc62d8759ce2d55fa0f1a6e",
+    "cli/commands/apt_distil.py": "c1747ad26fff3e9f9aaa16707c13bcaf9bce2d44b2750332eca2d5a113cc47d6",
     "cli/commands/audit.py": "14c827d8cedb5d8993f7c02f2dc85fb62161a511bfdc926e15a5ab500f79b0aa",
     "cli/commands/automation.py": "5b973734c0da676a6b21ac6d5367816dc1c2a19aa7da4275f121d543cde89988",
     "cli/commands/beacon_mutation.py": "917f8aae7deb3608b0ba40279b8ca443fad4cbfba7f4fe953451ff57bf7cac58",
     "cli/commands/bitm.py": "254d77ee1ff099769a0639f90c25e2e9329b74624341cb52849c64fde65880cc",
-    "cli/commands/bof_registry.py": "d050959126251f598f5f348c62cf893fb978fd82bf59e3b23231bc9ea71af1a4",
+    "cli/commands/bof_registry.py": "99ab5119418273d8d701ec97928a3cf9841b768672fd93f3113460f0b8260554",
     "cli/commands/browser_sync.py": "a59cff19b90903bc764edc1dff1d97c6c700170b2f573169f2e580e87b0e9cd2",
     "cli/commands/c2_profile.py": "7dabe5e299e81deaf6ceab5930e7c5ca22302f7edfe07906bc9d059c72294b07",
-    "cli/commands/c2_session.py": "6906fae9208864fd2a2db357eb0d1aecff5bc9db2f5a96bb96a07af98c1d2e99",
+    "cli/commands/c2_session.py": "35d615ef833e84fdfe057c7dc58c87facec234103bd0a4c06b82f764125f7a08",
     "cli/commands/caldera.py": "a87ddd1ab46a4fc0c0b074cf1fe72f217773ad0afdd2fd9bbe7eb09ba1827b9b",
     "cli/commands/campaign.py": "af881f3da098ffbb50181380abb4f8e9a93043910586e8bc14c1862c9a343cd1",
     "cli/commands/capabilities.py": "d3629afbcfbeeb7591a6045a0572684a97dcbc0f008a2efe22e1fdbd9b12fb26",
@@ -144,7 +144,7 @@
     "cli/commands/cloud.py": "55253fa9ba05b457327c7b5ae1e081ba4bfcae68890a7464f3c6d2aef24ec2ed",
     "cli/commands/cloud_attacks.py": "5c3ab1d2b36d1ef3c3ee0f801d67553b03d09f26e965ad9000036b18877271f4",
     "cli/commands/collaboration.py": "c6d6290b255cc64d22f5d6b6586567db0babf2ad1d14b359d98675a3a0a2fdb5",
-    "cli/commands/command_and_control.py": "0da34654d069e2c8b9a445892df17ecef649bf4f790ac90239395bcb8f0ea0bd",
+    "cli/commands/command_and_control.py": "31756903b4613cfd0abec35ea1a9ae8a31d4ab36ddece603c1307e293d50d415",
     "cli/commands/containers.py": "568632938ed52ae040b94c031bb5d653ddc103f42221e9e3da5023e08765d2b0",
     "cli/commands/cred.py": "94208e7b48c91428f56f4c51b4c3a52b15135d97a6948e9b99ecd6c64933388e",
     "cli/commands/crystal_ball.py": "2a8849f7155c42704d1fe3ae777f109b1e4dc1d1fb2fd0d99e459c008231fe35",
@@ -157,13 +157,13 @@
     "cli/commands/diagnostics.py": "8174252e4dbf185cf78a4b9184a4d6cf6ed8d4273c9eaa8e7eac2a5c165d1a56",
     "cli/commands/dns_exfil.py": "7abc320df3aba2fdabc1601e4ee5f473b5e71d226f5561c8afb190de69d4dc89",
     "cli/commands/dpapi.py": "77336f297f732a628c6f7f1b116632b0108d4fc914e8a23b1e9cb4225ba21ba8",
-    "cli/commands/edr.py": "33fff94641a87889103d2d3e8f69d57920893f2c4990c6d5d2174d25024695fe",
+    "cli/commands/edr.py": "cdf05066bbb39d5ba21dd03104a4ded85df3575a6713a83b2486d08913de3b61",
     "cli/commands/edr_detect.py": "bf4950ddb62228f63fed84fee5b5662051f1230229dfea642ec03269a85775e6",
     "cli/commands/encoding.py": "030b4a1bd068bc161e7685d1011bdc420d116ec0f025a36dad7c9d4a2fa0a7f1",
     "cli/commands/enum.py": "87d2d1fc4abcfb4483a0e87827ecee632bba9574cfe3306a35d4c863c234760d",
     "cli/commands/estorides.py": "8f34ae1b021447d59b70fd5cf7b730a179cca3b57d752de0653657e32e697c2f",
-    "cli/commands/evasive_payload.py": "4baddb2157121733419873d54b4676a649199a50af56578265708b6ce6774498",
-    "cli/commands/exfiltration.py": "3ec8cd3e02322cbdc729b7f0670d7e0a358e2433b9e7d46a30c8a112aaacf384",
+    "cli/commands/evasive_payload.py": "fa8172ad550e9d023671a1420e66a6b6c02e844c8fc470c674392d6459f4cbdd",
+    "cli/commands/exfiltration.py": "8696f801fdc5bc7bb31e25c3f7064f8624335a5361a17b694c42b206a98d6099",
     "cli/commands/exploit.py": "a1977b3d5d7ff51020ef556c5823f0e1be5c583c50d769bae4959e5d600e0ddc",
     "cli/commands/exploitdb.py": "407063f813231b43cadcd003464e1a791dc1a660b23ec7df2372c67262a751f0",
     "cli/commands/exploitgym.py": "365c98a1002f589c8d2143f605e0ed8d6d8668417fe14a5b1f8fd475d4398831",
@@ -174,10 +174,10 @@
     "cli/commands/exposure_timeline.py": "5927d89f5275516085b8639f413888508f130fa6f51b86d2b308f49f2f5be458",
     "cli/commands/feeds.py": "80e18c855cc80e0ee34f977b9ef757e965bcc25b2f3ebf869f6a1aa25606e69c",
     "cli/commands/golden_paths.py": "8ec2324e99a1734b3c8307925ee40e6c2f0e37171f21eb63a5fe877e5d1e44e2",
-    "cli/commands/gym_matrix.py": "88d161a0db74bc4c1224385d1238c632f7f1f9e13a0f5cc96f237bd82f80c987",
+    "cli/commands/gym_matrix.py": "9c9ecb1714ddf93e17a8fa07ea9b7714fbee4773bfe92dcbfb00eb8e7a42d91d",
     "cli/commands/help_ui.py": "eaa10623e6bf82e9c3ba660912b7f8998f7cbf5ef4c7be92087f299b1f3c0c7b",
     "cli/commands/infra.py": "b6b9031230e32ca71e5372c7a9438f99b64889956a54685ea42a00bff7c5c1ef",
-    "cli/commands/lab.py": "37c5f771a264566200bf234bf9b9b1822f75cc59ff062ea9578e5e9114ea2960",
+    "cli/commands/lab.py": "3848c96eed4c19e0bda71de0e88f6772f0e4659b8986cce5137045443c81c1a6",
     "cli/commands/lateral.py": "a28f5dba54a4c021a6be61cd39185a8f278cef982b369258e50f147af73d40bc",
     "cli/commands/lazy_adaptive.py": "03fc1f467dc0459a0a068ec7b9dbf8b2ed825fb471a4f6c8490c5f07a5e48ff9",
     "cli/commands/lazy_creds.py": "8e5464a585b3e19b4ef9de603f0af46abc6e81916e9f794d1515a335cb170e67",
@@ -205,22 +205,22 @@
     "cli/commands/payload_arsenal.py": "425454241b745238236f80cd5abcdda6f8b6f05304682e13945d65fb1dcd3af1",
     "cli/commands/payload_generation.py": "c80b5770da6ec8d65e27d317b25517f58d0aaca60967c195177250d90dbd6ee4",
     "cli/commands/persist.py": "579bde6321b4a32e552634c3b2013bb380cea0bfddf80160e22fda9e89a3cb99",
-    "cli/commands/phishing_wizard.py": "d539316ca741fb88ade8fb1b1bb166ce90d80ec71eb342a1143a62923bdd870b",
-    "cli/commands/pivoting.py": "789837b8c80cade38b5ab27ee32e012cff8008a25a716f461792906aba113e89",
+    "cli/commands/phishing_wizard.py": "9fb8cf2f16182fc98e98cda71a5656a9477cd6f41a8ccf5772db7cd05467b7e6",
+    "cli/commands/pivoting.py": "36a64c6eb71ceeff21bd95ccae4486470c4feb97140487bc9b98d213972f6a0b",
     "cli/commands/postexp.py": "87d829806b6c7774c1a297b7444f9b6774f5bf8517bc7df3233533542a8323fc",
     "cli/commands/privilege_escalation.py": "a2cc45b1472f174ded0266d492bf4892bba05955481343708c4f1e8f805532ca",
     "cli/commands/prompt_packs.py": "0840ddd1313256cfb56c0cc18d375078c977d405772166f92d300d582c29ee52",
     "cli/commands/purple_team.py": "164d6a35e28736c290ec99388bda7c1d5c9c729259dbb0f1cd46947aa7dbf990",
     "cli/commands/pwn.py": "a8b2a9da16f51acf753cc5bfdbb821abdc38ca09ef38717ad73c6eed2d8ba49b",
     "cli/commands/recon.py": "0cc2ab0cd53f67959c6d1bcd506c303ecee712eac21bdb3606fedb8d791fbb82",
-    "cli/commands/redteam_gym.py": "4a22a0f6d6f2dad65e0fddd946fa9c31c0529f5c2528dc72cb24eb4e5b92a573",
+    "cli/commands/redteam_gym.py": "739b7ccff8d9401f19325db11d98d47e13d5325352fd172d792201e6df3ce9c2",
     "cli/commands/reference_corpus.py": "bba7cb4af513e78da2fe406c568320036dc8a477218659b94ce62efc03549685",
     "cli/commands/reference_corpus_bench.py": "78d82e176de1c8da30f283cb32556a4622ae9ea65f8519ad1e7671f0183f2752",
     "cli/commands/reference_corpus_import.py": "c8f98f50fd18b83b2c2a513e209565fe82251a1cb2cd6e573b2b9eb2b57579fa",
     "cli/commands/reference_corpus_query.py": "eda2a51c96c5f61a200f78d0cdf0c5ff9643aafd4f66ad1dd2ba88c1ea52ef79",
     "cli/commands/report.py": "b87664e803495a748447c22093a5de81e4aec74be76247df06820b0be7871817",
     "cli/commands/report_enhanced.py": "505f7687faf1a821dcd9a285e240833ed0f22f578dbe46c0aa4578c4df8a48d3",
-    "cli/commands/reporting.py": "eff4961ab39d81f96903d172649c91e24a26fc489234abdc16c50935f6c5ec0d",
+    "cli/commands/reporting.py": "8fd37b11e14aa682ffcfd00acaeb5c38d153404e4076d02d1bb7ae4b47c00699",
     "cli/commands/resource_scripting.py": "d5ae946b5a429043c6fe4e781fd6f14eed3b7d3bf8bb650595e8bb1c40a44bba",
     "cli/commands/retry_ops.py": "596f94a7c679905f0405463bdba668dcba5f5a8610d2ca1dd73aa32af8f5917f",
     "cli/commands/scan.py": "6bc7d155a2268b44b7db88d2805d9d2c2f06f36af4aaddc143a5c972ab4fb827",
@@ -231,12 +231,12 @@
     "cli/commands/sidequest.py": "5fdd91a306361f0bb6583ad1274df58c1e3d8a32d52516839059381533aebcd9",
     "cli/commands/sleep_obfuscation.py": "5f2a212857eb38a2e9143f8498d54d7b35f7d8f92ad0a0cf40830b2151adedde",
     "cli/commands/socks_proxy.py": "e99a7a2b9659faa77c93932118fcd4798ca09fbacc85a69c4e01046cc098dc1f",
-    "cli/commands/supply_chain.py": "a9f97411e937e90f9ea87f3ba10853f6dc0ae4500a086babe256224206efdc2f",
+    "cli/commands/supply_chain.py": "e4d84e33d769d54f5045447a490a439c4da933f9874470702062077b0edc8cda",
     "cli/commands/surface.py": "e1c5391eac03ed2b67a0b638d7adee6c2c3f8bece2f3be497a59e81fe1cbfd38",
     "cli/commands/ux.py": "3707156f3afd8e03ebb896e9118818088401db76b6ca5f63679c6e4af137bacf",
     "cli/commands/verb_admin.py": "a8a3e29349b6f9d0d73250858e06852d1c0bc337ecd94bba5170f97846ded898",
     "cli/commands/voidbox_gym.py": "02e3bcc3629546ad784185ddaebdf4ec93f2e149e003ec5459022567b5d53747",
-    "cli/commands/winbox_gym.py": "2cbfedc771147a4a846dd8646ad1cccb2aab2e8dd27cca14717083393c5ffda4"
+    "cli/commands/winbox_gym.py": "bd6b05d1ccb2d3c9a00121193e3ad3139db7aadbfff0fa04572c563065d4eaea"
   },
   "totals": {
     "method_definitions": 1169,
@@ -3040,7 +3040,7 @@
     },
     {
       "name": "do_bof_search",
-      "line": 87,
+      "line": 88,
       "summary": "Search the BOF catalog by keyword.",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -3051,7 +3051,7 @@
     },
     {
       "name": "do_bof_info",
-      "line": 108,
+      "line": 109,
       "summary": "Show detailed information about a BOF.",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -3062,7 +3062,7 @@
     },
     {
       "name": "do_bof_install",
-      "line": 143,
+      "line": 144,
       "summary": "Install and stage BOFs for beacon delivery.",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -3073,7 +3073,7 @@
     },
     {
       "name": "do_bof_stage",
-      "line": 171,
+      "line": 172,
       "summary": "Stage a BOF artifact through its lazyaddon beacon client.",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -3084,7 +3084,7 @@
     },
     {
       "name": "do_bof_run",
-      "line": 191,
+      "line": 192,
       "summary": "Execute a BOF on a connected beacon.",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -3095,7 +3095,7 @@
     },
     {
       "name": "do_bof_train",
-      "line": 248,
+      "line": 249,
       "summary": "Run a sequence of BOFs over one beacon, awaiting each result.",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -3106,7 +3106,7 @@
     },
     {
       "name": "do_bof_deploy",
-      "line": 310,
+      "line": 311,
       "summary": "Deliver a staged beacon client onto a target and await check-in.",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -3117,7 +3117,7 @@
     },
     {
       "name": "do_bof_beacons",
-      "line": 359,
+      "line": 360,
       "summary": "List beacons currently seen by the C2.",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -3128,7 +3128,7 @@
     },
     {
       "name": "do_bof_results",
-      "line": 378,
+      "line": 379,
       "summary": "Show BOF execution history for one beacon.",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -3139,7 +3139,7 @@
     },
     {
       "name": "do_bof_desktop",
-      "line": 410,
+      "line": 411,
       "summary": "Watch the desktop of a beacon host (MITRE T1113 / T1021.005).",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -3150,7 +3150,7 @@
     },
     {
       "name": "do_bof_uninstall",
-      "line": 520,
+      "line": 521,
       "summary": "Uninstall a BOF and remove its staged file.",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -3161,7 +3161,7 @@
     },
     {
       "name": "do_bof_list",
-      "line": 542,
+      "line": 543,
       "summary": "List all installed and staged BOFs.",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -3172,7 +3172,7 @@
     },
     {
       "name": "do_bof_catalog",
-      "line": 574,
+      "line": 575,
       "summary": "List all BOFs available in the curated catalog.",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -3183,7 +3183,7 @@
     },
     {
       "name": "do_bsb_stage",
-      "line": 735,
+      "line": 736,
       "summary": "Stage the fileless BlackSandBeacon and print its delivery one-liner.",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -3249,7 +3249,7 @@
     },
     {
       "name": "do_c2_server",
-      "line": 316,
+      "line": 317,
       "summary": "Manage the headless C2 server (lab use).",
       "category": null,
       "phase": "uncategorized",
@@ -3260,7 +3260,7 @@
     },
     {
       "name": "do_c2_reboot",
-      "line": 367,
+      "line": 368,
       "summary": "Restart the headless C2 server with ROTATED operator credentials.",
       "category": null,
       "phase": "uncategorized",
@@ -3271,7 +3271,7 @@
     },
     {
       "name": "do_c2_deploy",
-      "line": 451,
+      "line": 452,
       "summary": "Deploy the malleable agent to a lab target (needs root shell primitive).",
       "category": null,
       "phase": "uncategorized",
@@ -3282,7 +3282,7 @@
     },
     {
       "name": "do_c2_exec",
-      "line": 501,
+      "line": 502,
       "summary": "Run one command on a live C2 session and print its answer.",
       "category": null,
       "phase": "uncategorized",
@@ -3293,7 +3293,7 @@
     },
     {
       "name": "do_c2token",
-      "line": 548,
+      "line": 549,
       "summary": "Exchange C2 credentials for the backend session token.",
       "category": null,
       "phase": "uncategorized",
@@ -3304,7 +3304,7 @@
     },
     {
       "name": "do_c2_loot",
-      "line": 592,
+      "line": 593,
       "summary": "Exfiltrate a remote file through a live C2 session into sessions/loot/.",
       "category": null,
       "phase": "uncategorized",
@@ -4085,7 +4085,7 @@
     },
     {
       "name": "do_atomic_agent",
-      "line": 1926,
+      "line": 1933,
       "summary": "Generates and synchronizes atomic agent scripts.",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -4096,7 +4096,7 @@
     },
     {
       "name": "do_attack_plan",
-      "line": 2115,
+      "line": 2122,
       "summary": "Execute a multi-step APT simulation plan.",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -4107,7 +4107,7 @@
     },
     {
       "name": "do_apt_chain",
-      "line": 2292,
+      "line": 2299,
       "summary": "Run a fully YAML-administered APT chain with one command.",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -4118,7 +4118,7 @@
     },
     {
       "name": "do_chain_distill",
-      "line": 2614,
+      "line": 2621,
       "summary": "Turn one autonomous-loop trace into a reusable chain YAML.",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -4129,7 +4129,7 @@
     },
     {
       "name": "do_apt_playbook",
-      "line": 2664,
+      "line": 2671,
       "summary": "List, validate, and run APT playbooks based on public threat reports.",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -4140,7 +4140,7 @@
     },
     {
       "name": "do_mitre_test",
-      "line": 2784,
+      "line": 2791,
       "summary": "Interacts with the MITRE ATT&CK framework using the STIX 2.0 format.",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -4151,7 +4151,7 @@
     },
     {
       "name": "do_generate_playbook",
-      "line": 2892,
+      "line": 2899,
       "summary": "Generates a playbook that integrates Atomic Red Team tests and MITRE ATT&CK techniques.",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -4162,7 +4162,7 @@
     },
     {
       "name": "do_my_playbook",
-      "line": 3074,
+      "line": 3081,
       "summary": "Generates a playbook from your custom technique database.",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -4173,7 +4173,7 @@
     },
     {
       "name": "do_caldera",
-      "line": 3131,
+      "line": 3138,
       "summary": "Installs and starts the Caldera server.",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -4184,7 +4184,7 @@
     },
     {
       "name": "do_caldera_import",
-      "line": 3182,
+      "line": 3189,
       "summary": "Import CALDERA abilities into LazyOwn playbooks.",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -4195,7 +4195,7 @@
     },
     {
       "name": "do_caldera_export",
-      "line": 3272,
+      "line": 3279,
       "summary": "Export a LazyOwn playbook to CALDERA ability YAML.",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -5372,7 +5372,7 @@
     },
     {
       "name": "do_evasive_payload",
-      "line": 255,
+      "line": 256,
       "summary": "Generate an evasive payload with automatic AV/EDR bypass.",
       "category": null,
       "phase": "uncategorized",
@@ -5383,7 +5383,7 @@
     },
     {
       "name": "do_mutate_shellcode",
-      "line": 307,
+      "line": 308,
       "summary": "Apply polymorphic mutation to shellcode for signature evasion.",
       "category": null,
       "phase": "uncategorized",
@@ -5394,7 +5394,7 @@
     },
     {
       "name": "do_detect_edr",
-      "line": 360,
+      "line": 361,
       "summary": "Generate commands to detect EDR/AV on the target.",
       "category": null,
       "phase": "uncategorized",
@@ -5405,7 +5405,7 @@
     },
     {
       "name": "do_evasive",
-      "line": 415,
+      "line": 416,
       "summary": "Generate detection-evading payloads with multiple obfuscation strategies.",
       "category": null,
       "phase": "uncategorized",
@@ -5416,7 +5416,7 @@
     },
     {
       "name": "do_evasion",
-      "line": 533,
+      "line": 534,
       "summary": "Generate and manage C2 evasion profiles.",
       "category": null,
       "phase": "uncategorized",
@@ -5427,7 +5427,7 @@
     },
     {
       "name": "do_encrypt",
-      "line": 308,
+      "line": 292,
       "summary": "Encrypt a file with XOR using a caller-supplied key.",
       "category": "09. Data Exfiltration",
       "phase": "exfil",
@@ -5438,7 +5438,7 @@
     },
     {
       "name": "do_decrypt",
-      "line": 335,
+      "line": 319,
       "summary": "Decrypt an XOR-encrypted file using the matching key.",
       "category": "09. Data Exfiltration",
       "phase": "exfil",
@@ -5449,7 +5449,7 @@
     },
     {
       "name": "do_evilwinrm",
-      "line": 363,
+      "line": 347,
       "summary": "Drive Evil-WinRM through password, hash or kerberos-only auth.",
       "category": "09. Data Exfiltration",
       "phase": "exfil",
@@ -5460,7 +5460,7 @@
     },
     {
       "name": "do_secretsdump",
-      "line": 434,
+      "line": 418,
       "summary": "Run impacket-secretsdump for SAM, credentials, or NTDS payloads.",
       "category": "09. Data Exfiltration",
       "phase": "exfil",
@@ -5471,7 +5471,7 @@
     },
     {
       "name": "do_getuserspns",
-      "line": 508,
+      "line": 492,
       "summary": "Run impacket-GetUserSPNs to request roastable service tickets.",
       "category": "09. Data Exfiltration",
       "phase": "exfil",
@@ -5482,7 +5482,7 @@
     },
     {
       "name": "do_gitdumper",
-      "line": 542,
+      "line": 526,
       "summary": "Install ``git-dumper`` if missing and pull a remote ``.git`` tree.",
       "category": "09. Data Exfiltration",
       "phase": "exfil",
@@ -5493,7 +5493,7 @@
     },
     {
       "name": "do_evidence",
-      "line": 567,
+      "line": 551,
       "summary": "Encode the ``sessions/`` tree into a video file or decode one back.",
       "category": "09. Data Exfiltration",
       "phase": "exfil",
@@ -5504,7 +5504,7 @@
     },
     {
       "name": "do_getadusers",
-      "line": 647,
+      "line": 631,
       "summary": "Run impacket-GetADUsers to enumerate AD accounts on the DC.",
       "category": "09. Data Exfiltration",
       "phase": "exfil",
@@ -5515,7 +5515,7 @@
     },
     {
       "name": "do_adgetpass",
-      "line": 708,
+      "line": 692,
       "summary": "Generate a PowerShell script to extract Azure AD Connect credentials.",
       "category": "09. Data Exfiltration",
       "phase": "exfil",
@@ -5526,7 +5526,7 @@
     },
     {
       "name": "do_samdump2",
-      "line": 773,
+      "line": 757,
       "summary": "Run samdump2 against ``sessions/SYSTEM`` and ``sessions/SAM``.",
       "category": "09. Data Exfiltration",
       "phase": "exfil",
@@ -5537,7 +5537,7 @@
     },
     {
       "name": "do_reg_py",
-      "line": 798,
+      "line": 782,
       "summary": "Query a remote registry hive with impacket-reg.py over hash auth.",
       "category": "09. Data Exfiltration",
       "phase": "exfil",
@@ -5548,7 +5548,7 @@
     },
     {
       "name": "do_unzip",
-      "line": 825,
+      "line": 809,
       "summary": "Extract a zip archive located under ``sessions/``.",
       "category": "09. Data Exfiltration",
       "phase": "exfil",
@@ -5559,7 +5559,7 @@
     },
     {
       "name": "do_getnthash_py",
-      "line": 847,
+      "line": 831,
       "summary": "Recover the NT hash from a Kerberos U2U TGS via PKINITtools.",
       "category": "09. Data Exfiltration",
       "phase": "exfil",
@@ -5570,7 +5570,7 @@
     },
     {
       "name": "do_upload_gofile",
-      "line": 879,
+      "line": 863,
       "summary": "Upload a file from ``sessions/`` to Gofile via its HTTP API.",
       "category": "09. Data Exfiltration",
       "phase": "exfil",
@@ -5581,7 +5581,7 @@
     },
     {
       "name": "do_rsync",
-      "line": 941,
+      "line": 925,
       "summary": "Push the ``sessions/`` tree to ``rhost`` over SCP with sshpass.",
       "category": "09. Data Exfiltration",
       "phase": "exfil",
@@ -5592,7 +5592,7 @@
     },
     {
       "name": "do_gmsadumper",
-      "line": 978,
+      "line": 962,
       "summary": "Run gMSADumper to read gMSA password blobs visible to the user.",
       "category": "09. Data Exfiltration",
       "phase": "exfil",
@@ -5603,7 +5603,7 @@
     },
     {
       "name": "do_dploot",
-      "line": 1017,
+      "line": 1001,
       "summary": "Run dploot to loot DPAPI-protected secrets.",
       "category": "09. Data Exfiltration",
       "phase": "exfil",
@@ -5614,7 +5614,7 @@
     },
     {
       "name": "do_download_c2",
-      "line": 1139,
+      "line": 1123,
       "summary": "Download a file from the C2 implant via the upload command.",
       "category": "09. Data Exfiltration",
       "phase": "exfil",
@@ -5625,7 +5625,7 @@
     },
     {
       "name": "do_exfil_s3",
-      "line": 1156,
+      "line": 1140,
       "summary": "Upload a file to an AWS S3 bucket.",
       "category": "09. Data Exfiltration",
       "phase": "exfil",
@@ -5636,7 +5636,7 @@
     },
     {
       "name": "do_exfil_telegram",
-      "line": 1201,
+      "line": 1185,
       "summary": "Exfiltrate a file via Telegram Bot API.",
       "category": "09. Data Exfiltration",
       "phase": "exfil",
@@ -5647,7 +5647,7 @@
     },
     {
       "name": "do_exfil_discord",
-      "line": 1246,
+      "line": 1230,
       "summary": "Exfiltrate a file via Discord webhook.",
       "category": "09. Data Exfiltration",
       "phase": "exfil",
@@ -5658,7 +5658,7 @@
     },
     {
       "name": "do_exfil_gcs",
-      "line": 1289,
+      "line": 1273,
       "summary": "Upload a file to Google Cloud Storage.",
       "category": "09. Data Exfiltration",
       "phase": "exfil",
@@ -5669,7 +5669,7 @@
     },
     {
       "name": "do_exfil_dns",
-      "line": 1331,
+      "line": 1315,
       "summary": "Exfiltrate data via DNS tunneling.",
       "category": "09. Data Exfiltration",
       "phase": "exfil",
@@ -5680,7 +5680,7 @@
     },
     {
       "name": "do_exfil_http",
-      "line": 1390,
+      "line": 1374,
       "summary": "Exfiltrate a file via HTTP POST to a controlled server.",
       "category": "09. Data Exfiltration",
       "phase": "exfil",
@@ -5691,7 +5691,7 @@
     },
     {
       "name": "do_exfil_auto",
-      "line": 1460,
+      "line": 1444,
       "summary": "Auto-detect flags and sensitive files, then exfiltrate.",
       "category": "09. Data Exfiltration",
       "phase": "exfil",
@@ -5702,7 +5702,7 @@
     },
     {
       "name": "do_stage",
-      "line": 1518,
+      "line": 1502,
       "summary": "Stage data for exfiltration: compress, encrypt, and split.",
       "category": "09. Data Exfiltration",
       "phase": "exfil",
@@ -6516,7 +6516,7 @@
     },
     {
       "name": "do_gym_metasploitable",
-      "line": 80,
+      "line": 42,
       "summary": "Plan, run, and report the Metasploitable 2 gym matrix.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -9266,7 +9266,7 @@
     },
     {
       "name": "do_phish_wizard",
-      "line": 190,
+      "line": 191,
       "summary": "Interactive end-to-end phishing campaign wizard.",
       "category": null,
       "phase": "uncategorized",
@@ -9277,7 +9277,7 @@
     },
     {
       "name": "do_phish_serve",
-      "line": 361,
+      "line": 362,
       "summary": "Start a lightweight HTTP server for phishing landing pages.",
       "category": null,
       "phase": "uncategorized",
@@ -9288,7 +9288,7 @@
     },
     {
       "name": "do_phish_report",
-      "line": 443,
+      "line": 444,
       "summary": "Show campaign results and captured credentials.",
       "category": null,
       "phase": "uncategorized",
@@ -9299,7 +9299,7 @@
     },
     {
       "name": "do_phisher",
-      "line": 510,
+      "line": 511,
       "summary": "Launch a phishing campaign against a target domain.",
       "category": null,
       "phase": "uncategorized",
@@ -9310,7 +9310,7 @@
     },
     {
       "name": "do_autopivot",
-      "line": 44,
+      "line": 45,
       "summary": "Auto-detect internal networks and set up pivot tunnels.",
       "category": null,
       "phase": "uncategorized",
@@ -9321,7 +9321,7 @@
     },
     {
       "name": "do_pivot_status",
-      "line": 134,
+      "line": 135,
       "summary": "Show the current pivot chain state.",
       "category": null,
       "phase": "uncategorized",
@@ -9332,7 +9332,7 @@
     },
     {
       "name": "do_pivot_kill",
-      "line": 153,
+      "line": 154,
       "summary": "Kill all pivot tunnels and clean up.",
       "category": null,
       "phase": "uncategorized",
@@ -9343,7 +9343,7 @@
     },
     {
       "name": "do_pivot_scan",
-      "line": 187,
+      "line": 188,
       "summary": "Scan internal networks through the current pivot chain.",
       "category": null,
       "phase": "uncategorized",
@@ -9354,7 +9354,7 @@
     },
     {
       "name": "do_pivot_proxy",
-      "line": 247,
+      "line": 248,
       "summary": "Start a local SOCKS proxy through the pivot chain.",
       "category": null,
       "phase": "uncategorized",
@@ -10927,7 +10927,7 @@
     },
     {
       "name": "do_pentest_report",
-      "line": 110,
+      "line": 111,
       "summary": "Generate a professional penetration test report.",
       "category": null,
       "phase": "uncategorized",
@@ -10938,7 +10938,7 @@
     },
     {
       "name": "do_vuln_list",
-      "line": 172,
+      "line": 173,
       "summary": "List discovered vulnerabilities from the sessions database.",
       "category": null,
       "phase": "uncategorized",
@@ -10949,7 +10949,7 @@
     },
     {
       "name": "do_attack_surface",
-      "line": 194,
+      "line": 195,
       "summary": "Generate an attack surface summary from recon data.",
       "category": null,
       "phase": "uncategorized",
@@ -12137,7 +12137,7 @@
     },
     {
       "name": "do_depconfuse",
-      "line": 95,
+      "line": 96,
       "summary": "Scan a requirements.txt for dependency confusion candidates.",
       "category": null,
       "phase": "uncategorized",
@@ -12148,7 +12148,7 @@
     },
     {
       "name": "do_package_squat",
-      "line": 140,
+      "line": 141,
       "summary": "Generate a malicious PyPI package for dependency confusion.",
       "category": null,
       "phase": "uncategorized",
@@ -12159,7 +12159,7 @@
     },
     {
       "name": "do_depscan",
-      "line": 216,
+      "line": 217,
       "summary": "Scan a directory tree for dependency files and flag risks.",
       "category": null,
       "phase": "uncategorized",
@@ -15316,7 +15316,7 @@
     },
     {
       "name": "do_set",
-      "line": 831,
+      "line": 833,
       "summary": "Set a parameter — the unified ``set``/``assign`` surface.",
       "category": null,
       "phase": "uncategorized",

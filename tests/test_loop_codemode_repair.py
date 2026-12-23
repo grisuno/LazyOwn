@@ -143,3 +143,153 @@ def test_codemode_lessons_render_is_bounded_and_marks_untrusted(worker_env):
     assert "NameError" in block
     assert len(block) <= codemode_lessons.MAX_PROMPT_CHARS
     assert codemode_lessons.diff_summary("a = 1\n", "a = 2\n").startswith("rewrote script")
+
+
+def _extract(reply: str) -> str:
+    from modules.lazy_loop import Worker
+
+    return Worker._extract_script(reply)
+
+
+def test_extract_script_complete_fence():
+    assert _extract("```python\nx = 1\n```") == "x = 1"
+
+
+def test_extract_script_plain_script_without_fence():
+    reply = "import os\nresult = {'cwd': os.getcwd()}"
+
+    assert _extract(reply) == reply
+
+
+def test_extract_script_strips_truncated_opening_fence():
+    reply = "```python\ntarget = '10.0.0.5'\nresult = {'target': target}"
+
+    script = _extract(reply)
+
+    assert script.startswith("target =")
+    assert "```" not in script
+
+
+def test_extract_script_handles_inline_fence_and_trailing_fence():
+    reply = "```python target = '10.0.0.5'\nresult = {}```"
+
+    assert _extract(reply) == "target = '10.0.0.5'\nresult = {}"
+
+
+def test_extract_script_prefers_longest_complete_block():
+    reply = "```python\nresult = {'a': 1}\n```\nand the real one:\n```python\nimport os\nresult = {'b': 2}\n```"
+
+    script = _extract(reply)
+
+    assert "import os" in script
+    assert "```" not in script
+
+
+def test_extract_script_rejects_prose_without_code():
+    assert _extract("I could not produce a script") == ""
+
+
+def test_reply_truncated_detects_unclosed_fence():
+    from modules.lazy_loop import Worker
+
+    assert Worker._reply_truncated("```python\nx = 1") is True
+    assert Worker._reply_truncated("```python\nx = 1\n```") is False
+
+
+def test_truncated_reply_raises_the_output_cap(worker_env, monkeypatch):
+    import sdk.lazymode as lazymode
+
+    loop, worker, _graph, intent, _tmp_path = worker_env
+    caps: list[int] = []
+    replies = ["```python\nresult = {'a': 1", "```python\nresult = {'a': 1}\n```"]
+
+    def _complete(self, prompt, *a, **k):
+        caps.append(k.get("max_tokens"))
+        return replies.pop(0)
+
+    monkeypatch.setattr(loop.LlmPool, "complete", _complete)
+    monkeypatch.setattr(worker, "_codemode_max_tokens", lambda: 100)
+    runs = {"n": 0}
+
+    def _run(script, **kwargs):
+        runs["n"] += 1
+        if runs["n"] == 1:
+            return _result(ok=False, error="SyntaxError: '[' was never closed")
+        return _result(ok=True, result={"a": 1})
+
+    monkeypatch.setattr(lazymode, "run", _run)
+    outcome = {"facts": 0, "assets": 0, "findings": 0, "state": "done"}
+
+    won = worker._lazymode_try(intent, outcome, [], None, loop.Budget(worker.store))
+
+    assert won is True
+    assert caps[0] == 100
+    assert caps[1] > caps[0]
+
+
+def test_next_token_cap_respects_the_safety_ceiling():
+    from modules.lazy_loop import Worker
+
+    assert Worker._next_token_cap(100, "x" * 40) == 522
+    assert Worker._next_token_cap(10000, "x" * 400000) == 16384
+
+
+def test_runtime_failure_resets_the_repair_counter(worker_env, monkeypatch):
+    import core.config as core_config
+    import sdk.lazymode as lazymode
+
+    loop, worker, _graph, intent, _tmp_path = worker_env
+    monkeypatch.setattr(core_config, "load_payload", lambda *a, **k: {"loop_lazymode_repair_attempts": 1})
+    calls = _patch_pool(
+        monkeypatch,
+        loop,
+        [
+            "```python\nresult = missing_one\n```",
+            "```python\nresult = missing_two\n```",
+            "```python\nresult = {'ok': True}\n```",
+        ],
+    )
+    runs = {"n": 0}
+
+    def _run(script, **kwargs):
+        runs["n"] += 1
+        if runs["n"] < 3:
+            return _result(ok=False, error="NameError: name 'missing' is not defined")
+        return _result(ok=True, result={"ok": True})
+
+    monkeypatch.setattr(lazymode, "run", _run)
+    outcome = {"facts": 0, "assets": 0, "findings": 0, "state": "done"}
+
+    won = worker._lazymode_try(intent, outcome, [], None, loop.Budget(worker.store))
+
+    assert won is True
+    assert len(calls) == 3
+    assert runs["n"] == 3
+
+
+def test_runtime_failure_reset_is_bounded_by_the_hard_cap(worker_env, monkeypatch):
+    import core.config as core_config
+    import modules.loop.worker_lazymode as worker_lazymode
+    import sdk.lazymode as lazymode
+
+    loop, worker, _graph, intent, _tmp_path = worker_env
+    monkeypatch.setattr(core_config, "load_payload", lambda *a, **k: {"loop_lazymode_repair_attempts": 1})
+    monkeypatch.setattr(worker_lazymode, "_MAX_REPAIR_ATTEMPTS", 2)
+    calls = _patch_pool(
+        monkeypatch,
+        loop,
+        [
+            "```python\nresult = missing\n```",
+            "```python\nresult = missing\n```",
+            "```python\nresult = missing\n```",
+        ],
+    )
+    monkeypatch.setattr(
+        lazymode, "run", lambda script, **k: _result(ok=False, error="NameError: name 'missing' is not defined")
+    )
+    outcome = {"facts": 0, "assets": 0, "findings": 0, "state": "done"}
+
+    won = worker._lazymode_try(intent, outcome, [], None, loop.Budget(worker.store))
+
+    assert won is False
+    assert len(calls) == 3

@@ -165,6 +165,21 @@ def sanitize_line(line: str, keep_ansi: bool = False) -> str:
     return text.replace("\r", "").rstrip("\n")
 
 
+def format_activity(record: dict) -> str:
+    """Return one compact English line per activity record.
+
+    Args:
+        record: Activity record from the task JSONL stream.
+
+    Returns:
+        The rendered operator line, capped at 220 characters of text.
+    """
+    kind = str(record.get("kind", "event"))
+    worker = str(record.get("worker", "engine"))
+    text = " ".join(str(record.get("text", "")).split())
+    return f"[{kind}] {worker}: {text[:220]}"
+
+
 @dataclass
 class LoopProgress:
     """Live milestone panel; call :meth:`refresh` from the poll loop."""
@@ -278,6 +293,53 @@ class LoopProgress:
                 self._console.print(Text(cleaned), markup=False, highlight=False)
             except Exception:
                 pass
+
+    def emit_code(self, code: str, language: str = "python", title: str = "") -> None:
+        """Print a syntax-highlighted code block above the live panel.
+
+        Args:
+            code: Source text to render.
+            language: Pygments lexer name (``python``, ``bash``, ...).
+            title: Optional one-line header printed before the block.
+        """
+        if title:
+            self.emit(title)
+        if not str(code or "").strip():
+            return
+        try:
+            from rich.syntax import Syntax
+
+            renderable = Syntax(
+                str(code),
+                str(language or "text"),
+                theme="monokai",
+                line_numbers=True,
+                word_wrap=True,
+            )
+        except Exception:
+            self.emit(str(code))
+            return
+        try:
+            self._console.print(renderable)
+        except Exception:
+            try:
+                self._console.print(Text(str(code)), markup=False, highlight=False)
+            except Exception:
+                pass
+
+    def emit_record(self, record: dict) -> None:
+        """Render one activity record, highlighting code-bearing scripts.
+
+        Args:
+            record: Activity record read from the task JSONL stream.
+        """
+        if str(record.get("kind", "")) == "script":
+            data = record.get("data") if isinstance(record.get("data"), dict) else {}
+            code = str(data.get("script", "") or record.get("text", "") or "")
+            language = str(data.get("lang", "python") or "python")
+            self.emit_code(code, language, title=format_activity(record))
+            return
+        self.emit(format_activity(record))
 
     def _header(self):
         """Plain-text header for line mode."""

@@ -1910,12 +1910,19 @@ class CommandAndControlMigratedCommandSet(LazyOwnCommandSet):
 
             return command_scope_refusal(command, _check_host, lambda _network: "")
 
+        def _show_code(language: str, code: str, title: str) -> None:
+            """Render the beacon plan with syntax highlighting."""
+            from modules.code_highlight import print_syntax
+
+            print_syntax(code, language, title)
+
         report = run_beacon_loop(
             config,
             log=print_msg,
             deadline=deadline,
             lateral_runner=run_lateral,
             authorize=_authorize_beacon_command,
+            code_log=_show_code,
         )
         path = write_report(report)
         if path:

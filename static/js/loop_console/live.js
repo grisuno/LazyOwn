@@ -19,6 +19,7 @@
     think: "model",
     model: "model",
     reply: "model",
+    script: "model",
     llm: "model",
     swan: "model",
     hebb: "model",
@@ -434,6 +435,27 @@
         var modelBody = el("div", "lc-model-body");
         modelBody.appendChild(el("div", "lc-model-text", text));
         pushEntry("model", "model", worker + intent, record.ts, modelBody, text);
+        return;
+      }
+
+      if (kind === "script") {
+        var scriptData = record.data && typeof record.data === "object" ? record.data : {};
+        var codeText = String(scriptData.script || text || "");
+        var lang = String(record.lang || scriptData.lang || "python");
+        var scriptWrap = el("div", "lc-script");
+        var scriptHead = el("div", "lc-script-head", "script · " + lang);
+        scriptHead.appendChild(copyButton(codeText));
+        var codePre = el("pre", "lc-code");
+        var codeEl = el("code", "lc-code-" + lang);
+        if (record.html) {
+          codeEl.innerHTML = String(record.html);
+        } else {
+          codeEl.textContent = codeText;
+        }
+        codePre.appendChild(codeEl);
+        scriptWrap.appendChild(scriptHead);
+        scriptWrap.appendChild(codePre);
+        pushEntry("model", "script", worker + intent, record.ts, scriptWrap, codeText);
         return;
       }
 

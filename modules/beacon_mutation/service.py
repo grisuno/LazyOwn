@@ -457,6 +457,33 @@ def _deploy_artifact_to_guest(
     return True
 
 
+def _show_recipe(
+    recipe: BeaconMutationRecipe,
+    code_log: Callable[[str, str, str], None] | None,
+    tlog: Callable[[str], None],
+) -> None:
+    """Render one mutation recipe as highlighted YAML.
+
+    Args:
+        recipe: Recipe about to be built or deployed.
+        code_log: Optional ``(language, code, title)`` display callback.
+        tlog: Plain log callback used when no display callback is wired.
+    """
+    if code_log is None:
+        tlog(f"[handoff] mutation recipe {recipe.id}")
+        return
+    try:
+        import yaml
+
+        text = yaml.safe_dump(recipe.to_mapping(), sort_keys=False, allow_unicode=True)
+    except Exception:
+        text = json.dumps(recipe.to_mapping(), indent=2, default=str)
+    try:
+        code_log("yaml", text, f"mutation recipe {recipe.id}")
+    except Exception:
+        tlog(f"[handoff] mutation recipe {recipe.id}")
+
+
 def run_windows_mutation_fallback(
     payload: dict[str, Any],
     tlog: Callable[[str], None],
@@ -467,6 +494,7 @@ def run_windows_mutation_fallback(
     store: RecipeStore | None = None,
     builder: SandboxBuilder | None = None,
     llm_complete: Callable[[str, int], str] | None = None,
+    code_log: Callable[[str, str, str], None] | None = None,
 ) -> bool:
     """Last-resort Windows fallback: promote/build/deploy a mutated beacon.
 
@@ -479,6 +507,8 @@ def run_windows_mutation_fallback(
         store: Optional recipe store override (tests).
         builder: Optional sandbox builder override (tests).
         llm_complete: Optional LLM callback for recipe mutation proposals.
+        code_log: Optional ``(language, code, title)`` callback that
+            renders the recipe with syntax highlighting.
 
     Returns:
         True when a candidate was accepted (or an existing profile deployed).
@@ -501,6 +531,7 @@ def run_windows_mutation_fallback(
             )
         if profile is not None:
             tlog(f"[handoff] mutation fallback: deploying promoted profile {profile.id}")
+            _show_recipe(profile, code_log, tlog)
             deploy_payload = dict(base_payload)
             deploy_payload["beacon_client_id"] = expected_id
             deploy_recipe = replace(profile, params={**profile.params, "client_id_suffix": ""})
@@ -528,6 +559,7 @@ def run_windows_mutation_fallback(
         if not report.accepted or report.recipe is None or report.best_artifact is None:
             tlog(f"[handoff] mutation fallback found no viable beacon: {report.reason}")
             return False
+        _show_recipe(report.recipe, code_log, tlog)
         deploy_payload = dict(base_payload)
         deploy_payload["beacon_client_id"] = expected_id
         deploy_recipe = replace(report.recipe, params={**report.recipe.params, "client_id_suffix": ""})

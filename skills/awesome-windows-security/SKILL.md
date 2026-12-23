@@ -121,7 +121,7 @@ Routes C and D share the same substrate: the Atomic Red Team checkout in
 | T1003.002 | Powerdump.ps1 | A/C | `samdump2`, `crack_hashes`, `hashcat`, atomic T1003.002 | hashes land in `sessions/`, cracked creds import to the DB |
 | T1003 | Internal-Monologue | A | `getnthash_py` | NT hash via Kerberos U2U, no LSASS touch |
 | T1003 | lazykatz / poshkatz | A | `passwordspray` | `spraykatz` covers the same ground but its backing module is absent in this checkout |
-| T1081 | SharpCloud | A | `cloud_enum` (addon) | creds in AWS/Azure/GCP files on the target |
+| T1081 | SharpCloud | A | `cloud_enum_addon` (addon) | creds in AWS/Azure/GCP files on the target |
 | T1081 | KeeThief / credgrap_ie_edge | B/C | atomic T1552.001, T1555.003 | browser and KeePass material |
 | T1214 | windows_sshagent_extract | B/C | atomic T1552.004 | private keys from the Win10 ssh-agent service |
 | T1110 | DomainPasswordSpray | A/C | `passwordspray`, `adsso_spray` (Azure AD SSO), atomic T1110.003 | `cred_reuse` picks the spray targets first |

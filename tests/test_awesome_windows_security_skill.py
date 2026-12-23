@@ -269,7 +269,7 @@ class TestCitedCommandsExist:
             assert name in command_names, f"chain/loop command missing: {name}"
 
     def test_addons_cited_exist(self, addon_names):
-        for name in ("edr_detector", "cloud_enum", "blacksandbeacon"):
+        for name in ("edr_detector", "cloud_enum_addon", "blacksandbeacon"):
             assert name in addon_names, f"router cites a missing addon: {name}"
 
 

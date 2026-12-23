@@ -1387,6 +1387,7 @@ def run_beacon_loop(
     deadline: float | None = None,
     lateral_runner: Callable[[list[str], dict[str, Any]], None] | None = None,
     authorize: Callable[[str], str] | None = None,
+    code_log: Callable[[str, str, str], None] | None = None,
 ) -> BeaconLoopReport:
     """Run the autonomous beacon loop until rounds or timeout expire.
 
@@ -1412,6 +1413,9 @@ def run_beacon_loop(
             before every command is queued (scope, guard, opsec). A
             non-empty refusal drops the command and is logged; a callback
             that raises fails closed.
+        code_log: Optional ``(language, code, title)`` callback that
+            renders the planned command block with syntax highlighting
+            on the operator surface.
 
     Returns:
         The final :class:`BeaconLoopReport`.
@@ -1490,10 +1494,12 @@ def run_beacon_loop(
         pivot_pending = pivot_active and config.pivot_mode == "reverse" and bool(peers) and not lateral_started
         history = summarize_history(records)
         plan = []
+        plan_source = ""
         if not pivot_pending:
             if config.llm_enabled:
                 plan = llm_plan(config.goal, platform, history, config.model)
                 if plan:
+                    plan_source = "llm"
                     log(f"[beacon_loop] llm planned {len(plan)} command(s)")
             if not plan:
                 plan = heuristic_plan(
@@ -1505,7 +1511,13 @@ def run_beacon_loop(
                     include_lateral=not pivot_active,
                 )
                 if plan:
+                    plan_source = "heuristic"
                     log(f"[beacon_loop] heuristic planned {len(plan)} command(s)")
+        if plan and code_log is not None:
+            try:
+                code_log("bash", "\n".join(str(command) for command in plan), f"beacon plan ({plan_source})")
+            except Exception:
+                pass
         if pivot_active:
             from modules.loop import beacon_pivot
 

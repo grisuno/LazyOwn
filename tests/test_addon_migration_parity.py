@@ -91,7 +91,7 @@ GOLDEN_CASES: list[GoldenCase] = [
     GoldenCase(addon="mimikatzpy", params={}, cli_args={}, expected="python3 modules/mimikatz.py"),
     GoldenCase(addon="scavenger", params={}, cli_args={}, expected="python3 modules/scavenger.py"),
     GoldenCase(addon="follina", params={}, cli_args={}, expected="python3 modules/follina.py"),
-    GoldenCase(addon="create_session_json", params={}, cli_args={}, expected="python3 modules/session_state.py"),
+    GoldenCase(addon="create_session_json", params={}, cli_args={}, expected="python3 -m modules.session_state"),
     GoldenCase(
         addon="ssh_headless",
         params={"rhost": "10.0.0.5"},

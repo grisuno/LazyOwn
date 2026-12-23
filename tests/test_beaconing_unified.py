@@ -287,6 +287,7 @@ def test_go_protocol_source_uses_post_quantum_kem():
 
 def test_lazybeacon_server_poll_and_report_frames(tmp_path, monkeypatch):
     from flask import Flask
+
     from lazyc2.blueprints.beacon_creator import beacon_creator_bp
     from modules.beacon_protocol import (
         DIRECTION_BEACON_TO_C2,
@@ -344,6 +345,14 @@ def test_lazybeacon_server_poll_and_report_frames(tmp_path, monkeypatch):
     assert replay.status_code == 400
     unknown = client.get(f"/api/lazybeacon/poll/{client_id}", headers={"X-LazyBeacon-Session": "nope"})
     assert unknown.status_code == 401
+    app.config["LAZYOWN_BEACON_POLL_HOOK"] = lambda cid: "echo hook"
+    (sessions / f"cmd_{client_id}.json").write_text(json.dumps(["next"]), encoding="utf-8")
+    hooked = client.get(
+        f"/api/lazybeacon/poll/{client_id}",
+        headers={"X-LazyBeacon-Session": sid},
+    )
+    assert hooked.status_code == 200
+    assert open_frame(keys, DIRECTION_C2_TO_BEACON, hooked.data) == b"echo hook"
 
 
 def test_c_beacons_use_lazybeacon_pq_sources():

@@ -90,6 +90,41 @@ def scrub_secrets(text: str) -> str:
     return redact_text(str(text or ""))
 
 
+def _bounded_activity_data(value, remaining: list[int]):
+    """Return a JSON-safe, scrubbed copy of ``value`` within the budget.
+
+    Args:
+        value: Arbitrary activity payload value.
+        remaining: One-element mutable character budget.
+
+    Returns:
+        The cleaned value, or None when the budget or type rejects it.
+    """
+    if remaining[0] <= 0:
+        return None
+    if isinstance(value, str):
+        text = scrub_secrets(value)[: remaining[0]]
+        remaining[0] -= len(text)
+        return text
+    if isinstance(value, dict):
+        cleaned: dict[str, object] = {}
+        for key, item in value.items():
+            result = _bounded_activity_data(item, remaining)
+            if result is not None:
+                cleaned[str(key)[:64]] = result
+        return cleaned
+    if isinstance(value, (list, tuple)):
+        items: list[object] = []
+        for item in value:
+            result = _bounded_activity_data(item, remaining)
+            if result is not None:
+                items.append(result)
+        return items
+    if isinstance(value, (bool, int, float)) or value is None:
+        return value
+    return None
+
+
 def wake_task(*args, **kwargs):
     """Signal a task wake event through the host implementation."""
     from modules import lazy_loop as _host
@@ -162,6 +197,8 @@ ABORT_CAUSES = (
 DEFAULT_MAX_TOOLCALLS = 200
 
 DEFAULT_MAX_FINDINGS = 50
+
+ACTIVITY_DATA_CHAR_LIMIT = 24000
 
 WAKE_SUPPRESSED_KINDS = frozenset(
     {
@@ -392,8 +429,29 @@ class ActivityLog:
         self.task_id = task_id
         self._path = _store_path(f"activity_{task_id}.jsonl")
 
-    def emit(self, worker: str, kind: str, text: str, intent_id: int = 0, tool_use_id: str = "") -> dict:
-        """Append one activity record and return it."""
+    def emit(
+        self,
+        worker: str,
+        kind: str,
+        text: str,
+        intent_id: int = 0,
+        tool_use_id: str = "",
+        data: dict | None = None,
+    ) -> dict:
+        """Append one activity record and return it.
+
+        Args:
+            worker: Emitting worker or engine component.
+            kind: Record kind (``tool``, ``script``, ``round``, ...).
+            text: Human-readable summary, secret-scrubbed and capped.
+            intent_id: Owning intent node id, when any.
+            tool_use_id: Tool-call correlation id, when any.
+            data: Optional structured payload (e.g. the full lazymode
+                script); scrubbed and bounded before it is stored.
+
+        Returns:
+            The appended record.
+        """
         cleaned = scrub_secrets(text)
         record = {
             "ts": _now(),
@@ -404,6 +462,10 @@ class ActivityLog:
             "intent_id": int(intent_id),
             "tool_use_id": str(tool_use_id or "")[:32],
         }
+        if data:
+            bounded = _bounded_activity_data(data, [ACTIVITY_DATA_CHAR_LIMIT])
+            if bounded:
+                record["data"] = bounded
         _append_jsonl(self._path, [record])
         _restrict_file(self._path)
         if str(kind) not in WAKE_SUPPRESSED_KINDS:

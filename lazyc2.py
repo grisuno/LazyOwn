@@ -961,6 +961,24 @@ def _beacon_runtime():
     )
 
 
+def _lazybeacon_poll_hook(client_id: str) -> str:
+    """Register a LazyBeacon/2 poll and return its deliverable command.
+
+    The sealed-protocol poll route has no BeaconRuntime of its own; this
+    hook keeps it on the same liveness, queue and redelivery path as the
+    legacy ``/command/`` handler without importing this module.
+
+    Args:
+        client_id: Raw beacon client id from the poll path.
+
+    Returns:
+        The command payload to seal, or an empty string.
+    """
+    from lazyc2.beacons.service import take_command
+
+    return take_command(_beacon_runtime(), client_id)
+
+
 def _beacon_service():
     """Return the lazily imported beacon service module.
 
@@ -3011,7 +3029,8 @@ def issue_command():
     client_id = request.form["client_id"]
     command = request.form["command"]
 
-    commands[client_id] = command
+    if not _beacon_store().enqueue(client_id, command):
+        commands[client_id] = command
     if client_id not in commands_history:
         commands_history[client_id] = []
     commands_history[client_id].append(command)
@@ -4840,6 +4859,7 @@ def api_dashboard():
 app.config["LAZYOWN_TOOLS_DIR"] = TOOLS_DIR
 app.config["LAZYOWN_LOAD_PAYLOAD"] = load_payload
 app.config["LAZYOWN_BEACON_RESULTS"] = results
+app.config["LAZYOWN_BEACON_POLL_HOOK"] = _lazybeacon_poll_hook
 app.config["LAZYOWN_BSB_BEACON_CLIENTS"] = _bsb_beacon_clients
 app.config["LAZYOWN_BEACON_READ_RECORDS"] = _read_beacon_records
 app.config["LAZYOWN_PROCESS_SCANS"] = lambda: shell.onecmd("process_scans")

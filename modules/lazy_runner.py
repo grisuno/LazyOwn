@@ -1471,17 +1471,10 @@ def _overview(task_id: str) -> dict:
 
 
 def _format_activity(record: dict) -> str:
-    """One compact English line per activity record for the operator.
+    """Render one activity record as a compact operator line."""
+    from modules.loop_progress import format_activity
 
-    Tool results are skipped because the raw output is already streamed
-    by the executor; everything else (claims, planner wakes, LLM calls
-    and retries, guard decisions, approvals, enrich, retest, compaction,
-    traffic, triggers) is surfaced so any runaway loop is visible.
-    """
-    kind = str(record.get("kind", "event"))
-    worker = str(record.get("worker", "engine"))
-    text = " ".join(str(record.get("text", "")).split())
-    return f"[{kind}] {worker}: {text[:220]}"
+    return format_activity(record)
 
 
 def _last_task_commands(task_id: str, limit: int = 5) -> list[str]:
@@ -1594,7 +1587,7 @@ def _poll_progress(engine, config: LoopRunConfig, progress, transcript, worker: 
                 last_event = time.monotonic()
         for record in tail.read_new(limit=200):
             line = _format_activity(record)
-            progress.emit(line)
+            progress.emit_record(record)
             last_line = line
             last_event = time.monotonic()
         try:
@@ -1649,7 +1642,7 @@ def _poll_progress(engine, config: LoopRunConfig, progress, transcript, worker: 
     if pending_line.strip():
         progress.emit(pending_line)
     for record in tail.read_new(limit=2000):
-        progress.emit(_format_activity(record))
+        progress.emit_record(record)
 
 
 def _terminal_stream():
@@ -1877,7 +1870,6 @@ def _arm_honeytokens() -> list:
         return planted
     except Exception:
         return []
-
 
 
 def _run_loop(shell, params: dict, config: LoopRunConfig) -> dict:

@@ -374,6 +374,63 @@ def first_checkin(rt: BeaconRuntime, client_id: str) -> None:
         logging.debug("[killchain] GET advance failed: %s", exc)
 
 
+def register_poll(rt: BeaconRuntime, client_id: str) -> bool:
+    """Record one sealed-protocol poll as a live check-in.
+
+    The LazyBeacon/2 poll route talks to the C2 without a result record,
+    so it must update the same in-memory liveness views the legacy
+    ``/command/`` handler maintains: otherwise a freshly launched beacon
+    that polls correctly is never considered connected and a handoff
+    waits out its whole check-in budget.
+
+    Args:
+        rt: Active beacon runtime.
+        client_id: Raw beacon client id.
+
+    Returns:
+        True when this is the first poll seen for the client in this
+        process (the ``first_checkin`` side effects ran), False otherwise.
+    """
+    note_seen(client_id)
+    prune_stale(rt.connected_clients, rt.results)
+    was_new = client_id not in rt.connected_clients
+    rt.connected_clients.add(client_id)
+    if was_new:
+        first_checkin(rt, client_id)
+    return was_new
+
+
+def take_command(rt: BeaconRuntime, client_id: str) -> str:
+    """Register one poll and return the command payload to deliver.
+
+    Applies the same one-shot pending slot, on-disk queue head and
+    redelivery gate as the legacy ``/command/`` handler, so both beacon
+    transports deliver each command with identical duplicate bounds.
+
+    Args:
+        rt: Active beacon runtime.
+        client_id: Raw beacon client id.
+
+    Returns:
+        The command payload (optionally ``LZID``-enveloped), or an empty
+        string when nothing is deliverable this poll.
+    """
+    register_poll(rt, client_id)
+    if client_id in rt.pending_commands:
+        return str(rt.pending_commands.pop(client_id))
+    try:
+        rt.store.queue_path(client_id)
+    except Exception:
+        logging.info("Rejected invalid client_id in beacon poll")
+        return ""
+    command = rt.store.peek_next(client_id)
+    delivery_id = _may_deliver(rt, client_id, command) if command else None
+    if command and delivery_id is not None:
+        return f"LZID:{delivery_id}:{command}" if client_id in _ID_CAPABLE else command
+    logging.info(f"No command for client {client_id}")
+    return ""
+
+
 REDELIVERY_TIMEOUT_SEC = 300.0
 
 # per-client last delivery: (command, monotonic time, attempt count, delivery id)
@@ -445,36 +502,11 @@ def send_command(rt: BeaconRuntime, client_id: str) -> Response:
     signature_error = rt.signature_guard()
     if signature_error is not None:
         return signature_error
-    note_seen(client_id)
-    prune_stale(rt.connected_clients, rt.results)
-    was_new = client_id not in rt.connected_clients
-    rt.connected_clients.add(client_id)
-
-    if was_new:
-        first_checkin(rt, client_id)
-
-    if client_id in rt.pending_commands:
-        command = rt.pending_commands.pop(client_id)
-        encrypted_command = rt.encrypt_for(client_id, command.encode())
-        return Response(encrypted_command)
-
-    try:
-        rt.store.queue_path(client_id)
-    except Exception:
-        logging.info("Rejected invalid client_id in send_command")
-        encrypted_response = rt.encrypt_for(client_id, b"")
-        return Response(encrypted_response, mimetype="application/octet-stream")
-
-    command = rt.store.peek_next(client_id)
-    delivery_id = _may_deliver(rt, client_id, command) if command else None
-    if command and delivery_id is not None:
-        payload = f"LZID:{delivery_id}:{command}" if client_id in _ID_CAPABLE else command
-        encrypted_command = rt.encrypt_for(client_id, payload.encode())
-        return Response(encrypted_command)
-
-    logging.info(f"No command for client {client_id}")
-    encrypted_response = rt.encrypt_for(client_id, b"")
-    return Response(encrypted_response, mimetype="application/octet-stream")
+    command = take_command(rt, client_id)
+    encrypted = rt.encrypt_for(client_id, command.encode())
+    if command:
+        return Response(encrypted)
+    return Response(encrypted, mimetype="application/octet-stream")
 
 
 def publish_shell_engagement(

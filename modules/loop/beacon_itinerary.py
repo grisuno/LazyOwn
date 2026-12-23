@@ -12,7 +12,9 @@ from pathlib import Path
 from typing import Any
 
 
-def run_beacon_itinerary(params: dict, config: Any, *, print_msg: Any, report_result: Any, sessions_dir: str = "sessions") -> dict:
+def run_beacon_itinerary(
+    params: dict, config: Any, *, print_msg: Any, report_result: Any, sessions_dir: str = "sessions"
+) -> dict:
     """Drive one connected beacon through the complete beacon_loop itinerary.
 
     ``auto_loop --beacon <client_id>`` enters this branch: it uses the same
@@ -83,6 +85,20 @@ def run_beacon_itinerary(params: dict, config: Any, *, print_msg: Any, report_re
         except Exception as exc:
             return f"scope check failed: {exc}"[:300]
 
+    def _show_code(language: str, code: str, title: str) -> None:
+        """Publish the beacon plan to the task activity stream."""
+        try:
+            from modules.lazy_loop import ActivityLog
+
+            ActivityLog(config.task_id).emit(
+                "beacon_loop",
+                "script",
+                title,
+                data={"lang": language, "script": code},
+            )
+        except Exception:
+            pass
+
     deadline = time.time() + config.timeout if config.timeout > 0 else None
     sessions_dir = Path((params or {}).get("sessions_dir") or sessions_dir)
     report = run_beacon_loop(
@@ -91,6 +107,7 @@ def run_beacon_itinerary(params: dict, config: Any, *, print_msg: Any, report_re
         sessions_dir=sessions_dir,
         deadline=deadline,
         authorize=_authorize,
+        code_log=_show_code,
     )
     report_path = write_report(report, sessions_dir=sessions_dir)
     verdict = str(report.verdict or "aborted")
@@ -112,7 +129,6 @@ def run_beacon_itinerary(params: dict, config: Any, *, print_msg: Any, report_re
     }
     report_result(summary)
     return summary
-
 
 
 __all__ = ["run_beacon_itinerary"]

@@ -34,7 +34,10 @@ LAZYMODE_MAX_TOKENS_KEY = "loop_lazymode_max_tokens"
 LAZYMODE_TIMEOUT_KEY = "loop_lazymode_timeout"
 LAZYMODE_MIN_MODEL_B_KEY = "loop_lazymode_min_model_b"
 LAZYMODE_REPAIR_ATTEMPTS_KEY = "loop_lazymode_repair_attempts"
-_DEFAULT_MAX_TOKENS = 1200
+_DEFAULT_MAX_TOKENS = 4096
+_MAX_CODEMODE_TOKENS = 16384
+_CHARS_PER_TOKEN = 4
+_TOKEN_HEADROOM = 512
 _DEFAULT_TIMEOUT_SEC = 180.0
 _DEFAULT_MIN_MODEL_B = 7.0
 _DEFAULT_REPAIR_ATTEMPTS = 3
@@ -46,8 +49,10 @@ _FACT_CHAR_LIMIT = 200
 _PROOF_CHAR_LIMIT = 8000
 _TRANSCRIPT_CHAR_LIMIT = 4000
 _MIN_CONTENT_CHARS = 24
-_CODE_FENCE_RE = re.compile(r"```(?:python|py)?\s*\n(.*?)```", re.DOTALL)
+_CODE_FENCE_RE = re.compile(r"```(?:python|py)?[ \t]*\r?\n(.*?)```", re.DOTALL | re.IGNORECASE)
+_CODE_FENCE_OPEN_RE = re.compile(r"```(?:python|py)?[ \t]*\r?\n?", re.IGNORECASE)
 _SPACE_RE = re.compile(r"\s+")
+_COMPILE_ERROR_RE = re.compile(r"\b(?:SyntaxError|IndentationError|TabError)\b")
 _MODEL_SIZE_TAG_RE = re.compile(r"(\d+(?:[.,]\d+)?)b\b", re.IGNORECASE)
 _LLAMACPP_SIZE_CACHE: dict[str, tuple[float, float]] = {}
 _LLAMACPP_SIZE_TTL_SEC = 300.0
@@ -411,6 +416,8 @@ class WorkerLazymodeMixin:
             "`from lazy import ...`; just use `lazy` directly.\n"
             "- You may use the Python stdlib (socket, subprocess, re, json).\n"
             "- Do the full job here: recon/enum/exploit as the intent needs.\n"
+            "- Keep it short: aim for <= 80 lines and a few high-value calls. The reply "
+            "has a hard output-token cap, so exhaustive loops get truncated mid-line.\n"
             "- Assign a dict to `result` summarizing findings. If you obtain a shell, "
             "put the proof (command output showing uid/root/prompt) under result['proof'] "
             "and set result['shell']=True.\n"
@@ -469,21 +476,82 @@ class WorkerLazymodeMixin:
     def _extract_script(reply: str) -> str:
         """Return the Python source from a model reply.
 
+        A truncated reply (the model hit its token cap) carries an opening
+        fence without a closing one; the fence itself must never reach the
+        sandbox as source.
+
         Args:
             reply: Raw model text.
 
         Returns:
-            The fenced code block, the whole reply when it is plainly a
-            script, or an empty string.
+            The largest fenced code block, the unterminated block body,
+            the whole reply when it is plainly a script, or an empty
+            string.
         """
         if not reply:
             return ""
-        match = _CODE_FENCE_RE.search(reply)
-        if match:
-            return match.group(1).strip()
-        if "result" in reply and ("lazy." in reply or "import " in reply):
-            return reply.strip()
+        text = str(reply)
+        blocks = _CODE_FENCE_RE.findall(text)
+        if blocks:
+            return max(blocks, key=len).strip()
+        opening = _CODE_FENCE_OPEN_RE.search(text)
+        had_fence = opening is not None
+        if opening:
+            text = text[opening.end() :]
+        text = text.strip()
+        if text.endswith("```"):
+            text = text[:-3].rstrip()
+        if not text:
+            return ""
+        if had_fence:
+            return text
+        if "result" in text and ("lazy." in text or "import " in text):
+            return text
         return ""
+
+    @staticmethod
+    def _reply_truncated(reply: str) -> bool:
+        """Return whether the reply ended inside an open code fence.
+
+        Args:
+            reply: Raw model text.
+
+        Returns:
+            True when the fence count is odd, i.e. the output cap cut the
+            script before its closing fence.
+        """
+        return str(reply or "").count("```") % 2 == 1
+
+    @staticmethod
+    def _estimate_tokens(text: str) -> int:
+        """Approximate the token count of a text without a tokenizer.
+
+        Args:
+            text: Raw text.
+
+        Returns:
+            A conservative estimate (one token per four characters).
+        """
+        return max(1, len(str(text or "")) // _CHARS_PER_TOKEN)
+
+    @classmethod
+    def _next_token_cap(cls, current: int, reply: str) -> int:
+        """Return the output cap to use after a truncated reply.
+
+        The cap is not a hard limit: it doubles (or grows past the
+        measured reply plus headroom, whichever is larger) up to
+        :data:`_MAX_CODEMODE_TOKENS`, so a legitimately long script is
+        never cut twice by the same budget.
+
+        Args:
+            current: Cap used for the truncated call.
+            reply: Truncated model reply.
+
+        Returns:
+            The larger cap, bounded by the safety ceiling.
+        """
+        measured = cls._estimate_tokens(reply) + _TOKEN_HEADROOM
+        return min(max(int(current) * 2, measured), _MAX_CODEMODE_TOKENS)
 
     @staticmethod
     def _result_text(result) -> str:
@@ -574,7 +642,8 @@ class WorkerLazymodeMixin:
             )
             return False
         repair_limit = self._codemode_repair_attempts()
-        total_attempts = repair_limit + 1
+        max_runs = _MAX_REPAIR_ATTEMPTS + 1
+        token_cap = self._codemode_max_tokens()
         base_prompt = self._codemode_prompt(intent, target)
         prompt = base_prompt
         prompt_mode = "one call replaces the tool round-trips"
@@ -589,14 +658,17 @@ class WorkerLazymodeMixin:
         failed_scripts: list[str] = []
         result = None
         script = ""
-        for attempt in range(1, total_attempts + 1):
+        attempts_run = 0
+        repairs_used = 0
+        while attempts_run < max_runs:
             if deadline and time.time() >= deadline:
                 break
+            attempts_run += 1
             try:
                 reply = (
                     pool.complete(
                         prompt,
-                        max_tokens=self._codemode_max_tokens(),
+                        max_tokens=token_cap,
                         members=codegen_members or None,
                         task_id=self.task_id,
                         honor_routing=False,
@@ -609,6 +681,7 @@ class WorkerLazymodeMixin:
                 )
                 return False
             script = self._extract_script(reply)
+            truncated = self._reply_truncated(reply)
             if not script:
                 self.activity.emit(
                     self.name,
@@ -617,6 +690,13 @@ class WorkerLazymodeMixin:
                     intent_id=intent.node_id,
                 )
                 return False
+            self.activity.emit(
+                self.name,
+                "script",
+                f"python script for intent #{intent.node_id} (attempt {attempts_run})",
+                intent_id=intent.node_id,
+                data={"lang": "python", "script": script},
+            )
             denied = self._codemode_scope_denied(script)
             if denied:
                 self.activity.emit(
@@ -649,20 +729,56 @@ class WorkerLazymodeMixin:
                     notes.append(note)
             except Exception:
                 pass
-            first_line = (_SPACE_RE.sub(" ", error_text.splitlines()[-1] if error_text.splitlines() else error_text))[:160]
-            if attempt < total_attempts:
+            first_line = (_SPACE_RE.sub(" ", error_text.splitlines()[-1] if error_text.splitlines() else error_text))[
+                :160
+            ]
+            ran = _COMPILE_ERROR_RE.search(error_text) is None
+            if ran and repairs_used:
+                repairs_used = 0
                 self.activity.emit(
                     self.name,
                     "lazymode",
-                    f"code mode: script failed ({first_line}); repair {attempt}/{repair_limit} requested",
+                    "code mode: script ran (runtime failure); repair counter reset for a fresh budget",
                     intent_id=intent.node_id,
                 )
-                prompt = self._codemode_repair_prompt(base_prompt, script, error_text, attempt, repair_limit)
+            if repairs_used < repair_limit and attempts_run < max_runs:
+                repairs_used += 1
+                self.activity.emit(
+                    self.name,
+                    "lazymode",
+                    f"code mode: script failed ({first_line}); repair {repairs_used}/{repair_limit} requested",
+                    intent_id=intent.node_id,
+                )
+                repair_error = error_text
+                if truncated:
+                    next_cap = self._next_token_cap(token_cap, reply)
+                    if next_cap > token_cap:
+                        token_cap = next_cap
+                        self.activity.emit(
+                            self.name,
+                            "lazymode",
+                            f"code mode: reply truncated; raising output cap to {token_cap} tokens",
+                            intent_id=intent.node_id,
+                        )
+                    else:
+                        self.activity.emit(
+                            self.name,
+                            "lazymode",
+                            "code mode: reply truncated at the output ceiling; asking for a shorter script",
+                            intent_id=intent.node_id,
+                        )
+                    repair_error = (
+                        f"{error_text}\n"
+                        "NOTE: the previous reply was cut by the output-token limit (the code "
+                        "fence never closed). Complete the script and keep it concise: drop "
+                        "exhaustive loops and prefer the highest-value steps."
+                    )
+                prompt = self._codemode_repair_prompt(base_prompt, script, repair_error, repairs_used, repair_limit)
                 continue
             self.activity.emit(
                 self.name,
                 "lazymode",
-                f"code mode: script failed after {attempt} attempt(s) ({first_line}); "
+                f"code mode: script failed after {attempts_run} attempt(s) ({first_line}); "
                 "handing off to the agent then auto_pwn",
                 intent_id=intent.node_id,
             )
@@ -678,7 +794,7 @@ class WorkerLazymodeMixin:
         self.activity.emit(
             self.name,
             "lazymode",
-            f"code mode: script ok={result.ok} duration={result.duration_s:.1f}s{repair_suffix} "
+            f"code mode: script ok={result.ok} duration={float(getattr(result, 'duration_s', 0.0) or 0.0):.1f}s{repair_suffix} "
             "(no model tokens spent on execution)",
             intent_id=intent.node_id,
         )

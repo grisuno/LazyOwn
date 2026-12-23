@@ -17,6 +17,7 @@ from flask import Blueprint, Response, jsonify, request
 from lazyc2.blueprints.session_auth import require_operator_session
 from lazyc2.extensions.decoy import decoy_response
 from lazyc2.security.csrf_flow import csrf_guard
+from modules.code_highlight import decorate_record
 
 loop_api_bp = Blueprint("loop_api", __name__)
 
@@ -252,7 +253,7 @@ def api_loop_broadcast_stream():
                 return
             for record in result["items"]:
                 state["cursor"] += 1
-                yield f"id: {state['cursor']}\ndata: {json.dumps(record, ensure_ascii=False)}\n\n"
+                yield f"id: {state['cursor']}\ndata: {json.dumps(decorate_record(record), ensure_ascii=False)}\n\n"
             yield ": keep-alive\n\n"
             time.sleep(interval)
 
@@ -302,6 +303,9 @@ def api_loop_broadcast():
     except Exception as exc:
         logger.debug("loop broadcast failed: %s", type(exc).__name__)
         return jsonify({"error": "broadcast unavailable"}), 404
+    items = result.get("items")
+    if isinstance(items, list):
+        result["items"] = [decorate_record(row) for row in items if isinstance(row, dict)]
     return jsonify(result)
 
 

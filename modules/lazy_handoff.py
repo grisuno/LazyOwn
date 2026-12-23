@@ -666,17 +666,21 @@ def _handoff_worker(
         except NameError:
             pass
 
-    def activity(kind: str, text: str) -> None:
+    def activity(kind: str, text: str, data: dict | None = None) -> None:
         if not task_id:
             return
         try:
             from modules.lazy_loop import ActivityLog
 
-            ActivityLog(task_id).emit("handoff", kind, text)
+            ActivityLog(task_id).emit("handoff", kind, text, data=data)
         except Exception:
             pass
 
     worker_log = sessions_dir / f"{_MARKER_PREFIX}{_sanitize_filename(target)}.log"
+
+    def _show_code(language: str, code: str, title: str) -> None:
+        """Publish generated code to the task activity stream."""
+        activity("script", title, data={"lang": language, "script": code})
 
     def fail(reason: str) -> None:
         """Record a loud, truthful handoff failure in log and activity board."""
@@ -727,12 +731,17 @@ def _handoff_worker(
                         log=tlog,
                     )
 
+            def _show_code(language: str, code: str, title: str) -> None:
+                """Publish the beacon plan to the task activity stream."""
+                activity("script", title, data={"lang": language, "script": code})
+
             report = run_beacon_loop(
                 config,
                 log=tlog,
                 sessions_dir=sessions_dir,
                 lateral_runner=run_lateral,
                 authorize=_authorize_beacon_command,
+                code_log=_show_code,
             )
             write_report(report, sessions_dir=sessions_dir)
             tlog(f"[handoff] beacon_loop finished for {client_id} verdict={report.verdict}")
@@ -793,7 +802,9 @@ def _handoff_worker(
                             f"[handoff] shell spec {getattr(shell_spec, 'id', '?')} carries no windows "
                             "platform tag, but the target OS evidence says windows — Windows delivery path"
                         )
-                    client_id = _deliver_windows_beacon(payload, tlog, sessions_dir, target, wait_s)
+                    client_id = _deliver_windows_beacon(
+                        payload, tlog, sessions_dir, target, wait_s, code_log=_show_code
+                    )
                     if client_id:
                         finish_beacon(client_id)
                     else:
@@ -1922,6 +1933,7 @@ def _deploy_windows_beacon_mutation(
     sessions_dir: Path,
     target: str,
     client_id: str = "",
+    code_log: Callable[[str, str, str], None] | None = None,
 ) -> bool:
     """Run the last-resort mutation engine and deploy a promoted beacon.
 
@@ -1931,6 +1943,7 @@ def _deploy_windows_beacon_mutation(
         sessions_dir: Sessions directory.
         target: Victim address.
         client_id: Expected handoff client id.
+        code_log: Optional ``(language, code, title)`` display callback.
 
     Returns:
         True when the mutation fallback accepted and launched a candidate.
@@ -1948,6 +1961,7 @@ def _deploy_windows_beacon_mutation(
                 sessions_dir,
                 target,
                 client_id=client_id,
+                code_log=code_log,
             )
         )
     except Exception as exc:
@@ -1961,6 +1975,7 @@ def _deliver_windows_beacon(
     sessions_dir: Path,
     target: str,
     wait_s: float,
+    code_log: Callable[[str, str, str], None] | None = None,
 ) -> str:
     """Try Windows delivery stages and require a real C2 check-in after each.
 
@@ -1970,6 +1985,7 @@ def _deliver_windows_beacon(
         sessions_dir: Sessions directory (status markers).
         target: Victim address.
         wait_s: Check-in budget per delivery stage.
+        code_log: Optional ``(language, code, title)`` display callback.
 
     Returns:
         The live client id, or an empty string when every stage failed.
@@ -1990,7 +2006,10 @@ def _deliver_windows_beacon(
                 return late
             tlog(f"[handoff] no beacon after previous stage; trying {name} fallback")
         try:
-            launched = bool(deploy(payload, tlog, sessions_dir, target, client_id))
+            if name == "mutation" and code_log is not None:
+                launched = bool(deploy(payload, tlog, sessions_dir, target, client_id, code_log=code_log))
+            else:
+                launched = bool(deploy(payload, tlog, sessions_dir, target, client_id))
         except Exception as exc:
             tlog(f"[handoff] {name} delivery raised: {exc}")
             launched = False

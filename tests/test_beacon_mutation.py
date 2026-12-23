@@ -749,6 +749,7 @@ def test_fallback_profile_deploy_preserves_exact_handoff_client_id(monkeypatch, 
     monkeypatch.setattr("modules.edr_targets.prepare_payload_for_machine", lambda machine, payload: dict(payload))
     monkeypatch.setattr(service, "_deploy_artifact_to_guest", lambda *args, **kwargs: True)
     logs: list[str] = []
+    shown: list[tuple[str, str, str]] = []
     ok = service.run_windows_mutation_fallback(
         {"loop_windows_mutation_fallback": True, "rhost": "192.168.122.59"},
         logs.append,
@@ -757,11 +758,14 @@ def test_fallback_profile_deploy_preserves_exact_handoff_client_id(monkeypatch, 
         client_id="lzfb_exact_id",
         store=SimpleNamespace(latest_profile=lambda: profile),
         builder=Builder(),
+        code_log=lambda language, code, title: shown.append((language, code, title)),
     )
     assert ok is True
     assert captured["recipe"].params["client_id_suffix"] == ""
     assert captured["payload"]["beacon_client_id"] == "lzfb_exact_id"
     assert any("deploying promoted profile" in line for line in logs)
+    assert shown and shown[0][0] == "yaml"
+    assert "profile_recipe" in shown[0][1]
 
 
 def test_matrix_rows_collect_sensor_configuration_dimensions(tmp_path):

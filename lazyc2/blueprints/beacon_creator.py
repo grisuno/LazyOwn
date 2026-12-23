@@ -10,6 +10,7 @@ handshake endpoint. Catalogue selection comes from
 
 from __future__ import annotations
 
+import base64
 import json
 import logging
 from typing import Any
@@ -179,7 +180,15 @@ def api_lazybeacon_poll(client_id):
         return jsonify({"error": "unknown or expired beacon session"}), 401
     if not state.bind_client(session_id, client_id):
         return jsonify({"error": "session client mismatch"}), 403
-    command = peek_command(current_app.config, client_id)
+    pending = ""
+    hook = current_app.config.get("LAZYOWN_BEACON_POLL_HOOK")
+    if callable(hook):
+        try:
+            pending = str(hook(client_id) or "")
+        except Exception:
+            _log.debug("beacon poll hook failed", exc_info=True)
+            pending = ""
+    command = pending or peek_command(current_app.config, client_id)
     try:
         frame = state.seal_to_beacon(session_id, command.encode("utf-8"))
     except ProtocolError as exc:

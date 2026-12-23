@@ -135,7 +135,7 @@ def _intent_attempts(task_id: str, fp: Mapping[str, Any]) -> list[dict[str, Any]
                 "outcome": outcome,
                 "success": success,
                 "detected": False,
-                "evidence_digest": hashlib.sha1(f"{task_id}:{node.node_id}:{state}".encode()).hexdigest()[:16],
+                "evidence_digest": hashlib.sha256(f"{task_id}:{node.node_id}:{state}".encode()).hexdigest()[:16],
                 "metadata": {"state": state, "yield_kinds": sorted(kinds)},
             }
         )
@@ -181,7 +181,7 @@ def ingest_task(
         verb = command.strip().split()[0].lower()
         meta = row.get("meta") if isinstance(row.get("meta"), Mapping) else {}
         detected = bool(row.get("detected", False) or meta.get("detected", False))
-        digest = str(row.get("digest", "") or hashlib.sha1(command.encode()).hexdigest()[:12])
+        digest = str(row.get("digest", "") or hashlib.sha256(command.encode()).hexdigest()[:12])
         rows.append(
             {
                 "task_id": task_id,
@@ -265,7 +265,7 @@ def record_edr_observation(
     action_id = normalize_action_id(activity)
     if not action_id:
         return False
-    digest = hashlib.sha1(f"{source}:{action_id}:{bool(detected)}:{alert_text[:120]}".encode()).hexdigest()[:16]
+    digest = hashlib.sha256(f"{source}:{action_id}:{bool(detected)}:{alert_text[:120]}".encode()).hexdigest()[:16]
     row = {
         "task_id": str(task_id),
         "scenario_key": fp["scenario_key"],

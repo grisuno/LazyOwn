@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from core.atomic_store import save_json
+from core.paths import realpath_contained, realpath_within_base
 from modules.apt_distil import store
 from modules.apt_distil.distill import record_task
 from modules.apt_distil.fingerprint import scenario_fingerprint
@@ -238,7 +239,7 @@ def _persist_report(report: dict[str, Any], *, report_dir: Path | str | None = N
     root = Path(report_dir) if report_dir is not None else EPOCHS_DIR
     gym = _slug(str(report.get("gym_id", "") or "gym"))
     stamp = datetime.datetime.now(datetime.UTC).strftime("%Y%m%dT%H%M%SZ")
-    target = root / gym / f"epochs_{stamp}.json"
+    target = Path(realpath_within_base(str(root), f"{gym}/epochs_{stamp}.json"))
     target.parent.mkdir(parents=True, exist_ok=True)
     save_json(target, report)
     return str(target)
@@ -446,7 +447,7 @@ def record_auto_epoch(
             return {"task_id": str(task_id), "skipped": "no active gym for task target"}
         gym_id = _canonical_gym_id(fingerprint_gym)
         root = Path(report_dir) if report_dir is not None else EPOCHS_DIR
-        path = root / _slug(gym_id) / AUTO_EPOCHS_FILENAME
+        path = Path(realpath_within_base(str(root), f"{_slug(gym_id)}/{AUTO_EPOCHS_FILENAME}"))
         from core.atomic_store import file_lock
 
         with file_lock(path, timeout=30.0):
@@ -534,7 +535,7 @@ def recent_reports(limit: int = 10, report_dir: Path | str | None = None) -> lis
         return rows
     for path in paths[:cap]:
         try:
-            data = json.loads(path.read_text(encoding="utf-8"))
+            data = json.loads(Path(realpath_contained(str(path), str(root))).read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
         if not isinstance(data, dict):

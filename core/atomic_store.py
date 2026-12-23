@@ -33,6 +33,32 @@ _FLOCK_POLL_INTERVAL_SEC = 0.05
 _tmp_counter = itertools.count()
 
 
+def _validated_path(path: Path) -> Path:
+    """Reject path expressions carrying NUL bytes or traversal segments.
+
+    The store accepts paths from many subsystems, some of which derive the
+    final component from untrusted data. A path containing ``..`` can escape
+    the caller's intended directory even after joining, so it is refused
+    before any temporary sibling, lock file or file handle is created.
+
+    Args:
+        path: Candidate path.
+
+    Returns:
+        The same path when every component is safe.
+
+    Raises:
+        ValueError: When the path contains a NUL byte or a ``..`` segment.
+    """
+    candidate = Path(os.fspath(path))
+    text = str(candidate)
+    if "\x00" in text:
+        raise ValueError("path contains a NUL byte")
+    if os.pardir in candidate.parts:
+        raise ValueError(f"path traversal segment rejected: {text}")
+    return candidate
+
+
 def _unique_tmp(path: Path) -> Path:
     """Return a collision-free temporary sibling path for an atomic write."""
     token = f"{os.getpid()}.{threading.get_ident()}.{next(_tmp_counter)}"
@@ -72,7 +98,9 @@ def write_bytes_atomic(path: Path, data: bytes) -> None:
 
     Raises:
         OSError: When the write or replace fails.
+        ValueError: When the path carries a NUL byte or ``..`` segment.
     """
+    path = _validated_path(path)
     _ensure_parent(path)
     tmp = _unique_tmp(path)
     try:
@@ -121,7 +149,9 @@ def file_lock(path: Path, timeout: float | None = None):
 
     Raises:
         TimeoutError: When ``timeout`` is set and the lock stays busy.
+        ValueError: When the path carries a NUL byte or ``..`` segment.
     """
+    path = _validated_path(path)
     _ensure_parent(path)
     lock_path = path.with_name(f".{path.name}.lock")
     handle = None
@@ -191,7 +221,9 @@ def update_json(path: Path, mutate: Callable[[dict], Any], default: dict | None 
 
     Raises:
         OSError: When the write fails.
+        ValueError: When the path carries a NUL byte or ``..`` segment.
     """
+    path = _validated_path(path)
     with file_lock(path):
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
@@ -227,7 +259,11 @@ def save_json(path: Path, payload: dict) -> None:
     Args:
         path: Destination ``.json`` file.
         payload: Mapping to persist.
+
+    Raises:
+        ValueError: When the path carries a NUL byte or ``..`` segment.
     """
+    path = _validated_path(path)
     tmp = _unique_tmp(path)
     with _JSON_LOCK:
         tmp.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
@@ -252,6 +288,7 @@ def load_json(path: Path, default: dict) -> dict:
         The loaded mapping, or a fresh copy of ``default``.
     """
     try:
+        path = _validated_path(path)
         if path.exists():
             return json.loads(path.read_text())
     except Exception as exc:
@@ -272,12 +309,13 @@ def append_jsonl(path: Path, rows: list[dict]) -> int:
     if not rows:
         return 0
     try:
+        path = _validated_path(path)
         _ensure_parent(path)
         with path.open("a", encoding="utf-8") as handle:
             for row in rows:
                 handle.write(json.dumps(row, ensure_ascii=False) + "\n")
         return len(rows)
-    except OSError:
+    except (OSError, ValueError):
         return 0
 
 

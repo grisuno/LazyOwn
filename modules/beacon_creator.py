@@ -27,6 +27,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from core.errors import SecurityViolation
+from core.paths import realpath_within_base
 from modules.beacon_registry import catalog_for_api, load_catalog, resolve_beacon
 from modules.beacon_registry import list_beacons as registry_list_beacons
 
@@ -448,6 +450,28 @@ def _safe_descriptor(name: str) -> str:
     return filename
 
 
+def _descriptor_path(name: str, sessions_dir: str | Path | None = None) -> Path:
+    """Resolve a descriptor filename strictly inside the descriptor directory.
+
+    Args:
+        name: Operator-supplied descriptor filename or path.
+        sessions_dir: Optional sessions root override.
+
+    Returns:
+        Absolute path contained by the descriptor directory.
+
+    Raises:
+        BeaconCreationError: When the filename is invalid or resolves
+            outside the descriptor directory.
+    """
+    filename = _safe_descriptor(name)
+    root = _descriptor_dir(sessions_dir)
+    try:
+        return Path(realpath_within_base(str(root), filename))
+    except SecurityViolation as exc:
+        raise BeaconCreationError("descriptor path escaped descriptor directory") from exc
+
+
 def list_descriptors(sessions_dir: str | Path | None = None) -> list[dict[str, Any]]:
     """List persisted creation descriptors, newest first."""
     root = _descriptor_dir(sessions_dir)
@@ -480,10 +504,9 @@ def list_descriptors(sessions_dir: str | Path | None = None) -> list[dict[str, A
 def load_descriptor(name: str, sessions_dir: str | Path | None = None) -> dict[str, Any] | None:
     """Return one persisted descriptor by safe filename or None."""
     try:
-        filename = _safe_descriptor(name)
+        path = _descriptor_path(name, sessions_dir)
     except BeaconCreationError:
         return None
-    path = _descriptor_dir(sessions_dir) / filename
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
@@ -494,11 +517,10 @@ def load_descriptor(name: str, sessions_dir: str | Path | None = None) -> dict[s
 def delete_descriptor(name: str, sessions_dir: str | Path | None = None) -> bool:
     """Delete one persisted descriptor by safe filename."""
     try:
-        filename = _safe_descriptor(name)
+        path = _descriptor_path(name, sessions_dir)
     except BeaconCreationError:
         return False
-    path = _descriptor_dir(sessions_dir) / filename
-    if path.parent != _descriptor_dir(sessions_dir) or not path.is_file():
+    if not path.is_file():
         return False
     try:
         path.unlink()

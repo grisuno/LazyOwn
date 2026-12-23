@@ -95,7 +95,7 @@ def _dedupe_key(row: Mapping[str, Any]) -> str:
             str(row.get("evidence_digest", "") or ""),
         ]
     )
-    return hashlib.sha1(body.encode("utf-8", "replace")).hexdigest()
+    return hashlib.sha256(body.encode("utf-8", "replace")).hexdigest()
 
 
 def _normalize_row(row: Mapping[str, Any]) -> dict[str, Any]:

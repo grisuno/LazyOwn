@@ -14,6 +14,7 @@ import threading
 from pathlib import Path
 from typing import Any
 
+from core.paths import realpath_within_base
 from modules.beacon_protocol import (
     DIRECTION_BEACON_TO_C2,
     DIRECTION_C2_TO_BEACON,
@@ -127,15 +128,34 @@ def _safe_client(client_id: str) -> str:
     return sanitize_client_id(client_id)
 
 
-def _queue_path(app_config: Any, client_id: str) -> tuple[Path, str, Path]:
+def _client_file(app_config: Any, client_id: str, filename: str) -> Path:
+    """Resolve one per-client file strictly inside the sessions directory.
+
+    Args:
+        app_config: Active application configuration mapping.
+        client_id: Beacon-supplied client identifier.
+        filename: File name template with a ``{safe}`` placeholder for the
+            sanitised client id.
+
+    Returns:
+        Absolute path contained by the sessions directory.
+
+    Raises:
+        ValueError: When the client id is empty after sanitisation.
+        SecurityViolation: When the resolved path escapes the sessions
+            directory.
+    """
     safe = _safe_client(client_id)
     if not safe:
         raise ValueError("invalid client id")
     root = _sessions_dir(app_config).resolve()
-    path = (root / f"cmd_{safe}.json").resolve()
-    if path.parent != root:
-        raise ValueError("queue path escaped sessions directory")
-    return root, safe, path
+    return Path(realpath_within_base(str(root), filename.format(safe=safe)))
+
+
+def _queue_path(app_config: Any, client_id: str) -> tuple[Path, str, Path]:
+    safe = _safe_client(client_id)
+    path = _client_file(app_config, client_id, "cmd_{safe}.json")
+    return _sessions_dir(app_config).resolve(), safe, path
 
 
 def _read_queue(path: Path) -> list[str]:
@@ -174,12 +194,8 @@ def _ack_command(app_config: Any, client_id: str, command: str) -> bool:
 
 def _append_history(app_config: Any, client_id: str, record: dict[str, Any]) -> bool:
     """Append one decoded report to the shared JSONL history."""
-    safe = _safe_client(client_id)
-    if not safe:
-        return False
-    root = _sessions_dir(app_config)
-    path = root / f"{safe}.records.jsonl"
     try:
+        path = _client_file(app_config, client_id, "{safe}.records.jsonl")
         from core.atomic_store import file_lock
 
         path.parent.mkdir(parents=True, exist_ok=True)

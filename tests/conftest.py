@@ -9,7 +9,11 @@ earlier test.
 
 from __future__ import annotations
 
+import os
+
 import pytest
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 
 @pytest.fixture(autouse=True)
@@ -294,3 +298,81 @@ def _isolated_cli_history(tmp_path, monkeypatch):
     operator's real history with the test's (near-empty) one.
     """
     monkeypatch.setenv("LZ_HISTORY_FILE", str(tmp_path / "LazyOwn_history.dat"))
+
+
+_FD_SWEEP_THRESHOLD = 192
+
+
+def _open_fd_count() -> int:
+    """Return the number of open file descriptors, or 0 when unknown."""
+    import os
+
+    try:
+        return len(os.listdir("/proc/self/fd"))
+    except OSError:
+        return 0
+
+
+def _release_temporary_sqlite_handles(temp_root: str = "") -> int:
+    """Close SQLite connections whose database files live under ``temp_root``.
+
+    Args:
+        temp_root: Directory that scopes the sweep; the process temporary
+            directory is used when empty.
+
+    Returns:
+        Number of connections closed.
+    """
+    import gc
+    import os
+    import sqlite3
+    import tempfile
+
+    gc.collect()
+    root = os.path.realpath(temp_root or tempfile.gettempdir())
+    closed = 0
+    for obj in gc.get_objects():
+        if not isinstance(obj, sqlite3.Connection):
+            continue
+        try:
+            rows = obj.execute("PRAGMA database_list").fetchall()
+        except sqlite3.Error:
+            continue
+        files = [os.path.realpath(str(row[2])) for row in rows if row[2]]
+        if not files or not all(path.startswith(root + os.sep) for path in files):
+            continue
+        try:
+            obj.close()
+            closed += 1
+        except sqlite3.Error:
+            continue
+    return closed
+
+
+def _pytest_temp_root(request) -> str:
+    """Return the pytest temporary root for the current worker, if known."""
+    try:
+        return str(request.config._tmp_path_factory.getbasetemp())
+    except Exception:
+        return ""
+
+
+@pytest.fixture(autouse=True)
+def _bounded_sqlite_handles(request):
+    """Bound descriptor growth from per-test SQLite stores.
+
+    Every test gets a fresh ``tmp_path`` database and the thread-local
+    connection caches of the loop, campaign and database stores keep each
+    one open until garbage collection. Across ten thousand tests the
+    process reaches the descriptor limit and pytest's own tmpdir cleanup
+    then dies with ``EMFILE``. Once descriptors pass a small threshold,
+    connections whose files live under pytest's temporary root are
+    closed: their owning test already finished, so nothing live depends
+    on them.
+
+    Args:
+        request: Pytest request handle used to locate the temporary root.
+    """
+    yield
+    if _open_fd_count() >= _FD_SWEEP_THRESHOLD:
+        _release_temporary_sqlite_handles(_pytest_temp_root(request))

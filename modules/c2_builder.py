@@ -218,6 +218,13 @@ def _lab_compile_flags() -> str:
     return flags
 
 
+def _tls_profile_library(params: dict[str, Any]) -> str:
+    """Return the configured uTLS profile library name for Go builds."""
+    tls = params.get("c2_tls")
+    value = tls.get("ja3_fingerprint_library", "") if isinstance(tls, dict) else ""
+    return str(value or params.get("ja3_fingerprint_library") or "chrome_120").strip() or "chrome_120"
+
+
 def _render_template(content: str, context: dict[str, Any]) -> str:
     """Render a template by replacing {key} placeholders with context values."""
     import re
@@ -787,6 +794,7 @@ chmod +x /tmp/stub && \
             "listener": listener,
             "c2_fallback_urls": _go_string_list(_resolve_fallback_urls(self.params)),
             "c2_cert_sha256": _c2_cert_spki_pin(),
+            "tls_profile": _tls_profile_library(self.params),
         }
 
         def _read(path_: str) -> str:

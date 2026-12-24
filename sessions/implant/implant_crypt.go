@@ -41,6 +41,7 @@ import (
 
 var encryptionCtx *PacketEncryptionContext
 var tlsHelloChoice = utls.HelloChrome_Auto
+var TLSProfile = "{tls_profile}"
 var stealthModeEnabled bool 
 var iamgroot bool 
 var discoveredLiveHosts string
@@ -1905,13 +1906,20 @@ func jitteredSleep(baseSleep time.Duration) time.Duration {
 }
 
 func initTLSProfile() {
-    choices := []utls.ClientHelloID{
-        utls.HelloChrome_Auto,
-        utls.HelloFirefox_Auto,
-        utls.HelloIOS_Auto,
-        utls.HelloEdge_Auto,
+    switch strings.ToLower(strings.TrimSpace(TLSProfile)) {
+    case "firefox_120":
+        tlsHelloChoice = utls.HelloFirefox_Auto
+    case "safari_17":
+        tlsHelloChoice = utls.HelloSafari_Auto
+    case "edge_120":
+        tlsHelloChoice = utls.HelloEdge_Auto
+    case "ios_17":
+        tlsHelloChoice = utls.HelloIOS_Auto
+    case "generic_tls":
+        tlsHelloChoice = utls.HelloChrome_Auto
+    default:
+        tlsHelloChoice = utls.HelloChrome_Auto
     }
-    tlsHelloChoice = choices[mathrand.Intn(len(choices))]
 }
 
 var c2CertPin = "{c2_cert_sha256}"

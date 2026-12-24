@@ -65,6 +65,22 @@ def _is_exploit_command(*args, **kwargs):
     return _host._is_exploit_command(*args, **kwargs)
 
 
+def _is_codemode_reference(command: str) -> bool:
+    """Return True for the synthetic ``lazymode:script#<id>`` label.
+
+    Code-mode workers record one transcript command label per script;
+    it is provenance, not an executable shell command. Replaying it
+    literally always fails and proves nothing about the finding.
+
+    Args:
+        command: Candidate replay command.
+
+    Returns:
+        True when the command is the code-mode transcript label.
+    """
+    return str(command or "").strip().startswith("lazymode:script#")
+
+
 def _exploit_target(*args, **kwargs):
     """Resolve the target of an exploit command through the host."""
     from modules import lazy_loop as _host
@@ -127,7 +143,10 @@ class Retester:
         poc = str(finding.meta.get("poc", "") or finding.text or "")[:300]
         finding_class = class_for_finding(finding.meta, finding.text)
         command = (poc.splitlines() or [""])[0][:300] or f"curl -sS -m 20 -I {finding.text[:120]}"
-        if _is_scan_command(command):
+        if _is_codemode_reference(command):
+            verdict = "inconclusive"
+            evidence = "[skipped] lazymode script reference is not a replayable command"
+        elif _is_scan_command(command):
             verdict = "inconclusive"
             evidence = "[skipped] scan commands are not replayed during retest"
         elif (session := self._session_verdict(finding, command)) is not None:

@@ -1639,6 +1639,19 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
         if allow_finding and evidence_lines and not any(mark in lowered for mark in failure_marks):
             poc = f"{best_cmd}\n{best_out[:800]}"
             vulnclass, cve = _host()._derive_finding_class(f"{best_cmd} {best_out}")
+            if str(best_cmd or "").strip().startswith("lazymode:script#"):
+                from modules.loop.finding_class import class_for_finding, evidence_supports_class
+
+                declared = class_for_finding({"vulnclass": vulnclass}, best_out)
+                if declared and not evidence_supports_class(declared, best_out):
+                    self.activity.emit(
+                        self.name,
+                        "reporter",
+                        f"finding suppressed: lazymode output carries no typed {declared} evidence",
+                        intent_id=intent.node_id,
+                    )
+                    wrote["facts"] = max(1, int(wrote.get("facts", 0)))
+                    return wrote
             label = cve or (vulnclass.upper() if vulnclass else "")
             name = f"{label} via {best_cmd[:60]}".strip() if label else f"possible issue via {best_cmd[:80]}"
             text = f"{name}: {best_out[:300]}"

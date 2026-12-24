@@ -113,6 +113,55 @@ def test_retest_severity_gated_on_inconclusive(sandbox):
     assert finding.meta["level"] == "identified"
 
 
+def test_retest_skips_lazymode_script_reference(sandbox):
+    graph = loop.ExplorationGraph("tc")
+    node = graph.add_node(
+        "finding",
+        "RCE via lazymode:script#11",
+        state="pending",
+        meta={"poc": "lazymode:script#11\nExploit Title | Path", "vulnclass": "rce", "severity": "critical"},
+    )
+    calls: list[str] = []
+    retester = loop.Retester(graph, loop.ActivityLog("tc"), FakeTraffic([]))
+    result = retester.retest(node.node_id, executor=lambda command: calls.append(command) or "vulnerable")
+    assert result["verdict"] == "inconclusive"
+    assert result["attempts"] == 0
+    assert calls == []
+    assert "not a replayable command" in graph.get(node.node_id).meta["retest"]["evidence"]
+
+
+def test_writeback_suppresses_untyped_lazymode_rce(sandbox, monkeypatch):
+    created: list[dict] = []
+
+    class _FindingService:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def report(self, **kwargs):
+            created.append(kwargs)
+            raise AssertionError("untyped lazymode output must not become a finding")
+
+    monkeypatch.setattr(loop, "FindingService", _FindingService)
+    graph = loop.ExplorationGraph("tc")
+    intent = graph.add_node("intent", "search exploits", state="running")
+    worker = object.__new__(loop.Worker)
+    worker.name = "worker-1"
+    worker.task_id = "tc"
+    worker.graph = graph
+    worker.assets = loop.AssetGraph()
+    worker.activity = loop.ActivityLog("tc")
+    worker.store = None
+    worker.traffic = FakeTraffic([])
+    wrote = worker._writeback(
+        intent,
+        [("lazymode:script#11", "Exploit Title | Path\nRCE exploit candidate table")],
+        allow_finding=True,
+    )
+    assert created == []
+    assert wrote["findings"] == 0
+    assert wrote["facts"] >= 0
+
+
 def test_report_carries_declared_class_even_without_typed_evidence(sandbox):
     graph = loop.ExplorationGraph("tc")
     service = loop.FindingService("tc", graph, loop.ActivityLog("tc"), None)

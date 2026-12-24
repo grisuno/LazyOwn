@@ -29,6 +29,7 @@ never kill a step that already ran.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import random
 import threading
@@ -45,6 +46,7 @@ AUDIT_MAX_RECORDS = 5000
 AUDIT_COMMAND_LIMIT = 200
 AUDIT_OUTPUT_TAIL_LIMIT = 400
 AUDIT_STEP_TEXT_LIMIT = 200
+AUDIT_GENESIS = "0" * 64
 TIMELINE_ACTIVITY_KINDS = frozenset(
     {"engine", "planner", "verdict", "finalizer", "wake", "progress", "digest", "round", "archive", "stage_summary"}
 )
@@ -184,6 +186,7 @@ class LoopAudit:
         self._path = Path(path) if path is not None else audit_path(self.task_id)
         self._lock = threading.Lock()
         self._start = time.time()
+        self._last_hash: str | None = None
 
     @property
     def path(self) -> Path:
@@ -207,7 +210,10 @@ class LoopAudit:
             "kind": str(kind or ""),
         }
         event.update(fields)
-        self._append(event)
+        event["prev_hash"] = self._chain_tail()
+        event["hash"] = self._event_digest(event)
+        if self._append(event):
+            self._last_hash = event["hash"]
         return event
 
     def run_start(
@@ -363,6 +369,41 @@ class LoopAudit:
                 value = _clean(value, AUDIT_STEP_TEXT_LIMIT if key == "step" else 300)
             event[key] = value
         return resolved.record("command", **event)
+
+    @staticmethod
+    def _event_digest(event: dict) -> str:
+        """Return the canonical SHA-256 hash of one audit event."""
+        payload = {key: value for key, value in event.items() if key != "hash"}
+        data = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+        return hashlib.sha256(data).hexdigest()
+
+    def _chain_tail(self) -> str:
+        """Return the previous event hash, loading it lazily for resumed runs."""
+        if self._last_hash is not None:
+            return self._last_hash
+        rows = self._read(self._path)
+        for row in reversed(rows):
+            if isinstance(row.get("hash"), str) and len(row["hash"]) == 64:
+                self._last_hash = row["hash"]
+                return self._last_hash
+        self._last_hash = AUDIT_GENESIS
+        return self._last_hash
+
+    def verify_chain(self) -> bool:
+        """Verify internal hash linkage and hashes for this audit file."""
+        rows = self._read(self._path)
+        previous: str | None = None
+        for row in rows:
+            stored = row.get("hash")
+            prev = row.get("prev_hash")
+            if not isinstance(stored, str) or not isinstance(prev, str):
+                return False
+            if previous is not None and prev != previous:
+                return False
+            if stored != self._event_digest(row):
+                return False
+            previous = stored
+        return True
 
     def _append(self, event: dict) -> bool:
         """Append one event and enforce the cap. Never raises."""
@@ -600,7 +641,10 @@ def _render_event(event: dict) -> str:
             f"{str(row.get('command', ''))} ({str(row.get('source', ''))}: {str(row.get('reason', ''))})"
         )
     if kind == "run_start":
-        return f"{offset} RUN  START   rounds<={row.get('rounds', 0)} workers={row.get('workers', 0)} target={row.get('target', '')} goal={str(row.get('goal', ''))[:120]}"
+        return (
+            f"{offset} RUN  START   rounds<={row.get('rounds', 0)} workers={row.get('workers', 0)} "
+            f"target={row.get('target', '')} goal={str(row.get('goal', ''))[:120]}"
+        )
     if kind == "preflight":
         marker = "OK  " if row.get("ok") else "DOWN"
         ports = ",".join(str(p) for p in row.get("open_ports", [])[:8])

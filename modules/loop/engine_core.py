@@ -39,6 +39,24 @@ def _host():
     return lazy_loop
 
 
+def _seed_trigger_store(trigger_store: Any) -> None:
+    from modules.trigger_policy import seed_store
+
+    seed_store(store=trigger_store)
+
+
+def _merge_trigger_hits(scheduler_hits: list[dict], triggers: list[dict]) -> tuple[list[dict], list[dict]]:
+    from modules.loop_triggers import merge_hits
+
+    return merge_hits(scheduler_hits), merge_hits(triggers)
+
+
+def _dispatch_triggered_agents(scheduler_hits: list[dict], **kwargs: Any) -> list[str]:
+    from modules.loop.triggered_agent import dispatch_hits
+
+    return dispatch_hits(scheduler_hits, **kwargs)
+
+
 class LazyLoopEngine(
     EngineTaskMixin,
     EngineGoalsMixin,
@@ -710,34 +728,23 @@ class LazyLoopEngine(
         )
         trigger_store = _host().TriggerStore(task_id)
         scheduler_hits: list[dict] = []
-        try:
-            from modules.trigger_policy import seed_store
-
-            seed_store(store=trigger_store)
-        except Exception:
-            pass
+        self._run_stage("trigger_seed", lambda: _seed_trigger_store(trigger_store))
         if stage_enabled("scheduler"):
-            try:
-                trigger_store.ensure_service_trigger()
-            except Exception:
-                pass
-            try:
-                trigger_store.ensure_cve_hot_trigger()
-            except Exception:
-                pass
-            try:
-                trigger_store.ensure_ad_surface_trigger()
-            except Exception:
-                pass
-            scheduler_hits = trigger_store.due(task_id, graph, activity, assets=self.assets, store=self.store)
-        triggers = self._drain_triggers(task_id, graph)
-        try:
-            from modules.loop_triggers import merge_hits
-
-            scheduler_hits = merge_hits(scheduler_hits)
-            triggers = merge_hits(triggers)
-        except Exception:
-            pass
+            self._run_stage("trigger_service", trigger_store.ensure_service_trigger)
+            self._run_stage("trigger_cve_hot", trigger_store.ensure_cve_hot_trigger)
+            self._run_stage("trigger_ad_surface", trigger_store.ensure_ad_surface_trigger)
+            scheduler_hits = self._run_stage(
+                "scheduler",
+                lambda: trigger_store.due(task_id, graph, activity, assets=self.assets, store=self.store),
+                [],
+            )
+        triggers = self._run_stage("triggers", lambda: self._drain_triggers(task_id, graph), [])
+        merged = self._run_stage(
+            "trigger_merge",
+            lambda: _merge_trigger_hits(scheduler_hits, triggers),
+            (scheduler_hits, triggers),
+        )
+        scheduler_hits, triggers = merged
         for hit in scheduler_hits:
             triggers.append(hit)
             detail = f"trigger #{hit.get('id')} kind={hit.get('kind')}"
@@ -746,19 +753,18 @@ class LazyLoopEngine(
             activity.emit("scheduler", "fire", detail)
         triggered_runs: list[str] = []
         if scheduler_hits and stage_enabled("triggered_agents"):
-            try:
-                from modules.loop.triggered_agent import dispatch_hits
-
-                triggered_runs = dispatch_hits(
+            triggered_runs = self._run_stage(
+                "triggered_agents",
+                lambda: _dispatch_triggered_agents(
                     scheduler_hits,
                     task_id=task_id,
                     graph=graph,
                     activity=activity,
                     store=self.store,
                     assets=self.assets,
-                )
-            except Exception:
-                triggered_runs = []
+                ),
+                [],
+            )
         planner = _host().Planner(task_id, self.assets, graph, activity, self.store)
         new_intents = planner.plan(triggers=triggers) if stage_enabled("planner") else []
         refined = planner.refine() if stage_enabled("planner") else {"dupe": 0, "covered": 0, "denied": 0, "capped": 0}
@@ -946,14 +952,15 @@ class LazyLoopEngine(
             if stage_enabled("retest")
             else 0
         )
-        try:
-            applied_reports = (
+        self._run_stage(
+            "reporter",
+            lambda: (
                 _host().FindingService(task_id, graph, activity, self.store).apply_drafts()
                 if stage_enabled("reporter")
                 else 0
-            )
-        except Exception:
-            applied_reports = 0
+            ),
+            0,
+        )
         ingested = self.ingest_proxy_traffic(task_id) if stage_enabled("traffic_ingest") else 0
         self._maybe_proxy_gc()
         imported_inbox = self._maybe_import_inbox()
@@ -972,20 +979,16 @@ class LazyLoopEngine(
             "mode": str(maintain.get("triggered") or "minor"),
             "round_no": maintain.get("round_no", 0),
         }
-        try:
-            _host().EvidenceStore(task_id).export(str(_host()._store_path(f"evidence_{task_id}_snapshot.json")))
-        except Exception:
-            pass
-        try:
-            traffic.archive(label=f"{task_id}_round")
-        except Exception:
-            pass
+        self._run_stage(
+            "evidence_export",
+            lambda: _host().EvidenceStore(task_id).export(
+                str(_host()._store_path(f"evidence_{task_id}_snapshot.json"))
+            ),
+        )
+        self._run_stage("traffic_archive", lambda: traffic.archive(label=f"{task_id}_round"))
         self.budget.record_round(task_id)
         if stage_enabled("intel_sync"):
-            try:
-                self._sync_intel(task_id, activity)
-            except Exception:
-                pass
+            self._run_stage("intel_sync", lambda: self._sync_intel(task_id, activity))
         _host().ActivityLog(task_id).emit(
             "engine",
             "round",

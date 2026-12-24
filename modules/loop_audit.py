@@ -45,7 +45,7 @@ AUDIT_COMMAND_LIMIT = 200
 AUDIT_OUTPUT_TAIL_LIMIT = 400
 AUDIT_STEP_TEXT_LIMIT = 200
 TIMELINE_ACTIVITY_KINDS = frozenset(
-    {"engine", "planner", "verdict", "finalizer", "wake", "progress", "digest", "round", "archive"}
+    {"engine", "planner", "verdict", "finalizer", "wake", "progress", "digest", "round", "archive", "stage_summary"}
 )
 
 _LOCAL = threading.local()

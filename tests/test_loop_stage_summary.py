@@ -40,3 +40,9 @@ def test_stage_failure_does_not_propagate():
 
     LazyLoopEngine._run_stage(engine, "compact", _boom, default={"triggered": ""})
     assert engine._stage_records["compact"]["status"] == "failed"
+
+
+def test_stage_summary_is_a_timeline_activity_kind():
+    from modules.loop_audit import TIMELINE_ACTIVITY_KINDS
+
+    assert "stage_summary" in TIMELINE_ACTIVITY_KINDS

@@ -129,3 +129,81 @@ def test_go_ratchet_test_runs_when_go_present():
     )
     assert result.returncode == 0, result.stdout + result.stderr
     shutil.rmtree(work, ignore_errors=True)
+
+
+@pytest.mark.parametrize(
+    "root",
+    [
+        ROOT / "external/.exploit/beacon",
+        ROOT / "external/.exploit/blacksandbeacon",
+    ],
+)
+def test_c_lb2_session_ids_and_strict_base64(root):
+    from modules.beacon_protocol import respond_handshake
+
+    lib = _build_lb2(root)
+    if lib is None:
+        pytest.skip("gcc or external beacon tree unavailable")
+    lib.lb2_session_id_valid.argtypes = [ctypes.c_char_p, ctypes.c_size_t]
+    lib.lb2_session_id_valid.restype = ctypes.c_int
+    assert lib.lb2_session_id_valid(b"abc-DEF_123", 11) == 1
+    assert lib.lb2_session_id_valid(b"bad\r\nX-Evil: 1", 16) == 0
+    assert lib.lb2_session_id_valid(b"", 0) == 0
+    assert lib.lb2_session_id_valid(b"x" * 256, 256) == 0
+    lib.lb2_client_init.argtypes = [ctypes.c_void_p]
+    lib.lb2_client_init.restype = ctypes.c_int
+    lib.lb2_client_hello.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_char_p), ctypes.POINTER(ctypes.c_size_t)]
+    lib.lb2_client_hello.restype = ctypes.c_int
+    lib.lb2_client_finish.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_size_t, ctypes.c_void_p]
+    lib.lb2_client_finish.restype = ctypes.c_int
+
+    client = ctypes.create_string_buffer(8192)
+    assert lib.lb2_client_init(client) == 0
+    hello_ptr = ctypes.c_char_p()
+    hello_len = ctypes.c_size_t()
+    assert lib.lb2_client_hello(client, ctypes.byref(hello_ptr), ctypes.byref(hello_len)) == 0
+    hello = ctypes.string_at(hello_ptr, hello_len.value)
+    reply, _keys = respond_handshake(hello)
+    keys = _CKeys()
+    assert lib.lb2_client_finish(client, reply, len(reply), ctypes.byref(keys)) == 0
+
+    bad_client = ctypes.create_string_buffer(8192)
+    assert lib.lb2_client_init(bad_client) == 0
+    bad_ptr = ctypes.c_char_p()
+    bad_len = ctypes.c_size_t()
+    assert lib.lb2_client_hello(bad_client, ctypes.byref(bad_ptr), ctypes.byref(bad_len)) == 0
+    bad_hello = ctypes.string_at(bad_ptr, bad_len.value)
+    bad_reply, _ = respond_handshake(bad_hello)
+    marker = b'"x25519":"'
+    index = bad_reply.index(marker) + len(marker)
+    mutated = bad_reply[:index] + b"=" + bad_reply[index:]
+    bad_keys = _CKeys()
+    assert lib.lb2_client_finish(bad_client, mutated, len(mutated), ctypes.byref(bad_keys)) != 0
+
+
+def test_c_beacon_hardening_sources():
+    beacon = ROOT / "external/.exploit/beacon"
+    if not (beacon / "beacon.c").is_file():
+        pytest.skip("external beacon tree unavailable")
+    generator = (beacon / "gen_beacon.sh").read_text(encoding="utf-8")
+    template = (beacon / "templates" / "beacon.c.in").read_text(encoding="utf-8")
+    generated = (beacon / "beacon.c").read_text(encoding="utf-8")
+    assert "render_template.py templates/beacon.c.in beacon.c" in generator
+    assert "render_template.py templates/stub.c.in stub.c" in generator
+    for text in (template, generated):
+        assert "lb2_session_id_valid(val, vlen)" in text
+        assert "Response exceeds MAX_RESPONSE_SIZE" in text
+        assert "total + got > LB2_MAX_FRAME" in text
+        assert "operator_o9q7h8pw" not in text
+        assert "q)Y#_Ge&fxRJoPnCo%^e" not in text
+    assert 'C2_USER=""' in generator and 'C2_PASS=""' in generator
+    assert "C2_PASS: [redacted]" in generator
+    sample = (beacon / "implant_config_lazyown_auto.json").read_text(encoding="utf-8")
+    assert "CHANGE_ME_C2_USER" in sample and "CHANGE_ME_C2_PASS" in sample
+    black = ROOT / "external/.exploit/blacksandbeacon"
+    if not (black / "beacons/v4/beacon.c").is_file():
+        pytest.skip("external blacksandbeacon tree unavailable")
+    common = (black / "include/beacon_common.c").read_text(encoding="utf-8")
+    assert "BSB_HTTP_RESPONSE_MAX - mem->size" in common
+    assert "lb2_session_id_valid(session_id, strlen(session_id))" in common
+    assert "lb2_session_id_valid(val, vlen)" in (black / "beacons/v4/beacon.c").read_text(encoding="utf-8")

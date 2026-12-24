@@ -363,7 +363,9 @@ def test_c_beacons_use_lazybeacon_pq_sources():
         assert (beacon_root / rel).is_file(), rel
         assert (bsb_root / "include" / rel).is_file(), rel
     builder_src = (beacon_root / "gen_beacon.sh").read_text(encoding="utf-8")
-    assert "lb2/lb2.c" in builder_src and "lb2.h" in builder_src and "lb2_send_report" in builder_src
+    template_src = (beacon_root / "templates" / "beacon.c.in").read_text(encoding="utf-8")
+    assert "lb2/lb2.c" in builder_src
+    assert "lb2.h" in template_src and "lb2_send_report" in template_src
     assert 'aes_key_hex = "' not in builder_src
     bsb_src = (bsb_root / "beacons" / "v4" / "beacon.c").read_text(encoding="utf-8")
     assert "bsb_lb2_handshake" in bsb_src and "lb2_open" in bsb_src and "lb2_seal" in bsb_src

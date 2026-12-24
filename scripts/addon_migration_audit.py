@@ -32,6 +32,7 @@ the framework and never mutates any file other than the ledger.
 
 from __future__ import annotations
 
+import argparse
 import ast
 import json
 from dataclasses import asdict, dataclass, field
@@ -41,6 +42,8 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 COMMANDS_DIR = REPO_ROOT / "cli" / "commands"
 CATEGORIES_PATH = REPO_ROOT / "modules" / "categories.py"
 LEDGER_PATH = REPO_ROOT / "sessions" / "addon_migration_ledger.json"
+RATCHET_PATH = REPO_ROOT / "config" / "addon_migration_ratchet.json"
+ADDONS_DIR = REPO_ROOT / "lazyaddons"
 
 THIN_WRAPPER_MAX_LOGICAL_LINES = 15
 COMMAND_PREFIX = "do_"
@@ -427,8 +430,66 @@ def build_ledger() -> dict[str, object]:
     }
 
 
+def convertible_remaining(ledger: dict[str, object]) -> int:
+    """Count lossless thin wrappers whose addon replacement does not exist yet."""
+    remaining = 0
+    for row in ledger.get("commands", []):  # type: ignore[union-attr]
+        if not isinstance(row, dict) or not row.get("lossless_replace"):
+            continue
+        name = str(row.get("command") or "")
+        if name and not (ADDONS_DIR / f"{name}.yaml").exists():
+            remaining += 1
+    return remaining
+
+
+def _measured_counts(ledger: dict[str, object]) -> dict[str, int]:
+    """Return the two ratchet counters for a ledger document."""
+    counts = ledger.get("counts", {})
+    thin = int(counts.get(BUCKET_THIN, 0)) if isinstance(counts, dict) else 0
+    return {"convertible_remaining": convertible_remaining(ledger), BUCKET_THIN: thin}
+
+
+def read_ratchet(path: Path | None = None) -> dict[str, int]:
+    """Read the persisted floors (missing keys default to zero)."""
+    target = path or RATCHET_PATH
+    try:
+        data = json.loads(target.read_text(encoding="utf-8"))
+        return {
+            "convertible_remaining": int(data.get("convertible_remaining", 0)),
+            BUCKET_THIN: int(data.get(BUCKET_THIN, 0)),
+        }
+    except (OSError, ValueError, TypeError, AttributeError):
+        return {"convertible_remaining": 0, BUCKET_THIN: 0}
+
+
+def check_ratchet(ledger: dict[str, object], path: Path | None = None) -> tuple[bool, dict[str, int], dict[str, int]]:
+    """Return (ok, measured, floors); failing when either counter increases."""
+    measured = _measured_counts(ledger)
+    floors = read_ratchet(path)
+    ok = all(measured[key] <= floors.get(key, 0) for key in measured)
+    return ok, measured, floors
+
+
+def update_ratchet(ledger: dict[str, object], path: Path | None = None) -> dict[str, int]:
+    """Lower the floors to the measured counts (never raise them)."""
+    target = path or RATCHET_PATH
+    measured = _measured_counts(ledger)
+    current = read_ratchet(target)
+    new_floor = {
+        key: min(current[key], measured[key]) if current.get(key, 0) > 0 else measured[key]
+        for key in measured
+    }
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps(new_floor, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    return new_floor
+
+
 def main() -> None:
-    """Build the ledger, write it to ``sessions/`` and print a summary."""
+    """Build the ledger, persist it and optionally enforce/update the ratchet."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--ratchet", action="store_true", help="fail when the convertible count increases")
+    parser.add_argument("--update-ratchet", action="store_true", help="lower the ratchet to the measured count")
+    args = parser.parse_args()
     ledger = build_ledger()
     LEDGER_PATH.parent.mkdir(parents=True, exist_ok=True)
     LEDGER_PATH.write_text(json.dumps(ledger, indent=2, sort_keys=True), encoding="utf-8")
@@ -438,7 +499,15 @@ def main() -> None:
     print(f"    of which lossless to replace: {ledger['lossless_thin_replace']}")
     print(f"  {BUCKET_INTERACTIVE}: {counts[BUCKET_INTERACTIVE]}")
     print(f"  {BUCKET_COMPLEX}: {counts[BUCKET_COMPLEX]}")
+    print(f"convertible remaining: {convertible_remaining(ledger)}")
     print(f"ledger written to {LEDGER_PATH}")
+    if args.update_ratchet:
+        print(f"ratchet floor updated to {update_ratchet(ledger)}")
+    if args.ratchet:
+        ok, measured, floor = check_ratchet(ledger)
+        print(f"ratchet check: measured={measured} floors={floor}")
+        if not ok:
+            raise SystemExit(1)
 
 
 if __name__ == "__main__":

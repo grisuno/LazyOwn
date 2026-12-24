@@ -29,6 +29,8 @@ shipped when its code, workflow or test is in this repository.
 | Versioned negative controls | `config/negative_controls.json`, `modules/loop/negative_controls.py`, `tests/test_negative_controls.py` | Reusable retest controls with legacy override |
 | Linux sleep-mask emitter | `modules/linux_sleep_emitter.py`, `detection_kit/yara/lazyown_linux_sleep_mask.yar`, `tests/test_linux_sleep_emitter.py` | Native emitter plus compile/run test and YARA detection |
 | Epoch key ratchet and signed tasking ledger | `modules/key_ratchet.py`, `modules/beacon_protocol.py`, `sessions/implant/beacon_protocol.go`, external `lb2` libraries, `tests/test_protocol_ratchet_parity.py` | Forward-secure rekey primitive, Ed25519-signed ledger and Python/Go/C wire parity |
+| Beacon/2 C protocol parity | `external/.exploit/beacon/lb2/*`, `external/.exploit/blacksandbeacon/include/lb2/*`, `tests/test_protocol_ratchet_parity.py` | Shared ratchet wire vector, strict base64, session-id validation, bounded HTTP responses, fail-closed curl pins |
+| Beacon generator decomposition | `external/.exploit/beacon/gen_beacon.sh`, `templates/*.in`, `render_template.py` | Generated C sources live in templates; generator owns config/build/staging only |
 | Formal vulnerability disclosure policy | `SECURITY.md` | Private report, safe harbor, coordinated disclosure |
 | Detection kit for blue teams | `detection_kit/README.md`, `tests/test_detection_kit.py` | Public defensive artifact |
 

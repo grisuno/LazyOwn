@@ -256,7 +256,9 @@ lazyc2/root-script extraction.
   Go (`sessions/implant/beacon_protocol.go` + test) and to the portable C
   `lb2` libraries shipped by the external `beacon` and `blacksandbeacon`
   repos; `tests/test_protocol_ratchet_parity.py` pins the cross-language
-  vector. Wire-level epoch negotiation in the C2 route remains open.
+  vector; the C side now also enforces strict base64, validated session ids,
+  bounded HTTP responses and fail-closed curl pins. Wire-level epoch
+  negotiation in the C2 route remains open.
 - H13 ratchet implemented: `scripts/addon_migration_audit.py --ratchet`
   enforces non-increasing `convertible_remaining` and `thin_wrapper` floors
   from `config/addon_migration_ratchet.json`; new conversions were not added

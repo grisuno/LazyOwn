@@ -11,8 +11,8 @@ outside the declared lab segment.
 
 | Path | What it is |
 |------|------------|
-| `sigma/` | Six rules: beacon check-in (`POST /report/`), binary staging (`GET /stage/beacon`), log exfil (`/log/<data>`), dashboard polling (`/api/data`, `/api/beacon_results/`, `/gettasks`), HMAC `X-Signature` header. |
-| `suricata/lazyown.rules` | The same six signals as Suricata rules, local sid range `9000001-9000006`. |
+| `sigma/` | Eight rules: beacon check-in (`POST /report/`), binary staging (`GET /stage/beacon`), log exfil (`/log/<data>`), dashboard polling (`/api/data`, `/api/beacon_results/`, `/gettasks`), HMAC `X-Signature` header, BOF delivery (`GET /bof/<name>`) and BloodHound archive upload (`POST /upload_zip`). |
+| `suricata/lazyown.rules` | The same eight signals as Suricata rules, local sid range `9000001-9000008`. |
 | `misp/lazyown_surface.json` | One MISP event with the URL/method/header attributes for a SIEM/TIP import. |
 | `build_kit.py` | Packs everything into `dist/lazyown_detection_kit_<version>.tar.gz` with a SHA-256 sidecar for the GitHub release. |
 | `../yara_rules/` | The existing YARA corpus (implant/rat families) already shipped with the framework. |
@@ -47,5 +47,5 @@ clone the repository to consume the rules.
 - MISP: import `misp/lazyown_surface.json` as an event and publish to your
   TIP with the `lab-only` warning tag retained.
 
-All six rules ship `falsepositives` guidance: the check-in and staging
+All eight rules ship `falsepositives` guidance: the check-in and staging
 endpoints can exist in legitimate apps, so scope first, alert second.

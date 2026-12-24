@@ -7,6 +7,7 @@ Modes: plan | default | accept_edits | auto | dont_ask | bypass_permissions
 """
 
 import fnmatch
+import hashlib
 import json
 import re
 from dataclasses import dataclass, field
@@ -129,6 +130,26 @@ class PermissionSystem:
         }
         self.rules_file.write_text(json.dumps(data, indent=2))
 
+    def _last_audit_hash(self) -> str:
+        """Return the hash of the newest audit entry, or the genesis value."""
+        if not self.audit_log.exists():
+            return "0" * 64
+        try:
+            lines = [line for line in self.audit_log.read_text(encoding="utf-8").splitlines() if line.strip()]
+            if not lines:
+                return "0" * 64
+            entry = json.loads(lines[-1])
+            return str(entry.get("hash", "0" * 64) or "0" * 64)
+        except (OSError, ValueError):
+            return "0" * 64
+
+    @staticmethod
+    def _audit_digest(entry: dict) -> str:
+        """Compute the canonical SHA-256 hash for one audit entry."""
+        payload = {key: value for key, value in entry.items() if key != "hash"}
+        canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+        return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
     def _audit(self, tool: str, decision: str, reason: str, args: dict):
         entry = {
             "ts": datetime.now().isoformat(),
@@ -136,9 +157,33 @@ class PermissionSystem:
             "decision": decision,
             "reason": reason,
             "args_preview": str(args)[:200],
+            "prev_hash": self._last_audit_hash(),
         }
-        with open(self.audit_log, "a") as f:
+        entry["hash"] = self._audit_digest(entry)
+        with open(self.audit_log, "a", encoding="utf-8") as f:
             f.write(json.dumps(entry) + "\n")
+
+    def verify_audit_chain(self) -> bool:
+        """Return True when every audit entry hash links to its predecessor."""
+        if not self.audit_log.exists():
+            return True
+        expected_prev = "0" * 64
+        try:
+            for raw in self.audit_log.read_text(encoding="utf-8").splitlines():
+                if not raw.strip():
+                    continue
+                entry = json.loads(raw)
+                if not isinstance(entry, dict):
+                    return False
+                if str(entry.get("prev_hash", "")) != expected_prev:
+                    return False
+                stored = str(entry.get("hash", ""))
+                if not stored or stored != self._audit_digest(entry):
+                    return False
+                expected_prev = stored
+        except (OSError, ValueError):
+            return False
+        return True
 
     # ── rule management ───────────────────────────────────────────────────────
 

@@ -19,3 +19,9 @@ alert http $EXTERNAL_NET any -> $HOME_NET $HTTP_PORTS (msg:"LAZYOWN beacon resul
 
 # HMAC wire signature header on check-in (high confidence)
 alert http $EXTERNAL_NET any -> $HOME_NET $HTTP_PORTS (msg:"LAZYOWN beacon HMAC X-Signature header on /report/"; flow:established,to_server; http.uri; content:"/report/"; endswith; http.header; content:"X-Signature|3a|"; nocase; classtype:command-and-control; sid:9000006; rev:1;)
+
+# BOF staged payload retrieval
+alert http $EXTERNAL_NET any -> $HOME_NET $HTTP_PORTS (msg:"LAZYOWN BOF payload delivery GET /bof/"; flow:established,to_server; http.uri; content:"/bof/"; pcre:"/\/bof\/[A-Za-z0-9._-]+$/"; http.method; content:"GET"; classtype:command-and-control; sid:9000007; rev:1;)
+
+# Operator BloodHound archive upload
+alert http $EXTERNAL_NET any -> $HOME_NET $HTTP_PORTS (msg:"LAZYOWN BloodHound archive upload POST /upload_zip"; flow:established,to_server; http.uri; content:"/upload_zip"; endswith; http.method; content:"POST"; classtype:command-and-control; sid:9000008; rev:1;)

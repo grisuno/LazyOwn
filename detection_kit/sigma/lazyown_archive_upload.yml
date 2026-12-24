@@ -1,0 +1,25 @@
+title: LazyOwn BloodHound Archive Upload
+id: 6a7f5f0f-lazyown-upload-zip
+status: experimental
+description: >
+  Detects operator-side BloodHound ZIP uploads to the LazyOwn C2 listener
+  (POST /upload_zip). On a host that is not the sanctioned operator
+  endpoint, this indicates an unauthorized C2 management session.
+author: LazyOwn RedTeam Framework
+date: 2026-12-24
+references:
+  - https://github.com/grisuno/LazyOwn
+  - lazyc2.py route /upload_zip
+tags:
+  - attack.command_and_control
+  - attack.t1087.002
+logsource:
+  category: webserver
+detection:
+  selection:
+    cs-method: 'POST'
+    c-uri|endswith: '/upload_zip'
+  condition: selection
+falsepositives:
+  - The sanctioned LazyOwn C2 host; allowlist it explicitly.
+level: medium

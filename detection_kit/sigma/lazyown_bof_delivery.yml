@@ -1,0 +1,26 @@
+title: LazyOwn BOF Stage Delivery
+id: 5f6e4e9e-lazyown-bof-delivery
+status: experimental
+description: >
+  Detects a beacon fetching a staged BOF payload from the C2 listener
+  (GET /bof/<name> or a malleable prefix variant). BOF delivery is an
+  in-memory execution stage; outside the declared lab segment this is a
+  high-confidence C2 payload retrieval signal.
+author: LazyOwn RedTeam Framework
+date: 2026-12-24
+references:
+  - https://github.com/grisuno/LazyOwn
+  - lazyc2.py route /bof/<path:name>
+tags:
+  - attack.command_and_control
+  - attack.t1105
+logsource:
+  category: webserver
+detection:
+  selection:
+    cs-method: 'GET'
+    c-uri|re: '/bof/[A-Za-z0-9._-]+$'
+  condition: selection
+falsepositives:
+  - Authorized lab delivery tests against the intended target.
+level: high

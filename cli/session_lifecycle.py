@@ -65,7 +65,7 @@ class SessionLifecycleMixin:
             return
         try:
             decrypted = crypto.decrypt_session()
-            if decrypted:
+            if decrypted and not getattr(startup_ns, "headless", False):
                 print("Session data decrypted successfully.", flush=True)
         except Exception as exc:
             _ux_debug("auto-crypto session decryption failed", exc)
@@ -75,17 +75,21 @@ class SessionLifecycleMixin:
         crypto = getattr(self, "_auto_crypto", None)
         if crypto is None or not crypto.enabled:
             return
+        quiet = bool(getattr(startup_ns, "headless", False))
         try:
             if not crypto.has_password():
-                print_warn("session encryption skipped: no operator login and LAZYOWN_MASTER_PASSWORD is not set")
+                if not quiet:
+                    print_warn("session encryption skipped: no operator login and LAZYOWN_MASTER_PASSWORD is not set")
                 return
             encrypted = crypto.encrypt_session()
             if encrypted:
-                print("Session data encrypted for at-rest protection.", flush=True)
-            else:
+                if not quiet:
+                    print("Session data encrypted for at-rest protection.", flush=True)
+            elif not quiet:
                 print_warn("session encryption skipped: no protected files found")
         except Exception as exc:
-            print_warn(f"session encryption failed: {exc}")
+            if not quiet:
+                print_warn(f"session encryption failed: {exc}")
 
     def _run_gym_cleanup(self) -> None:
         """Stop gym lab and range machines on interactive shell exit.

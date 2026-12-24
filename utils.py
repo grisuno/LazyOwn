@@ -2975,6 +2975,7 @@ def initialize_startup(argv=None):
     if startup_ns.headless:
         HEADLESS = True
         NOBANNER = True
+        startup_ns.no_banner = True
     if startup_ns.command and not HEADLESS:
         print_msg(f"Exec: option -c {startup_ns.command}")
     if startup_ns.payload:

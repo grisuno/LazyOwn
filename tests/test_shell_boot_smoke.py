@@ -53,12 +53,19 @@ def _run_headless(command: str) -> dict:
         timeout=240,
         env=env,
     )
-    for line in reversed(result.stdout.splitlines()):
-        if line.startswith("{"):
-            try:
-                return json.loads(line)
-            except json.JSONDecodeError:
-                break
+    lines = [line for line in result.stdout.splitlines() if line.strip()]
+    non_json = [line for line in lines if not line.startswith("{")]
+    if non_json:
+        return {
+            "success": False,
+            "error": f"non-JSON headless stdout: {non_json[:3]}",
+            "exit_code": result.returncode,
+        }
+    for line in reversed(lines):
+        try:
+            return json.loads(line)
+        except json.JSONDecodeError:
+            continue
     return {"success": False, "error": (result.stdout + result.stderr)[-500:], "exit_code": result.returncode}
 
 

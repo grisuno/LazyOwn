@@ -204,7 +204,7 @@
 .lc-code .nd{color:#c084fc}
 .lc-code .err{color:#f87171}
 .loop-log-code{display:block;padding:6px 8px;margin:4px 0;background:#07101c;border:1px solid #1f3b57;border-radius:6px;color:#e2e8f0;white-space:pre;overflow-x:auto}
-.loop-log-code .hl-comment{color:#64748b;font-style:italic}
-.loop-log-code .hl-string{color:#a3e635}
-.loop-log-code .hl-number{color:#fb923c}
-.loop-log-code .hl-keyword{color:#f472b6}
+.loop-log-code .hl-comment,.lc-code .hl-comment{color:#64748b;font-style:italic}
+.loop-log-code .hl-string,.lc-code .hl-string{color:#a3e635}
+.loop-log-code .hl-number,.lc-code .hl-number{color:#fb923c}
+.loop-log-code .hl-keyword,.lc-code .hl-keyword{color:#f472b6}

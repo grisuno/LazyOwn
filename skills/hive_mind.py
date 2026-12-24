@@ -512,14 +512,14 @@ class HiveMemory:
         results: list[dict] = []
 
         for item in self.recall_semantic(query, top_k=top_k):
-            key = hashlib.md5(item["content"][:200].encode()).hexdigest()
+            key = hashlib.sha256(item["content"][:200].encode()).hexdigest()
             if key not in seen:
                 seen.add(key)
                 item["layer"] = "semantic"
                 results.append(item)
 
         for item in self.recall_longterm(query, top_k=top_k // 2 + 1):
-            key = hashlib.md5(item["content"][:200].encode()).hexdigest()
+            key = hashlib.sha256(item["content"][:200].encode()).hexdigest()
             if key not in seen:
                 seen.add(key)
                 item["layer"] = "longterm"

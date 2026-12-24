@@ -38,6 +38,7 @@ def _run_bootstrap(args: list[str], env: dict[str, str], cwd: Path) -> subproces
         cwd=cwd,
         env=full_env,
         stdin=subprocess.DEVNULL,
+        start_new_session=True,
     )
 
 

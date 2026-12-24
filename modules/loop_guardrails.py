@@ -674,7 +674,7 @@ class FactVectorStore:
         content = (text or "").strip()
         if len(content) < 8:
             return False
-        digest = hashlib.sha1(content.encode("utf-8", errors="replace")).hexdigest()
+        digest = hashlib.sha256(content.encode("utf-8", errors="replace")).hexdigest()
         with self._lock:
             for fact in self._facts:
                 if fact.meta.get("digest") == digest:

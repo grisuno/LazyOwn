@@ -479,7 +479,7 @@
         if (record.html) {
           codeEl.innerHTML = String(record.html);
         } else {
-          codeEl.textContent = codeText;
+          codeEl.innerHTML = highlightCode(codeText);
         }
         codePre.appendChild(codeEl);
         scriptWrap.appendChild(scriptHead);

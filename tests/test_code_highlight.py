@@ -41,3 +41,10 @@ def test_loop_console_log_highlights_fenced_code():
     assert "function flushLogCode" in source
     assert "loop-log-code" in source
     assert "logCodeLang" in source
+
+def test_loop_console_script_fallback_highlights_untrusted_code():
+    from pathlib import Path
+
+    source = Path("static/js/loop_console/live.js").read_text(encoding="utf-8")
+    assert "codeEl.innerHTML = highlightCode(codeText);" in source
+    assert "out += esc(token)" in source

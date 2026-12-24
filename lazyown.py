@@ -2212,12 +2212,13 @@ def main():
     if HEADLESS:
         from cli.headless import EXIT_CONFIG, HeadlessRunner
 
-        p = LazyOwnShell()
-        p.load_yaml_plugins()
-        try:
-            p.onecmd("graph")
-        except Exception:
-            pass
+        with contextlib.redirect_stdout(io.StringIO()):
+            p = LazyOwnShell()
+            p.load_yaml_plugins()
+            try:
+                p.onecmd("graph")
+            except Exception:
+                pass
 
         runner = HeadlessRunner(
             p,

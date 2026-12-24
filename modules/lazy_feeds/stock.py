@@ -258,7 +258,7 @@ def _spec_id(source: str, key: str) -> str:
         ``feed_<source>_<slug>_<hash>`` bounded to the 64-char id limit.
     """
     prefix = f"feed_{source}_"
-    digest = hashlib.sha1(str(key).encode("utf-8", "replace")).hexdigest()[:8]
+    digest = hashlib.sha256(str(key).encode("utf-8", "replace")).hexdigest()[:8]
     slug = re.sub(r"[^a-z0-9]+", "_", str(key).lower()).strip("_")
     room = 63 - len(prefix) - len(digest) - 1
     slug = (slug[:room] or "item").strip("_") or "item"

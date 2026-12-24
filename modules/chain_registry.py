@@ -238,7 +238,7 @@ class ChainStep:
     @property
     def identifier(self) -> str:
         """Return the declared id or a stable generated one."""
-        return self.id or f"step_{hashlib.sha1(self.run.encode('utf-8')).hexdigest()[:8]}"
+        return self.id or f"step_{hashlib.sha256(self.run.encode('utf-8')).hexdigest()[:8]}"
 
 
 @dataclass

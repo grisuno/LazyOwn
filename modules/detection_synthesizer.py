@@ -201,7 +201,7 @@ def synthesize_yara(fingerprint: ActionFingerprint) -> str:
         return ""
     rule_name = "LazyOwn_" + "".join(part.capitalize() for part in fingerprint.name.replace("-", "_").split("_"))[:32]
     if not rule_name or not rule_name.isidentifier():
-        rule_name = "LazyOwn_Action_" + hashlib.sha1(fingerprint.name.encode()).hexdigest()[:8]
+        rule_name = "LazyOwn_Action_" + hashlib.sha256(fingerprint.name.encode()).hexdigest()[:8]
     lines = [
         f"rule {rule_name}",
         "{",

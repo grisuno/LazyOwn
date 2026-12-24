@@ -106,3 +106,15 @@ def test_gym_cleanup_runs_for_interactive_shell(monkeypatch):
     )
     _StubShell()._run_gym_cleanup()
     assert called == [{"verbose": True}]
+
+
+def test_headless_encryption_messages_are_silent(monkeypatch, capsys):
+    """Headless startup/exit keeps stdout pure for JSON consumers."""
+    monkeypatch.setattr(lifecycle.startup_ns, "headless", True, raising=False)
+    crypto = _StubCrypto()
+    shell = _StubShell(crypto)
+    shell._run_auto_decrypt()
+    shell._run_auto_encrypt()
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert crypto.calls == ["decrypt", "encrypt"]

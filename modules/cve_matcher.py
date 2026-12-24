@@ -94,7 +94,7 @@ class CVEMatcher:
 
     def _cache_path(self, params: dict) -> Path:
         key = urllib.parse.urlencode(sorted(params.items()))
-        digest = hashlib.md5(key.encode()).hexdigest()
+        digest = hashlib.sha256(key.encode()).hexdigest()
         return self.cache_dir / f"{digest}.json"
 
     def _load_cache(self, params: dict) -> list[CVEResult] | None:

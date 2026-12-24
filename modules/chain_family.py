@@ -56,7 +56,7 @@ def family_signature(facts: Mapping[str, Any]) -> str:
     os_hint = str(facts.get("os_hint", "") or "").strip().lower()
     creds = "c1" if bool(facts.get("has_creds")) else "c0"
     basis = "|".join(normalized) + f"|{os_hint}|{creds}"
-    return hashlib.sha1(basis.encode("utf-8")).hexdigest()[:_SIGNATURE_LEN]
+    return hashlib.sha256(basis.encode("utf-8")).hexdigest()[:_SIGNATURE_LEN]
 
 
 class FamilyRegistry:

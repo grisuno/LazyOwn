@@ -1,12 +1,16 @@
 import os
+
+try:
+    from Cryptodome.Cipher import AES
+except ImportError:  # pragma: no cover
+    from Crypto.Cipher import AES
+
 from ..utilities.utils import xor_bytes
-from Crypto.Cipher import AES
-from typing import Optional
 
 
 class AES256_CTR_DRBG:
     def __init__(
-        self, seed: Optional[bytes] = None, personalization: bytes = b""
+        self, seed: bytes | None = None, personalization: bytes = b""
     ):
         """
         DRBG implementation based on AES-256 CTR following the document NIST SP
@@ -66,13 +70,22 @@ class AES256_CTR_DRBG:
         assert len(personalization) == self.seed_length
         return xor_bytes(self.entropy_input, personalization)
 
-    def __increment_counter(self) -> None:
+    def __ctr_keystream(self, num_bytes: int) -> bytes:
         """
-        Increment the internal counter of the DRBG
+        Generate the AES-CTR keystream for the next ``num_bytes`` bytes and
+        advance the internal counter exactly as incrementing before each block.
         """
-        int_V = int.from_bytes(self.V, "big")
-        new_V = (int_V + 1) % 2**128
-        self.V = new_V.to_bytes(16, byteorder="big")
+        blocks = (num_bytes + 15) // 16
+        start = (int.from_bytes(self.V, "big") + 1) % 2**128
+        cipher = AES.new(
+            self.key,
+            AES.MODE_CTR,
+            nonce=b"",
+            initial_value=start.to_bytes(16, byteorder="big"),
+        )
+        stream = cipher.encrypt(bytes(blocks * 16))
+        self.V = ((start + blocks - 1) % 2**128).to_bytes(16, byteorder="big")
+        return stream[:num_bytes]
 
     def __ctr_drbg_update(self, provided_data: bytes) -> None:
         """
@@ -81,16 +94,7 @@ class AES256_CTR_DRBG:
 
         Section 10.2.1.2, Page 51 (CTR_DRBG_Update)
         """
-        tmp = b""
-        cipher = AES.new(self.key, AES.MODE_ECB)
-
-        # Collect bytes from AES ECB
-        while len(tmp) != self.seed_length:
-            self.__increment_counter()
-            tmp += cipher.encrypt(self.V)
-
-        # Take the first 48 bytes
-        tmp = tmp[: self.seed_length]
+        tmp = self.__ctr_keystream(self.seed_length)
         tmp = xor_bytes(tmp, provided_data)
 
         # Set the new values of key and V
@@ -98,7 +102,7 @@ class AES256_CTR_DRBG:
         self.V = tmp[32:]
 
     def random_bytes(
-        self, num_bytes: int, additional: Optional[bytes] = None
+        self, num_bytes: int, additional: bytes | None = None
     ) -> bytes:
         """
         Generate pseudorandom bytes without a generating function
@@ -127,14 +131,7 @@ class AES256_CTR_DRBG:
             self.__ctr_drbg_update(additional)
 
         # Collect bytes!
-        tmp = b""
-        cipher = AES.new(self.key, AES.MODE_ECB)
-        while len(tmp) < num_bytes:
-            self.__increment_counter()
-            tmp += cipher.encrypt(self.V)
-
-        # Collect only the requested number of bits
-        output_bytes = tmp[:num_bytes]
+        output_bytes = self.__ctr_keystream(num_bytes)
         self.__ctr_drbg_update(additional)
         self.reseed_ctr += 1
         return output_bytes

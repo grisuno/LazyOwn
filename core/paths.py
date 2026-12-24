@@ -50,9 +50,9 @@ def realpath_within_base(base_dir: str, user_path: str) -> str:
     """
     allowed = os.path.realpath(base_dir)
     candidate = os.path.realpath(os.path.join(allowed, user_path))
-    if not candidate.startswith(allowed + os.sep):
-        raise SecurityViolation(f"Path traversal blocked: {user_path!r} resolves outside {base_dir}")
-    return candidate
+    if candidate.startswith(allowed + os.sep):
+        return candidate
+    raise SecurityViolation(f"Path traversal blocked: {user_path!r} resolves outside {base_dir}")
 
 
 def realpath_contained(user_path: str, base_dir: str) -> str:
@@ -74,9 +74,9 @@ def realpath_contained(user_path: str, base_dir: str) -> str:
     """
     allowed = os.path.realpath(base_dir)
     candidate = os.path.realpath(user_path)
-    if not candidate.startswith(allowed + os.sep):
-        raise SecurityViolation(f"Path traversal blocked: {user_path!r} resolves outside {base_dir}")
-    return candidate
+    if candidate.startswith(allowed + os.sep):
+        return candidate
+    raise SecurityViolation(f"Path traversal blocked: {user_path!r} resolves outside {base_dir}")
 
 
 def safe_path_join(base_dir: str, user_path: str) -> str:

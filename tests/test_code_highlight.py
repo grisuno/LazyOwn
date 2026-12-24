@@ -31,3 +31,13 @@ def test_decorate_record_only_touches_script_rows():
     assert decorated["html"]
     assert decorated["lang"] == "python"
     assert "html" not in untouched
+
+
+def test_loop_console_log_highlights_fenced_code():
+    from pathlib import Path
+
+    source = Path("static/js/loop_console/live.js").read_text(encoding="utf-8")
+    assert "function highlightCode" in source
+    assert "function flushLogCode" in source
+    assert "loop-log-code" in source
+    assert "logCodeLang" in source

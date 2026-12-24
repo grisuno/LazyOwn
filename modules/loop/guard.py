@@ -69,16 +69,11 @@ class Guard:
         """
         if action not in _host().GUARD_ACTIONS:
             raise ValueError(f"action must be one of {_host().GUARD_ACTIONS}")
-        from modules.loop.intercept_rules import Rule, argv_prefix, check_argv_allow
+        from modules.loop.intercept_rules import rule_construction_error
 
-        candidate = Rule(pattern=pattern, verdict=action, priority=int(priority), reason=reason, kind=kind)
-        problem = candidate.compile_error()
+        problem = rule_construction_error(pattern, action, kind)
         if problem:
             raise ValueError(problem)
-        if action == "allow" and kind == "argv_prefix":
-            refusal = check_argv_allow(argv_prefix(pattern))
-            if refusal:
-                raise ValueError(refusal)
         rule = {
             "pattern": pattern,
             "action": action,
@@ -144,8 +139,9 @@ class Guard:
         }
         matched = False
         rule_error = ""
+        resolution = None
         try:
-            from modules.loop.intercept_rules import Rule, first_match
+            from modules.loop.intercept_rules import Rule, resolve_policy
 
             rules = [
                 Rule(
@@ -157,14 +153,22 @@ class Guard:
                 )
                 for rule in self.rules
             ]
-            invalid = next((rule for rule in rules if rule.compile_error()), None)
-            if invalid is not None:
-                raise ValueError(f"invalid {invalid.kind} rule {invalid.pattern[:80]!r}: {invalid.compile_error()}")
-            winner = first_match(rules, command or "")
+            resolution = resolve_policy(rules, command or "", fail_action="allow")
         except Exception as exc:
-            winner = None
             rule_error = str(exc)[:200]
-        if rule_error:
+        if resolution is not None and resolution.source == "guard_error":
+            decision = {
+                "tool": tool,
+                "action": "ask",
+                "reason": resolution.reason,
+                "command": (command or "")[:500],
+                "tool_use_id": tool_use_id[:32],
+                "source": "guard_error",
+                "intent_id": int(intent_id or 0),
+                "human_only": True,
+            }
+            matched = True
+        elif rule_error:
             decision = {
                 "tool": tool,
                 "action": "ask",
@@ -176,20 +180,18 @@ class Guard:
                 "human_only": True,
             }
             matched = True
-        if winner is not None and winner.verdict in _host().GUARD_ACTIONS:
+        elif resolution is not None and resolution.source == "rule":
             decision = {
                 "tool": tool,
-                "action": winner.verdict,
-                "reason": winner.reason,
+                "action": resolution.verdict,
+                "reason": resolution.reason,
                 "command": (command or "")[:500],
                 "tool_use_id": tool_use_id[:32],
                 "source": (source or "")[:40],
                 "intent_id": int(intent_id or 0),
             }
-            if winner.verdict == "ask":
-                from modules.loop.intercept_rules import human_only
-
-                decision["human_only"] = human_only(rules, command or "")
+            if resolution.verdict == "ask":
+                decision["human_only"] = resolution.human_only
             matched = True
         if not matched and self.judge.get("enabled"):
             audit_rows: list[dict] = []

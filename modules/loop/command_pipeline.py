@@ -11,6 +11,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from modules.loop.intercept_rules import fast_path_action
+
 SIDE_CHANNEL_SOURCE = "worker-side-channel"
 REMOTE_BEACON_SOURCE = "worker-beacon"
 SIDE_CHANNEL_LABEL = "side-channel"
@@ -82,12 +84,17 @@ class CommandPipeline:
         )
         if decision["action"] == "deny":
             return f"[SYSTEM] blocked by guard: {decision.get('reason', 'denied')}."
-        if (
-            decision["action"] == "ask"
-            and not worker._auto_approve(command)
-            and not (worker._turbo_enabled() and not decision.get("human_only"))
-        ):
-            return held_message
+        if decision["action"] == "ask":
+            human_only = bool(decision.get("human_only"))
+            auto_approve = False if human_only else bool(worker._auto_approve(command))
+            action = fast_path_action(
+                "ask",
+                human_only,
+                turbo=worker._turbo_enabled(),
+                auto_approve=auto_approve,
+            )
+            if action != "allow":
+                return held_message
         return ""
 
 

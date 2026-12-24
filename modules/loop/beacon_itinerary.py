@@ -86,7 +86,13 @@ def run_beacon_itinerary(
             return f"scope check failed: {exc}"[:300]
 
     def _show_code(language: str, code: str, title: str) -> None:
-        """Publish the beacon plan to the task activity stream."""
+        """Publish the beacon plan to the task activity stream and loop log."""
+        try:
+            from modules.code_highlight import print_syntax
+
+            print_syntax(code, language, title)
+        except Exception:
+            pass
         try:
             from modules.lazy_loop import ActivityLog
 

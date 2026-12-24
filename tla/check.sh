@@ -23,8 +23,10 @@ check MCLeaseFencing LeaseFencing.cfg
 check MCPlanLedger BeaconPlanLedger.cfg
 check MCBeaconProtocol BeaconProtocol.cfg
 check MCBeaconMutation BeaconMutation.cfg
+check MCPolicyResolution PolicyResolution.cfg
 # Witness configs: these are expected to report a violation.
 check MCLoop LoopLifecycleNoLease.cfg
+check MCLoop LoopLifecycleNoFrontierGate.cfg
 check MCApproval ChainApprovalOpen.cfg
 check MCApproval ChainApprovalLate.cfg
 check MCTokenBudget TokenBudgetOvershoot.cfg
@@ -32,5 +34,9 @@ check MCLeaseFencing LeaseFencingNoFence.cfg
 check MCPlanLedger BeaconPlanLedgerNoDedupe.cfg
 check MCBeaconProtocol BeaconProtocolNoReplayCheck.cfg
 check MCBeaconMutation BeaconMutationLeaky.cfg
+check MCPolicyResolution PolicyResolutionNoShadow.cfg
+check MCPolicyResolution PolicyResolutionNoGuardError.cfg
+check MCPolicyResolution PolicyResolutionNoConstruction.cfg
+check MCPolicyResolution PolicyResolutionNoCatalogue.cfg
 rm -f MC*_TTrace_*.tla MC*_TTrace_*.bin
 rm -rf states

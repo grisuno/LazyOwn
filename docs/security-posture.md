@@ -15,7 +15,7 @@ shipped when its code, workflow or test is in this repository.
 | Capability claim lint | `scripts/check_claims.py`, `core/claims.py`, `tests/test_capability_honesty.py` | CI and release gate |
 | Documentation count sync and surface freeze | `scripts/sync_doc_stats.py`, `scripts/check_freeze.py`, `scripts/freeze_baseline.json` | CI and release gate |
 | SBOM generation | `scripts/generate_sbom.py`, `.github/workflows/ci.yml`, `.github/workflows/publish-pypi.yml` | Build/release artifact |
-| Keyless artifact signing (cosign) | `.github/workflows/publish-pypi.yml` | Release workflow |
+| Keyless artifact signing (cosign) | `.github/workflows/publish-pypi.yml`, [verification guide](#verifying-signed-release-artifacts) | Release workflow and operator verification |
 | Secret and dependency scans | `.github/workflows/security.yml`, `.github/workflows/security-scan.yml` | CI/security workflow |
 | MCP permission gate and audit | `skills/lazyown_permissions.py`, `skills/lazyown_mcp.py`, `skills/tests/test_harness_e2e.py` | Per-tool allow/deny/ask rules |
 | Formal vulnerability disclosure policy | `SECURITY.md` | Private report, safe harbor, coordinated disclosure |
@@ -37,9 +37,44 @@ These are priorities, not shipped claims:
    audit exist. Group-level policy (for example read-only recon, C2, exploit,
    administration) is the next layer; until then use explicit per-tool rules
    and `dont_ask` mode for unattended agents.
-4. **Cosign verification in operator docs.** Signatures are produced by the
-   release workflow; operator verification commands and a published public key
-   or keyless identity policy are the next documentation gate.
+
+## Verifying signed release artifacts
+
+`publish-pypi.yml` signs every `dist/*.whl`, `dist/*.tar.gz` and
+`dist/sbom.cdx.json` with keyless Sigstore cosign
+(`cosign sign-blob --yes --bundle <artifact>.sigstore.json <artifact>`). There
+is no long-lived signing key: the signature certificate is bound to the GitHub
+Actions OIDC token, and the bundle carries the ephemeral certificate and the
+Rekor transparency-log proof. The workflow uploads `dist/` (artifacts plus
+their `.sigstore.json` bundles) as the `dist` Actions artifact.
+
+Keyless identity policy:
+
+- OIDC issuer: `https://token.actions.githubusercontent.com`
+- Release identity: `https://github.com/grisuno/LazyOwn/.github/workflows/publish-pypi.yml@refs/tags/<release-tag>`
+- `workflow_dispatch` runs bind the selected ref in the same workflow
+  identity; verify only a tag or commit approved by the release owner.
+- Verification must fail unless both the certificate identity and issuer
+  match, using the default Sigstore trust root.
+
+Given a downloaded artifact and its bundle, verify the release tag identity:
+
+```bash
+VERSION=0.5.5
+TAG="v${VERSION}"
+ARTIFACT="lazyown-${VERSION}-py3-none-any.whl"
+cosign verify-blob \
+  --bundle "${ARTIFACT}.sigstore.json" \
+  --certificate-identity "https://github.com/grisuno/LazyOwn/.github/workflows/publish-pypi.yml@refs/tags/${TAG}" \
+  --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+  "${ARTIFACT}"
+```
+
+Verify the sdist and SBOM the same way by changing `ARTIFACT` to the
+downloaded filename (`lazyown-${VERSION}.tar.gz` or `sbom.cdx.json`) and
+keeping the same identity and issuer. A matching signature binds the artifact
+to the workflow run and tag; it does not replace checking that the artifact
+came from the expected signed release.
 
 ## Release ordering
 

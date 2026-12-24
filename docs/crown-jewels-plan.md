@@ -108,6 +108,9 @@ external auditors have to police.
    under the transversal rule.
 5. **Phase 4:** public remediation matrix, fuzz cadence, good-first-issue batch.
 
+The phase 0-3 hypothesis backlog at the end of this document extends this
+sequence. The gap audit below supersedes stale rows in the tables above.
+
 ## Definition of done
 
 - No crown-jewel success is an unchecked self-report; every "done"/"success"
@@ -117,3 +120,77 @@ external auditors have to police.
 - Crash/restart never re-runs an attempted vector or destructive step.
 - Every capability row is green or honestly labelled, with detection and an
   authorized-use note.
+
+## Gap audit (2026-12-23)
+
+Verified against code, tests and git history; this file was written at
+`b2856f5a` and never updated after most of its rows were closed. No code was
+changed for this audit.
+
+| Row | Verified state | Evidence |
+|---|---|---|
+| L1 | PARTIAL, doc stale | `_run_stage` emits `stage_summary` (`modules/loop/engine_core.py:584-616`, `:999-1004`, `tests/test_loop_stage_summary.py`, `b2856f5a`); scheduler/triggers/exports still `try/except: pass` and `stage_summary` is missing from `TIMELINE_ACTIVITY_KINDS` (`modules/loop_audit.py:47-49`) |
+| L2 | OPEN | `modules/loop/engine_core.py:771`, `:895-898` fixed `workers`, not frontier depth |
+| L3 | OPEN | `modules/loop/planner_core.py:467-549` orders `(priority, -node_id)`; `TokenLedger` only gates, never ranks |
+| L4 | PARTIAL | `modules/lazy_finalizer.py:120-174`, `modules/loop/engine_verdict.py:270-303`, `tests/test_loop_goal_proof.py`; `engine_core.py:1631`, `:1650-1656` still set `done` without a machine-checkable goal contract |
+| L5 | OPEN | `modules/loop_audit.py:155-168` `run_start` snapshots no RNG seed/limits/enabled stages; `modules/loop/decision_log.py:115-134` has `config_digest` per decision only |
+| B1 | CLOSED, doc stale | `modules/beacon_loop.py:1281-1315`, `:1611-1614`, `cli/commands/command_and_control.py:1900-1926`, `tests/test_beacon_loop_authorize.py`, `b2856f5a`; only scope guard, not `Guard` intercept rules |
+| B2 | CLOSED, doc stale | `modules/beacon_loop.py:375-505`, `:1597-1600`, `tests/test_beacon_loop_evidence.py`, `b2856f5a`, `1cc54083`; evidence predicates, not `ctf_capture` |
+| B3 | CLOSED, doc stale | `modules/beacon_loop.py:305-340`, `:508-550`, `:1448`, `:1646`, `tla/BeaconPlanLedger.tla`, `b2856f5a`, `f14ed6bc`, `f78a70f3` |
+| B4 | PARTIAL | `modules/beacon_loop.py:246`, `:260`, `:1647-1648` fixed `command_pause_s` default 0.0; no pacer/jitter reuse or test |
+| B5 | PARTIAL | `modules/beacon_loop.py:553-563`, `:1652-1664` per-round `sessions/beacon_loop_audit_<client>.jsonl`, not wired to `modules/loop_audit.py` |
+| A1 | PARTIAL, doc stale | `modules/exploit_engine/execution.py:66-70`, `modules/exploit_engine/outcomes.py:153-173`, `:332-357`, `tests/test_exploit_outcomes.py`, `7e8c3744`, `b2856f5a`; `lazy_finalizer.decide` not called by `auto_pwn` |
+| A2-A6 | CLOSED, doc stale | checkpoint/resume `:262-301`, `:479`, `:761-794`; `authorize` `:544-551`; per-target lock `:152-153`, `:240-255`; `detection` `:744`; `dry_run` `:478`, `:638-652`; tests `tests/test_auto_pwn_resume.py`, `tests/test_auto_pwn_authorize.py`, `tests/test_auto_pwn_multi_target.py`, `tests/test_detection_map.py`; `b2856f5a`, `f3c1e0f5` |
+| C1 | PARTIAL | CLI/MCP/loop stepwise wired (`cli/commands/command_and_control.py:2528`, `skills/mcp_tools/apt_chain.py:115-142`, `modules/chain_loop.py:274-283`, `b2856f5a`, `f3c1e0f5`); missing in fallback sub-runners `modules/chain_runner.py:794-813`, `cli/retry_support.py:244-254`, `modules/loop/beacon_pivot.py:238-244`, `modules/apt_distil/epochs.py:658-667`, `modules/gym_matrix_runner.py:169-177` |
+| C2 | OPEN | `modules/chain_runner.py:425-430`, `:1193-1204` wall-clock and per-step attempts only; no cumulative step-time/token cap |
+| C3 | PARTIAL | `modules/chain_runner.py:398-402`, `:446-457` skips `ok` steps from checkpoint; no `(run_id, step_id)` idempotency key, `modules/chain_state.py:90`, `:121` can trim `steps` |
+| C4-C5 | CLOSED, doc stale | `modules/chain_runner.py:109`, `:1154` `StepOutcome.detection`; `cli/apt_chain_support.py:500`, `:538-548` deviations section in `render_result`; `tests/test_detection_map.py`, `b2856f5a` |
+
+Companion docs also drift: `docs/security-posture.md` is still labelled v0.5.4
+while tag `0.5.5` points at `4b9838e4` (128 commits later) and
+`CHANGELOG.md` has no 0.5.5 entry. `docs/capability-matrix.md:21-23` remains
+accurate for sleep obfuscation (`catalogue`), SOCKS5 Python adapter (`spec`)
+and JA3 C2 profile (`profile only`), with two nuances: the Go implant emits a
+real uTLS JA3 (`sessions/implant/implant_crypt.go:1907-1915`), which does not
+match the configured profile hash, and `external/.exploit/beacon/beacon.c:2843-3106`
+already ships a real C SOCKS5 CONNECT relay without a Python spec-to-relay
+adapter.
+
+## Hypothesis backlog (not shipped)
+
+Prioritized hypotheses built on the audit above. Every item is a proposal, not
+a shipped capability; promotion follows the transversal rule and the capability
+claim lint (`scripts/check_claims.py`).
+
+### Phase 0 — cheap, prevents regressions on the fastest-growing surface
+
+| # | Hypothesis | Binding / done criterion |
+|---|---|---|
+| H1 | `tla/PolicyResolution.tla`: the permission algebra as a spec. `ask`/`deny`/`shadow`/`turbo` (`e00642f`), argv allow refusal for code-running programs (`f4ad144`), and lane-catalogue overrides (`c378042`) are semantics that grow commit by commit. Reuse the `check.sh` holding + deliberate-violation-witness pattern. Minimum invariants: no fast-path grants what deny forbids (`turbo` subset of full resolution); monotonicity (adding a deny never widens permissions); an argv allow rule over a code-running interpreter is rejected at construction, not evaluation. | Bind spec to code as one pure resolution function (extract if not already pure) plus property-based tests generating random policies and comparing against model states. Done when TLC is green with documented counterexamples and a test fails if the `e00642f` bug is reintroduced. Code currently in `modules/loop/intercept_rules.py:250-295`, `modules/loop/guard.py:148-192`, `modules/loop/stores.py:1054-1081`; `tla/` has no `turbo`/`human_only`/`ask` model. |
+| H2 | Loop liveness in `LoopLifecycle.tla`: `finish_plan` gated on the coverage frontier (`ec7c013`, `modules/loop/planner_agent.py:743-750`) is a termination argument, not only a gate. | Extend the model with explicit fairness: the loop terminates iff the frontier is closed or the budget is exhausted. Natural complement to `LeaseFencing.tla`. |
+| H3 | Cosign verification guide (`docs/security-posture.md` gap 4): publish the keyless identity policy and operator verification commands. | Closes the trust chain already produced by `.github/workflows/publish-pypi.yml:61-69` (`cosign sign-blob --bundle`). Small, no new code surface. |
+
+### Phase 1 — pin the target
+
+| # | Hypothesis | Binding / done criterion |
+|---|---|---|
+| H4 | Hermetic external toolchain (`docs/security-posture.md` gap 1): pin compiler revisions under `external/.exploit/`, record flags, comparative rebuild in CI, extend SBOM to external artefacts. | Prerequisite for any serious audit: an audited target must not move. Partial precedent: `modules/beacon_mutation/sandbox_linux.py:129-143` `_build_metadata` records make/gcc version, git revisions and flags. |
+| H5 | MCP authorization by tool group (`docs/security-posture.md` gap 3): groups (`recon-read`, `C2`, `exploit`, `admin`) built on the H1 algebra with the same deny-over-allow semantics, modelled in the same spec. | Hard dependency on H1; no second permission semantic to reconcile later. Extends `skills/lazyown_permissions.py:18-74`, `:167-233`. |
+| H6 | SOCKS5 from `spec` to `native`: wire `modules/socks_proxy.py` onto the existing C relay in `external/.exploit/beacon/beacon.c:2843-3106` (and Go implant capability from `ac89bf8`), with an e2e gym test. | Detection artefact already exists (`docs/detection/socks_tunnel.sigma.yml`). Depth without new command surface; bind/auth/ACL from the Python spec must be honoured by the adapter. |
+
+### Phase 2 — measurement, the project's own muscle
+
+| # | Hypothesis | Binding / done criterion |
+|---|---|---|
+| H7 | JA3/JA4: stop simulating. `modules/c2_profile_engine.py:157-172` derives a hash from config, not emitted traffic; the C beacon uses WinHTTP. | Two honest exits: real shaping (uTLS in the Go implant, already present at `sessions/implant/implant_crypt.go:1907-1915`, bound to the configured profile), or passive measurement of the real fingerprint in the gyms against the configured profile with the published delta. The second fits the EDR oracle: a measurement task, not an evasion task. |
+| H8 | `auto_pwn`: turn "partial coverage" into a measured quantity. | Coverage matrix in the style of the EDR matrix: rows = vectors verified in the gym, columns = atomic bridge preconditions/postconditions. "partial" becomes data, not an adjective. |
+| H9 | Versioned catalogue of negative controls. 0.5.5 already requires them for retest (`99416c4`). | Make controls reusable and auditable; prefer `oracle_measured` rows whose verdict changes across versions/policies over rows that only confirm. |
+| H10 | One native sleep obfuscation technique, on Linux. `modules/sleep_obfuscation.py:204-359` is 9 catalogue dataclasses with no emitter; `gen_beacon.sh` parses `--sleep-obfuscation` without substituting it. | Linux is the strong platform and Linux EDR gyms exist: implement one technique, measure it with the four oracle states, publish its detection artefact. Do not compete with Demon on Windows; measure on home ground. Promotion to `native` only after emission, test and detection are wired. |
+
+### Phase 3 — the big rocks (need a fixed target first)
+
+| # | Hypothesis | Binding / done criterion |
+|---|---|---|
+| H11 | Scoped external review: C2 + loop + permission core, not the 270 addons. After H1/H4/H5. | If commissioning an audit does not fit a hobby project, the realistic variant is structured review with the researchers who already analysed it (EQSTLab in `docs/audit-remediation.md`) or an academic formal-methods group for the `.tla` specs; H1 is the artefact that makes that review cheap and deep. |
+| H12 | Protocol depth, the actual differentiator: rekey/ratchet for long dwell (keys are currently per-session) and an operator-signed tasking ledger on `tla/BeaconPlanLedger.tla` for multi-operator cryptographic attribution. | Coherent with the audit trail; novelty not present in the comparison table. |
+| H13 | Finish the `do_*` -> lazyaddons migration with the parity harness as a ratchet: a counter that only decreases. | Equivalence demonstrated per migrated command, never "trust me"; registered alongside `scripts/check_freeze.py` and the claim lint. |

@@ -54,13 +54,23 @@ The loss window is pinned as a pytest characterization test:
 - a retained delivery may redeliver an in-play intent without releasing the
   lease (`Redeliver`), exactly like the C2 command queue;
 - the report settles the intent and releases the lease (`Settle`);
+- coverage progress closes one frontier cell (`Cover`), and normal `done`
+  termination requires the frontier closed or the round budget exhausted
+  (`FrontierGate`, matching `finish_plan` in `modules/loop/planner_agent.py`);
 - the task status follows the FSM: active -> active, active -> terminal,
   terminal -> running (operator revive).
 
+The spec assumes strong fairness for coverage, plan/claim/settle, normal
+finish and revive, so the liveness properties state the termination argument:
+under fairness the frontier eventually closes (`EventuallyReady`) and normal
+termination eventually happens once the frontier is closed or the budget is
+exhausted (`Termination`).
+
 | Model | Property | Verdict |
 | --- | --- | --- |
-| LoopLifecycle `LeasesOK = TRUE` | `NoDoubleClaim`, `LeaseMatchesInPlay`, `SettledIsFinal`, `RoundsBounded`, `StatusKnown` | holds over 200 distinct states |
+| LoopLifecycle `LeasesOK = TRUE, FrontierGate = TRUE` | `NoDoubleClaim`, `LeaseMatchesInPlay`, `SettledIsFinal`, `RoundsBounded`, `StatusKnown`, `DoneNeedsClosureOrBudget`, `EventuallyReady`, `Termination` | holds over 725 distinct states |
 | LoopLifecycle `LeasesOK = FALSE` | `NoDoubleClaim` | **violated**: a redelivered intent is claimed twice (witness config: the lease guard is what prevents it) |
+| LoopLifecycle `FrontierGate = FALSE` | `DoneNeedsClosureOrBudget` | **violated**: normal `done` termination is allowed before the coverage frontier closes or the budget is exhausted |
 
 The no-lease config is a deliberate counterexample witness: run it to
 confirm the checker still finds the trace.
@@ -89,6 +99,30 @@ the queue count stays one; `Dedupe = FALSE` models the old duplicate append.
 | BeaconProtocol `ReplayCheck = FALSE` | `NoReplayAccepted` | **violated**: legacy receiver accepts a replayed frame |
 | BeaconMutation `StrictGates = TRUE` | `PromotionRequiresOracle`, `OnlyCleanPromoted` | holds: promotion requires canary, telemetry, ground truth and beacon_loop |
 | BeaconMutation `StrictGates = FALSE` | `OnlyCleanPromoted` | **violated**: a non-clean candidate can leak into promoted coverage |
+
+## Policy resolution
+
+`PolicyResolution.tla` models the permission algebra in
+`modules/loop/intercept_rules.py` and its callers: ordered ask/deny rules with
+an ask shadowing a lower-priority deny (`e00642f`), guard evaluation failure,
+turbo/auto-approve fast paths, the construction gate refusing argv allow rules
+over code-running programs (`f4ad144`), and lane-catalogue prompt overrides
+never leaking an unresolved `{{Token}}` (`c378042`). The model has two ordered
+rule slots (`High`, `Low`) and one abstract command; `DenyMonotone` compares a
+policy with an extra low-priority deny rule added.
+
+| Model | Property | Verdict |
+| --- | --- | --- |
+| PolicyResolution | `NoRejectedRule`, `TurboNeverGrantsDenied`, `NoTurboOnGuardError`, `DenyMonotone`, `OverrideClosed`, `OverrideFallsBack`, `OverrideApplies`, `OverrideRuntimeExtends` | holds: fast paths only answer asks, never a deny, shadowed ask or guard error; construction rejects argv allow code runners; missing override variables fall back to the code default |
+| PolicyResolution `RespectShadow = FALSE` | `TurboNeverGrantsDenied` | **violated**: the `e00642f` bug — an ask shadowed by a deny is treated as ordinary ask and turbo/auto approves it |
+| PolicyResolution `GuardErrorIsHuman = FALSE` | `NoTurboOnGuardError` | **violated**: a guard rule evaluation failure is auto-approved |
+| PolicyResolution `ConstructionGate = FALSE` | `NoRejectedRule` | **violated**: an argv allow rule over a code-running interpreter is stored and evaluated later |
+| PolicyResolution `CatalogueGate = FALSE` | `OverrideClosed` | **violated**: an override referencing a variable the lane cannot supply leaks the literal `{{Token}}` |
+
+The binding tests live in `tests/test_loop_policy_resolution.py`: seeded random
+policies compare `resolve_policy`/`fast_path_action` against the model states,
+and `tests/run_mutation_loop_intercept_rules.py` reintroduces the `e00642f`
+fast-path bug and checks the suite catches it.
 
 ## Chain approval
 

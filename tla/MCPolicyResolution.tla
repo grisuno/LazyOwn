@@ -1,0 +1,4 @@
+---- MODULE MCPolicyResolution ----
+EXTENDS PolicyResolution
+
+====

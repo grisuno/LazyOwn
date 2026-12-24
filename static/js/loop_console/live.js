@@ -113,6 +113,31 @@
     return String(text || "").replace(ANSI, "");
   }
 
+  function highlightCode(code) {
+    var keywords = /^(?:def|class|import|from|return|if|elif|else|for|while|in|not|and|or|try|except|finally|with|as|lambda|yield|raise|pass|break|continue|global|nonlocal|assert|del|is|None|True|False|await|async|function|var|let|const|new|typeof|echo|cd|curl|wget|powershell|cmd|invoke|iex)$/;
+    var pattern = /(#[^\n]*|\/\/[^\n]*)|("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`)|(\b\d+(?:\.\d+)?\b)|([A-Za-z_][A-Za-z0-9_-]*)/g;
+    var out = "";
+    var last = 0;
+    var match;
+    while ((match = pattern.exec(code))) {
+      out += esc(code.slice(last, match.index));
+      var token = match[0];
+      if (match[1]) {
+        out += '<span class="hl-comment">' + esc(token) + '</span>';
+      } else if (match[2]) {
+        out += '<span class="hl-string">' + esc(token) + '</span>';
+      } else if (match[3]) {
+        out += '<span class="hl-number">' + esc(token) + '</span>';
+      } else if (match[4] && keywords.test(token)) {
+        out += '<span class="hl-keyword">' + esc(token) + '</span>';
+      } else {
+        out += esc(token);
+      }
+      last = pattern.lastIndex;
+    }
+    return out + esc(code.slice(last));
+  }
+
   function categoryFor(kind, fallback) {
     var key = String(kind || "");
     if (KIND_CATEGORY[key]) {
@@ -183,6 +208,8 @@
       openModels: {},
       outputGroup: null,
       outputGroupChars: 0,
+      logCodeLang: null,
+      logCode: [],
       search: "",
       destroyed: false
     };
@@ -274,6 +301,8 @@
       feed.openModels = {};
       feed.outputGroup = null;
       feed.outputGroupChars = 0;
+      feed.logCodeLang = null;
+      feed.logCode = [];
       Object.keys(chipRefs).forEach(function (key) {
         var count = chipRefs[key].querySelector(".lc-chip-count");
         if (count) { count.textContent = "0"; }
@@ -530,6 +559,21 @@
       return { category: "output", kind: "output", text: text };
     }
 
+    function flushLogCode() {
+      if (feed.logCodeLang === null) { return; }
+      var code = feed.logCode.join("");
+      feed.logCodeLang = null;
+      feed.logCode = [];
+      if (!code) { return; }
+      var block = el("code", "loop-log-code");
+      block.innerHTML = highlightCode(code);
+      var wrap = el("div", "lc-output");
+      wrap.appendChild(block);
+      feed.outputGroup = null;
+      feed.outputGroupChars = 0;
+      pushEntry("output", "code", "shell", 0, wrap, code);
+    }
+
     function appendLogChunk(chunk) {
       var clean = stripAnsi(chunk).replace(/\r\n/g, "\n").replace(/\r/g, "\n");
       var lines = clean.split("\n");
@@ -543,6 +587,20 @@
         attachActivity(taskMatch[1]);
       }
       lines.forEach(function (line) {
+        var fence = /^```([A-Za-z0-9_+-]*)\s*$/.exec(line.trim());
+        if (feed.logCodeLang !== null) {
+          if (fence && !fence[1]) {
+            flushLogCode();
+            return;
+          }
+          feed.logCode.push(line + "\n");
+          return;
+        }
+        if (fence) {
+          feed.logCodeLang = fence[1] || "text";
+          feed.logCode = [];
+          return;
+        }
         var parsed = classifyLogLine(line);
         if (!parsed) { return; }
         if (parsed.category === "output") {
@@ -636,6 +694,8 @@
       feed.logIdle = 0;
       feed.logTail = "";
       feed.logBacklog = false;
+      feed.logCodeLang = null;
+      feed.logCode = [];
       setStatus("running", "running");
       scheduleLogPoll(0);
       refreshLoopStatus(loopId);

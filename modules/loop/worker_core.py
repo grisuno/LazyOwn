@@ -935,7 +935,7 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
         confirm_reason = str(
             decision.get("reason", "ask") if decision["action"] == "ask" else opsec.get("explanation", "opsec noise")
         )
-        if needs_confirm and not self._auto_approve(command):
+        if needs_confirm and not decision.get("human_only") and not self._auto_approve(command):
             bypassed = False
             try:
                 from modules.loop.destructive import bypass_confirmation
@@ -952,7 +952,7 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
                     tool_use_id=str(decision.get("tool_use_id", "")),
                 )
                 needs_confirm = False
-        if needs_confirm and not self._auto_approve(command):
+        if needs_confirm and not decision.get("human_only") and not self._auto_approve(command):
             if self._turbo_enabled() and not decision.get("human_only"):
                 self.activity.emit(
                     self.name,

@@ -11,11 +11,14 @@ from __future__ import annotations
 import json
 import re
 import shlex
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 VERDICTS = ("allow", "ask", "deny")
 RULE_KINDS = ("regex", "argv_prefix")
 MAX_ARGV_PREFIX = 8
+MAX_RULE_PATTERN_PREVIEW = 80
+MAX_RULE_ERROR_CHARS = 200
+MAX_JUDGE_COMMENT_CHARS = 300
 _SHELL_META = re.compile(r"[;&|<>$`(){}\[\]\n\r]")
 
 _DENYLIST_GROUPS = (
@@ -62,6 +65,8 @@ class Rule:
         Returns:
             Empty string for a valid rule, otherwise the parser error.
         """
+        if self.verdict not in VERDICTS:
+            return f"unknown verdict {self.verdict!r}"
         if self.kind == "argv_prefix":
             argv = argv_prefix(self.pattern)
             if argv is None:
@@ -336,6 +341,168 @@ def parse_verdict(raw: str) -> dict | None:
     return {"verdict": verdict, "comment": comment[:500]}
 
 
+@dataclass(frozen=True)
+class PolicyResolution:
+    """Pure result of resolving one command through a rule policy.
+
+    Attributes:
+        verdict: Rule, judge or fail-policy verdict before fast paths.
+        reason: Operator-facing explanation.
+        source: ``rule``, ``judge``, ``fail_policy`` or ``guard_error``.
+        human_only: Whether the ask can never be answered by a fast path.
+        action: Effective action after ``turbo``/``auto_approve``.
+        fast_path: ``turbo``, ``auto_approve`` or empty.
+    """
+
+    verdict: str
+    reason: str
+    source: str
+    human_only: bool = False
+    action: str = ""
+    fast_path: str = ""
+
+
+def rule_construction_error(pattern: str, verdict: str, kind: str = "regex") -> str:
+    """Return the refusal for constructing one rule, or ``""`` when valid.
+
+    The always-allow denial for code-running programs happens here at
+    construction, not during command evaluation.
+
+    Args:
+        pattern: Regular expression or JSON argv array.
+        verdict: ``allow``, ``ask`` or ``deny``.
+        kind: ``regex`` or ``argv_prefix``.
+
+    Returns:
+        Empty string when the rule may be stored, otherwise the refusal.
+    """
+    candidate = Rule(pattern=pattern, verdict=verdict, kind=kind)
+    problem = candidate.compile_error()
+    if problem:
+        return problem
+    if verdict == "allow" and kind == "argv_prefix":
+        return check_argv_allow(argv_prefix(pattern))
+    return ""
+
+
+def fast_path_action(
+    verdict: str,
+    human_only: bool = False,
+    *,
+    turbo: bool = False,
+    auto_approve: bool = False,
+) -> str:
+    """Return the effective action after fast paths for a resolved verdict.
+
+    Args:
+        verdict: Resolved ``allow``, ``ask`` or ``deny`` verdict.
+        human_only: Whether the ask must stay with an operator.
+        turbo: Whether the task turbo switch is enabled.
+        auto_approve: Whether the command matches the read-only probe policy.
+
+    Returns:
+        The effective ``allow``, ``ask`` or ``deny`` action.
+    """
+    if verdict != "ask" or human_only:
+        return verdict
+    if auto_approve or turbo:
+        return "allow"
+    return "ask"
+
+
+def _with_fast_path(resolution: PolicyResolution, *, turbo: bool, auto_approve: bool) -> PolicyResolution:
+    """Attach the effective action and fast-path actor to a resolution.
+
+    Args:
+        resolution: Base resolution before fast paths.
+        turbo: Whether the task turbo switch is enabled.
+        auto_approve: Whether the command matches the read-only probe policy.
+
+    Returns:
+        The resolution with ``action`` and ``fast_path`` filled in.
+    """
+    action = fast_path_action(resolution.verdict, resolution.human_only, turbo=turbo, auto_approve=auto_approve)
+    actor = ""
+    if action == "allow" and resolution.verdict == "ask":
+        actor = "auto_approve" if auto_approve else "turbo"
+    return replace(resolution, action=action, fast_path=actor)
+
+
+def resolve_policy(
+    rules: list[Rule],
+    command: str,
+    *,
+    judge_verdict: dict | None = None,
+    fail_action: str = "deny",
+    guard_error: str = "",
+    turbo: bool = False,
+    auto_approve: bool = False,
+) -> PolicyResolution:
+    """Resolve one command with rules, judge, fail policy and fast paths.
+
+    This is the single pure permission resolution function: ``Guard.check``
+    and ``decide`` both route through it, and the TLA+ model in
+    ``tla/PolicyResolution.tla`` mirrors its outcome lattice.
+
+    Args:
+        rules: Ordered intercept rules.
+        command: Command line.
+        judge_verdict: Parsed judge answer, if any.
+        fail_action: ``allow`` or ``deny`` when no usable verdict exists.
+        guard_error: Evaluation failure text; forces fail-closed ask.
+        turbo: Whether the task turbo switch is enabled.
+        auto_approve: Whether the command matches the read-only probe policy.
+
+    Returns:
+        Resolution with base verdict plus effective action and fast path.
+    """
+    text = str(command or "")
+    error = str(guard_error or "").strip()
+    candidates = list(rules or [])
+    if not error:
+        invalid = next((rule for rule in candidates if rule.compile_error()), None)
+        if invalid is not None:
+            detail = invalid.compile_error()
+            error = f"invalid {invalid.kind} rule {invalid.pattern[:MAX_RULE_PATTERN_PREVIEW]!r}: {detail}"
+    if error:
+        resolution = PolicyResolution(
+            verdict="ask",
+            reason=f"guard rule evaluation failed ({error[:MAX_RULE_ERROR_CHARS]}); failing closed",
+            source="guard_error",
+            human_only=True,
+        )
+        return _with_fast_path(resolution, turbo=turbo, auto_approve=auto_approve)
+    matched = first_match(candidates, text)
+    if matched is not None:
+        resolution = PolicyResolution(
+            verdict=matched.verdict,
+            reason=matched.reason,
+            source="rule",
+            human_only=human_only(candidates, text) if matched.verdict == "ask" else False,
+        )
+        return _with_fast_path(resolution, turbo=turbo, auto_approve=auto_approve)
+    if isinstance(judge_verdict, dict):
+        verdict = str(judge_verdict.get("verdict", "")).strip().lower()
+        if verdict in VERDICTS:
+            resolution = PolicyResolution(
+                verdict=verdict,
+                reason=str(judge_verdict.get("comment", ""))[:MAX_JUDGE_COMMENT_CHARS],
+                source="judge",
+                human_only=False,
+            )
+            return _with_fast_path(resolution, turbo=turbo, auto_approve=auto_approve)
+    fallback = str(fail_action or "deny").strip().lower()
+    if fallback not in ("allow", "deny"):
+        fallback = "deny"
+    resolution = PolicyResolution(
+        verdict=fallback,
+        reason="no rule match and no usable judge verdict",
+        source="fail_policy",
+        human_only=False,
+    )
+    return _with_fast_path(resolution, turbo=turbo, auto_approve=auto_approve)
+
+
 def decide(
     rules: list[Rule],
     command: str,
@@ -353,18 +520,5 @@ def decide(
     Returns:
         ``{"verdict", "reason", "source"}``.
     """
-    matched = first_match(rules, command)
-    if matched is not None:
-        return {"verdict": matched.verdict, "reason": matched.reason, "source": "rule"}
-    if isinstance(judge_verdict, dict):
-        verdict = str(judge_verdict.get("verdict", "")).strip().lower()
-        if verdict in VERDICTS:
-            return {
-                "verdict": verdict,
-                "reason": str(judge_verdict.get("comment", ""))[:300],
-                "source": "judge",
-            }
-    fallback = str(fail_action or "deny").strip().lower()
-    if fallback not in ("allow", "deny"):
-        fallback = "deny"
-    return {"verdict": fallback, "reason": "no rule match and no usable judge verdict", "source": "fail_policy"}
+    resolution = resolve_policy(rules, command, judge_verdict=judge_verdict, fail_action=fail_action)
+    return {"verdict": resolution.verdict, "reason": resolution.reason, "source": resolution.source}

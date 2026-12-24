@@ -18,6 +18,16 @@ shipped when its code, workflow or test is in this repository.
 | Keyless artifact signing (cosign) | `.github/workflows/publish-pypi.yml`, [verification guide](#verifying-signed-release-artifacts) | Release workflow and operator verification |
 | Secret and dependency scans | `.github/workflows/security.yml`, `.github/workflows/security-scan.yml` | CI/security workflow |
 | MCP permission gate and audit | `skills/lazyown_permissions.py`, `skills/lazyown_mcp.py`, `tests/test_permissions_audit_chain.py` | Per-tool allow/deny/ask rules with SHA-256 hash-chained audit log |
+| MCP group authorization | `skills/lazyown_permissions.py`, `skills/mcp_tools/manage_permissions.py`, `tests/test_permissions_audit_chain.py` | Opt-in `recon-read|C2|exploit|admin` surface partitioning |
+| Loop/beacon audit hash chain | `modules/loop_audit.py`, `tests/test_loop_audit_chain.py` | Tamper-evident operator/beacon timeline linkage |
+| Signed scope policy | `core/signed_scope.py`, `core/command_scope.py`, `tests/test_oidc_and_signed_scope.py` | Ed25519-signed scope document, fail-closed on tamper |
+| OIDC RS256 and mTLS pin helpers | `core/oidc_auth.py`, `tests/test_oidc_and_signed_scope.py` | Offline RS256/JWKS verification and certificate pinning helpers |
+| External toolchain pin/SBOM | `modules/toolchain_pins.py`, `scripts/toolchain_pins.py`, `external/toolchain.lock.json`, `tests/test_toolchain_pins.py` | Locked compilers/flags/external repo HEADs, CycloneDX SBOM, rebuild compare |
+| Native SOCKS5 adapter | `modules/socks_proxy_native.py`, `tests/test_socks_proxy_native.py` | RFC 1928/1929 password auth, ACLs and injected relay connector |
+| Passive JA3 measurement | `modules/ja3_measure.py`, `tests/test_ja3_measure.py` | Real ClientHello JA3 plus configured-vs-measured delta |
+| Versioned negative controls | `config/negative_controls.json`, `modules/loop/negative_controls.py`, `tests/test_negative_controls.py` | Reusable retest controls with legacy override |
+| Linux sleep-mask emitter | `modules/linux_sleep_emitter.py`, `detection_kit/yara/lazyown_linux_sleep_mask.yar`, `tests/test_linux_sleep_emitter.py` | Native emitter plus compile/run test and YARA detection |
+| Epoch key ratchet and signed tasking ledger | `modules/key_ratchet.py`, `modules/tasking_ledger.py`, `tests/test_long_dwell_crypto.py` | Forward-secure rekey primitive and Ed25519-signed ledger |
 | Formal vulnerability disclosure policy | `SECURITY.md` | Private report, safe harbor, coordinated disclosure |
 | Detection kit for blue teams | `detection_kit/README.md`, `tests/test_detection_kit.py` | Public defensive artifact |
 
@@ -25,18 +35,19 @@ shipped when its code, workflow or test is in this repository.
 
 These are priorities, not shipped claims:
 
-1. **Reproducible builds including the external toolchain.** Python
-   dependencies are pinned in `requirements.txt` and `uv.lock`, and the SBOM
-   records the installed set. The external implant/BOF toolchain under
-   `external/.exploit/` is not yet hermetic or byte-for-byte reproducible.
-   Next gate: pinned toolchain revisions, recorded compilers/flags and a clean
-   rebuild comparison.
+1. **Reproducible builds including the external toolchain (partial).**
+   Python dependencies are pinned in `requirements.txt` and `uv.lock`, and the
+   SBOM records the installed set. The external toolchain now has a pinned
+   lock (`external/toolchain.lock.json`), external CycloneDX SBOM and a rebuild
+   comparison helper; CI comparative rebuilds and hermetic downloads remain
+   open.
 2. **Third-party security audit.** Not yet commissioned. Do not describe the
    framework as independently audited until a report is linked here.
-3. **MCP authorization by tool group.** Per-tool deny/allow rules and request
-   audit exist. Group-level policy (for example read-only recon, C2, exploit,
-   administration) is the next layer; until then use explicit per-tool rules
-   and `dont_ask` mode for unattended agents.
+3. **C2 OIDC/mTLS integration (helpers shipped, wiring open).** Group-level MCP
+   authorization now ships opt-in (`recon-read`, `c2`, `exploit`, `admin`),
+   and offline OIDC RS256/JWKS verification plus mTLS certificate pinning
+   helpers exist with tests. The Flask/C2 auth middleware still uses the
+   existing boot/RBAC path until these helpers are wired there.
 
 ## Verifying signed release artifacts
 

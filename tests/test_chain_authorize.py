@@ -66,7 +66,7 @@ def test_fallback_chain_inherits_scope_authorizer():
     )
     result = ChainRunner(
         primary,
-        executor=lambda command: calls.append(command) or "ok",
+        executor=lambda command: calls.append(command) or (_ for _ in ()).throw(RuntimeError("boom")),
         fallback_loader=lambda name: fallback if name == "fallback_demo" else None,
         authorize=lambda command: "scope denied: 10.9.9.9" if "10.9.9.9" in command else "",
         retry_backoff=0,

@@ -221,3 +221,39 @@ negative-control catalogue, native Linux sleep obfuscation, scoped external
 review, rekey/tasking ledger, do_* migration ratchet) and the side-by-side
 lazyc2/root-script extraction.
 
+
+## 2026-12-24 implementation batch (partial, evidence-backed)
+
+- H4 partial: `modules/toolchain_pins.py`, `external/toolchain.lock.json`,
+  `scripts/toolchain_pins.py` (write/verify/sbom/compare) pin tool versions,
+  flags, external repo HEADs; CycloneDX external SBOM and artefact compare
+  tests in `tests/test_toolchain_pins.py`. Comparative rebuild in CI and
+  downloading/rebuilding external repos remain open.
+- H6 partial: `modules/socks_proxy_native.py` implements RFC 1928 CONNECT,
+  RFC 1929 user/pass auth, ACLs and relay pumping over an injected connector
+  (tested loopback in `tests/test_socks_proxy_native.py`); wiring the injected
+  connector to the C beacon/Go implant relay channel remains open.
+- H7 partial: `modules/ja3_measure.py` parses real captured ClientHello bytes,
+  computes JA3 (GREASE filtered) and reports the configured-vs-measured delta
+  (`tests/test_ja3_measure.py`); binding Go uTLS to the configured profile is
+  still open.
+- H8 partial: `modules/auto_pwn_coverage.py` builds measured per-vector
+  precondition/postcondition rows and gaps from matrix runs
+  (`tests/test_auto_pwn_coverage.py`); automatic population from gym runs is
+  not wired.
+- H9 done for reusable controls: `config/negative_controls.json` is versioned;
+  `modules/loop/negative_controls.py` resolves templates and `Retester`
+  consumes them with the legacy per-finding command still winning.
+- H10 partial: `modules/linux_sleep_emitter.py` emits, compiles and runs a
+  native Linux mprotect+XOR sleep mask with marker `LZ_SLEEP_MASK_V1`;
+  `detection_kit/yara/lazyown_linux_sleep_mask.yar` covers it. Beacon build
+  integration and gym oracle measurement remain open.
+- H12 partial: `modules/key_ratchet.py` implements epoch rekey/message-key
+  chains with stale-epoch and replay rejection; `modules/tasking_ledger.py`
+  provides Ed25519-signed hash-chained tasking entries
+  (`tests/test_long_dwell_crypto.py`). Wire integration into the handshake/C2
+  remains open.
+- H13 ratchet implemented: `scripts/addon_migration_audit.py --ratchet`
+  enforces non-increasing `convertible_remaining` and `thin_wrapper` floors
+  from `config/addon_migration_ratchet.json`; new conversions were not added
+  in this batch.

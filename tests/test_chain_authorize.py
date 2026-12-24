@@ -57,7 +57,7 @@ def test_authorization_error_fails_closed():
 
 def test_fallback_chain_inherits_scope_authorizer():
     calls: list[str] = []
-    fallback = _chain([ChainStep(id="fb1", run="curl http://10.9.9.9/x")])
+    fallback = Chain(name="fallback_demo", defaults={"target": "127.0.0.1"}, steps=[ChainStep(id="fb1", run="curl http://10.9.9.9/x")])
     primary = Chain(
         name="demo",
         defaults={"target": "127.0.0.1"},

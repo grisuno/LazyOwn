@@ -206,4 +206,5 @@ def test_c_beacon_hardening_sources():
     common = (black / "include/beacon_common.c").read_text(encoding="utf-8")
     assert "BSB_HTTP_RESPONSE_MAX - mem->size" in common
     assert "lb2_session_id_valid(session_id, strlen(session_id))" in common
+    assert "pin_rc != CURLE_OK" in common
     assert "lb2_session_id_valid(val, vlen)" in (black / "beacons/v4/beacon.c").read_text(encoding="utf-8")

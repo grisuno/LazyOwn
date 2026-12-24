@@ -15,7 +15,8 @@ KIT = ROOT / "detection_kit"
 
 def test_detection_kit_sources_and_misp_manifest():
     sigma = sorted((KIT / "sigma").glob("*.yml"))
-    assert len(sigma) >= 6
+    assert len(sigma) >= 8
+    assert len(list((KIT / "yara").glob("*.yar"))) >= 1
     suricata = (KIT / "suricata" / "lazyown.rules").read_text(encoding="utf-8")
     assert suricata.count("sid:") >= 6
     misp = json.loads((KIT / "misp" / "lazyown_surface.json").read_text(encoding="utf-8"))

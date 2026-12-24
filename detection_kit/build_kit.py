@@ -14,7 +14,7 @@ from pathlib import Path
 KIT_DIRNAME = "detection_kit"
 DIST_DIRNAME = "dist"
 DEFAULT_VERSION = "1.0.0"
-PACKED_MEMBERS = ("README.md", "sigma", "suricata", "misp")
+PACKED_MEMBERS = ("README.md", "sigma", "suricata", "misp", "yara")
 
 
 def kit_root() -> Path:

@@ -90,3 +90,11 @@ def test_workers_execute_intents_concurrently(tmp_path, monkeypatch):
     assert len(state["ids"]) == 6
     assert summary["executed"] == 6
     assert state["max"] >= 2
+
+
+def test_adaptive_worker_budget_tracks_frontier_depth(tmp_path, monkeypatch):
+    _loop, engine = _engine(tmp_path, monkeypatch)
+    assert engine._adaptive_worker_budget(5, 2) == 2
+    assert engine._adaptive_worker_budget(5, 0) == 1
+    assert engine._adaptive_worker_budget(1, 10) == 1
+    assert engine._adaptive_worker_budget(5, 10) <= engine.worker_cap

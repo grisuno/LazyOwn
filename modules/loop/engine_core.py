@@ -599,6 +599,21 @@ class LazyLoopEngine(
             self.store.set_status(task_id, proposed)
         return plan
 
+    def _adaptive_worker_budget(self, workers: int, pending_count: int) -> int:
+        """Bound workers by frontier depth and configured cap.
+
+        Args:
+            workers: Requested worker count.
+            pending_count: Pending intents currently in the frontier.
+
+        Returns:
+            At least one worker, never above ``worker_cap`` or requested
+            ``workers``, and never more than pending work allows.
+        """
+        requested = max(1, int(workers))
+        pending = max(1, int(pending_count))
+        return max(1, min(self.worker_cap, requested, pending))
+
     def _run_stage(self, name: str, fn: Callable[[], Any], default: Any = None) -> Any:
         """Run one orchestration stage, recording its outcome.
 
@@ -774,7 +789,7 @@ class LazyLoopEngine(
         if stage_enabled("workers"):
             import concurrent.futures as _futures
 
-            budget = max(1, min(self.worker_cap, int(workers)))
+            budget = self._adaptive_worker_budget(workers, len(frontier.pending()))
             try:
                 _host()._TARGET_LIMITER.grow_to(budget)
             except Exception:

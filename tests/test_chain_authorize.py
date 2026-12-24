@@ -72,5 +72,5 @@ def test_fallback_chain_inherits_scope_authorizer():
         retry_backoff=0,
     ).run()
     assert result.fallback_used == "fallback_demo"
-    assert calls == []
+    assert calls == ["false"]
     assert any(step.status == "blocked" for step in result.steps)

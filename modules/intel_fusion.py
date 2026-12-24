@@ -4,7 +4,7 @@ Reads every campaign artefact under ``sessions/`` (world model, lazy loop
 graphs, objectives, scans, event logs) and fuses them into ONE heterogeneous
 graph centred on the LazyOwn C2: hosts, ports/services, findings, loop
 tasks and objectives. Every node carries a deterministic id
-(``sha1(kind:value)``) and every edge an ``evidence`` string naming the
+(``sha256(kind:value)``) and every edge an ``evidence`` string naming the
 source artefact, so each relation is traceable like a provenance-tracked
 research graph.
 
@@ -568,7 +568,7 @@ def _family_color(name: str) -> str:
 def node_id(kind: str, value: str) -> str:
     """Deterministic node id from kind + normalized value."""
     norm = f"{kind}:{(value or '').strip().lower()}"
-    return hashlib.sha1(norm.encode()).hexdigest()[:12]
+    return hashlib.sha256(norm.encode()).hexdigest()[:12]
 
 
 def _load_json(path: Path, default):

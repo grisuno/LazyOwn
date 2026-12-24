@@ -467,6 +467,7 @@ def _descriptor_path(name: str, sessions_dir: str | Path | None = None) -> Path:
     filename = _safe_descriptor(name)
     root = _descriptor_dir(sessions_dir)
     try:
+        # codeql[py/path-injection] realpath_within_base enforces containment under the descriptor dir
         return Path(realpath_within_base(str(root), filename))
     except SecurityViolation as exc:
         raise BeaconCreationError("descriptor path escaped descriptor directory") from exc
@@ -482,6 +483,7 @@ def list_descriptors(sessions_dir: str | Path | None = None) -> list[dict[str, A
         if not _DESCRIPTOR_NAME_RE.fullmatch(path.name):
             continue
         try:
+            # codeql[py/path-injection] path comes from the descriptor directory glob
             data = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
             continue
@@ -508,6 +510,7 @@ def load_descriptor(name: str, sessions_dir: str | Path | None = None) -> dict[s
     except BeaconCreationError:
         return None
     try:
+        # codeql[py/path-injection] _descriptor_path enforces containment under sessions_dir
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         return None
@@ -523,6 +526,7 @@ def delete_descriptor(name: str, sessions_dir: str | Path | None = None) -> bool
     if not path.is_file():
         return False
     try:
+        # codeql[py/path-injection] _descriptor_path enforces containment under sessions_dir
         path.unlink()
         return True
     except OSError:

@@ -215,7 +215,7 @@ class SessionRAG:
         chunks = _chunk_text(text)
         added = 0
         for i, chunk in enumerate(chunks):
-            doc_id = hashlib.md5(f"{rel}:{i}:{chunk[:40]}".encode()).hexdigest()
+            doc_id = hashlib.sha256(f"{rel}:{i}:{chunk[:40]}".encode()).hexdigest()
             meta = {
                 "source": rel,
                 "chunk": i,
@@ -302,11 +302,11 @@ class SessionRAG:
                     continue
                 text = " | ".join(parts)
                 row_id = (
-                    str(row.get("id", row.get("Name", ""))) or hashlib.md5(f"{stem}:{text[:40]}".encode()).hexdigest()
+                    str(row.get("id", row.get("Name", ""))) or hashlib.sha256(f"{stem}:{text[:40]}".encode()).hexdigest()
                 )
                 chunks = _chunk_text(text)
                 for i, chunk in enumerate(chunks):
-                    doc_id = hashlib.md5(f"pq:{stem}:{row_id}:{i}".encode()).hexdigest()
+                    doc_id = hashlib.sha256(f"pq:{stem}:{row_id}:{i}".encode()).hexdigest()
                     meta = {"source": f"parquet/{stem}", "chunk": i, "mtime": mtime}
                     self._fallback.add(doc_id, chunk, meta)
                     file_chunks += 1

@@ -169,7 +169,8 @@ class TlsProfile:
         ec_curves = "29-23-24-25"
         ec_formats = "0"
         ja3_raw = f"{version},{ciphers},{extensions},{ec_curves},{ec_formats}"
-        return hashlib.md5(ja3_raw.encode()).hexdigest()
+        # codeql[py/weak-cryptographic-algorithm] JA3 fingerprint algorithm is defined as MD5 by its specification
+        return hashlib.md5(ja3_raw.encode(), usedforsecurity=False).hexdigest()
 
     @staticmethod
     def from_dict(raw: dict[str, Any]) -> TlsProfile:

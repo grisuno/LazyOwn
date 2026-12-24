@@ -876,7 +876,8 @@ def s3_upload(data, content_type, filename_path, access_key_id, secret_access_ke
     amzn_ts = now.strftime("%Y%m%dT%H%M%SZ")
     amzn_date = now.strftime("%Y%m%d")
 
-    data_md5 = base64.b64encode(hashlib.md5(data).digest())
+    # codeql[py/weak-cryptographic-algorithm] S3 Content-MD5 is a protocol integrity header, not a security hash
+    data_md5 = base64.b64encode(hashlib.md5(data, usedforsecurity=False).digest())
     put_req.add_header("Host", s3_host)
     put_req.add_header("Content-MD5", data_md5)
     put_req.add_header("X-Amz-Date", amzn_ts)

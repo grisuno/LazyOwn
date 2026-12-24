@@ -78,6 +78,7 @@ def _ensure_parent(path: Path) -> None:
 def _fsync_directory(directory: Path) -> None:
     """Best-effort fsync of a directory after an atomic rename."""
     try:
+        # codeql[py/path-injection] directory is the validated parent of the caller path
         fd = os.open(str(directory), os.O_RDONLY)
     except OSError:
         return
@@ -104,6 +105,7 @@ def write_bytes_atomic(path: Path, data: bytes) -> None:
     _ensure_parent(path)
     tmp = _unique_tmp(path)
     try:
+        # codeql[py/path-injection] tmp is a sibling of the validated destination path
         with open(tmp, "wb") as handle:
             handle.write(data)
             handle.flush()
@@ -159,6 +161,7 @@ def file_lock(path: Path, timeout: float | None = None):
     try:
         import fcntl
 
+        # codeql[py/path-injection] lock_path is a sibling of the validated path
         handle = open(lock_path, "w")
         if timeout is None:
             fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
@@ -226,6 +229,7 @@ def update_json(path: Path, mutate: Callable[[dict], Any], default: dict | None 
     path = _validated_path(path)
     with file_lock(path):
         try:
+            # codeql[py/path-injection] path is validated by _validated_path before reading
             data = json.loads(path.read_text(encoding="utf-8"))
             if not isinstance(data, dict):
                 data = dict(default or {})
@@ -266,6 +270,7 @@ def save_json(path: Path, payload: dict) -> None:
     path = _validated_path(path)
     tmp = _unique_tmp(path)
     with _JSON_LOCK:
+        # codeql[py/path-injection] tmp is derived from a validated destination path
         tmp.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
         _restrict_file(tmp)
         tmp.replace(path)

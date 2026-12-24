@@ -118,7 +118,7 @@ def host_snapshot(world: dict, ip: str) -> dict:
 
 def snapshot_fingerprint(state: dict) -> str:
     """Hash one snapshot canonically; key order never matters."""
-    return hashlib.sha1(json.dumps(state or {}, sort_keys=True).encode()).hexdigest()
+    return hashlib.sha256(json.dumps(state or {}, sort_keys=True).encode()).hexdigest()
 
 
 def _port_number(key: str) -> int:

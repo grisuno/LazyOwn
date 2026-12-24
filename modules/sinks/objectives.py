@@ -32,7 +32,7 @@ def apply(event: OutcomeEvent) -> bool:
     sessions = Path(str(event.metadata.get("sessions_dir") or SESSIONS_DIR))
     path = sessions / "objectives.jsonl"
     stamp = time.strftime("%Y-%m-%dT%H:%M:%S")
-    digest = hashlib.sha1(f"{event.key()}:{text}".encode()).hexdigest()[:10]
+    digest = hashlib.sha256(f"{event.key()}:{text}".encode()).hexdigest()[:10]
     record = {
         "id": f"outcome_{digest}",
         "text": f"Review {event.cve or event.mitre_id or event.source}: {text[:200]}",

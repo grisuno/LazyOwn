@@ -239,6 +239,7 @@ def _persist_report(report: dict[str, Any], *, report_dir: Path | str | None = N
     root = Path(report_dir) if report_dir is not None else EPOCHS_DIR
     gym = _slug(str(report.get("gym_id", "") or "gym"))
     stamp = datetime.datetime.now(datetime.UTC).strftime("%Y%m%dT%H%M%SZ")
+    # codeql[py/path-injection] realpath_within_base enforces containment under the report root
     target = Path(realpath_within_base(str(root), f"{gym}/epochs_{stamp}.json"))
     target.parent.mkdir(parents=True, exist_ok=True)
     save_json(target, report)

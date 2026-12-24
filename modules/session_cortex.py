@@ -548,9 +548,8 @@ class CampaignMemory:
             Number of new prior facts stored.
         """
         rows = [row for row in self._store.artifacts() if str(row.get("provenance")) == "prior"]
-        signature = hashlib.sha1(
+        signature = hashlib.sha256(
             "|".join(f"{row.get('path')}:{row.get('sha256')}" for row in rows).encode("utf-8"),
-            usedforsecurity=False,
         ).hexdigest()
         if state.get("prior_signature") == signature:
             return 0

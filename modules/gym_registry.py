@@ -550,7 +550,7 @@ def _merge_legacy(state: dict[str, Any]) -> None:
             continue
         if not challenge_id or started_at <= 0:
             continue
-        run_id = f"legacy-{hashlib.sha1(path.name.encode()).hexdigest()[:8]}"
+        run_id = f"legacy-{hashlib.sha256(path.name.encode()).hexdigest()[:8]}"
         state["active"].setdefault(
             run_id,
             {

@@ -8,7 +8,7 @@ loop core at call time, so store redirections monkeypatched by tests
 keep applying to every user of this module.
 
 Verification hints from the ``cve_hot`` trigger are fingerprinted by
-their evidence signature (``sha1`` of the normalized product and the
+their evidence signature (``sha256`` of the normalized product and the
 version-carrying banner text): the same signature never queues a
 second pending hint inside the repeat window, a changed banner is new
 evidence and re-proposes immediately.
@@ -65,7 +65,7 @@ def hint_fingerprint(row: dict) -> str:
             str(row.get("port", "") or ""),
         )
     )
-    return hashlib.sha1(seed.encode("utf-8", "replace")).hexdigest()
+    return hashlib.sha256(seed.encode("utf-8", "replace")).hexdigest()
 
 
 def prune_hint_fingerprints(store: dict, now: float, ttl: float = HINT_REPEAT_TTL_SEC) -> dict:

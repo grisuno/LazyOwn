@@ -149,6 +149,7 @@ def _client_file(app_config: Any, client_id: str, filename: str) -> Path:
     if not safe:
         raise ValueError("invalid client id")
     root = _sessions_dir(app_config).resolve()
+    # codeql[py/path-injection] realpath_within_base enforces containment under sessions_dir
     return Path(realpath_within_base(str(root), filename.format(safe=safe)))
 
 
@@ -160,6 +161,7 @@ def _queue_path(app_config: Any, client_id: str) -> tuple[Path, str, Path]:
 
 def _read_queue(path: Path) -> list[str]:
     try:
+        # codeql[py/path-injection] _queue_path resolves strictly inside sessions_dir
         data = json.loads(path.read_text(encoding="utf-8") or "[]")
     except (OSError, ValueError):
         return []
@@ -181,11 +183,13 @@ def _ack_command(app_config: Any, client_id: str, command: str) -> bool:
         _, _, path = _queue_path(app_config, client_id)
         from core.atomic_store import file_lock, write_text_atomic
 
+        # codeql[py/path-injection] _queue_path resolves strictly inside sessions_dir
         with file_lock(path):
             queue = _read_queue(path)
             if command not in queue:
                 return False
             queue.remove(command)
+            # codeql[py/path-injection] _queue_path resolves strictly inside sessions_dir
             write_text_atomic(path, json.dumps(queue))
             return True
     except (OSError, ValueError):
@@ -199,6 +203,7 @@ def _append_history(app_config: Any, client_id: str, record: dict[str, Any]) -> 
         from core.atomic_store import file_lock
 
         path.parent.mkdir(parents=True, exist_ok=True)
+        # codeql[py/path-injection] _client_file resolves strictly inside sessions_dir
         with file_lock(path):
             with path.open("a", encoding="utf-8") as handle:
                 handle.write(json.dumps(record, ensure_ascii=False) + "\n")

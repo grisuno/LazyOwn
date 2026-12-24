@@ -8,7 +8,7 @@ never invent proof. Rules:
 - ``version_unknown`` stays immovable both ways: unknown versions read
   as needing validation with a capped score, never as confirmed.
 - A model ``confirmed`` without any hard evidence demotes to ``likely``.
-- One AI call per evidence signature: the sha1 covers the rule identity
+- One AI call per evidence signature: the sha256 digest covers the rule identity
   and the evidence-bearing fields, never the host, so fifty affected
   assets share one call and a re-probe re-asks without noise.
 """
@@ -129,7 +129,7 @@ def signature_for(kind: str, fields: dict[str, Any]) -> str:
                 continue
         payload[key] = value
     blob = json.dumps(payload, sort_keys=True, default=str)
-    return hashlib.sha1(blob.encode("utf-8", "replace")).hexdigest()
+    return hashlib.sha256(blob.encode("utf-8", "replace")).hexdigest()
 
 
 class SignatureStore:

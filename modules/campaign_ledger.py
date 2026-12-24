@@ -154,8 +154,8 @@ class SyncResult:
 
 def _event_id(source: str, line_offset: int, line: str) -> str:
     """Return the durable idempotency key for one ledger line."""
-    digest = hashlib.sha1(
-        f"{source}|{line_offset}|{line}".encode("utf-8", "replace"), usedforsecurity=False
+    digest = hashlib.sha256(
+        f"{source}|{line_offset}|{line}".encode("utf-8", "replace")
     ).hexdigest()
     return digest
 

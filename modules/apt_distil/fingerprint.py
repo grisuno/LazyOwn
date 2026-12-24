@@ -233,7 +233,7 @@ def scenario_fingerprint(
         resolved_edr,
         ",".join(stack) if stack else UNKNOWN_STACK,
     ]
-    digest = hashlib.sha1("|".join(parts).encode("utf-8", "replace")).hexdigest()[:12]
+    digest = hashlib.sha256("|".join(parts).encode("utf-8", "replace")).hexdigest()[:12]
     label = _slug(f"{resolved_gym}_{resolved_edr}", GENERAL_SCENARIO)
     return {
         "task_id": str(task_id or ""),

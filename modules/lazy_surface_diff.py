@@ -79,7 +79,7 @@ def snapshot_host(host: dict) -> dict:
 def fingerprint(state: dict) -> str:
     """Hash of the canonical snapshot; os text normalised case-insensitively."""
     normalised = {**state, "os": str(state.get("os", "")).lower()}
-    return hashlib.sha1(json.dumps(normalised, sort_keys=True).encode()).hexdigest()
+    return hashlib.sha256(json.dumps(normalised, sort_keys=True).encode()).hexdigest()
 
 
 def _port_number(key: str) -> int | None:

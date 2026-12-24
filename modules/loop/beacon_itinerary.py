@@ -75,6 +75,7 @@ def run_beacon_itinerary(
         round_interval_s=interval,
         platform=platform,
         mrhyde_enabled=bool((params or {}).get("loop_mrhyde_enabled", False)),
+        task_id=str(config.task_id or ""),
     )
 
     def _authorize(command: str) -> str:

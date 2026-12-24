@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 from modules.beacon_loop import filter_authorized
 
 
@@ -72,3 +74,38 @@ def test_beacon_enqueue_pacer_runs_between_commands(tmp_path, monkeypatch):
     assert len(recorded) == 3
     assert pacer.calls == 2
     assert sleeps.count(0.25) == 2
+
+
+def test_beacon_round_writes_unified_loop_audit(tmp_path, monkeypatch):
+    import modules.beacon_loop as beacon_loop
+    import modules.loop_audit as loop_audit
+
+    monkeypatch.setattr(loop_audit, "AUDIT_DIR", tmp_path)
+    monkeypatch.setattr(beacon_loop, "queue_beacon_command", lambda *a, **k: True)
+    monkeypatch.setattr(
+        beacon_loop,
+        "read_records",
+        lambda *a, **k: [{"command": "whoami", "output": "ok", "ips": ""}],
+    )
+    monkeypatch.setattr(beacon_loop, "llm_plan", lambda *a, **k: ["id"])
+    config = beacon_loop.BeaconLoopConfig(
+        client_id="b1",
+        goal="recon",
+        rounds=1,
+        round_interval_s=0.0,
+        llm_enabled=True,
+        task_id="tbeacon1",
+    )
+    beacon_loop.run_beacon_loop(
+        config,
+        log=lambda _line: None,
+        sleep=lambda _seconds: None,
+        sessions_dir=tmp_path,
+        authorize=lambda _command: "",
+    )
+    rows = [json.loads(line) for line in (tmp_path / "audit_tbeacon1.jsonl").read_text().splitlines()]
+    event = next(row for row in rows if row["kind"] == "beacon_round")
+    assert event["planned"] == 1
+    assert event["queued"] == ["id"]
+    assert event["refused"] == []
+    assert event["pivot"]["pending"] is False

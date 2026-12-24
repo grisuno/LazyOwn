@@ -247,6 +247,8 @@ class BeaconLoopConfig:
         command_pause_s: Opsec pause between queued commands in one round.
         command_jitter_pct: Percentage of symmetric jitter applied to each
             command pause (0 disables).
+        task_id: Optional loop task id used to mirror round decisions into
+            the unified ``loop_audit`` timeline.
     """
 
     client_id: str
@@ -262,6 +264,7 @@ class BeaconLoopConfig:
     pivot_mode: str = "reverse"
     command_pause_s: float = 0.0
     command_jitter_pct: float = 0.0
+    task_id: str = ""
 
     def __post_init__(self) -> None:
         interval = float(self.round_interval_s)
@@ -560,8 +563,8 @@ def save_plan_ledger(client_id: str, queued: list[str], sessions_dir: Path = REP
         return
 
 
-def _audit_round(sessions_dir: Path, client_id: str, payload: dict) -> None:
-    """Append one round decision record to the beacon-loop audit trail."""
+def _audit_round(sessions_dir: Path, client_id: str, payload: dict, task_id: str = "") -> None:
+    """Append one round decision record to beacon and unified loop audits."""
     try:
         from core.atomic_store import append_jsonl
 
@@ -569,6 +572,25 @@ def _audit_round(sessions_dir: Path, client_id: str, payload: dict) -> None:
             Path(sessions_dir) / f"beacon_loop_audit_{sanitize_client_id(client_id)}.jsonl",
             [payload],
         )
+    except Exception:
+        pass
+    try:
+        from modules import loop_audit
+
+        owner = str(task_id or client_id or "").strip()
+        if owner:
+            audit = loop_audit.audit_for(owner) or loop_audit.LoopAudit(owner)
+            audit.record(
+                "beacon_round",
+                client_id=sanitize_client_id(client_id),
+                round=int(payload.get("round", 0) or 0),
+                planned=int(payload.get("planned", 0) or 0),
+                refused=list(payload.get("refused") or []),
+                queued=list(payload.get("queued") or []),
+                records_seen=int(payload.get("records_seen", 0) or 0),
+                pivot=dict(payload.get("pivot") or {}),
+                pivot_pending=bool(payload.get("pivot_pending", False)),
+            )
     except Exception:
         return
 
@@ -1699,8 +1721,14 @@ def run_beacon_loop(
                 "queued": [command for command in plan if command in queued_all],
                 "records_seen": len(records),
                 "pivot_pending": bool(pivot_pending),
+                "pivot": {
+                    "active": bool(pivot_active),
+                    "pending": bool(pivot_pending),
+                    "started": bool(lateral_started),
+                },
                 "ts": time.time(),
             },
+            task_id=config.task_id,
         )
         report.rounds_run = round_index
         if round_index < config.rounds:

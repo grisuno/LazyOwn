@@ -17,7 +17,7 @@ shipped when its code, workflow or test is in this repository.
 | SBOM generation | `scripts/generate_sbom.py`, `.github/workflows/ci.yml`, `.github/workflows/publish-pypi.yml` | Build/release artifact |
 | Keyless artifact signing (cosign) | `.github/workflows/publish-pypi.yml`, [verification guide](#verifying-signed-release-artifacts) | Release workflow and operator verification |
 | Secret and dependency scans | `.github/workflows/security.yml`, `.github/workflows/security-scan.yml` | CI/security workflow |
-| MCP permission gate and audit | `skills/lazyown_permissions.py`, `skills/lazyown_mcp.py`, `skills/tests/test_harness_e2e.py` | Per-tool allow/deny/ask rules |
+| MCP permission gate and audit | `skills/lazyown_permissions.py`, `skills/lazyown_mcp.py`, `tests/test_permissions_audit_chain.py` | Per-tool allow/deny/ask rules with SHA-256 hash-chained audit log |
 | Formal vulnerability disclosure policy | `SECURITY.md` | Private report, safe harbor, coordinated disclosure |
 | Detection kit for blue teams | `detection_kit/README.md`, `tests/test_detection_kit.py` | Public defensive artifact |
 

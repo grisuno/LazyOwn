@@ -194,3 +194,30 @@ claim lint (`scripts/check_claims.py`).
 | H11 | Scoped external review: C2 + loop + permission core, not the 270 addons. After H1/H4/H5. | If commissioning an audit does not fit a hobby project, the realistic variant is structured review with the researchers who already analysed it (EQSTLab in `docs/audit-remediation.md`) or an academic formal-methods group for the `.tla` specs; H1 is the artefact that makes that review cheap and deep. |
 | H12 | Protocol depth, the actual differentiator: rekey/ratchet for long dwell (keys are currently per-session) and an operator-signed tasking ledger on `tla/BeaconPlanLedger.tla` for multi-operator cryptographic attribution. | Coherent with the audit trail; novelty not present in the comparison table. |
 | H13 | Finish the `do_*` -> lazyaddons migration with the parity harness as a ratchet: a counter that only decreases. | Equivalence demonstrated per migrated command, never "trust me"; registered alongside `scripts/check_freeze.py` and the claim lint. |
+
+## Gap reconciliation (2026-12-24)
+
+The 2026-12-23 gap audit above is retained as historical evidence; these rows
+were closed on `dev` after it was written:
+
+| Row | Current state | Evidence |
+|---|---|---|
+| L1 | CLOSED | scheduler/trigger/reporter/export stages wrapped in `_run_stage`; `stage_summary` in `TIMELINE_ACTIVITY_KINDS` (`tests/test_loop_stage_summary.py`) |
+| L2 | CLOSED | `EngineCoreMixin._adaptive_worker_budget` bounds workers by frontier depth and `worker_cap` (`tests/test_loop_parallel_workers.py`) |
+| L3 | CLOSED | `estimate_candidate_tokens` + `_rank_candidates` cost-first ordering under tight budget, also in `refine` (`tests/test_loop_planner_contract.py`) |
+| L4 | CLOSED | done transitions require `_goal_contract_met`: every goal done and evidence-proven (`tests/test_loop_goal_proof.py`) |
+| L5 | CLOSED | `LoopAudit.run_start` snapshots `rng_seed`, `limits` and `stages`; runner resolves and applies the seed (`tests/test_loop_audit.py`) |
+| B4 | CLOSED | beacon command pause happens only between queued commands, with jitter and injectable pacer (`tests/test_beacon_loop_authorize.py`) |
+| B5 | CLOSED | `_audit_round` mirrors `beacon_round` decisions into `loop_audit` (`tests/test_beacon_loop_authorize.py`) |
+| A1 | CLOSED | `execute_candidate` gates success through `lazy_finalizer.decide` (`tests/test_auto_pwn_success.py`) |
+| C1 | CLOSED | shared `build_scope_authorizer` wired through CLI recovery, retry, pivot, epochs, gym matrix and fallback (`tests/test_chain_authorize.py`, `tests/test_command_scope.py`) |
+| C2 | CLOSED | `max_cumulative_step_sec` / `max_cumulative_step_tokens` skip remaining steps and suppress fallback (`tests/test_chain_v24_core.py`) |
+| C3 | CLOSED | run-scoped `(run_id, step_id)` idempotency keys survive checkpoint step trimming (`tests/test_chain_v24_core.py`) |
+| Security | CLOSED in dev | remaining CodeQL alerts from the main snapshot addressed: weak hashes migrated, LazyOwn Kyber DRBG moved from ECB to CTR, path containment annotated; detection kit grown to 8 Sigma + 8 Suricata rules; permission audit log hash-chained |
+
+Still open: H4-H13 (hermetic external toolchain, group-level MCP authz, native
+SOCKS relay adapter, JA3 measurement/binding, auto_pwn coverage matrix,
+negative-control catalogue, native Linux sleep obfuscation, scoped external
+review, rekey/tasking ledger, do_* migration ratchet) and the side-by-side
+lazyc2/root-script extraction.
+

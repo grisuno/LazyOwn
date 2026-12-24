@@ -261,6 +261,11 @@ def build_scope_authorizer(
                 return message
 
             return _unavailable
+    from core.signed_scope import apply_signed_scope
+
+    payload = apply_signed_scope(payload)
+    if payload.get("signed_scope_invalid"):
+        return lambda _command: "signed scope invalid: fail-closed"
     mode = ScopeMode.from_value(payload.get("scope_enforcement"))
     entries = normalize_scope(payload.get("scope"))
     deny_entries = normalize_scope(payload.get("scope_deny"))

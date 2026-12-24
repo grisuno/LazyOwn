@@ -44,6 +44,80 @@ class PermissionRule:
         }
 
 
+
+# Group-level authorization for MCP surfaces (opt-in via active_groups).
+# When active_groups is unset the legacy deny-first evaluation is unchanged.
+GROUP_PATTERNS: dict[str, tuple[str, ...]] = {
+    "recon-read": (
+        "lazyown_get_*",
+        "lazyown_list_*",
+        "lazyown_search_tools",
+        "lazyown_campaign_sitrep",
+        "lazyown_session_*",
+        "lazyown_facts_*",
+        "lazyown_automap_query",
+        "lazyown_recommend",
+        "lazyown_swan_status",
+        "lazyown_hive_status",
+        "lazyown_hive_recall",
+        "lazyown_read_session_file",
+        "lazyown_policy_state",
+        "lazyown_agent_status",
+        "lazyown_agent_result",
+        "lazyown_heartbeat_status",
+        "lazyown_get_objectives",
+        "lazyown_get_soul",
+        "lazyown_c2_status",
+    ),
+    "c2": (
+        "lazyown_c2_*",
+        "lazyown_beacon*",
+        "lazyown_listener*",
+        "lazyown_implant*",
+        "lazyown_list_beacons",
+        "lazyown_bof_*",
+    ),
+    "exploit": (
+        "lazyown_run_command",
+        "lazyown_run_module",
+        "lazyown_apt_chain",
+        "lazyown_auto_pwn",
+        "lazyown_auto_loop",
+        "lazyown_generate_*",
+        "lazyown_chain*",
+        "lazyown_exploit*",
+        "lazyown_search_exploits",
+        "lazyown_payload*",
+        "lazyown_socks*",
+        "lazyown_lazy*",
+    ),
+    "admin": (
+        "lazyown_set_config",
+        "lazyown_manage_permissions",
+        "lazyown_*_config",
+        "lazyown_assign",
+        "lazyown_save*",
+        "lazyown_reset_*",
+        "lazyown_delete_*",
+        "lazyown_update_*",
+        "lazyown_policy_*",
+        "lazyown_scope_*",
+    ),
+}
+_KNOWN_GROUPS = frozenset(GROUP_PATTERNS)
+_DEFAULT_GROUP = "exploit"
+
+
+def tool_groups(tool_name: str) -> frozenset[str]:
+    """Return the configured groups a tool belongs to (unknown -> exploit)."""
+    matched = {
+        group
+        for group, patterns in GROUP_PATTERNS.items()
+        if any(fnmatch.fnmatch(tool_name, pattern) for pattern in patterns)
+    }
+    return frozenset(matched or {_DEFAULT_GROUP})
+
+
 # Tools that are always safe to allow regardless of mode
 _READ_ONLY_TOOLS = frozenset(
     {
@@ -106,6 +180,7 @@ class PermissionSystem:
         self.audit_log = sessions_dir / "permissions_audit.jsonl"
         self.mode = PermissionMode.DEFAULT
         self.rules: list[PermissionRule] = []
+        self.active_groups: list[str] | None = None
         sessions_dir.mkdir(parents=True, exist_ok=True)
         self._load()
 
@@ -119,6 +194,8 @@ class PermissionSystem:
             data = json.loads(self.rules_file.read_text())
             self.mode = PermissionMode(data.get("mode", "default"))
             self.rules = [PermissionRule(**r) for r in data.get("rules", [])]
+            groups = data.get("active_groups")
+            self.active_groups = [str(group) for group in groups] if isinstance(groups, list) else None
         except Exception:
             pass
 
@@ -128,6 +205,8 @@ class PermissionSystem:
             "updated_at": datetime.now().isoformat(),
             "rules": [r.to_dict() for r in self.rules],
         }
+        if self.active_groups is not None:
+            data["active_groups"] = list(self.active_groups)
         self.rules_file.write_text(json.dumps(data, indent=2))
 
     def _last_audit_hash(self) -> str:
@@ -207,6 +286,20 @@ class PermissionSystem:
     def list_rules(self) -> list[dict]:
         return [r.to_dict() for r in self.rules]
 
+    def set_groups(self, groups: list[str] | None) -> str:
+        """Set active tool groups; None disables group authorization."""
+        if groups is None:
+            self.active_groups = None
+            self._save()
+            return "Group authorization disabled (all groups allowed)"
+        cleaned = [str(group).strip() for group in groups if str(group).strip()]
+        unknown = [group for group in cleaned if group not in _KNOWN_GROUPS]
+        if unknown:
+            raise ValueError(f"Unknown group(s): {', '.join(unknown)}")
+        self.active_groups = cleaned
+        self._save()
+        return f"Active groups set to: {', '.join(cleaned) or 'none (deny all)'}"
+
     # ── evaluation ───────────────────────────────────────────────────────────
 
     def evaluate(self, tool_name: str, arguments: dict) -> tuple[str, str]:
@@ -214,6 +307,17 @@ class PermissionSystem:
         Returns (decision, reason).
         decision: "allow" | "deny" | "ask"
         """
+        # 0. Optional group gate (deny-first, applies even under bypass)
+        if self.active_groups is not None:
+            allowed_groups = set(self.active_groups)
+            if not (tool_groups(tool_name) & allowed_groups):
+                reason = (
+                    f"Tool '{tool_name}' is outside active groups {sorted(allowed_groups)}; "
+                    f"requires {sorted(tool_groups(tool_name))}"
+                )
+                self._audit(tool_name, "deny", reason, arguments)
+                return "deny", reason
+
         # 0. Bypass mode skips everything
         if self.mode == PermissionMode.BYPASS:
             self._audit(tool_name, "allow", "bypass mode", arguments)
@@ -325,6 +429,8 @@ class PermissionSystem:
         lines = [
             f"Permission mode: {self.mode.value}",
             f"Rules loaded:    {len(self.rules)}",
+            "Active groups:   "
+            + (", ".join(self.active_groups) if self.active_groups is not None else "all (unrestricted)"),
             "",
         ]
         if self.rules:
@@ -355,6 +461,7 @@ class PermissionSystem:
         lines += [
             "",
             "Modes: plan | default | accept_edits | auto | dont_ask | bypass_permissions",
-            "Use lazyown_manage_permissions to add rules or change mode.",
+            "Groups: recon-read | c2 | exploit | admin",
+            "Use lazyown_manage_permissions to add rules, set groups or change mode.",
         ]
         return "\n".join(lines)

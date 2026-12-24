@@ -9,12 +9,15 @@ from mcp import types
 
 from mcp_tools._context import MCPContext
 
+from lazyown_permissions import GROUP_PATTERNS
+
 TOOL = types.Tool(
     name="lazyown_manage_permissions",
     description=(
         "View or modify the LazyOwn permission system. "
-        "Actions: status | set_mode | add_rule | remove_rule | list_rules. "
+        "Actions: status | set_mode | add_rule | remove_rule | list_rules | set_groups | list_groups. "
         "Modes: default | dont_ask | bypass_permissions | plan. "
+        "Groups: recon-read | c2 | exploit | admin (empty list restores legacy all-groups). "
         "Rule actions: allow | deny | ask. "
         "Example: add allow rule for 'lazyown_run_command' so it never asks."
     ),
@@ -24,7 +27,15 @@ TOOL = types.Tool(
             "action": {
                 "type": "string",
                 "description": "status | set_mode | add_rule | remove_rule | list_rules",
-                "enum": ["status", "set_mode", "add_rule", "remove_rule", "list_rules"],
+                "enum": [
+                    "status",
+                    "set_mode",
+                    "add_rule",
+                    "remove_rule",
+                    "list_rules",
+                    "set_groups",
+                    "list_groups",
+                ],
             },
             "mode": {
                 "type": "string",
@@ -46,6 +57,11 @@ TOOL = types.Tool(
                 "type": "string",
                 "description": "Human note for the rule.",
                 "default": "",
+            },
+            "groups": {
+                "type": "array",
+                "items": {"type": "string", "enum": ["recon-read", "c2", "exploit", "admin"]},
+                "description": "Active groups for set_groups; empty list denies all.",
             },
         },
         "required": ["action"],
@@ -100,5 +116,27 @@ def handle(arguments: dict[str, Any], tool_name: str, ctx: MCPContext) -> list:
         if not rules:
             return ctx.text(tool_name, "No rules configured.")
         return ctx.text(tool_name, json.dumps(rules, indent=2))
+
+    if action == "set_groups":
+        if "groups" not in arguments:
+            return ctx.text(tool_name, "'groups' parameter required for set_groups.")
+        groups = arguments.get("groups")
+        if groups is None:
+            groups = None
+        if not isinstance(groups, list):
+            return ctx.text(tool_name, "'groups' must be an array of group names.")
+        try:
+            return ctx.text(tool_name, perm_sys.set_groups([str(group) for group in groups]))
+        except ValueError as exc:
+            return ctx.text(tool_name, f"Invalid groups: {exc}")
+
+    if action == "list_groups":
+        active = perm_sys.active_groups
+        payload = {
+            "available": sorted(GROUP_PATTERNS),
+            "active": active,
+            "mode": "all" if active is None else "restricted",
+        }
+        return ctx.text(tool_name, json.dumps(payload, indent=2))
 
     return ctx.text(tool_name, f"Unknown action: {action}")

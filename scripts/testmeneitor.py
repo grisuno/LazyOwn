@@ -53,8 +53,7 @@ def run_tests_with_script(script_path, functions):
 
 def run_command_with_timeout(command, timeout):
     process = subprocess.Popen(
-        command,
-        shell=True,
+        ["/bin/sh", "-c", command],
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,

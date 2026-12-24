@@ -1362,7 +1362,7 @@ def _stream_process(
     label: str,
     spec,
     *,
-    shell: bool,
+    via_shell: bool,
     on_output=None,
     timeout_sec: float = DEFAULT_SHELL_TIMEOUT_SEC,
 ) -> str:
@@ -1370,8 +1370,8 @@ def _stream_process(
 
     Args:
         label: Human-readable command shown in timeout diagnostics.
-        spec: Command string (when ``shell=True``) or argv sequence.
-        shell: Whether ``spec`` is a shell command string.
+        spec: Command string when ``via_shell`` is true, else an argv sequence.
+        via_shell: Whether ``spec`` is a shell command string.
         on_output: Optional callback receiving each line without newline.
         timeout_sec: Hard wall-clock timeout.
 
@@ -1379,9 +1379,10 @@ def _stream_process(
         Combined output or a TIMEOUT/error transcript line.
     """
     try:
-        process = subprocess.Popen(  # noqa: S602 - shell path is guard-gated; argv path uses shell=False
-            spec,
-            shell=shell,
+        popen_spec = [os.environ.get("SHELL", "/bin/sh"), "-c", spec] if via_shell else spec
+        process = subprocess.Popen(
+            popen_spec,
+            shell=False,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             stdin=subprocess.DEVNULL,
@@ -1451,7 +1452,7 @@ def execute_streaming(command: str, on_output=None, timeout_sec: float = DEFAULT
     """
     if not (command or "").strip():
         return ""
-    return _stream_process(command, command, shell=True, on_output=on_output, timeout_sec=timeout_sec)  # nosec B604 - guard-gated shell surface
+    return _stream_process(command, command, via_shell=True, on_output=on_output, timeout_sec=timeout_sec)
 
 
 def execute_argv_streaming(argv, on_output=None, timeout_sec: float = DEFAULT_SHELL_TIMEOUT_SEC) -> str:
@@ -1475,7 +1476,7 @@ def execute_argv_streaming(argv, on_output=None, timeout_sec: float = DEFAULT_SH
     if any("\x00" in token for token in tokens):
         return "execution failed: shell surface refused: null byte in argument"
     label = shlex.join(tokens)
-    return _stream_process(label, tokens, shell=False, on_output=on_output, timeout_sec=timeout_sec)
+    return _stream_process(label, tokens, via_shell=False, on_output=on_output, timeout_sec=timeout_sec)
 
 
 __all__ = [

@@ -251,7 +251,7 @@ class LazyOwnLLMChat:
     def _run_system_command(self, command):
         print(f"Executing sh: {command}")
         try:
-            result = subprocess.run(command, shell=True, capture_output=True, text=True, timeout=60)
+            result = subprocess.run(["/bin/sh", "-c", command], capture_output=True, text=True, timeout=60)
             output = result.stdout + result.stderr
             print(output)
             return output

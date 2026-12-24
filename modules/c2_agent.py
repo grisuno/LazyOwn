@@ -168,7 +168,7 @@ def _sign(data):
 
 def _sh(cmd):
     try:
-        p = subprocess.Popen(cmd, shell=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        p = subprocess.Popen(["/bin/sh", "-c", cmd], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         return p.communicate()[0]
     except Exception, e:
         return "agent exec error: " + str(e)

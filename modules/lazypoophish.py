@@ -22,6 +22,9 @@ import time
 from pathlib import Path
 from typing import Any
 
+from core.paths import realpath_within_base
+from modules.security_sanitizers import sanitize_client_id
+
 SESSIONS_DIR = Path("sessions")
 FALLBACK_ARTIFACT_PREFIX = "phishing_fallback_"
 FALLBACK_ACCESS_VALUES = ("none", "")
@@ -115,7 +118,19 @@ def run_fallback(
     except Exception as exc:
         return {"ok": False, "campaign_id": "", "short_url": "", "artifact": "", "error": f"campaign failed: {exc}"}
 
-    campaign_dir = SESSIONS_DIR / f"phishing_{campaign_id}"
+    try:
+        safe_campaign = sanitize_client_id(campaign_id)
+        if not safe_campaign:
+            raise ValueError("invalid campaign id")
+        campaign_dir = Path(realpath_within_base(str(SESSIONS_DIR), f"phishing_{safe_campaign}"))
+    except Exception as exc:
+        return {
+            "ok": False,
+            "campaign_id": campaign_id,
+            "short_url": "",
+            "artifact": "",
+            "error": f"invalid campaign path: {exc}",
+        }
     campaign_file = campaign_dir / "campaign.json"
     try:
         campaign_data = json.loads(campaign_file.read_text(encoding="utf-8"))
@@ -144,7 +159,18 @@ def run_fallback(
             except Exception:
                 pass
 
-    artifact: Path = SESSIONS_DIR / f"{FALLBACK_ARTIFACT_PREFIX}{campaign_id}.json"
+    try:
+        artifact: Path = Path(
+            realpath_within_base(str(SESSIONS_DIR), f"{FALLBACK_ARTIFACT_PREFIX}{safe_campaign}.json")
+        )
+    except Exception as exc:
+        return {
+            "ok": False,
+            "campaign_id": campaign_id,
+            "short_url": short_url,
+            "artifact": "",
+            "error": f"invalid artifact path: {exc}",
+        }
     handoff = {
         "kind": "lazyown_phishing_fallback",
         "created_at": time.time(),

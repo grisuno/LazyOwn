@@ -24,12 +24,13 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
-import os
 import time
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+
+from core.paths import realpath_contained
 
 log = logging.getLogger("compliance")
 
@@ -382,10 +383,7 @@ class EvidenceChain:
         return hashlib.sha256(data.encode("utf-8")).hexdigest()
 
     def add_file(self, filepath: str, operator: str, description: str = "") -> EvidenceEntry:
-        base_real = os.path.realpath(str(self._sessions_dir))
-        path = Path(os.path.realpath(filepath))
-        if not str(path).startswith(base_real + os.sep):
-            raise PermissionError(f"Evidence path escapes the sessions directory: {filepath}")
+        path = Path(realpath_contained(filepath, str(self._sessions_dir)))
         if not path.exists():
             raise FileNotFoundError(f"Evidence file not found: {filepath}")
 

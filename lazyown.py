@@ -1,5 +1,3 @@
-from core.network import is_unspecified_bind
-
 #!/usr/bin/env python3
 # _*_ coding: utf8 _*_
 """
@@ -89,6 +87,7 @@ from core.config import load_payload as _load_payload
 from core.config import save_payload as _save_payload
 from core.hardening import terminal_env as _terminal_env
 from core.history import history_path as _history_path
+from core.network import is_unspecified_bind
 from core.payload_schema import default_payload
 from modules.event_bus import EventCategory as _EventCategory
 from modules.event_bus import EventSeverity as _EventSeverity

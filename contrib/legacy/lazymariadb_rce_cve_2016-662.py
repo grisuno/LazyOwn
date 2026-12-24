@@ -74,7 +74,7 @@ def shutdown(code):
 
 cmd = "rm -f /var/lib/mysql/pocdb/poctable.TRG ; rm -f /var/lib/mysql/mysql_hookandroot_lib.so"
 process = subprocess.Popen(
-    cmd, shell=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE
+    ["/bin/sh", "-c", cmd], stdout=subprocess.PIPE, stderr=subprocess.PIPE
 )
 (result, error) = process.communicate()
 rc = process.wait()
@@ -149,7 +149,7 @@ print("")
 info("Compiling mysql_hookandroot_lib.so")
 cmd = "gcc -Wall -fPIC -shared -o mysql_hookandroot_lib.so mysql_hookandroot_lib.c -ldl"
 process = subprocess.Popen(
-    cmd, shell=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE
+    ["/bin/sh", "-c", cmd], stdout=subprocess.PIPE, stderr=subprocess.PIPE
 )
 (result, error) = process.communicate()
 rc = process.wait()

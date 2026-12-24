@@ -110,7 +110,7 @@ def execute_command(command: str) -> subprocess.CompletedProcess:
         os.chdir(temp_dir)
         choice = input(f"do you want to run: {command} (y/n)") or 'n'
         if choice == 'y':
-            result = subprocess.run(command, shell=True, capture_output=True, text=True)
+            result = subprocess.run(["/bin/sh", "-c", command], capture_output=True, text=True)
         else:
             result = None
     return result

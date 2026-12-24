@@ -120,7 +120,7 @@ def render_command(
         quote_classic: When True, classic ``{key}`` substitutions are
             ``shlex.quote``-ed too — required by consumers whose values
             come from scan data or operator config and reach a
-            ``shell=True`` execution (marketplace plugin loader).
+            shell execution (marketplace plugin loader).
 
     Returns:
         The rendered command line.

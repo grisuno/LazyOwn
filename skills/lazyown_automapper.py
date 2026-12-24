@@ -502,11 +502,12 @@ class AutoMapper:
     @staticmethod
     def _shell_run(cmd: str, timeout: int = 120) -> str:
         try:
-            result = subprocess.run(
+            from core.safe_exec import safe_run_shell
+
+            result = safe_run_shell(
                 cmd,
-                shell=True,
-                capture_output=True,
-                text=True,
+                allow=True,
+                reason="lazyown_automapper plugin command",
                 timeout=timeout,
             )
             out = (result.stdout or "") + (result.stderr or "")

@@ -123,3 +123,26 @@ def test_apt_distil_digests_use_sha256() -> None:
     assert store._dedupe_key({"task_id": "t"}) == expected
     assert "hashlib.sha1" not in inspect.getsource(store)
     assert "hashlib.sha1" not in inspect.getsource(distill)
+
+
+def test_remaining_identifier_hashes_use_sha256() -> None:
+    import modules.chain_family as chain_family
+    import modules.chain_registry as chain_registry
+    import modules.cve_matcher as cve_matcher
+    import modules.detection_synthesizer as detection_synthesizer
+    import modules.lazy_feeds.stock as stock
+    import modules.loop_guardrails as loop_guardrails
+    import skills.hive_mind as hive_mind
+
+    for module in (
+        chain_family,
+        chain_registry,
+        cve_matcher,
+        detection_synthesizer,
+        stock,
+        loop_guardrails,
+        hive_mind,
+    ):
+        source = inspect.getsource(module)
+        assert "hashlib.sha1" not in source
+        assert "hashlib.md5" not in source

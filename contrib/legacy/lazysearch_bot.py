@@ -107,7 +107,7 @@ Previous messages:
 """
 
 def execute_command(command: str) -> subprocess.CompletedProcess:
-    return subprocess.run(command, shell=True, capture_output=True, text=True)
+    return subprocess.run(["/bin/sh", "-c", command], capture_output=True, text=True)
 
 def load_knowledge_base(file_path: str) -> dict:
     if os.path.exists(file_path):

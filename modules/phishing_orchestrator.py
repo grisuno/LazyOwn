@@ -46,12 +46,23 @@ from email.mime.text import MIMEText
 from pathlib import Path
 from typing import Any
 
+from core.paths import realpath_within_base, sanitize_filename
+from modules.security_sanitizers import sanitize_client_id
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 SESSIONS_DIR = BASE_DIR / "sessions"
 PAYLOAD_PATH = BASE_DIR / "payload.json"
 
 _CREDENTIAL_SALT = b"lazyown-phishing-v1"
 _CREDENTIAL_HASH_LENGTH = 16
+
+
+def _campaign_dir(campaign_id: str) -> Path:
+    """Resolve one campaign directory strictly inside the sessions root."""
+    safe = sanitize_client_id(campaign_id)
+    if not safe:
+        raise ValueError("invalid campaign id")
+    return Path(realpath_within_base(str(SESSIONS_DIR), f"phishing_{safe}"))
 
 
 def _derive_credential_key() -> bytes:
@@ -455,7 +466,8 @@ team can track your participation status.</p>
 
         landing_page = self._generate_landing_page(template_obj, target_domain, campaign_id)
 
-        landing_path = SESSIONS_DIR / f"phishing_{campaign_id}" / "index.html"
+        campaign_dir = _campaign_dir(campaign_id)
+        landing_path = campaign_dir / "index.html"
         landing_path.parent.mkdir(parents=True, exist_ok=True)
         landing_path.write_text(landing_page)
 
@@ -496,9 +508,8 @@ team can track your participation status.</p>
                     sent_count += 1
                     result.emails_sent += 1
             else:
-                preview_file = (
-                    SESSIONS_DIR / f"phishing_{campaign_id}" / f"email_{target.email.replace('@', '_at_')}.html"
-                )
+                safe_email = sanitize_filename(str(target.email).replace("@", "_at_"))
+                preview_file = campaign_dir / f"email_{safe_email}.html"
                 preview_file.parent.mkdir(parents=True, exist_ok=True)
                 preview_file.write_text(html_body)
                 sent_count += 1
@@ -516,7 +527,7 @@ team can track your participation status.</p>
             "smtp_config": {k: v for k, v in smtp_config.items() if k != "password"},
             "launched_at": time.time(),
         }
-        campaign_file = SESSIONS_DIR / f"phishing_{campaign_id}" / "campaign.json"
+        campaign_file = campaign_dir / "campaign.json"
         campaign_file.write_text(json.dumps(campaign_data, indent=2))
 
         return campaign_id
@@ -652,7 +663,10 @@ team can track your participation status.</p>
         if campaign_id in self._campaigns:
             return self._campaigns[campaign_id]
 
-        creds_file = SESSIONS_DIR / f"phishing_{campaign_id}" / "credentials.json"
+        try:
+            creds_file = _campaign_dir(campaign_id) / "credentials.json"
+        except ValueError:
+            return CampaignResult(campaign_id=campaign_id)
         result = CampaignResult(campaign_id=campaign_id)
 
         if creds_file.exists():
@@ -674,7 +688,10 @@ team can track your participation status.</p>
         if campaign_id in self._campaigns:
             self._campaigns[campaign_id].links_clicked += 1
 
-        tracking_file = SESSIONS_DIR / f"phishing_{campaign_id}" / "clicks.json"
+        try:
+            tracking_file = _campaign_dir(campaign_id) / "clicks.json"
+        except ValueError:
+            return
         tracking_file.parent.mkdir(parents=True, exist_ok=True)
         clicks: list[dict[str, Any]] = []
         if tracking_file.exists():
@@ -696,7 +713,10 @@ team can track your participation status.</p>
         if campaign_id in self._campaigns:
             self._campaigns[campaign_id].credentials_captured += 1
 
-        creds_file = SESSIONS_DIR / f"phishing_{campaign_id}" / "credentials.json"
+        try:
+            creds_file = _campaign_dir(campaign_id) / "credentials.json"
+        except ValueError:
+            return
         creds_file.parent.mkdir(parents=True, exist_ok=True)
         creds: list[dict[str, str]] = []
         if creds_file.exists():

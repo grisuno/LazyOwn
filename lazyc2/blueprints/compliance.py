@@ -95,11 +95,12 @@ def compliance_add_evidence():
         description = request.form.get("description", "").strip()
         if not filepath:
             return jsonify({"error": "File not found"}), 400
+        from core.errors import SecurityViolation
         from core.hardening import realpath_contained
 
         try:
             safe_path = realpath_contained(filepath, "sessions")
-        except (PermissionError, ValueError):
+        except (PermissionError, SecurityViolation, ValueError):
             return jsonify({"error": "Invalid path"}), 400
         if not os.path.exists(safe_path):
             return jsonify({"error": "File not found"}), 400

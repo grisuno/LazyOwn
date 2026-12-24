@@ -30,7 +30,7 @@ check_sudo()
 
 def list_interfaces():
     command = "ip a show scope global | awk '/^[0-9]+:/ { sub(/:/,\"\",$2); iface=$2 } /^[[:space:]]*inet / { split($2, a, \"/\"); print iface\" \"a[1]\" \"a[2] }'"
-    result = subprocess.run(command, shell=True, capture_output=True, text=True)
+    result = subprocess.run(["/bin/sh", "-c", command], capture_output=True, text=True)
     output = result.stdout.strip()
 
     interfaces = []
@@ -65,7 +65,7 @@ def get_subnet_from_interface(interface):
 def get_ip_addresses(interface):
     # Ejecuta el comando arp-scan para escanear la red
     command = f"sudo arp-scan -I {interface} --localnet"
-    result = subprocess.run(command, shell=True, capture_output=True, text=True)
+    result = subprocess.run(["/bin/sh", "-c", command], capture_output=True, text=True)
     output = result.stdout.strip()
 
     # Extrae las direcciones IP de la salida

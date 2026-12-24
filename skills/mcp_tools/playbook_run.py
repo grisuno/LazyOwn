@@ -92,14 +92,13 @@ async def handle(arguments: dict[str, Any], tool_name: str, ctx: MCPContext) -> 
         # Executor: runs each step command via subprocess
         # Signature: (command, target) matching PlaybookEngine.execute() contract
         def _mcp_executor(command: str, target: str = "") -> str:
-            import subprocess
+            from core.safe_exec import safe_run_shell
 
             cmd = _substitute_playbook_target(command, target)
-            result = subprocess.run(
+            result = safe_run_shell(
                 cmd,
-                shell=True,
-                capture_output=True,
-                text=True,
+                allow=True,
+                reason="playbook executor step",
                 timeout=120,
                 cwd=str(ctx.lazyown_dir),
             )

@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import os
 import re
-import subprocess
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -19,6 +18,7 @@ except ImportError:
     LuaRuntime = None  # type: ignore[assignment,misc]
 
 from config import PayloadConfig
+from core.safe_exec import safe_run_argv, safe_run_shell
 
 _SHELL_META_RE = re.compile(r"[;&|`$(){}!\n\r]")
 _URL_RE = re.compile(r"^https?://[a-zA-Z0-9\-._~:/?#\[\]@!$&'()*+,;=%]+$")
@@ -43,7 +43,7 @@ def _replace_placeholders(command: str, params: dict[str, Any], defaults: dict[s
     Delegates to :func:`core.addon_args.render_command` — the single
     rendering contract shared by every ``execute_command`` consumer.
     Values come from scan data and operator config and the result is
-    executed with ``shell=True`` below, so classic substitutions are
+    executed through :func:`core.safe_exec.safe_run_shell` below, so classic substitutions are
     ``shlex.quote``-ed (``quote_classic=True``); unresolved classic
     placeholders stay verbatim.
 
@@ -81,6 +81,19 @@ def _validate_clone_url(url: str) -> str:
     if not _URL_RE.match(url):
         raise ValueError(f"Invalid repository URL format: {url[:80]}")
     return url
+
+
+
+
+def _run_shell(command: str, timeout: float = 300, cwd: str | None = None):
+    """Run one plugin command through the audited shell wrapper."""
+    return safe_run_shell(
+        command,
+        allow=True,
+        reason="poc_tui plugin command",
+        timeout=timeout,
+        cwd=cwd,
+    )
 
 
 class PluginLoader:
@@ -184,33 +197,17 @@ class PluginLoader:
                 full_install = self.base_dir / install_path
                 if not full_install.exists() and repo_url:
                     validated_url = _validate_clone_url(repo_url)
-                    subprocess.run(
+                    safe_run_argv(
                         ["git", "clone", validated_url, str(full_install)],
-                        shell=False,
-                        capture_output=True,
-                        text=True,
                         timeout=120,
                     )
                     if install_cmd:
                         ic = _replace_placeholders(install_cmd, params, yaml_args)
-                        subprocess.run(
-                            ic,
-                            shell=True,
-                            capture_output=True,
-                            text=True,
-                            timeout=300,
-                            cwd=str(full_install),
-                        )
+                        _run_shell(ic, timeout=300, cwd=str(full_install))
 
             if execute_cmd:
                 cmd = _replace_placeholders(execute_cmd, params, yaml_args)
-                result = subprocess.run(
-                    cmd,
-                    shell=True,
-                    capture_output=True,
-                    text=True,
-                    timeout=300,
-                )
+                result = _run_shell(cmd, timeout=300)
                 output = result.stdout + result.stderr
                 return output.strip() if output.strip() else None
             return None
@@ -277,13 +274,7 @@ class PluginLoader:
         def wrapper(arg: str = "") -> str | None:
             params = dict(self.config._data)
             cmd = _replace_placeholders(command, params)
-            result = subprocess.run(
-                cmd,
-                shell=True,
-                capture_output=True,
-                text=True,
-                timeout=300,
-            )
+            result = _run_shell(cmd, timeout=300)
             output = result.stdout + result.stderr
             return output.strip() if output.strip() else None
 
@@ -307,9 +298,4 @@ class _LuaAppProxy:
         return self._config._data
 
     def one_cmd(self, cmd: str) -> None:
-        subprocess.run(
-            cmd,
-            shell=True,
-            capture_output=True,
-            timeout=300,
-        )
+        _run_shell(cmd, timeout=300)

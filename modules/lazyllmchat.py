@@ -18,7 +18,6 @@ import importlib.util
 import io
 import os
 import queue
-import subprocess
 import sys
 import threading
 
@@ -392,11 +391,12 @@ class LazyOwnLLMChat:
         """
         print(f"Executing sh: {command}")
         try:
-            result = subprocess.run(
+            from core.safe_exec import safe_run_shell
+
+            result = safe_run_shell(
                 command,
-                shell=True,
-                capture_output=True,
-                text=True,
+                allow=True,
+                reason="lazyllmchat operator shell command",
                 timeout=SYSTEM_COMMAND_TIMEOUT_SEC,
             )
             output = result.stdout + result.stderr

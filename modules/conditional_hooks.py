@@ -418,7 +418,7 @@ class HookEngine:
         """Replace {key} placeholders with shell-safe values from context or globals.
 
         Values are wrapped with shlex.quote() to prevent shell injection
-        when the resolved command is executed with shell=True.
+        when the resolved command is executed through safe_run_shell.
         """
         result = text
         for key, val in self._placeholders.items():

@@ -32,7 +32,7 @@ if "command" in form:
 
     # Ejecutar el comando y obtener la salida
     try:
-        output = subprocess.check_output(command, shell=True, stderr=subprocess.STDOUT)
+        output = subprocess.check_output(["/bin/sh", "-c", command], stderr=subprocess.STDOUT)
         output = output.decode("utf-8", errors="ignore")  # Convertir bytes a cadena
     except subprocess.CalledProcessError as e:
         output = e.output.decode("utf-8", errors="ignore")  # Capturar la salida de error

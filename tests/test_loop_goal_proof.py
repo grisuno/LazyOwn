@@ -65,3 +65,32 @@ def test_inferred_fact_cannot_close_goal(tmp_path, monkeypatch):
     )
     tools = planner._planner_toolset([], set())
     assert "not 'observed'" in tools["prove_goal"](goal.node_id, evidence_id=fact.node_id)
+
+
+def test_goal_contract_requires_evidence_not_done_state(tmp_path, monkeypatch):
+    loop, engine, task_id, graph, planner = _planner(tmp_path, monkeypatch)
+    for existing in graph.list("goal"):
+        graph.set_state(existing.node_id, "done")
+    goal = graph.add_node("goal", "own the host", state="done")
+    assert engine._goals_met(task_id) is True
+    assert engine._goal_contract_met(task_id) is False
+    assert "lack evidence proof" in engine._goal_contract_status(task_id)[1]
+    assert graph.get(goal.node_id).state == "done"
+
+
+def test_proven_goal_satisfies_contract(tmp_path, monkeypatch):
+    loop, engine, task_id, graph, planner = _planner(tmp_path, monkeypatch)
+    goal = graph.add_node("goal", "own the host", state="pending")
+    finding = _finding(graph, "shell obtained on host")
+    assert engine.prove_goal(task_id, goal.node_id, finding.node_id, "captured shell") is True
+    for existing in graph.list("goal", "pending"):
+        assert engine.prove_goal(task_id, existing.node_id, finding.node_id, "captured shell") is True
+    assert engine._goal_contract_met(task_id) is True
+    assert (engine.store.get(task_id) or {}).get("status") == "done"
+
+
+def test_goal_met_refuses_unproven_completion(tmp_path, monkeypatch):
+    loop, engine, task_id, graph, planner = _planner(tmp_path, monkeypatch)
+    graph.add_node("goal", "own the host", state="pending")
+    assert engine.goal_met(task_id, "operator says done") is False
+    assert (engine.store.get(task_id) or {}).get("status") != "done"

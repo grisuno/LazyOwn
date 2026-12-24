@@ -1643,17 +1643,17 @@ class LazyLoopEngine(
                         "handoff drafted for operator review",
                     )
                     break
-                if engagement == "pentest_proven":
+                if engagement == "pentest_proven" and self._goal_contract_met(task_id):
                     self.store.set_status(task_id, "done")
                     self.runtime.abort(task_id, "pentest_mode", "exploitability demonstrated; pentest mode stops")
                     break
-                if self._goals_met(task_id):
+                if self._goal_contract_met(task_id):
                     self.store.set_status(task_id, "done")
-                    self.runtime.abort(task_id, "goal_met", "every goal done")
+                    self.runtime.abort(task_id, "goal_met", "every goal done and evidence-proven")
                     break
-                if summary["new_intents"] == 0 and summary["executed"] == 0 and self._goals_met(task_id):
+                if summary["new_intents"] == 0 and summary["executed"] == 0 and self._goal_contract_met(task_id):
                     self.store.set_status(task_id, "done")
-                    self.runtime.abort(task_id, "goal_met", "drained with goals met")
+                    self.runtime.abort(task_id, "goal_met", "drained with proven goals")
                     break
                 if round_index >= max(1, max_rounds):
                     break

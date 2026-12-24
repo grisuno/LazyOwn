@@ -15,12 +15,31 @@ class EngineVerdictMixin:
     """
 
     def goal_met(self, task_id: str, reason: str = "") -> bool:
-        """Declare the whole task complete like goal_met (weighted, audited)."""
+        """Close the task only when every goal carries a verified proof.
+
+        Operator completion is a candidate declaration, not evidence. Goals
+        without a fact/finding proof attached stay open and the task does not
+        transition to ``done``.
+        """
         from modules.lazy_loop import ActivityLog, ExplorationGraph
 
         graph = ExplorationGraph(task_id)
-        for node in graph.list("goal"):
+        goals = graph.list("goal")
+        if not goals:
+            ActivityLog(task_id).emit("planner", "goal", "goal_met refused: no goal contract")
+            return False
+        unproven = [node.node_id for node in goals if not self._goal_has_proof(graph, node)]
+        if unproven:
+            ActivityLog(task_id).emit(
+                "planner", "goal", f"goal_met refused: goals lack evidence proof: {unproven[:8]}"
+            )
+            return False
+        for node in goals:
             graph.set_state(node.node_id, "done")
+        ok, reason_missing = self._goal_contract_status(task_id)
+        if not ok:
+            ActivityLog(task_id).emit("planner", "goal", f"goal_met refused: {reason_missing}")
+            return False
         self.store.set_status(task_id, "done")
         self.runtime.abort(task_id, "goal_met", reason[:300] or "operator declared complete")
         ActivityLog(task_id).emit("planner", "goal", f"goal_met: {reason[:200]}")
@@ -296,7 +315,7 @@ class EngineVerdictMixin:
         graph.add_edge(evidence_id, goal_id, "proves")
         graph.set_state(goal_id, "done")
         ActivityLog(task_id).emit("planner", "goal", f"goal #{goal_id} proven by #{evidence_id}: {reason[:200]}")
-        if self._goals_met(task_id):
+        if self._goal_contract_met(task_id):
             self.store.set_status(task_id, "done")
         else:
             self.store.resume(task_id)
@@ -435,6 +454,54 @@ class EngineVerdictMixin:
         graph = ExplorationGraph(task_id)
         goals = graph.list("goal")
         return bool(goals) and all(g.state == "done" for g in goals)
+
+    def _proof_node_valid(self, node) -> bool:
+        """Return whether a fact/finding carries captured evidence for a proof."""
+        if node is None or node.kind not in ("fact", "finding"):
+            return False
+        meta = node.meta or {}
+        if not str(meta.get("evidence", "") or "").strip():
+            return False
+        if node.kind == "fact":
+            return str(meta.get("confidence", "")).lower() == "observed"
+        return str(meta.get("status", "")).lower() not in ("false_positive", "duplicate", "ignored")
+
+    def _goal_has_proof(self, graph, goal) -> bool:
+        """Return whether one done goal is linked to verified evidence."""
+        meta = goal.meta or {}
+        evidence_id = int(meta.get("evidence_id", 0) or 0)
+        if evidence_id:
+            return self._proof_node_valid(graph.get(evidence_id))
+        for source_id in graph.parents(goal.node_id, "proves"):
+            if self._proof_node_valid(graph.get(source_id)):
+                return True
+        return False
+
+    def _goal_contract_status(self, task_id: str) -> tuple[bool, str]:
+        """Return ``(ok, reason)`` for the machine-checkable goal contract.
+
+        A goal closes only when it is ``done`` and carries proof from a
+        same-task fact/finding with captured evidence. Every open or
+        unproven goal blocks a terminal ``done``.
+        """
+        from modules.lazy_loop import ExplorationGraph
+
+        graph = ExplorationGraph(task_id)
+        goals = graph.list("goal")
+        if not goals:
+            return False, "no goal contract"
+        pending = [g.node_id for g in goals if g.state != "done"]
+        if pending:
+            return False, f"goals pending: {pending[:8]}"
+        unproven = [g.node_id for g in goals if not self._goal_has_proof(graph, g)]
+        if unproven:
+            return False, f"goals lack evidence proof: {unproven[:8]}"
+        return True, ""
+
+    def _goal_contract_met(self, task_id: str) -> bool:
+        """Return True when every goal is done and evidence-proven."""
+        ok, _reason = self._goal_contract_status(task_id)
+        return ok
 
     def _foothold_proven(self, target: str, task_id: str = "") -> bool:
         """Report whether this engagement already reached an initial foothold.

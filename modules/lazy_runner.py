@@ -1987,6 +1987,9 @@ def _run_loop(shell, params: dict, config: LoopRunConfig) -> dict:
                         audit = None
                     if audit is not None:
                         try:
+                            from modules.loop_audit import resolve_rng_seed
+
+                            seed = resolve_rng_seed(params if isinstance(params, dict) else None)
                             audit.run_start(
                                 goal=config.goal,
                                 target=config.target,
@@ -1994,6 +1997,7 @@ def _run_loop(shell, params: dict, config: LoopRunConfig) -> dict:
                                 workers=config.workers,
                                 mode=str(config.mode or getattr(engine, "engagement_mode", "") or ""),
                                 profile=str(config.profile or ""),
+                                rng_seed=seed,
                             )
                         except Exception:
                             pass

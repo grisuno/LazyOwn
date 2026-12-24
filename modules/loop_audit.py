@@ -30,6 +30,7 @@ never kill a step that already ran.
 from __future__ import annotations
 
 import json
+import random
 import threading
 import time
 from contextlib import contextmanager
@@ -111,6 +112,63 @@ def audit_path(task_id: str) -> Path:
     return AUDIT_DIR / f"audit_{task_id}.jsonl"
 
 
+def resolve_rng_seed(payload: dict | None = None) -> int:
+    """Return the configured or generated run RNG seed and apply it.
+
+    Args:
+        payload: Optional payload mapping; loaded when omitted.
+
+    Returns:
+        Integer seed recorded in the run snapshot and used by ``random``.
+    """
+    data = payload
+    if data is None:
+        try:
+            from core.config import load_payload
+
+            data = load_payload() or {}
+        except Exception:
+            data = {}
+    raw = (data or {}).get("loop_rng_seed")
+    try:
+        seed = int(raw) if raw is not None and str(raw).strip() != "" else random.SystemRandom().getrandbits(32)
+    except (TypeError, ValueError):
+        seed = random.SystemRandom().getrandbits(32)
+    random.seed(seed)
+    return seed
+
+
+def run_snapshot(rng_seed: int | None = None) -> dict:
+    """Capture reproducibility snapshot: RNG seed, limits and enabled stages.
+
+    Args:
+        rng_seed: Explicit seed; resolved from payload/random when omitted.
+
+    Returns:
+        Mapping with ``rng_seed``, ``limits`` and ``stages`` keys. Never
+        raises: unavailable config yields safe empty mappings.
+    """
+    seed = resolve_rng_seed() if rng_seed is None else int(rng_seed)
+    limits: dict = {}
+    stages: dict[str, bool] = {}
+    try:
+        from modules import orchestrator_config
+
+        limits = dict(orchestrator_config.limits() or {})
+    except Exception:
+        limits = {}
+    try:
+        from modules import orchestrator_config
+
+        stages = {
+            str(name): bool(entry.get("enabled", False))
+            for name, entry in (orchestrator_config.stages() or {}).items()
+        }
+    except Exception:
+        stages = {}
+    return {"rng_seed": seed, "limits": limits, "stages": stages}
+
+
 class LoopAudit:
     """Append-only per-task audit timeline (one JSON object per line).
 
@@ -153,10 +211,39 @@ class LoopAudit:
         return event
 
     def run_start(
-        self, goal: str = "", target: str = "", rounds: int = 0, workers: int = 0, mode: str = "", profile: str = ""
+        self,
+        goal: str = "",
+        target: str = "",
+        rounds: int = 0,
+        workers: int = 0,
+        mode: str = "",
+        profile: str = "",
+        rng_seed: int | None = None,
+        limits: dict | None = None,
+        stages: dict | None = None,
     ) -> dict | None:
-        """Record the loop lifecycle start."""
+        """Record the loop lifecycle start with a reproducibility snapshot.
+
+        Args:
+            goal: Engagement goal.
+            target: Target host.
+            rounds: Max rounds.
+            workers: Max workers.
+            mode: Engagement mode.
+            profile: Orchestrator profile.
+            rng_seed: Explicit RNG seed; resolved when omitted.
+            limits: Explicit limits snapshot; resolved when omitted.
+            stages: Explicit enabled-stage map; resolved when omitted.
+
+        Returns:
+            Stored event mapping or None on I/O failure.
+        """
         self._start = time.time()
+        snapshot = run_snapshot(rng_seed)
+        if limits is not None:
+            snapshot["limits"] = dict(limits)
+        if stages is not None:
+            snapshot["stages"] = {str(k): bool(v) for k, v in dict(stages).items()}
         return self.record(
             "run_start",
             goal=_clean(goal, 300),
@@ -165,6 +252,9 @@ class LoopAudit:
             workers=int(workers or 0),
             mode=str(mode or ""),
             profile=str(profile or ""),
+            rng_seed=snapshot["rng_seed"],
+            limits=snapshot["limits"],
+            stages=snapshot["stages"],
         )
 
     def preflight(self, outcome: dict) -> dict | None:

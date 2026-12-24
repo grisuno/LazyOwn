@@ -182,3 +182,22 @@ def test_cap_trims_oldest(audit_dir, monkeypatch):
     assert len(rows) == 5
     assert rows[0]["index"] == 3
     assert rows[-1]["index"] == 7
+
+
+def test_run_start_records_reproducibility_snapshot(audit_dir):
+    from modules import loop_audit
+
+    audit = loop_audit.LoopAudit("t9010", path=audit_dir / "audit_t9010.jsonl")
+    audit.run_start(
+        goal="own it",
+        target="10.0.0.5",
+        rounds=3,
+        workers=2,
+        rng_seed=12345,
+        limits={"rounds": 3, "workers": 2},
+        stages={"workers": True, "compact": False},
+    )
+    row = json.loads((audit_dir / "audit_t9010.jsonl").read_text().splitlines()[0])
+    assert row["rng_seed"] == 12345
+    assert row["limits"] == {"rounds": 3, "workers": 2}
+    assert row["stages"] == {"workers": True, "compact": False}

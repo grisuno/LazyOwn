@@ -81,3 +81,37 @@ def test_steps_for_initial_access_resolves_auto_pwn():
 
     steps = steps_for("gain initial access on 172.17.0.2", "172.17.0.2")
     assert steps == ["auto_pwn 172.17.0.2"]
+
+
+def test_execute_candidate_gates_self_reported_success_without_evidence(engine, monkeypatch):
+    from modules.exploit_engine import outcomes as outcomes_mod
+    from modules.autonomous_exploit_engine import ExploitCandidate, TargetProfile
+
+    candidate = ExploitCandidate(service="http", product="demo", version="1.0", strategy="anon")
+    monkeypatch.setattr(engine, "_run_exploit", lambda _c, _p: "plain landing page")
+    monkeypatch.setattr(
+        outcomes_mod,
+        "classify_outcome",
+        lambda output, candidate=None: outcomes_mod.Outcome(outcomes_mod.AUTH_BYPASS, "", True),
+    )
+    monkeypatch.setattr(engine, "_detect_shell", lambda _output: False)
+    monkeypatch.setattr(engine, "_spec_shell", lambda _output, _candidate: False)
+    result = engine.execute_candidate(candidate, TargetProfile(ip="10.0.0.5"))
+    assert result.success is False
+    assert result.outcome == outcomes_mod.FAIL
+    assert result.finalization["completion_reason"] == "missing_execution_evidence"
+
+
+def test_execute_candidate_keeps_evidenced_shell(engine, monkeypatch):
+    from modules.exploit_engine import outcomes as outcomes_mod
+    from modules.autonomous_exploit_engine import ExploitCandidate, TargetProfile
+
+    candidate = ExploitCandidate(service="http", product="demo", version="1.0", strategy="rce")
+    monkeypatch.setattr(engine, "_run_exploit", lambda _c, _p: "uid=0(root) gid=0(root) groups=0(root)")
+    monkeypatch.setattr(engine, "_register_session", lambda _ip, _out: "sess-1")
+    monkeypatch.setattr(engine, "_shelled_targets", set(), raising=False)
+    result = engine.execute_candidate(candidate, TargetProfile(ip="10.0.0.5"))
+    assert result.success is True
+    assert result.shell_obtained is True
+    assert result.session_id == "sess-1"
+    assert result.finalization["verdict"] == "achieved"

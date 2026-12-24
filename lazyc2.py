@@ -28,7 +28,6 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
-import markdown
 import yaml
 from cryptography.hazmat.backends import default_backend
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
@@ -208,6 +207,19 @@ _output_sanitizer = OutputSanitizer(_security_config)
 
 from lazyc2.extensions import storage as _c2_storage  # noqa: E402
 from lazyc2.extensions.text_utils import clean_json  # noqa: E402,F401 (shared helper)
+from lazyc2.extensions.serialization import (  # noqa: E402,F401
+    _normalize_credential_keys,
+    _sanitize_csv_field,
+    _sanitize_html,
+    add_dynamic_data,
+    datetime_now_iso,
+    escape_js,
+    escape_js_string,
+    make_serializable,
+    markdown_to_html,
+    sanitize_json,
+    to_serializable,
+)
 from lazyc2.extensions.users import get_karma_name, is_insecure_credential  # noqa: E402,F401
 from lazyc2.extensions.yaml_loader import (  # noqa: E402,F401 (shared helper)
     SAFE_YAML_NAME_RE as _SAFE_YAML_NAME_RE,
@@ -813,109 +825,6 @@ def save_note(content):
     return _c2_storage.save_note(content)
 
 
-def escape_js(s):
-    return json.dumps(s)[1:-1]
-
-
-_ALLOWED_TAGS = (
-    "p",
-    "br",
-    "strong",
-    "em",
-    "ul",
-    "ol",
-    "li",
-    "code",
-    "pre",
-    "blockquote",
-    "h1",
-    "h2",
-    "h3",
-    "h4",
-    "h5",
-    "h6",
-    "a",
-)
-
-
-def _sanitize_html(raw_html):
-    """Sanitize HTML by stripping dangerous tags and event handlers.
-
-    The implementation delegates to
-    :func:`lazyc2.security.html_sanitizer.sanitize_html`, which is
-    backed by ``bleach`` and the constants in
-    :mod:`lazyc2.security.constants`. The legacy regex-based
-    implementation lived in this module but is no longer used.
-    """
-    return _lazyc2_sanitize_html(raw_html)
-
-
-def markdown_to_html(text):
-    if text:
-        text_with_br = text.replace("\n", "<br />")
-        html_content = markdown.markdown(text_with_br, extensions=["extra"])
-        return _sanitize_html(html_content)
-    return escape_js("")
-
-
-def to_serializable(obj):
-    """Convert objects to serializable format."""
-    if isinstance(obj, (list, dict, str, int, float, bool, type(None))):
-        return obj
-    return str(obj)
-
-
-def _normalize_credential_keys(session_data):
-    """Mirror legacy Spanish credential keys onto their English names.
-
-    Session JSON written by older tooling stores ``usuario`` and
-    ``contraseña``. Templates and reports read ``user``/``password``, so
-    the English keys are filled in without touching the originals.
-
-    Args:
-        session_data: Session mapping loaded from disk.
-
-    Returns:
-        The same mapping, normalized in place.
-    """
-    if not isinstance(session_data, dict):
-        return session_data
-    credentials = session_data.get("credentials")
-    if not isinstance(credentials, list):
-        return session_data
-    for credential in credentials:
-        if not isinstance(credential, dict):
-            continue
-        if "password" not in credential and "contraseña" in credential:
-            credential["password"] = credential["contraseña"]
-        if "user" not in credential and "usuario" in credential:
-            credential["user"] = credential["usuario"]
-    return session_data
-
-
-def make_serializable(data):
-    """Recursively convert data to serializable format."""
-    if isinstance(data, dict):
-        return {k: make_serializable(v) for k, v in data.items()}
-    elif isinstance(data, list):
-        return [make_serializable(item) for item in data]
-    else:
-        return to_serializable(data)
-
-
-def _sanitize_csv_field(value: str, maxlen: int = 1000) -> str:
-    """Prevent CSV injection by prefixing formula-starting values."""
-    value = str(value)[:maxlen]
-    if value and value[0] in ("=", "+", "-", "@", "\t", "\r", "\n"):
-        value = "'" + value
-    return value
-
-
-def datetime_now_iso() -> str:
-    """Return the current UTC timestamp as an ISO-8601 string."""
-    return datetime.now(timezone.utc).isoformat()
-
-
 def _beacon_store():
     """Return the beacon storage contract bound to the active C2 directory.
 
@@ -1084,15 +993,6 @@ def _read_beacon_records(client_id: str) -> list[dict]:
         A list of record dicts in chronological order (oldest first).
     """
     return _beacon_store().read_records(client_id)
-
-
-def escape_js_string(value):
-    """Escape special characters in a string for JavaScript."""
-    if isinstance(value, str):
-        value = re.sub(r'([\\"\'])', r"\\\1", value)
-        value = re.sub(r"\n", r"\\n", value)
-        value = re.sub(r"\r", r"\\r", value)
-    return value
 
 
 def _csrf_enabled() -> bool:
@@ -1301,58 +1201,6 @@ def get_local_ip_addresses():
         return "Error al ejecutar el comando:"
     except FileNotFoundError:
         return "El comando 'ip' no se encontró en el sistema."
-
-
-def sanitize_json(data):
-    """
-    Elimina datos sensibles del diccionario JSON.
-    Adaptar esta función según la estructura específica de tu payload.json.
-    """
-    if isinstance(data, dict):
-        keys_to_remove = [
-            "c2_user",
-            "c2_pass",
-            "api_key",
-            "telegram_token",
-            "discord_token",
-            "start_user",
-            "start_pass",
-            "rat_key",
-            "email_from",
-            "email_password",
-            "email_username",
-        ]
-        for key in list(data.keys()):
-            if key in keys_to_remove or "secret" in key.lower():
-                del data[key]
-            elif isinstance(data[key], (dict, list)):
-                data[key] = sanitize_json(data[key])
-        return data
-    elif isinstance(data, list):
-        return [sanitize_json(item) for item in data]
-    return data
-
-
-def add_dynamic_data(data):
-    """
-    Agrega datos dinámicos al diccionario JSON si es necesario,
-    basándose en el contenido del diccionario 'data'.
-
-    Also normalises boolean fields that Go implants expect as strings.
-    """
-    data["timestamp"] = "now"
-    bool_fields_for_go_implants = [
-        "enable_c2_implant_debug",
-        "enable_https",
-        "enable_toasts",
-        "enable_operator_presence",
-        "enable_cloudflare",
-    ]
-    for field in bool_fields_for_go_implants:
-        if field in data and isinstance(data[field], bool):
-            data[field] = str(data[field])
-
-    return data
 
 
 def get_client_ip():

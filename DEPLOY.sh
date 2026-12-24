@@ -38,7 +38,7 @@ for name in ("README.md", "docs/security-posture.md", "docs/edr-coverage-matrix.
     if not path.is_file():
         continue
     text = path.read_text(encoding="utf-8")
-    text = re.sub(r"v?0\.\d+\.\d+", lambda match: ("v" if match.group(0).startswith("v") else "") + version, text)
+    text = re.sub(r"v?\d+\.\d+\.\d+", lambda match: ("v" if match.group(0).startswith("v") else "") + version, text)
     path.write_text(text, encoding="utf-8")
 PY
 }

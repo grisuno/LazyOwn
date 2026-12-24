@@ -446,11 +446,19 @@ class ChainRunner:
         variables = {**self.chain.defaults, **self.chain.vars, **state_variables, **self.tokens}
         captured_keys: set[str] = {str(key) for key in (state.get("captured_keys") or [])}
         verdicts: dict[str, str] = {str(key): str(value) for key, value in (state.get("verdicts") or {}).items()}
+        self._idempotency_keys: set[str] = {
+            str(key) for key in (state.get("idempotency_keys") or []) if str(key).strip()
+        }
         resumed_ok = {
             str(entry.get("id"))
             for entry in (state.get("steps") or [])
             if isinstance(entry, dict) and entry.get("status") in ("ok", "dry-run", "skipped")
         }
+        resumed_run_id = self.run_id or str(state.get("run_id", "") or "")
+        for key in self._idempotency_keys:
+            prefix = f"{resumed_run_id}:"
+            if key.startswith(prefix):
+                resumed_ok.add(key[len(prefix) :])
         steps = list(self.chain.steps)
         filtered = 0
         if self.step_filter:
@@ -520,6 +528,8 @@ class ChainRunner:
                 result.steps.extend(outcomes)
                 for group_outcome in outcomes:
                     self._record_verdict(verdicts, group_outcome)
+                    if group_outcome.status == "ok":
+                        self._idempotency_keys.add(f"{self.run_id}:{group_outcome.id}")
                 for group_outcome in outcomes:
                     for artifact in group_outcome.artifacts:
                         if artifact and artifact not in result.artifacts:
@@ -556,6 +566,8 @@ class ChainRunner:
             outcome = self._run_step(step, variables, captured_keys, verdicts)
             result.steps.append(outcome)
             self._record_verdict(verdicts, outcome)
+            if outcome.status == "ok":
+                self._idempotency_keys.add(f"{self.run_id}:{outcome.id}")
             for artifact in outcome.artifacts:
                 if artifact and artifact not in result.artifacts:
                     result.artifacts.append(artifact)
@@ -1158,6 +1170,9 @@ class ChainRunner:
                         {"id": entry.id, "status": entry.status, "reason": entry.reason} for entry in result.steps
                     ],
                     "next_index": int(next_index),
+                    "idempotency_keys": sorted(
+                        key for key in getattr(self, "_idempotency_keys", set()) if key.startswith(f"{self.run_id}:")
+                    )[-500:],
                     "started_at": result.started_at,
                     "ok": bool(result.ok),
                     "aborted": bool(result.aborted),

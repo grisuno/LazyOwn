@@ -431,3 +431,39 @@ def test_runner_cumulative_token_cap_skips_remaining():
     assert result.aborted is True
     assert "cumulative step token budget exceeded" in result.reason
     assert result.steps[-1].status == "skipped"
+
+
+def test_resume_skips_ok_step_via_idempotency_key_when_steps_trimmed(tmp_path):
+    calls: list[str] = []
+    chain = _chain([ChainStep(id="destructive", run="one"), ChainStep(id="followup", run="two")])
+
+    def executor(command: str) -> str:
+        calls.append(command)
+        return "ok"
+
+    runner = ChainRunner(chain, executor=executor, retry_backoff=0, run_id="idem_run")
+    result = runner.run()
+    assert calls == ["one", "two"]
+    state = {
+        "run_id": result.run_id,
+        "steps": [],
+        "idempotency_keys": [f"{result.run_id}:destructive"],
+        "variables": {},
+        "captured_keys": [],
+        "verdicts": {},
+    }
+    resumed_calls: list[str] = []
+
+    def resumed_executor(command: str) -> str:
+        resumed_calls.append(command)
+        return "ok"
+
+    second = ChainRunner(
+        chain,
+        executor=resumed_executor,
+        retry_backoff=0,
+        run_id=result.run_id,
+        resume_state=state,
+    ).run()
+    assert resumed_calls == ["two"]
+    assert any(step.id == "destructive" and "resumed" in step.reason for step in second.steps)

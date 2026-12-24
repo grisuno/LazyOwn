@@ -246,6 +246,65 @@ class Planner:
                 return str(item.get("text"))
         return ""
 
+    def _budget_is_tight(self, token_verdict: dict) -> bool:
+        """Return whether the task has little spendable token budget left."""
+        if str(token_verdict.get("action", "continue")) != "continue":
+            return True
+        limits = token_verdict.get("limits") or {}
+        try:
+            cap = int(limits.get("max_tokens_per_task", 0) or 0)
+            reserve = int(limits.get("wrapup_reserve", 0) or 0)
+            used = int((token_verdict.get("used") or {}).get("total", 0) or 0)
+        except (TypeError, ValueError):
+            return False
+        if cap <= 0:
+            return False
+        try:
+            from modules.loop.tokens import estimate_worker_tokens, shared_ledger
+
+            estimate = estimate_worker_tokens(shared_ledger(), self.task_id)
+        except Exception:
+            estimate = 50_000
+        remaining = max(0, cap - reserve - used)
+        return remaining <= max(estimate * 2, estimate + 1_000)
+
+    def _rank_candidates(self, candidates: list, token_verdict: dict | None = None) -> list:
+        """Order candidates by priority, or by cost when budget is tight.
+
+        Args:
+            candidates: Candidate tuples ``(summary, asset_ids, parents, priority)``.
+            token_verdict: Token guard verdict for this task.
+
+        Returns:
+            Ranked candidate list. On low budget the cheapest estimate comes
+            first, with priority breaking ties; otherwise priority wins.
+        """
+        if not candidates:
+            return []
+        if not self._budget_is_tight(token_verdict or {}):
+            return sorted(candidates, key=lambda cand: cand[3], reverse=True)
+        try:
+            from modules.loop.tokens import estimate_candidate_tokens, shared_ledger
+
+            ledger = shared_ledger()
+            ranked = sorted(
+                candidates,
+                key=lambda cand: (
+                    estimate_candidate_tokens(cand[0], ledger, self.task_id),
+                    -cand[3],
+                    -len(cand[0]),
+                ),
+            )
+            if ranked:
+                self.activity.emit(
+                    "planner",
+                    "budget",
+                    f"cost-ranked {len(ranked)} candidate(s) under tight token budget",
+                )
+            return ranked
+        except Exception:
+            return sorted(candidates, key=lambda cand: cand[3], reverse=True)
+
     def _fact_gate_candidates(self, candidates: list) -> list:
         """Defer foothold-dependent candidates until a foothold fact exists.
 
@@ -383,8 +442,8 @@ class Planner:
         initial_access = self._initial_access_candidate(existing)
         if initial_access is not None:
             candidates.insert(0, initial_access)
-        candidates.sort(key=lambda cand: cand[3], reverse=True)
         token_verdict = _host().token_guard(self.task_id)
+        candidates = self._rank_candidates(candidates, token_verdict)
         if token_verdict.get("action") == "deterministic_only":
             self.activity.emit(
                 "planner",
@@ -537,10 +596,20 @@ class Planner:
                     )
                     summary["covered"] += 1
                     break
-        pending = sorted(
-            [n for n in self.graph.list("intent") if n.state in INTENT_OPEN_STATES],
-            key=lambda n: (n.priority, -n.node_id),
-        )
+        pending = [n for n in self.graph.list("intent") if n.state in INTENT_OPEN_STATES]
+        if self._budget_is_tight(_host().token_guard(self.task_id)):
+            try:
+                from modules.loop.tokens import estimate_candidate_tokens, shared_ledger
+
+                ledger = shared_ledger()
+                pending = sorted(
+                    pending,
+                    key=lambda n: (estimate_candidate_tokens(n.text, ledger, self.task_id), n.priority, -n.node_id),
+                )
+            except Exception:
+                pending = sorted(pending, key=lambda n: (n.priority, -n.node_id))
+        else:
+            pending = sorted(pending, key=lambda n: (n.priority, -n.node_id))
         overflow = pending[: max(0, len(pending) - _host().REFINE_MAX_PENDING)]
         for node in overflow:
             self.graph.set_state(node.node_id, "exhausted")

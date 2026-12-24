@@ -400,6 +400,44 @@ def worker_affordable(task_id: str, ledger: TokenLedger, policy: TerminationPoli
     return _unaffordable(verdict, remaining, f"a worker estimate {estimate}", worker_estimate=estimate)
 
 
+HEAVY_INTENT_MARKERS = (
+    "auto_pwn",
+    "exploit",
+    "brute",
+    "hydra",
+    "crack",
+    "metasploit",
+    "msf",
+    "lateral",
+    "privesc",
+    "persistence",
+)
+
+
+def estimate_candidate_tokens(summary: str, ledger: TokenLedger, task_id: str) -> int:
+    """Estimate the worker spend of one planner candidate summary.
+
+    The estimate starts from the task's historical worker estimate and adds
+    prompt overhead proportional to the summary length, plus a surcharge for
+    exploit-heavy verbs. Used only to rank candidates when the remaining
+    token budget is tight; never blocks a candidate by itself.
+
+    Args:
+        summary: Candidate intent summary/command.
+        ledger: Token ledger for the task.
+        task_id: Task identifier.
+
+    Returns:
+        Positive estimated token count.
+    """
+    base = estimate_worker_tokens(ledger, task_id)
+    text = str(summary or "")
+    overhead = estimate_tokens(max(1, len(text)))
+    lowered = text.lower()
+    heavy_surcharge = base if any(marker in lowered for marker in HEAVY_INTENT_MARKERS) else 0
+    return max(1, int(base + overhead + heavy_surcharge))
+
+
 def estimate_planner_tokens(ledger: TokenLedger, task_id: str) -> int:
     """Estimate one planner round from the task's worker estimate.
 

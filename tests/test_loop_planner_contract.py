@@ -93,3 +93,30 @@ def test_detection_penalties_tolerate_malformed_limits(tmp_path, monkeypatch):
 
     monkeypatch.setattr(cfg, "limits", lambda: ["not", "a", "mapping"])
     assert planner._detection_penalties([("probe", [], [], 3)]) == {}
+
+
+def test_cost_ranking_puts_cheapest_candidate_first_on_low_budget(tmp_path, monkeypatch):
+    loop, _engine, _task_id, _graph, planner = _planner(tmp_path, monkeypatch)
+    candidates = [
+        ("auto_pwn 10.0.0.5 with exhaustive exploit sweep", [], [], 9),
+        ("probe 10.0.0.5", [], [], 6),
+        ("curl 10.0.0.5", [], [], 5),
+    ]
+    verdict = {
+        "action": "continue",
+        "used": {"total": 1_950_000},
+        "limits": {"max_tokens_per_task": 2_000_000, "wrapup_reserve": 20_000},
+    }
+    ranked = planner._rank_candidates(candidates, verdict)
+    assert ranked[0][0] == "probe 10.0.0.5"
+    assert ranked[-1][0].startswith("auto_pwn")
+
+
+def test_priority_order_preserved_when_budget_is_ample(tmp_path, monkeypatch):
+    loop, _engine, _task_id, _graph, planner = _planner(tmp_path, monkeypatch)
+    candidates = [("short", [], [], 4), ("long exploit candidate", [], [], 9)]
+    ranked = planner._rank_candidates(
+        candidates,
+        {"action": "continue", "used": {"total": 0}, "limits": {"max_tokens_per_task": 2_000_000, "wrapup_reserve": 0}},
+    )
+    assert [c[0] for c in ranked] == ["long exploit candidate", "short"]

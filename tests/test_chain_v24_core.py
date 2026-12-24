@@ -389,3 +389,45 @@ def test_validated_shipped_chains_still_load():
     assert not [row for row in rows if not row["valid"]]
     base = chains.get("apt_chain")
     assert base is not None and len(base.steps) == 12 and base.total_timeout == 0
+
+
+def test_runner_cumulative_step_time_cap_skips_remaining():
+    calls: list[str] = []
+
+    def executor(command: str) -> str:
+        calls.append(command)
+        time.sleep(0.03)
+        return "ok"
+
+    chain = _chain([ChainStep(id="first", run="one"), ChainStep(id="second", run="two")])
+    result = ChainRunner(
+        chain,
+        executor=executor,
+        retry_backoff=0,
+        max_cumulative_step_sec=0.01,
+    ).run()
+    assert calls == ["one"]
+    assert result.aborted is True
+    assert "cumulative step time budget exceeded" in result.reason
+    assert result.steps[-1].status == "skipped"
+    assert result.steps[-1].id == "second"
+
+
+def test_runner_cumulative_token_cap_skips_remaining():
+    calls: list[str] = []
+
+    def executor(command: str) -> str:
+        calls.append(command)
+        return "x" * 2000
+
+    chain = _chain([ChainStep(id="first", run="one"), ChainStep(id="second", run="two")])
+    result = ChainRunner(
+        chain,
+        executor=executor,
+        retry_backoff=0,
+        max_cumulative_step_tokens=10,
+    ).run()
+    assert calls == ["one"]
+    assert result.aborted is True
+    assert "cumulative step token budget exceeded" in result.reason
+    assert result.steps[-1].status == "skipped"

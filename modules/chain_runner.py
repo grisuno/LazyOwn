@@ -282,6 +282,8 @@ class ChainRunner:
         fallback_depth: int = 0,
         pace: bool = True,
         authorize: Callable[[str], str] | None = None,
+        max_cumulative_step_sec: float = 0.0,
+        max_cumulative_step_tokens: int = 0,
     ) -> None:
         """Bind the chain, the execution primitive and operator switches.
 
@@ -317,6 +319,11 @@ class ChainRunner:
             authorize: Optional callback ``(command) -> refusal`` consulted
                 before every executed command (step, pre_check, verify).
                 A non-empty refusal blocks the step instead of running it.
+            max_cumulative_step_sec: Optional cumulative executed-step time
+                cap in seconds (0 disables). Exceeding it skips remaining
+                steps and aborts the run without falling back.
+            max_cumulative_step_tokens: Optional cumulative estimated token
+                cap across executed steps (0 disables).
         """
         self.chain = chain
         self._steps_by_id: dict[str, ChainStep] = {step.identifier: step for step in chain.steps if step.identifier}
@@ -341,6 +348,10 @@ class ChainRunner:
         self._replan_inserts_total = 0
         self.pace = bool(pace)
         self.authorize = authorize
+        self.max_cumulative_step_sec = max(0.0, float(max_cumulative_step_sec or 0.0))
+        self.max_cumulative_step_tokens = max(0, int(max_cumulative_step_tokens or 0))
+        self.cumulative_step_sec = 0.0
+        self.cumulative_step_tokens = 0
         self._pacer: Any = None
         if self.pace and not self.dry_run:
             try:
@@ -349,6 +360,38 @@ class ChainRunner:
                 self._pacer = EdrPacer.from_config()
             except Exception:
                 self._pacer = None
+
+    def _record_step_cost(self, outcomes: list[StepOutcome]) -> str:
+        """Accumulate executed-step time/tokens and report an exceeded cap.
+
+        Args:
+            outcomes: Step outcomes just executed this iteration.
+
+        Returns:
+            Empty string when within budget, else a block reason.
+        """
+        for outcome in outcomes:
+            if outcome.status != "ok" and outcome.status != "failed" and outcome.status != "timeout":
+                continue
+            self.cumulative_step_sec += max(0.0, float(outcome.duration_ms or 0.0) / 1000.0)
+            try:
+                from modules.loop.tokens import estimate_tokens
+
+                chars = len(outcome.run or "") + len(outcome.output or "") + len(outcome.verify_output or "")
+                self.cumulative_step_tokens += estimate_tokens(chars)
+            except Exception:
+                self.cumulative_step_tokens += len(outcome.output or "") // 4
+        if self.max_cumulative_step_sec > 0.0 and self.cumulative_step_sec > self.max_cumulative_step_sec:
+            return (
+                f"cumulative step time budget exceeded: "
+                f"{self.cumulative_step_sec:.2f}s > {self.max_cumulative_step_sec:.2f}s"
+            )
+        if self.max_cumulative_step_tokens > 0 and self.cumulative_step_tokens > self.max_cumulative_step_tokens:
+            return (
+                f"cumulative step token budget exceeded: "
+                f"{self.cumulative_step_tokens} > {self.max_cumulative_step_tokens}"
+            )
+        return ""
 
     def _pace_after(self, outcome: StepOutcome, started: float, step: ChainStep | None = None) -> None:
         """Feed one executed step to the pacer and sleep if required.
@@ -428,6 +471,7 @@ class ChainRunner:
         self._save_checkpoint(result, variables, captured_keys, 0, "running", verdicts)
         step_index: dict[str, int] = {step.identifier: pos for pos, step in enumerate(steps)}
         executions: dict[str, int] = {}
+        step_budget_exceeded = False
         index = 0
         while 0 <= index < len(steps):
             if self.total_timeout and (time.time() - started) > self.total_timeout:
@@ -484,6 +528,14 @@ class ChainRunner:
                 ok_group = [out for out in outcomes if out.status == "ok"]
                 if ok_group:
                     self._pace_after(max(ok_group, key=lambda out: out.duration_ms), started)
+                cost_reason = self._record_step_cost(outcomes)
+                if cost_reason:
+                    result.steps.extend(self._skip_remaining(steps, cursor, cost_reason))
+                    result.ok = False
+                    result.aborted = True
+                    result.reason = cost_reason
+                    step_budget_exceeded = True
+                    break
                 replan_skip = False
                 for group_outcome in outcomes:
                     if self._apply_replanner(
@@ -509,6 +561,15 @@ class ChainRunner:
                     result.artifacts.append(artifact)
             self._deliver(outcome)
             self._pace_after(outcome, started, step)
+            cost_reason = self._record_step_cost([outcome])
+            if cost_reason:
+                result.steps.extend(self._skip_remaining(steps, index + 1, cost_reason))
+                result.ok = False
+                result.aborted = True
+                result.reason = cost_reason
+                step_budget_exceeded = True
+                self._save_checkpoint(result, variables, captured_keys, index + 1, "aborted", verdicts)
+                break
             replan_skip = self._apply_replanner(result, index, outcome, steps, step_index, variables, captured_keys)
             self._save_checkpoint(result, variables, captured_keys, index + 1, "running", verdicts)
             if replan_skip:
@@ -553,6 +614,7 @@ class ChainRunner:
         if (
             not result.ok
             and not self.dry_run
+            and not step_budget_exceeded
             and self.chain.fallback
             and self.chain.fallback != self.chain.name
             and self.fallback_depth < self.max_fallback_depth

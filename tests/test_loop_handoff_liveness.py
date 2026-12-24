@@ -33,6 +33,18 @@ def test_connected_polling_beacon_refreshes_liveness_despite_old_result(tmp_path
     assert lazy_handoff._beacon_is_live(target, tmp_path, cid) is True
 
 
+def test_connected_beacon_without_result_record_matches_target(tmp_path, monkeypatch):
+    from modules import bof_delivery, lazy_handoff
+
+    cid = "beacon_192_168_122_59_7394fda8caaf"
+    monkeypatch.setattr("core.config.load_payload", lambda: {"beacon_client_id": "lazyown_auto"})
+    monkeypatch.setattr(bof_delivery, "connected_clients", lambda *a, **k: {cid, "beacon_10_0_0_9_other"})
+    found, stamp = lazy_handoff._beacon_checkin("192.168.122.59", tmp_path, {}, "beacon_192_168_122_59_new")
+    assert found == cid
+    assert lazy_handoff._checkin_is_live(stamp)
+    assert lazy_handoff._live_beacon_client("192.168.122.59", tmp_path, "") == cid
+
+
 def test_disconnected_recent_result_does_not_count_as_live(tmp_path, monkeypatch):
     from modules import beacon_history, bof_delivery, lazy_handoff
 

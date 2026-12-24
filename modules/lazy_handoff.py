@@ -152,6 +152,31 @@ def _resolve_task_id(task_id: str) -> str:
     return str(max(pool, key=_seq).get("task_id", "") or "")
 
 
+def _connected_client_for_target(target: str, live_clients: set[str]) -> str:
+    """Return a connected beacon id whose id embeds ``target``.
+
+    Standard handoff beacons carry the sanitized target in their id
+    (``beacon_192_168_122_59_<nonce>``). Matching the live set covers a
+    beacon that polls before it has produced a result record, which is
+    exactly when the handoff wait runs.
+
+    Args:
+        target: Victim address.
+        live_clients: Beacon ids the C2 reports as connected.
+
+    Returns:
+        Matching client id, or empty when none embeds the target.
+    """
+    slug = re.sub(r"[^A-Za-z0-9]+", "_", str(target or "")).strip("_")
+    if not slug:
+        return ""
+    needle = f"_{slug}_"
+    for client in sorted(live_clients):
+        if needle in f"_{client}_":
+            return client
+    return ""
+
+
 def _beacon_checkin(
     target: str,
     sessions_dir: Path,
@@ -191,6 +216,11 @@ def _beacon_checkin(
         live_clients = connected_clients(cfg, payload)
     except Exception:
         live_clients = set()
+    if expected and expected in live_clients:
+        return expected, datetime.now(UTC).isoformat()
+    connected = _connected_client_for_target(target, live_clients)
+    if connected:
+        return connected, datetime.now(UTC).isoformat()
     try:
         history = read_records(expected, config=history_cfg)
     except Exception:
@@ -202,8 +232,6 @@ def _beacon_checkin(
             if found and found in live_clients:
                 return found, datetime.now(UTC).isoformat()
             return found, str(row.get("timestamp", "") or "")
-    if expected and expected in live_clients:
-        return expected, datetime.now(UTC).isoformat()
     try:
         found = beacon_for_target(target, config=cfg, payload=payload)
     except Exception:

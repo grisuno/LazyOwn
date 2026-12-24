@@ -105,6 +105,8 @@ class TestLazyC2Wiring:
         assert "_gather_health" in health
         assert ".pop(" not in health
         assert "_is_local_request" in health
+        assert "_C2_BUILD_HEADER" in health
+        assert "_c2_build_id()" in health
 
 
 if __name__ == "__main__":

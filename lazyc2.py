@@ -143,6 +143,8 @@ from lazyc2.security.validators import (
 from modules.bloodhound_ingest import extract_attack_vectors as _extract_bloodhound_attack_vectors
 from modules.bloodhound_ingest import merge_bloodhound_data as _merge_bloodhound_data
 from modules.bloodhound_ingest import process_bloodhound_zip as _process_bloodhound_zip
+from modules.c2_build import BUILD_HEADER as _C2_BUILD_HEADER
+from modules.c2_build import build_id as _c2_build_id
 from modules.c2_credentials import scrub_lab_credentials as _scrub_lab_credentials
 from modules.colors import retModel
 from modules.listener_manager import ListenerManager
@@ -206,7 +208,6 @@ _output_sanitizer = OutputSanitizer(_security_config)
 
 
 from lazyc2.extensions import storage as _c2_storage  # noqa: E402
-from lazyc2.extensions.text_utils import clean_json  # noqa: E402,F401 (shared helper)
 from lazyc2.extensions.serialization import (  # noqa: E402,F401
     _normalize_credential_keys,
     _sanitize_csv_field,
@@ -220,6 +221,7 @@ from lazyc2.extensions.serialization import (  # noqa: E402,F401
     sanitize_json,
     to_serializable,
 )
+from lazyc2.extensions.text_utils import clean_json  # noqa: E402,F401 (shared helper)
 from lazyc2.extensions.users import get_karma_name, is_insecure_credential  # noqa: E402,F401
 from lazyc2.extensions.yaml_loader import (  # noqa: E402,F401 (shared helper)
     SAFE_YAML_NAME_RE as _SAFE_YAML_NAME_RE,
@@ -4661,7 +4663,9 @@ def health_check():
         on_error=lambda name, exc: logger.error(f"Health check {name} failed: {exc}"),
     )
     report, code = _build_health_report(checks, detailed=detailed, daemon_status=getattr(g, "daemon_status", None))
-    return jsonify(report), code
+    response = jsonify(report)
+    response.headers[_C2_BUILD_HEADER] = _c2_build_id()
+    return response, code
 
 
 @app.route("/metrics", methods=["GET"])

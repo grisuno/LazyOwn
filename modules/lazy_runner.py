@@ -10,6 +10,7 @@ summary.
 
 from __future__ import annotations
 
+import base64
 import contextlib
 import http.client
 import io
@@ -17,6 +18,7 @@ import json
 import os
 import queue
 import re
+import signal
 import socket
 import ssl
 import subprocess
@@ -68,6 +70,7 @@ C2_AUTOSTART_POLL_S = 1.0
 C2_AUTOSTART_LOGFILE = "c2_autostart.log"
 C2_PORT_FALLBACK = 4444
 C2_PROBE_TIMEOUT_SEC = 2.0
+C2_RESTART_GRACE_S = 10.0
 C2_HEALTH_MARKERS = ('"status"', '"checks"', '"daemon"')
 _C2_WILDCARD_HOSTS = ("", "0.0.0.0", "::", "*", "::/0")
 _c2_autostart_lock = threading.Lock()
@@ -739,6 +742,235 @@ def _c2_http_alive(host: str, port: int) -> bool:
     return False
 
 
+def _c2_http_request(
+    host: str,
+    port: int,
+    path: str,
+    headers: dict[str, str] | None = None,
+) -> tuple[int, dict[str, str], str]:
+    """Fetch one C2 HTTP response over HTTPS, falling back to plain HTTP.
+
+    Args:
+        host: C2 host.
+        port: C2 port.
+        path: Request path.
+        headers: Optional request headers.
+
+    Returns:
+        ``(status, lower-cased response headers, body)``; status 0 when
+        both transport attempts fail.
+    """
+    context = _c2_probe_context()
+    for connection in (
+        http.client.HTTPSConnection(host, port, timeout=C2_PROBE_TIMEOUT_SEC, context=context),
+        http.client.HTTPConnection(host, port, timeout=C2_PROBE_TIMEOUT_SEC),
+    ):
+        try:
+            with contextlib.closing(connection):
+                connection.request("GET", path, headers=headers or {})
+                response = connection.getresponse()
+                status = int(getattr(response, "status", 200) or 0)
+                body = response.read(4096).decode("utf-8", "ignore")
+                response_headers: dict[str, str] = {}
+                getheaders = getattr(response, "getheaders", None)
+                if callable(getheaders):
+                    for key, value in getheaders():
+                        response_headers[str(key).lower()] = str(value)
+                return status, response_headers, body
+        except (OSError, http.client.HTTPException, ValueError):
+            continue
+    return 0, {}, ""
+
+
+def _c2_auth_status(host: str, port: int, params: dict) -> str:
+    """Probe whether the live C2 accepts the current operator credentials.
+
+    Args:
+        host: C2 host.
+        port: C2 port.
+        params: Payload mapping used as fallback before the first boot.
+
+    Returns:
+        ``valid`` on HTTP 200, ``invalid`` on HTTP 401, else ``unknown``.
+    """
+    from modules.c2_credentials import resolve_credentials
+
+    user, password = resolve_credentials(params)
+    if not user or not password:
+        return "unknown"
+    token = base64.b64encode(f"{user}:{password}".encode()).decode()
+    status, _headers, _body = _c2_http_request(
+        host,
+        port,
+        "/api/dashboard",
+        {"Authorization": f"Basic {token}"},
+    )
+    if status == 200:
+        return "valid"
+    if status == 401:
+        return "invalid"
+    return "unknown"
+
+
+def _c2_build_status(host: str, port: int) -> str:
+    """Compare the running C2 build header with the current checkout.
+
+    Args:
+        host: C2 host.
+        port: C2 port.
+
+    Returns:
+        ``current`` when the header matches the disk fingerprint,
+        ``missing`` when the process predates the header, ``stale`` when
+        it reports a different build, and ``unknown`` when the probe
+        could not answer.
+    """
+    from modules.c2_build import BUILD_HEADER, compute_build_id
+
+    status, headers, _body = _c2_http_request(host, port, "/health")
+    if status == 0:
+        return "unknown"
+    served = str(headers.get(BUILD_HEADER.lower(), "") or "").strip()
+    if not served:
+        return "missing"
+    if served == compute_build_id():
+        return "current"
+    return "stale"
+
+
+def _c2_listen_inodes_from_text(text: str, port: int) -> set[str]:
+    """Extract listening socket inodes for one port from ``/proc/net/tcp``.
+
+    Args:
+        text: Contents of ``/proc/net/tcp`` or ``/proc/net/tcp6``.
+        port: TCP port to match.
+
+    Returns:
+        Socket inode strings in LISTEN state on ``port``.
+    """
+    inodes: set[str] = set()
+    for line in str(text or "").splitlines()[1:]:
+        fields = line.split()
+        if len(fields) < 10 or fields[3] != "0A":
+            continue
+        try:
+            local_port = int(fields[1].rsplit(":", 1)[1], 16)
+        except (IndexError, ValueError):
+            continue
+        if local_port == int(port):
+            inodes.add(fields[9])
+    return inodes
+
+
+def _c2_pid_is_lazyc2(pid: int) -> bool:
+    """Return True when ``pid`` runs the lazyc2 entry point."""
+    try:
+        raw = Path(f"/proc/{pid}/cmdline").read_bytes()
+    except OSError:
+        return False
+    args = [part.decode("utf-8", "ignore") for part in raw.split(b"\0") if part]
+    return any(Path(arg).name == "lazyc2.py" or "lazyc2.py" in arg for arg in args)
+
+
+def _c2_listener_pids(port: int) -> list[int]:
+    """Return PIDs of lazyc2 processes listening on ``port``.
+
+    Args:
+        port: TCP port.
+
+    Returns:
+        Sorted listener PIDs; empty when none are identifiable.
+    """
+    inodes: set[str] = set()
+    for name in ("tcp", "tcp6"):
+        try:
+            text = Path(f"/proc/net/{name}").read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
+        inodes.update(_c2_listen_inodes_from_text(text, port))
+    if not inodes:
+        return []
+    pids: set[int] = set()
+    current = os.getpid()
+    try:
+        entries = os.listdir("/proc")
+    except OSError:
+        return []
+    for entry in entries:
+        if not entry.isdigit():
+            continue
+        pid = int(entry)
+        if pid == current:
+            continue
+        fd_dir = Path(f"/proc/{pid}/fd")
+        try:
+            fds = os.listdir(fd_dir)
+        except OSError:
+            continue
+        matched = False
+        for fd in fds:
+            try:
+                target = os.readlink(fd_dir / fd)
+            except OSError:
+                continue
+            if target.startswith("socket:[") and target[8:-1] in inodes:
+                matched = True
+                break
+        if matched and _c2_pid_is_lazyc2(pid):
+            pids.add(pid)
+    return sorted(pids)
+
+
+def _c2_pid_alive(pid: int) -> bool:
+    """Return True while ``pid`` exists (permission counts as alive)."""
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+    return True
+
+
+def _c2_terminate_listeners(port: int, hosts: list[str], timeout: float = C2_RESTART_GRACE_S) -> bool:
+    """Stop lazyc2 listener processes for ``port`` and wait for release.
+
+    Args:
+        port: TCP port.
+        hosts: Host candidates to check for the listener going away.
+        timeout: Seconds before escalating from SIGTERM to SIGKILL.
+
+    Returns:
+        True when the listener processes are gone and the port is free;
+        False when no safe target was found or it survived.
+    """
+    pids = _c2_listener_pids(port)
+    if not pids:
+        return False
+    for pid in pids:
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except ProcessLookupError:
+            continue
+        except OSError:
+            return False
+    deadline = time.monotonic() + max(0.0, timeout)
+    while time.monotonic() < deadline:
+        if not any(_c2_pid_alive(pid) for pid in pids) and not any(_c2_tcp_open(h, port) for h in hosts):
+            return True
+        time.sleep(0.2)
+    for pid in pids:
+        if _c2_pid_alive(pid):
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except OSError:
+                pass
+    time.sleep(0.3)
+    return not any(_c2_pid_alive(pid) for pid in pids) and not any(_c2_tcp_open(h, port) for h in hosts)
+
+
 def _c2_host_candidates(params: dict) -> list[str]:
     """Return every host that may be serving the C2 for duplicate detection.
 
@@ -811,9 +1043,12 @@ def _maybe_start_c2(params: dict, force: bool = False) -> bool:
     Gated on ``loop_c2_autostart`` in payload.json so the foothold
     beacon handoff always finds a live C2 able to queue its check-in
     probe. A live C2 health route on ``c2_bind_address``/``lhost``:``c2_port``
-    skips the spawn; a bare TCP listener is reported as an occupied port
-    instead of a running dashboard. Otherwise ``lazyc2.py`` runs detached with output
-    in ``sessions/c2_autostart.log`` and the runner waits up to
+    is probed with the current operator credentials and source build
+    fingerprint: old/rotated credentials or stale code trigger a safe
+    restart of the lazyc2 listener instead of silently reusing it. A bare
+    TCP listener is reported as an occupied port rather than a dashboard.
+    Otherwise ``lazyc2.py`` runs detached with output in
+    ``sessions/c2_autostart.log`` and the runner waits up to
     ``c2_autostart_timeout`` seconds for the port to open. Never raises
     and never blocks the loop beyond that timeout.
 
@@ -840,9 +1075,22 @@ def _maybe_start_c2(params: dict, force: bool = False) -> bool:
         timeout = C2_AUTOSTART_TIMEOUT_S
     root = Path(__file__).resolve().parent.parent
     with _c2_autostart_lock:
-        if any(_c2_port_alive(candidate, port) for candidate in hosts):
-            print_msg(f"[*] c2 already listening on {host}:{port}")
-            return _c2_autostart_tip(params)
+        alive_host = next((candidate for candidate in hosts if _c2_port_alive(candidate, port)), "")
+        if alive_host:
+            auth = _c2_auth_status(alive_host, port, params)
+            build = _c2_build_status(alive_host, port) if auth == "valid" else "unknown"
+            restart_reason = ""
+            if auth == "invalid":
+                restart_reason = "active credentials rejected (stale process or rotated credentials)"
+            elif build in ("missing", "stale"):
+                restart_reason = "running C2 code is stale relative to the checkout"
+            if not restart_reason:
+                print_msg(f"[*] c2 already listening on {host}:{port}")
+                return _c2_autostart_tip(params)
+            print_warn(f"[!] c2 at {alive_host}:{port}: {restart_reason}; restarting")
+            if not _c2_terminate_listeners(port, hosts):
+                print_warn(f"[!] c2 restart failed: could not safely stop the lazyc2 listener on port {port}")
+                return False
         if any(_c2_tcp_open(candidate, port) for candidate in hosts):
             print_warn(f"[!] {host}:{port} is occupied by a non-C2 service; not claiming the dashboard is up")
             return False

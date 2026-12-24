@@ -133,6 +133,9 @@ class TestRealC2Process:
         assert body["status"] in ("healthy", "unhealthy")
         # Loopback caller: detailed view must include checks, never a 500.
         assert "checks" in body
+        from modules.c2_build import BUILD_HEADER, compute_build_id
+
+        assert resp.headers.get(BUILD_HEADER) == compute_build_id()
 
     def test_login_then_csrf_command_flow(self, c2_server) -> None:
         base, _ = c2_server

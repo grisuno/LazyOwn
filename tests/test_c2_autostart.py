@@ -54,6 +54,11 @@ class TestEndpoint:
 
 
 class TestMaybeStartC2:
+    @pytest.fixture(autouse=True)
+    def _offline_c2_probes(self, runner, monkeypatch):
+        monkeypatch.setattr(runner, "_c2_auth_status", lambda *a, **k: "unknown")
+        monkeypatch.setattr(runner, "_c2_build_status", lambda *a, **k: "unknown")
+
     def test_flag_off_is_noop(self, runner, monkeypatch):
         calls = []
 
@@ -169,6 +174,82 @@ class TestMaybeStartC2:
         assert any("already listening" in text for text in messages)
         assert not any("loop_beacon_handoff" in text for text in messages)
 
+    def test_rotated_credentials_restart_stale_c2(self, runner, monkeypatch, tmp_path):
+        spawned = []
+        stopped = []
+
+        _allow_pytest_call(monkeypatch)
+        monkeypatch.setattr("modules.c2_credentials.CREDENTIALS_FILE", tmp_path / ".c2_credentials.txt")
+        monkeypatch.setattr(runner, "_c2_port_alive", lambda host, port: True)
+        monkeypatch.setattr(runner, "_c2_auth_status", lambda host, port, params: "invalid")
+        monkeypatch.setattr(runner, "_c2_build_status", lambda host, port: "current")
+        monkeypatch.setattr(
+            runner,
+            "_c2_terminate_listeners",
+            lambda port, hosts: stopped.append((port, hosts)) or True,
+        )
+        monkeypatch.setattr(runner, "_c2_tcp_open", lambda host, port: False)
+        monkeypatch.setattr(runner.time, "sleep", lambda *_: None)
+        monkeypatch.setattr(
+            subprocess,
+            "Popen",
+            lambda argv, **kw: spawned.append(argv) or type("P", (), {"pid": 1})(),
+        )
+        params = {"loop_c2_autostart": True, "lhost": "10.0.0.1", "c2_user": "operator_new", "c2_pass": "newpass"}
+        assert runner._maybe_start_c2(params) is True
+        assert stopped and stopped[0][0] == 4444
+        assert len(spawned) == 1
+        assert spawned[0][4:6] == ["operator_new", "newpass"]
+
+    def test_rotated_credentials_restart_failure_is_reported(self, runner, monkeypatch):
+        spawned = []
+        warnings = []
+
+        _allow_pytest_call(monkeypatch)
+        monkeypatch.setattr(runner, "_c2_port_alive", lambda host, port: True)
+        monkeypatch.setattr(runner, "_c2_auth_status", lambda host, port, params: "invalid")
+        monkeypatch.setattr(runner, "_c2_terminate_listeners", lambda port, hosts: False)
+        monkeypatch.setattr(runner, "print_warn", lambda text: warnings.append(text))
+        monkeypatch.setattr(subprocess, "Popen", lambda *a, **kw: spawned.append(a))
+        assert runner._maybe_start_c2({"loop_c2_autostart": True, "lhost": "10.0.0.1"}) is False
+        assert spawned == []
+        assert any("restart failed" in text for text in warnings)
+
+    def test_stale_c2_build_restarts_running_process(self, runner, monkeypatch):
+        spawned = []
+        stopped = []
+
+        _allow_pytest_call(monkeypatch)
+        monkeypatch.setattr(runner, "_c2_port_alive", lambda host, port: True)
+        monkeypatch.setattr(runner, "_c2_auth_status", lambda host, port, params: "valid")
+        monkeypatch.setattr(runner, "_c2_build_status", lambda host, port: "missing")
+        monkeypatch.setattr(
+            runner,
+            "_c2_terminate_listeners",
+            lambda port, hosts: stopped.append(port) or True,
+        )
+        monkeypatch.setattr(runner, "_c2_tcp_open", lambda host, port: False)
+        monkeypatch.setattr(runner.time, "sleep", lambda *_: None)
+        monkeypatch.setattr(
+            subprocess,
+            "Popen",
+            lambda argv, **kw: spawned.append(argv) or type("P", (), {"pid": 1})(),
+        )
+        assert runner._maybe_start_c2({"loop_c2_autostart": True, "lhost": "10.0.0.1"}) is True
+        assert stopped == [4444]
+        assert len(spawned) == 1
+
+    def test_current_c2_with_valid_auth_is_not_restarted(self, runner, monkeypatch):
+        stopped = []
+
+        _allow_pytest_call(monkeypatch)
+        monkeypatch.setattr(runner, "_c2_port_alive", lambda host, port: True)
+        monkeypatch.setattr(runner, "_c2_auth_status", lambda host, port, params: "valid")
+        monkeypatch.setattr(runner, "_c2_build_status", lambda host, port: "current")
+        monkeypatch.setattr(runner, "_c2_terminate_listeners", lambda *a, **k: stopped.append(a) or True)
+        assert runner._maybe_start_c2({"loop_c2_autostart": True, "lhost": "10.0.0.1"}) is True
+        assert stopped == []
+
     def test_occupied_non_c2_port_is_reported(self, runner, monkeypatch):
         warnings = []
 
@@ -229,6 +310,41 @@ class TestC2HealthProbe:
         monkeypatch.setattr(runner.http.client, "HTTPSConnection", _Connection)
         monkeypatch.setattr(runner.http.client, "HTTPConnection", _Connection)
         assert runner._c2_http_alive("10.0.0.1", 4444) is False
+
+
+class TestC2StateProbe:
+    def test_auth_accepts_200_and_rejects_401(self, runner, monkeypatch):
+        monkeypatch.setattr(
+            "modules.c2_credentials.resolve_credentials",
+            lambda params=None: ("operator", "secret"),
+        )
+        monkeypatch.setattr(runner, "_c2_http_request", lambda *a, **k: (200, {}, "{}"))
+        assert runner._c2_auth_status("10.0.0.1", 4444, {}) == "valid"
+        monkeypatch.setattr(runner, "_c2_http_request", lambda *a, **k: (401, {}, ""))
+        assert runner._c2_auth_status("10.0.0.1", 4444, {}) == "invalid"
+        monkeypatch.setattr(runner, "_c2_http_request", lambda *a, **k: (0, {}, ""))
+        assert runner._c2_auth_status("10.0.0.1", 4444, {}) == "unknown"
+
+    def test_build_status_compares_health_header(self, runner, monkeypatch):
+        from modules import c2_build
+
+        expected = c2_build.compute_build_id()
+        header = c2_build.BUILD_HEADER.lower()
+        monkeypatch.setattr(runner, "_c2_http_request", lambda *a, **k: (200, {header: expected}, "{}"))
+        assert runner._c2_build_status("10.0.0.1", 4444) == "current"
+        monkeypatch.setattr(runner, "_c2_http_request", lambda *a, **k: (200, {}, "{}"))
+        assert runner._c2_build_status("10.0.0.1", 4444) == "missing"
+        monkeypatch.setattr(runner, "_c2_http_request", lambda *a, **k: (200, {header: "deadbeef"}, "{}"))
+        assert runner._c2_build_status("10.0.0.1", 4444) == "stale"
+
+    def test_listen_inode_parser_filters_port_and_state(self, runner):
+        sample = (
+            "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n"
+            "   0: 0100007F:115C 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1000        0 12345 1\n"
+            "   1: 0100007F:115C 00000000:0000 01 00000000:00000000 00:00000000 00000000  1000        0 99999 1\n"
+            "   2: 0100007F:1F90 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1000        0 22222 1\n"
+        )
+        assert runner._c2_listen_inodes_from_text(sample, 4444) == {"12345"}
 
 
 class TestHostCandidates:

@@ -23,6 +23,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import random
 import re
 import shlex
 import socket
@@ -244,6 +245,8 @@ class BeaconLoopConfig:
         pivot_mode: ``reverse`` (beacon dials out through chisel/ligolo) or
             ``listener`` (beacon binds a SOCKS port, blocked by firewalls).
         command_pause_s: Opsec pause between queued commands in one round.
+        command_jitter_pct: Percentage of symmetric jitter applied to each
+            command pause (0 disables).
     """
 
     client_id: str
@@ -258,11 +261,18 @@ class BeaconLoopConfig:
     pivot_socks_port: int = 1080
     pivot_mode: str = "reverse"
     command_pause_s: float = 0.0
+    command_jitter_pct: float = 0.0
 
     def __post_init__(self) -> None:
         interval = float(self.round_interval_s)
         if not math.isfinite(interval) or interval < 0.0 or interval > MAX_ROUND_INTERVAL_S:
             raise ValueError(f"round_interval_s must be within 0..{MAX_ROUND_INTERVAL_S} seconds")
+        pause = float(self.command_pause_s)
+        jitter = float(self.command_jitter_pct)
+        if not math.isfinite(pause) or pause < 0.0:
+            raise ValueError("command_pause_s must be a non-negative finite number")
+        if not math.isfinite(jitter) or jitter < 0.0 or jitter > 100.0:
+            raise ValueError("command_jitter_pct must be within 0..100")
 
 
 @dataclass
@@ -1379,6 +1389,29 @@ def _default_beacon_authorizer(command: str) -> str:
         return f"scope check unavailable: {exc}"[:300]
 
 
+def _enqueue_pause(config: BeaconLoopConfig, pacer: Any | None = None) -> float:
+    """Return the opsec pause between two queued beacon commands.
+
+    Args:
+        config: Loop configuration carrying the base pause and jitter.
+        pacer: Optional pacing object/callable consulted once per gap.
+
+    Returns:
+        Non-negative delay in seconds.
+    """
+    delay = float(config.command_pause_s)
+    if pacer is not None:
+        try:
+            recommended = pacer.inter_step_delay() if hasattr(pacer, "inter_step_delay") else pacer()
+            delay = max(delay, float(recommended or 0.0))
+        except Exception:
+            pass
+    if delay > 0.0 and config.command_jitter_pct > 0.0:
+        spread = config.command_jitter_pct / 100.0
+        delay *= random.uniform(max(0.0, 1.0 - spread), 1.0 + spread)
+    return max(0.0, delay)
+
+
 def run_beacon_loop(
     config: BeaconLoopConfig,
     log: Callable[[str], None] = print,
@@ -1388,6 +1421,7 @@ def run_beacon_loop(
     lateral_runner: Callable[[list[str], dict[str, Any]], None] | None = None,
     authorize: Callable[[str], str] | None = None,
     code_log: Callable[[str, str, str], None] | None = None,
+    pacer: Any | None = None,
 ) -> BeaconLoopReport:
     """Run the autonomous beacon loop until rounds or timeout expire.
 
@@ -1416,6 +1450,9 @@ def run_beacon_loop(
         code_log: Optional ``(language, code, title)`` callback that
             renders the planned command block with syntax highlighting
             on the operator surface.
+        pacer: Optional pacing object exposing ``inter_step_delay()`` or
+            callable returning seconds; consulted once between each pair
+            of queued commands (N-1 times for N commands).
 
     Returns:
         The final :class:`BeaconLoopReport`.
@@ -1618,7 +1655,8 @@ def run_beacon_loop(
             if round_index < config.rounds:
                 sleep(config.round_interval_s)
             continue
-        for command in plan:
+        total_plan = len(plan)
+        for plan_index, command in enumerate(plan):
             wire = _wire_command(command, platform)
             if wire.startswith(("bof:", "blister:")):
                 try:
@@ -1644,8 +1682,10 @@ def run_beacon_loop(
                 queued_all.append(command)
                 log(f"[beacon_loop] queued: {command}")
                 save_plan_ledger(safe_id, queued_all, sessions_dir)
-                if config.command_pause_s > 0:
-                    sleep(config.command_pause_s)
+                if plan_index < total_plan - 1:
+                    delay = _enqueue_pause(config, pacer)
+                    if delay > 0:
+                        sleep(delay)
             else:
                 log(f"[beacon_loop] queue failed: {command}")
                 report.notes.append(f"queue failed: {command}")

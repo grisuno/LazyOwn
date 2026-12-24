@@ -29,3 +29,46 @@ def test_authorization_error_fails_closed():
     assert approved == []
     assert refusals and refusals[0][0] == "id"
     assert "authorization unavailable" in refusals[0][1]
+
+
+def test_beacon_enqueue_pacer_runs_between_commands(tmp_path, monkeypatch):
+    import modules.beacon_loop as beacon_loop
+
+    recorded: list[str] = []
+    sleeps: list[float] = []
+
+    def _record(client_id, command, sessions_dir=None):
+        recorded.append(command)
+        return True
+
+    monkeypatch.setattr(beacon_loop, "queue_beacon_command", _record)
+    monkeypatch.setattr(
+        beacon_loop,
+        "read_records",
+        lambda *a, **k: [{"command": "whoami", "output": "ok", "ips": ""}],
+    )
+    monkeypatch.setattr(beacon_loop, "llm_plan", lambda *a, **k: ["nmap 10.0.0.5", "curl 10.0.0.5", "id"])
+
+    class _Pacer:
+        def __init__(self):
+            self.calls = 0
+
+        def inter_step_delay(self):
+            self.calls += 1
+            return 0.25
+
+    pacer = _Pacer()
+    config = beacon_loop.BeaconLoopConfig(
+        client_id="b1", goal="recon", rounds=1, round_interval_s=0.0, llm_enabled=True
+    )
+    beacon_loop.run_beacon_loop(
+        config,
+        log=lambda _line: None,
+        sleep=sleeps.append,
+        sessions_dir=tmp_path,
+        authorize=lambda _command: "",
+        pacer=pacer,
+    )
+    assert len(recorded) == 3
+    assert pacer.calls == 2
+    assert sleeps.count(0.25) == 2

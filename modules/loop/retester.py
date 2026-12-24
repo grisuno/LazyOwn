@@ -265,7 +265,9 @@ class Retester:
             ``(state, evidence)`` with state ``passed``, ``failed``,
             ``blocked`` or ``missing``.
         """
-        control = str(finding.meta.get("negative_control", "") or "").strip()
+        from modules.loop.negative_controls import choose_control
+
+        control = choose_control(finding.meta)
         if not control:
             return "missing", ""
         if control == command:

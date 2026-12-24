@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "version": "2026-12-24",
+  "controls": [
+    {
+      "id": "http_baseline_status",
+      "classes": ["sqli", "xss", "web", "rce", "open_redirect"],
+      "command": "curl -sS -m 15 -o /dev/null -w '%{http_code}' {url}",
+      "oracle_measured": true,
+      "expected": "baseline status differs from exploit response"
+    }
+  ]
+}

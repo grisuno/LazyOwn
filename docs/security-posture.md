@@ -28,7 +28,7 @@ shipped when its code, workflow or test is in this repository.
 | Go uTLS profile binding | `sessions/implant/implant_crypt.go`, `modules/c2_builder.py`, `tests/test_tls_profile_binding.py` | Build-time profile selection replaces random hello choice |
 | Versioned negative controls | `config/negative_controls.json`, `modules/loop/negative_controls.py`, `tests/test_negative_controls.py` | Reusable retest controls with legacy override |
 | Linux sleep-mask emitter | `modules/linux_sleep_emitter.py`, `detection_kit/yara/lazyown_linux_sleep_mask.yar`, `tests/test_linux_sleep_emitter.py` | Native emitter plus compile/run test and YARA detection |
-| Epoch key ratchet and signed tasking ledger | `modules/key_ratchet.py`, `modules/tasking_ledger.py`, `tests/test_long_dwell_crypto.py` | Forward-secure rekey primitive and Ed25519-signed ledger |
+| Epoch key ratchet and signed tasking ledger | `modules/key_ratchet.py`, `modules/beacon_protocol.py`, `sessions/implant/beacon_protocol.go`, external `lb2` libraries, `tests/test_protocol_ratchet_parity.py` | Forward-secure rekey primitive, Ed25519-signed ledger and Python/Go/C wire parity |
 | Formal vulnerability disclosure policy | `SECURITY.md` | Private report, safe harbor, coordinated disclosure |
 | Detection kit for blue teams | `detection_kit/README.md`, `tests/test_detection_kit.py` | Public defensive artifact |
 

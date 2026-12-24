@@ -655,6 +655,9 @@ def run_gym_epochs(
     )
 
     def _run_chain(epoch: int) -> dict[str, Any]:
+        from core.command_scope import build_scope_authorizer
+
+        params = getattr(shell, "params", None) if hasattr(shell, "params") else None
         runner = ChainRunner(
             chain,
             tokens={
@@ -664,6 +667,7 @@ def run_gym_epochs(
             shell=shell,  # nosec B604 - LazyOwn shell object, not subprocess
             executor=executor,
             dry_run=dry_run,
+            authorize=build_scope_authorizer(params if isinstance(params, dict) else None),
         )
         result = runner.run()
         verdict = _chain_verdict(result, dry_run)

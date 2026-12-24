@@ -248,6 +248,14 @@ class ReplanContext:
         return self._skip_rest
 
 
+def _default_scope_authorizer():
+    """Return the payload-backed scope authorizer when no callback is bound."""
+    from core.command_scope import build_scope_authorizer
+
+    return build_scope_authorizer()
+
+
+
 class ChainRunner:
     """Execute one chain with per-step policy and structured outcomes."""
 
@@ -810,6 +818,7 @@ class ChainRunner:
             max_fallback_depth=self.max_fallback_depth,
             fallback_depth=self.fallback_depth + 1,
             pace=self.pace,
+            authorize=self.authorize or _default_scope_authorizer(),
         )
         try:
             sub_result = sub.run()

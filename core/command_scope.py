@@ -219,7 +219,85 @@ def payload_scope_refusal(command: str) -> str:
         return f"scope check unavailable: {exc}"[:300]
 
 
+def build_scope_authorizer(
+    params: dict | None = None,
+    scope_check: Callable[..., bool] | None = None,
+) -> Callable[[str], str]:
+    """Build the shared scope authorizer used by chain-executing surfaces.
+
+    The CLI, retry runner, beacon pivot, epoch runner and gym matrix runner
+    all execute chains outside the loop worker. They receive one callback
+    with identical host/network refusal text so scope policy cannot drift
+    between surfaces.
+
+    Args:
+        params: Payload mapping; loaded from ``payload.json`` when omitted.
+        scope_check: Optional shell scope checker with the
+            ``(command, target=..., force_offensive=...)`` signature.
+
+    Returns:
+        Callable that returns a refusal string for a rendered command, or
+        an empty string when the command is authorized.
+    """
+    from core.scope_guard import (
+        ScopeMode,
+        network_denied,
+        network_in_scope,
+        normalize_scope,
+        target_in_deny,
+        target_in_scope,
+    )
+
+    payload = params
+    if payload is None:
+        try:
+            from core.config import load_payload
+
+            payload = load_payload() or {}
+        except Exception as exc:
+            message = f"scope check unavailable: {exc}"[:300]
+
+            def _unavailable(_command: str) -> str:
+                return message
+
+            return _unavailable
+    mode = ScopeMode.from_value(payload.get("scope_enforcement"))
+    entries = normalize_scope(payload.get("scope"))
+    deny_entries = normalize_scope(payload.get("scope_deny"))
+    checker = scope_check if callable(scope_check) else None
+
+    def _check_host(host: str) -> str:
+        if checker is not None:
+            try:
+                allowed = checker("apt_chain", target=host, force_offensive=True)
+            except Exception as exc:
+                return f"scope check failed for {host}: {exc}"
+            return "" if allowed else f"scope denied: {host}"
+        if mode is ScopeMode.OFF:
+            return ""
+        if deny_entries and target_in_deny(host, deny_entries):
+            return f"scope denied: {host}"
+        if entries and not target_in_scope(host, entries):
+            return f"scope {host} not authorized"
+        return ""
+
+    def _check_network(network: str) -> str:
+        if mode is ScopeMode.OFF or (not entries and not deny_entries):
+            return ""
+        if deny_entries and network_denied(network, deny_entries):
+            return f"scope denied network: {network}"
+        if mode is ScopeMode.ENFORCE and entries and not network_in_scope(network, entries):
+            return f"scope network {network} not authorized"
+        return ""
+
+    def _authorize(command: str) -> str:
+        return command_scope_refusal(command, _check_host, _check_network)
+
+    return _authorize
+
+
 __all__ = [
+    "build_scope_authorizer",
     "command_scope_refusal",
     "extract_scope_targets",
     "operator_side_values",

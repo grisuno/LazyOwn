@@ -235,12 +235,15 @@ def run_lateral(
     tokens = {"target": str(peer), "lhost": "127.0.0.1", "lport": "4444"}
     if log:
         log(f"[beacon_loop] running lateral chain {LATERAL_CHAIN} against {peer}")
+    from core.command_scope import build_scope_authorizer
+
     runner = ChainRunner(
         chain,
         tokens=tokens,
         executor=_run_shell,
         command_filter=command_filter,
         pace=False,
+        authorize=build_scope_authorizer(),
     )
     result = runner.run()
     if log:

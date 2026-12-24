@@ -109,3 +109,21 @@ class TestPayloadScopeRefusal:
 
         monkeypatch.setattr(core.config, "load_payload", _boom)
         assert "scope check unavailable" in payload_scope_refusal("id")
+
+
+class TestBuildScopeAuthorizer:
+    def test_payload_callback_refuses_out_of_scope_host(self):
+        from core.command_scope import build_scope_authorizer
+
+        authorize = build_scope_authorizer({"scope": ["10.0.0.5"], "scope_enforcement": "enforce"})
+        assert "not authorized" in authorize("curl http://10.9.9.9/x")
+
+    def test_scope_checker_callback_is_reused(self):
+        from core.command_scope import build_scope_authorizer
+
+        authorize = build_scope_authorizer(
+            {"scope_enforcement": "enforce"},
+            lambda _cmd, target="", force_offensive=False: target == "10.0.0.5",
+        )
+        assert authorize("nmap 10.0.0.5") == ""
+        assert "scope denied" in authorize("nmap 10.9.9.9")

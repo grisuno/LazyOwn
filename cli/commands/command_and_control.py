@@ -2422,34 +2422,9 @@ class CommandAndControlMigratedCommandSet(LazyOwnCommandSet):
         if callable(scope_check) and not scope_check("apt_chain", target=target, force_offensive=True):
             return
 
-        def _authorize_command(command: str) -> str:
-            """Refuse a chain command that mentions an out-of-scope host."""
-            if not callable(scope_check):
-                return ""
-            from core.command_scope import command_scope_refusal
-            from core.scope_guard import ScopeMode, network_denied, network_in_scope, normalize_scope
+        from core.command_scope import build_scope_authorizer
 
-            mode = ScopeMode.from_value(self.params.get("scope_enforcement"))
-            entries = normalize_scope(self.params.get("scope"))
-            deny_entries = normalize_scope(self.params.get("scope_deny"))
-
-            def _check_host(host: str) -> str:
-                try:
-                    allowed = scope_check("apt_chain", target=host, force_offensive=True)
-                except Exception as exc:
-                    return f"scope check failed for {host}: {exc}"
-                return "" if allowed else f"scope denied: {host}"
-
-            def _check_network(network: str) -> str:
-                if mode is ScopeMode.OFF or (not entries and not deny_entries):
-                    return ""
-                if deny_entries and network_denied(network, deny_entries):
-                    return f"scope denied network: {network}"
-                if mode is ScopeMode.ENFORCE and entries and not network_in_scope(network, entries):
-                    return f"scope network {network} not authorized"
-                return ""
-
-            return command_scope_refusal(command, _check_host, _check_network)
+        _authorize_command = build_scope_authorizer(self.params, scope_check)
 
         try:
             chain = get_chain(chain_name)

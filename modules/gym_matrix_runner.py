@@ -166,6 +166,9 @@ def run_matrix(
             "lport": lport,
         }
         tokens = {key: value for key, value in tokens.items() if value}
+        from core.command_scope import build_scope_authorizer
+
+        params = getattr(shell, "params", None) if hasattr(shell, "params") else None
         runner = ChainRunner(
             chain,
             tokens=tokens,
@@ -174,6 +177,7 @@ def run_matrix(
             dry_run=dry_run,
             approver=approver,
             on_step=on_step,
+            authorize=build_scope_authorizer(params if isinstance(params, dict) else None),
         )
         result = runner.run()
         outputs = "\n".join(step.output for step in result.steps if step.output)

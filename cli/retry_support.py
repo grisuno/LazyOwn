@@ -241,6 +241,8 @@ def retry_chain(
         return RetryChainReport(
             chain=chain_name, run_id=str(state.get("run_id", "")), error="checkpoint next_index unreadable"
         )
+    from core.command_scope import build_scope_authorizer
+
     runner = ChainRunner(
         chain,
         tokens=tokens,
@@ -251,6 +253,7 @@ def retry_chain(
         run_id=str(state.get("run_id", "")),
         resume_state=state,
         command_filter=apply_sudo_askpass if sudo_gate_open() else None,
+        authorize=build_scope_authorizer(),
     )
     result = runner.run()
     return RetryChainReport(

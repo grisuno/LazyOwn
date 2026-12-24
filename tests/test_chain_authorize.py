@@ -53,3 +53,24 @@ def test_authorization_error_fails_closed():
     assert calls == []
     assert result.steps[0].status == "blocked"
     assert "authorization unavailable" in result.steps[0].reason
+
+
+def test_fallback_chain_inherits_scope_authorizer():
+    calls: list[str] = []
+    fallback = _chain([ChainStep(id="fb1", run="curl http://10.9.9.9/x")])
+    primary = Chain(
+        name="demo",
+        defaults={"target": "127.0.0.1"},
+        fallback="fallback_demo",
+        steps=[ChainStep(id="s1", run="false")],
+    )
+    result = ChainRunner(
+        primary,
+        executor=lambda command: calls.append(command) or "ok",
+        fallback_loader=lambda name: fallback if name == "fallback_demo" else None,
+        authorize=lambda command: "scope denied: 10.9.9.9" if "10.9.9.9" in command else "",
+        retry_backoff=0,
+    ).run()
+    assert result.fallback_used == "fallback_demo"
+    assert calls == []
+    assert any(step.status == "blocked" for step in result.steps)

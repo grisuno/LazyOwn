@@ -1,6 +1,6 @@
 # EDR coverage matrix
 
-Status: v0.5.4. This is a measurement log, not an evasion scoreboard.
+Status: v0.5.5. This is a measurement log, not an evasion scoreboard.
 
 The lab answers one narrow question: for a recorded sensor, sensor version,
 policy, connectivity and runtime configuration, did the sensor block, alert,

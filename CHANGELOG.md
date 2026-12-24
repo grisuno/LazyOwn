@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.5
+
+### Highlights
+
+  * Loop policy resolution model with TLA+ invariants, liveness fairness and counterexample configs.
+  * Headless mode now keeps stdout JSON-only and suppresses startup registration noise.
+  * Syntax highlighting for LLM scripts in the loop console, CLI and beacon loop.
+  * Security hardening for path confinement, SHA-256 identifiers and audited shell execution.
+  * Version parity across version.json, pyproject, README, docs and release tooling.
+
 ### Features
 
   * feat(loop): resolve lazymode settings from orchestrator profiles (0cd92d67) by grisun0

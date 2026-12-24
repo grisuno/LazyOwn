@@ -148,3 +148,6 @@ bandit_*.json
 tla/tla2tools.jar
 tla/states/
 tla/*_TTrace_*
+
+# Windows reserved device name accidentally created by shell redirection
+nul

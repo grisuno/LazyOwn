@@ -1,4 +1,4 @@
-# LazyOwn RedTeam Framework v0.5.4
+# LazyOwn RedTeam Framework v0.5.5
 
 [![stars](https://img.shields.io/github/stars/grisuno/LazyOwn?style=social)](https://github.com/grisuno/LazyOwn/stargazers)
 [![release](https://img.shields.io/github/v/release/grisuno/LazyOwn?include_prereleases&logo=github)](https://github.com/grisuno/LazyOwn/releases)
@@ -17,7 +17,7 @@ detection artifacts, repeatable gyms and an evidence-first EDR measurement
 oracle. It is for authorized penetration tests, isolated labs and assets you
 own or have written permission to test.
 
-This page describes **v0.5.4**. Counts and capability claims are checked
+This page describes **v0.5.5**. Counts and capability claims are checked
 against source and tests in this repository; the expansion of each claim is
 in [`docs/capability-matrix.md`](docs/capability-matrix.md) and security
 status is in [`docs/security-posture.md`](docs/security-posture.md).
@@ -61,7 +61,7 @@ captured endpoint is in
 |---|---|---|
 | ![Operator dashboard](docs/evidence/flask/000_root.jpg) | ![Beacon creator](docs/evidence/flask/112_beacons.jpg) | ![Loop console](docs/evidence/flask/149_loop.jpg) |
 
-## Capability matrix (v0.5.4)
+## Capability matrix (v0.5.5)
 
 | Area | Shipped surface in this version | Evidence |
 |---|---|---|
@@ -91,7 +91,7 @@ Security and evidence gates ship with the framework, not as a later label:
 - **Artifact provenance:** `scripts/generate_sbom.py` emits a CycloneDX SBOM;
   the release workflow signs wheel, sdist and SBOM with keyless cosign.
 - **Surface freeze:** `scripts/freeze_baseline.json` and
-  `scripts/check_freeze.py` freeze the v0.5.4 surface. New breadth belongs in
+  `scripts/check_freeze.py` freeze the v0.5.5 surface. New breadth belongs in
   reviewed addons and measurement data; the CLI count is not an open-ended
   growth target.
 - **Operator safety:** scope guard and human approval for destructive or

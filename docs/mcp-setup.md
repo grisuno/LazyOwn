@@ -78,7 +78,7 @@ Full setup: https://github.com/grisuno/LazyOwnOpenCodeAdapter
 
 ## MCP Tool Groups (839 tools)
 
-At v0.5.4 LazyOwn advertises 839 MCP tools: curated/registry tools plus
+At v0.5.5 LazyOwn advertises 839 MCP tools: curated/registry tools plus
 generated `execute_verb` wrappers. The heading count is measured from source
 by `scripts/sync_doc_stats.py`. The table below lists curated groups; the full
 catalogue is available through `lazyown_discover` and `skills/lazyown.md`.

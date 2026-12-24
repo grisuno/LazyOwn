@@ -1,6 +1,6 @@
 # Platform security posture
 
-Version: v0.5.4. This page separates shipped controls from planned work. It is
+Version: v0.5.5. This page separates shipped controls from planned work. It is
 deliberately stricter than a capability page: an item is only listed as
 shipped when its code, workflow or test is in this repository.
 

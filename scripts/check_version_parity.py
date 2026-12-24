@@ -5,10 +5,10 @@ Checks, in order:
 
 1. ``pyproject.toml`` ``[project].version`` equals the ``version.json`` value.
 2. ``README.md`` does not cite a different ``vX.Y.Z`` release.
-3. The latest git tag, when tags exist, is canonical (``X.Y.Z``) or a
-   ``vX.Y.Z`` alias of it. Legacy lineages (``release/*``, ``vvrelease/*``)
-   are reported as stale but only fail when they point *ahead* of the
-   canonical version, which is what makes ``git describe`` ambiguous.
+3. No canonical git tag points ahead of ``version.json``.
+4. Legacy lineages (``release/*``, ``vvrelease/*``) are reported as stale
+   but only fail when they point *ahead* of the canonical version, which is
+   what makes ``git describe`` ambiguous.
 
 Exit code 0 when everything agrees, 1 otherwise. Run from the repo root.
 """
@@ -68,6 +68,12 @@ def main() -> int:
     if readme and readme != source:
         failures.append(f"README cites v{readme} but version.json says {source}")
     canonical = _numeric(source)
+    canonical_tags = sorted(
+        (tag for tag in _tags() if CANONICAL_TAG_RE.match(tag)),
+        key=lambda tag: _numeric(tag),
+    )
+    if canonical_tags and _numeric(canonical_tags[-1]) > canonical:
+        failures.append(f"latest canonical tag {canonical_tags[-1]!r} points ahead of version.json {source!r}")
     for tag in _tags():
         match = CANONICAL_TAG_RE.match(tag)
         if not match:

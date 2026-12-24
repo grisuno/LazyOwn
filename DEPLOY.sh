@@ -16,6 +16,33 @@ else
     echo "[!] GPG signing no disponible (sin user.signingkey o clave secreta). Commits/tags se crearan sin firma."
 fi
 
+write_version_files() {
+    local version=$1
+    python3 - "$version" <<'PY'
+import json
+import re
+import sys
+from pathlib import Path
+
+version = sys.argv[1]
+root = Path(".")
+(root / "version.json").write_text(json.dumps({"version": version}, indent=2) + "\n", encoding="utf-8")
+
+pyproject = root / "pyproject.toml"
+text = pyproject.read_text(encoding="utf-8")
+text = re.sub(r'^version\s*=\s*"[^"]+"', f'version = "{version}"', text, count=1, flags=re.M)
+pyproject.write_text(text, encoding="utf-8")
+
+for name in ("README.md", "docs/security-posture.md", "docs/edr-coverage-matrix.md", "docs/mcp-setup.md", "docs/README.html"):
+    path = root / name
+    if not path.is_file():
+        continue
+    text = path.read_text(encoding="utf-8")
+    text = re.sub(r"v?0\.\d+\.\d+", lambda match: ("v" if match.group(0).startswith("v") else "") + version, text)
+    path.write_text(text, encoding="utf-8")
+PY
+}
+
 increment_version() {
     local version=$1
     local major minor patch
@@ -159,8 +186,9 @@ case $TYPE in
         ;;
 esac
 
-echo "{\"version\": \"$NEW_VERSION\"}" > version.json
-git -C . add version.json
+write_version_files "$NEW_VERSION"
+python3 scripts/check_version_parity.py
+git -C . add version.json pyproject.toml README.md docs/security-posture.md docs/edr-coverage-matrix.md docs/mcp-setup.md docs/README.html 2>/dev/null || true
 
 # Capturar archivos modificados/eliminados/creados
 MODIFIED_FILES=$(git diff --name-only "$START_COMMIT" "$END_COMMIT" | sed 's/^/- /' || true)
@@ -306,8 +334,9 @@ done
 if [ "$FINAL_VERSION" != "$NEW_VERSION" ]; then
     echo "[*] Versión final ajustada: $FINAL_VERSION"
     NEW_VERSION="$FINAL_VERSION"
-    echo "{\"version\": \"$NEW_VERSION\"}" > version.json
-    git -C . add version.json
+    write_version_files "$NEW_VERSION"
+    python3 scripts/check_version_parity.py
+    git -C . add version.json pyproject.toml README.md docs/security-posture.md docs/edr-coverage-matrix.md docs/mcp-setup.md docs/README.html 2>/dev/null || true
     # shellcheck disable=SC2086
     git -C . commit $GPG_SIGN --amend --no-edit
 fi

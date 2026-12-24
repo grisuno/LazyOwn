@@ -60,6 +60,7 @@ def test_gym_epochs_dry_run_headless_e2e() -> None:
 
 
 @pytest.mark.integration
+@pytest.mark.slow
 @pytest.mark.skipif(os.environ.get("LAZYOWN_E2E_BEACON") != "1", reason="live beacon gym e2e is opt-in")
 def test_auto_loop_beacon_loop_gym_e2e() -> None:
     """Real auto_loop drives a checked-in gym beacon through beacon_loop."""

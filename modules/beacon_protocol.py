@@ -348,6 +348,28 @@ class HandshakeResponder:
         return reply, keys
 
 
+def ratchet_for_session(keys: SessionKeys, role: str = "initiator"):
+    """Derive an epoch ratchet state from established Beacon/2 session keys.
+
+    Args:
+        keys: Directional session keys from the hybrid handshake.
+        role: ``initiator`` (beacon) or ``responder`` (C2).
+
+    Returns:
+        A :class:`modules.key_ratchet.RatchetSession` driven by a domain-separated
+        root key derived from both directional keys and the transcript hash.
+    """
+    from modules.key_ratchet import RatchetSession
+
+    root = HKDF(
+        algorithm=hashes.SHA256(),
+        length=32,
+        salt=keys.transcript_hash,
+        info=_KEY_INFO + b"\x00ratchet-root",
+    ).derive(keys.beacon_to_c2 + keys.c2_to_beacon)
+    return RatchetSession(root_key=root, role=role)
+
+
 def start_handshake() -> HandshakeInitiator:
     """Return a fresh handshake initiator."""
     return HandshakeInitiator()
@@ -567,6 +589,7 @@ __all__ = [
     "SessionKeys",
     "new_counter",
     "open_frame",
+    "ratchet_for_session",
     "respond_handshake",
     "seal_frame",
     "start_handshake",

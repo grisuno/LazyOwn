@@ -235,8 +235,9 @@ lazyc2/root-script extraction.
   connector to the C beacon/Go implant relay channel remains open.
 - H7 partial: `modules/ja3_measure.py` parses real captured ClientHello bytes,
   computes JA3 (GREASE filtered) and reports the configured-vs-measured delta
-  (`tests/test_ja3_measure.py`); binding Go uTLS to the configured profile is
-  still open.
+  (`tests/test_ja3_measure.py`); the Go implant now binds uTLS hello selection
+  to `c2_tls.ja3_fingerprint_library` instead of randomizing
+  (`tests/test_tls_profile_binding.py`).
 - H8 partial: `modules/auto_pwn_coverage.py` builds measured per-vector
   precondition/postcondition rows and gaps from matrix runs
   (`tests/test_auto_pwn_coverage.py`); automatic population from gym runs is

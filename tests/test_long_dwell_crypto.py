@@ -42,3 +42,15 @@ def test_signed_tasking_ledger_and_tamper(tmp_path):
     text = path.read_text(encoding="utf-8").replace("auto_pwn", "evil_cmd", 1)
     path.write_text(text, encoding="utf-8")
     assert ledger.verify(key.public_key()) is False
+
+
+def test_beacon_protocol_session_derives_ratchet_pair():
+    from modules.beacon_protocol import ratchet_for_session, respond_handshake, start_handshake
+
+    initiator = start_handshake()
+    reply, server_keys = respond_handshake(initiator.hello())
+    client_keys = initiator.finish(reply)
+    client_ratchet = ratchet_for_session(client_keys, role="initiator")
+    server_ratchet = ratchet_for_session(server_keys, role="responder")
+    epoch, counter, blob = client_ratchet.seal(b"beacon tasking")
+    assert server_ratchet.open(epoch, counter, blob) == b"beacon tasking"

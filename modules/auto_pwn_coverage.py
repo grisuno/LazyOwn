@@ -96,6 +96,32 @@ def build_matrix(
     }
 
 
+def build_from_sessions(
+    sessions_dir: str | Any | None = None,
+    specs: dict[str, Any] | None = None,
+    catalogue_get=None,
+) -> dict[str, Any]:
+    """Load the persisted gym matrix and build the measured coverage report."""
+    from modules.gym_matrix_runner import load_matrix
+
+    runs = list((load_matrix(sessions_dir) or {}).get("runs", []))
+    if specs is None:
+        try:
+            from modules.atomic_exploit_bridge import load_all
+
+            specs = load_all()
+        except Exception:
+            specs = {}
+    if not callable(catalogue_get):
+        try:
+            from modules import metasploitable_gym
+
+            catalogue_get = metasploitable_gym.get
+        except Exception:
+            catalogue_get = None
+    return build_matrix(runs, specs=specs, catalogue_get=catalogue_get)
+
+
 def render_matrix(matrix: dict[str, Any]) -> str:
     """Render a compact text matrix for operators."""
     lines = [
@@ -118,4 +144,4 @@ def render_matrix(matrix: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
-__all__ = ["build_matrix", "render_matrix"]
+__all__ = ["build_matrix", "build_from_sessions", "render_matrix"]

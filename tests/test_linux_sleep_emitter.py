@@ -21,3 +21,15 @@ def test_compile_and_run_when_gcc_available(tmp_path):
     assert result["status"] in {"ok", "skipped"}
     if result["status"] != "skipped":
         assert result["status"] == "ok"
+
+
+def test_engine_exposes_linux_emitter():
+    from modules.sleep_obfuscation import SleepObfuscationEngine
+
+    engine = SleepObfuscationEngine()
+    engine.configure(engine.select("sleep_mask"), {"sleep_delay_ms": 5})
+    assert "LZ_SLEEP_MASK_V1" in engine.render_emitter()
+    windows_only = SleepObfuscationEngine()
+    windows_only.configure(windows_only.select("ekko"))
+    with pytest.raises(ValueError):
+        windows_only.render_emitter()

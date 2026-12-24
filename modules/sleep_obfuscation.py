@@ -510,6 +510,21 @@ class SleepObfuscationEngine:
             reverse=True,
         )
 
+    def render_emitter(self, delay_ms: int | None = None) -> str:
+        """Render the native Linux sleep-mask C source for the active technique.
+
+        Args:
+            delay_ms: Optional override; defaults to ``config.sleep_delay_ms``.
+
+        Returns:
+            Generated C source title. Raises ValueError for non-Linux techniques.
+        """
+        if OsPlatform.LINUX not in self.catalog.get(self._config.technique_name).platforms:
+            raise ValueError(f"technique '{self._config.technique_name}' has no Linux emitter")
+        from modules.linux_sleep_emitter import render_linux_sleep_mask
+
+        return render_linux_sleep_mask(delay_ms=self._config.sleep_delay_ms if delay_ms is None else delay_ms)
+
     def to_dict(self) -> dict[str, Any]:
         """Serialize the entire engine state to a dictionary."""
         return {

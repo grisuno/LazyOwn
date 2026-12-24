@@ -25,6 +25,7 @@ shipped when its code, workflow or test is in this repository.
 | External toolchain pin/SBOM | `modules/toolchain_pins.py`, `scripts/toolchain_pins.py`, `external/toolchain.lock.json`, `tests/test_toolchain_pins.py` | Locked compilers/flags/external repo HEADs, CycloneDX SBOM, rebuild compare |
 | Native SOCKS5 adapter | `modules/socks_proxy_native.py`, `tests/test_socks_proxy_native.py` | RFC 1928/1929 password auth, ACLs and injected relay connector |
 | Passive JA3 measurement | `modules/ja3_measure.py`, `tests/test_ja3_measure.py` | Real ClientHello JA3 plus configured-vs-measured delta |
+| Go uTLS profile binding | `sessions/implant/implant_crypt.go`, `modules/c2_builder.py`, `tests/test_tls_profile_binding.py` | Build-time profile selection replaces random hello choice |
 | Versioned negative controls | `config/negative_controls.json`, `modules/loop/negative_controls.py`, `tests/test_negative_controls.py` | Reusable retest controls with legacy override |
 | Linux sleep-mask emitter | `modules/linux_sleep_emitter.py`, `detection_kit/yara/lazyown_linux_sleep_mask.yar`, `tests/test_linux_sleep_emitter.py` | Native emitter plus compile/run test and YARA detection |
 | Epoch key ratchet and signed tasking ledger | `modules/key_ratchet.py`, `modules/tasking_ledger.py`, `tests/test_long_dwell_crypto.py` | Forward-secure rekey primitive and Ed25519-signed ledger |

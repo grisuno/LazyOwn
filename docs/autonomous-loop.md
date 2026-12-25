@@ -701,8 +701,8 @@ verb sync                           # re-scan after adding new lazyaddons
 When the loop proposes `auto addon:<name>`, the router translates it to
 `lazy addon <name> [target]` and refuses it while the verb is off.
 Cost/noise/precondition semantics live in `config/verb_manifests.yaml`
-(`modules/verb_manifest.py`) and feed `apt_chain --dry-run` plan checks,
-the detection oracle and the planner ranking.
+(`modules/verb_manifest.py`) and feed `apt_chain --dry-run` plan checks and
+chain/campaign distillation (untyped verbs are reported there).
 
 A verb may declare a `phases:` list in `config/verbs.yaml` (in addition
 to the single `phase`) to be advertised to the planner in more than one

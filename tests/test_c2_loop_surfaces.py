@@ -30,6 +30,34 @@ def test_unknown_control_action_is_rejected():
     assert result["error"] == "unknown action"
 
 
+def test_stop_control_delegates_to_engine_stop(monkeypatch):
+    """Given a stop action, When dispatched, Then the engine's stop_task runs."""
+    calls: list[tuple[str, str]] = []
+
+    class _Engine:
+        def stop_task(self, task_id: str, reason: str = "operator") -> bool:
+            calls.append((task_id, reason))
+            return True
+
+    monkeypatch.setattr("modules.lazy_loop.LazyLoopEngine", lambda: _Engine())
+    result = control_task("t0001", "stop")
+    assert result == {"task_id": "t0001", "action": "stop", "ok": True}
+    assert calls and calls[0][0] == "t0001"
+
+
+def test_stop_control_unknown_task_is_reported(monkeypatch):
+    """Given an unknown task, When stopped, Then the API reports failure."""
+
+    class _Engine:
+        def stop_task(self, task_id: str, reason: str = "operator") -> bool:
+            raise KeyError(task_id)
+
+    monkeypatch.setattr("modules.lazy_loop.LazyLoopEngine", lambda: _Engine())
+    result = control_task("tmissing", "stop")
+    assert result["ok"] is False
+    assert result["error"] == "unknown task"
+
+
 def test_loops_start_forwards_auto_loop_options(monkeypatch):
     """Advanced flags reach the LoopSpec and bad options answer 400."""
     import types
@@ -74,8 +102,23 @@ def test_loops_start_forwards_auto_loop_options(monkeypatch):
     assert spec.options["mode"] == "ctf"
     assert spec.options["no_preflight"] is True
     assert spec.options["budget"] == "rounds=2,toolcalls=5"
-    rejected = client.post(
-        "/api/loops", json={"kind": "auto_loop", "target": "10.0.0.5", "options": {"mode": "boom"}}
-    )
+    rejected = client.post("/api/loops", json={"kind": "auto_loop", "target": "10.0.0.5", "options": {"mode": "boom"}})
     assert rejected.status_code == 400
     assert rejected.get_json()["field"] == "mode"
+
+
+def test_surface_parity_docs_are_fresh():
+    """Generated Flask route parity docs must match the current blueprint tree."""
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent
+    result = subprocess.run(
+        [sys.executable, str(root / "scripts" / "build_surface_parity.py"), "--check"],
+        capture_output=True,
+        text=True,
+        cwd=root,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr

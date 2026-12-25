@@ -293,3 +293,32 @@ def test_runtime_failure_reset_is_bounded_by_the_hard_cap(worker_env, monkeypatc
 
     assert won is False
     assert len(calls) == 3
+
+
+def test_codemode_lessons_key_by_toolchain_and_signature(worker_env):
+    _loop, _worker, _graph, _intent, _tmp_path = worker_env
+    codemode_lessons = __import__("modules.loop.codemode_lessons", fromlist=["x"])
+    first = codemode_lessons.record_lesson(
+        task_id="t1",
+        intent="enumerate web",
+        errors=["NameError: name 'x' is not defined"],
+        solution="python fix",
+        resolved=True,
+        attempts=1,
+        toolchain="python",
+    )
+    second = codemode_lessons.record_lesson(
+        task_id="t1",
+        intent="enumerate web",
+        errors=["NameError: name 'x' is not defined"],
+        solution="lua fix",
+        resolved=False,
+        attempts=2,
+        toolchain="lua",
+    )
+    assert first is not None and second is not None
+    assert codemode_lessons.lesson_key(first) != codemode_lessons.lesson_key(second)
+    prompt = codemode_lessons.render_for_prompt("enumerate web", limit=5)
+    assert "[python]" in prompt and "[lua]" in prompt
+    sheet = (codemode_lessons._cheatsheet_path()).read_text(encoding="utf-8")
+    assert "| python |" in sheet and "| lua |" in sheet

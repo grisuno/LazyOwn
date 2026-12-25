@@ -31,6 +31,7 @@ validated before it reaches disk.
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import logging
@@ -175,14 +176,31 @@ def definition_path(gym_id: str, directory: Path | str | None = None) -> Path:
     return target
 
 
+_YAML_CACHE: dict[tuple[str, int, int], dict[str, Any]] = {}
+_YAML_CACHE_MAX = 512
+
+
 def _read_yaml(path: Path) -> dict[str, Any]:
-    """Read one YAML mapping with a size cap."""
+    """Read one YAML mapping with a size cap and mtime-keyed cache."""
     target = Path(path)
-    if not target.is_file() or target.stat().st_size > MAX_YAML_BYTES:
+    if not target.is_file():
         return {}
+    stat = target.stat()
+    if stat.st_size > MAX_YAML_BYTES:
+        return {}
+    key = (str(target), stat.st_mtime_ns, stat.st_size)
+    cached = _YAML_CACHE.get(key)
+    if cached is not None:
+        return copy.deepcopy(cached)
     module = _yaml_module()
-    data = module.safe_load(target.read_text(encoding="utf-8", errors="replace"))
-    return dict(data) if isinstance(data, dict) else {}
+    loader = getattr(module, "CSafeLoader", None)
+    text = target.read_text(encoding="utf-8", errors="replace")
+    data = module.load(text, Loader=loader) if loader is not None else module.safe_load(text)
+    result = dict(data) if isinstance(data, dict) else {}
+    if len(_YAML_CACHE) >= _YAML_CACHE_MAX:
+        _YAML_CACHE.clear()
+    _YAML_CACHE[key] = copy.deepcopy(result)
+    return result
 
 
 def _normalize_definition(data: dict[str, Any]) -> dict[str, Any]:

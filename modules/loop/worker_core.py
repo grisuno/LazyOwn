@@ -34,6 +34,7 @@ from modules.loop_guardrails import (
 def _host():
     """Return the host module for call-time lookups of shared state."""
     from modules import lazy_loop
+
     return lazy_loop
 
 
@@ -155,6 +156,7 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
             return False
         try:
             from modules.loop.llm_pool import LlmPool
+
             chain = _host().task_llm_chain(self.store, self.task_id)
             return bool(chain or LlmPool().members())
         except Exception:
@@ -197,6 +199,7 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
         intercept = _host().InterceptQueue(self.task_id)
         try:
             from modules.harness import gate as _harness_gate
+
             agentic_allowed = _harness_gate("worker_agentic")
         except Exception:
             agentic_allowed = True
@@ -337,6 +340,7 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
                 try:
                     from modules.lazy_engine import LlmPool
                     from modules.lazy_roles import role_prompt as _sage_prompt
+
                     pool = LlmPool()
                     chain = _host().task_llm_chain(self.store, self.task_id)
                     if pool.members() or chain:
@@ -684,6 +688,7 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
         guards = getattr(self, "_execution_guards", None)
         if guards is None:
             from modules.loop.execution_guards import ExecutionGuards
+
             guards = ExecutionGuards.from_config()
             self._execution_guards = guards
         event = guards.observe_command(command, output, failed)
@@ -767,6 +772,7 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
             command, resolved_surface, refusal = resolve_for_step(command, resolved_surface)
             if refusal:
                 self.activity.emit(self.name, "block", f"surface: {refusal[:200]}", intent_id=intent.node_id)
+                self._audit_blocked("surface", refusal, command, intent)
                 return "", "blocked", refusal
         else:
             resolved_surface = ""
@@ -777,6 +783,7 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
                 f"rejected non-command (model prose, not executed): {command[:120]}",
                 intent_id=intent.node_id,
             )
+            self._audit_blocked("prose", "model prose is not a command", command, intent)
             return "", "blocked", "prose"
         listing_reason = listing_forbidden(command)
         if listing_reason:
@@ -786,6 +793,7 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
                 f"listing-policy: {command[:120]}",
                 intent_id=intent.node_id,
             )
+            self._audit_blocked("listing", listing_reason, command, intent)
             return "", "blocked", "listing-policy"
         target = self._target_for(intent)
         if target and _host()._is_host_like_target(target) and not self._scope_allows_target(target):
@@ -795,6 +803,7 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
                 f"scope-enforce: target {target} outside authorized scope",
                 intent_id=intent.node_id,
             )
+            self._audit_blocked("scope", f"target {target} outside authorized scope", command, intent)
             return "", "blocked", "scope"
         if not self._command_in_scope(command):
             self.activity.emit(
@@ -803,6 +812,7 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
                 f"scope-enforce: embedded host or network outside authorized scope: {command[:160]}",
                 intent_id=intent.node_id,
             )
+            self._audit_blocked("scope", "embedded host or network outside authorized scope", command, intent)
             return "", "blocked", "scope"
         command, downgrade_note = self._downgrade_privileged(command, target)
         if downgrade_note:
@@ -820,6 +830,7 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
                 f"os-enforce: {os_reason}: {command[:160]}",
                 intent_id=intent.node_id,
             )
+            self._audit_blocked("os", os_reason, command, intent)
             return "", "skipped", "os-mismatch"
         denied = self._denied(command)
         if denied:
@@ -829,6 +840,7 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
                 f"blocked by worker deny constraint '{denied}': {command[:160]}",
                 intent_id=intent.node_id,
             )
+            self._audit_blocked("deny", f"worker deny constraint '{denied}'", command, intent)
             return "", "blocked", denied
         memory = self._failure_memory()
         if memory is not None and target:
@@ -840,9 +852,17 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
                     f"failure memory: '{base}' exhausted attempts for {target}; skipped",
                     intent_id=intent.node_id,
                 )
+                self._audit_blocked("failure_memory", f"'{base}' exhausted attempts for {target}", command, intent)
                 return "", "skipped", f"failure memory: {base}"
         sudo_ok, sudo_reason = self._sudo_guard(intent, command)
         if not sudo_ok:
+            self.activity.emit(
+                self.name,
+                "block",
+                f"sudo unavailable for this unattended step: {command[:140]}",
+                intent_id=intent.node_id,
+            )
+            self._audit_blocked("sudo", sudo_reason, command, intent)
             return "", "skipped", sudo_reason
         gap = self._missing_tool(command)
         if gap:
@@ -1083,7 +1103,8 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
         """Record one gate-blocked step in the loop audit timeline.
 
         Args:
-            source: Gate family (guard, opsec, approval, sudo).
+            source: Gate family (surface, prose, listing, scope, os, deny,
+                failure_memory, sudo, guard, opsec, approval).
             reason: Why the step never ran.
             command: The blocked command.
             intent: Step intent node.
@@ -1266,63 +1287,6 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
         from modules.loop.model_stream import ModelDeltaSink
 
         return ModelDeltaSink(lambda text: self.activity.emit(self.name, "stream", text, intent_id=intent_id))
-
-    def _attempted_families(self, exclude_intent: int = 0) -> set[str]:
-        """Return action families already attempted anywhere in this task.
-
-        Exact-command dedupe misses a re-worded repeat: ``bloodhound`` then
-        ``collect BloodHound ZIP via alternate tooling`` or
-        ``bloodhound-python`` reach the same tool with a different string.
-        Collapsing both to an action family stops the planner/worker from
-        burning a round on an action that already ran.
-
-        Args:
-            exclude_intent: Intent currently executing; its own history is
-                not an attempt for this check.
-
-        Returns:
-            Lower-case family slugs (empty string removed).
-        """
-        families: set[str] = set()
-        try:
-            for node in self.graph.list("intent"):
-                if int(node.node_id) == int(exclude_intent or 0):
-                    continue
-                if node.state in ("done", "blocked", "exhausted", "timeout", "failed"):
-                    family = _host().action_family(node.text)
-                    if family:
-                        families.add(family)
-        except Exception:
-            pass
-        for command in self._task_executed_commands():
-            family = _host().action_family(command)
-            if family:
-                families.add(family)
-        families.discard("")
-        return families
-
-    def _task_executed_commands(self) -> set[str]:
-        """Commands already executed anywhere in this task.
-
-        The LLM planner sometimes re-proposes a verb (``lazynmap``,
-        ``auto_pwn``) under a new intent. Replaying a finished command
-        adds no information, so pooled steps are filtered against the
-        task's whole tool history, not only the current intent.
-        """
-        out: set[str] = set()
-        try:
-            records = self.activity.read(10000)
-        except Exception:
-            return out
-        for record in records:
-            if str(record.get("kind", "")) != "tool":
-                continue
-            text = str(record.get("text", ""))
-            command = text.split("] ", 1)[1] if "] " in text else text
-            command = command.strip()
-            if command:
-                out.add(command[:200])
-        return out
 
     def _sanitize_step(self, intent: _host().ExplorationNode, command: str) -> str:
         """Repair one LLM step and report any normalization in the activity log."""
@@ -1571,7 +1535,12 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
             "fact",
             f"{fact_text[:600]}",
             state="done",
-            meta={"worker": self.name, "evidence": evidence[:500], "confidence": "observed", "observation_scope": derive_scope(fact_text, transcripts)},
+            meta={
+                "worker": self.name,
+                "evidence": evidence[:500],
+                "confidence": "observed",
+                "observation_scope": derive_scope(fact_text, transcripts),
+            },
         )
         self.graph.add_edge(intent.node_id, fact.node_id, "yields")
         wrote["facts"] = 1
@@ -1678,7 +1647,8 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
                     poc=poc[:1500],
                     vulnclass=vulnclass,
                     intent_id=intent.node_id,
-                    asset_ids=self.graph.anchors_for(intent.node_id), auto_verify=True,
+                    asset_ids=self.graph.anchors_for(intent.node_id),
+                    auto_verify=True,
                 )
             )
             self.graph.add_edge(intent.node_id, finding.node_id, "proves")

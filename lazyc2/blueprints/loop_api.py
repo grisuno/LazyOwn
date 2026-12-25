@@ -44,12 +44,15 @@ def control_task(task_id: str, action: str) -> dict:
     from modules.lazy_loop import LazyLoopEngine
 
     engine = LazyLoopEngine()
-    if key == "pause":
-        ok = engine.pause_task(task_id)
-    elif key == "resume":
-        ok = engine.resume_task(task_id)
-    else:
-        ok = bool(engine.store.set_status(task_id, "exhausted"))
+    try:
+        if key == "pause":
+            ok = engine.pause_task(task_id)
+        elif key == "resume":
+            ok = engine.resume_task(task_id)
+        else:
+            ok = engine.stop_task(task_id, "stopped from C2")
+    except KeyError:
+        return {"task_id": task_id, "action": key, "ok": False, "error": "unknown task"}
     return {"task_id": task_id, "action": key, "ok": bool(ok)}
 
 

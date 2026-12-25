@@ -18,7 +18,7 @@ import time
 from collections.abc import Callable
 from typing import Any
 
-from modules.loop.engine_goals import EngineGoalsMixin
+from modules.loop.engine_goals import EngineGoalsMixin, EngineTriggersMixin
 from modules.loop.engine_proxy import EngineProxyMixin
 from modules.loop.engine_reporting import EngineReportingMixin
 from modules.loop.engine_tasks import EngineTaskMixin
@@ -63,6 +63,7 @@ class LazyLoopEngine(
     EngineVerdictMixin,
     EngineReportingMixin,
     EngineProxyMixin,
+    EngineTriggersMixin,
 ):
     """Single event-driven orchestrator: planner, workers, guard, enrich, retest.
 
@@ -662,7 +663,11 @@ class LazyLoopEngine(
             Empty string when the round may run, else ``"paused"``,
             ``"timeout"`` or ``"budget"``.
         """
-        if (self.store.get(task_id) or {}).get("status") == "paused":
+        record = self.store.get(task_id) or {}
+        status = str(record.get("status", "") or "")
+        if status in ("done", "failed", "timeout", "exhausted", "handoff"):
+            return status
+        if status == "paused":
             return "paused"
         if self.store.expired(task_id):
             self.store.set_status(task_id, "timeout")
@@ -996,8 +1001,8 @@ class LazyLoopEngine(
         }
         self._run_stage(
             "evidence_export",
-            lambda: _host().EvidenceStore(task_id).export(
-                str(_host()._store_path(f"evidence_{task_id}_snapshot.json"))
+            lambda: (
+                _host().EvidenceStore(task_id).export(str(_host()._store_path(f"evidence_{task_id}_snapshot.json")))
             ),
         )
         self._run_stage("traffic_archive", lambda: traffic.archive(label=f"{task_id}_round"))
@@ -1047,176 +1052,6 @@ class LazyLoopEngine(
             "steps": steps,
             "overview": _host().ExplorationGraph(task_id).overview(),
         }
-
-    def _maybe_blindspot(
-        self,
-        task_id: str,
-        activity: _host().ActivityLog,
-        stage_enabled,
-        new_intents: int,
-    ) -> None:
-        """Run the blindspot review when the planner went quiet for a while.
-
-        Fired only when the payload flag ``loop_blindspot_enabled`` is on,
-        the blindspot stage is enabled and the planner proposed no new
-        intents, at most once per ``_host().BLINDSPOT_ROUND_INTERVAL`` rounds. A
-        review adds hints through the same path ``lazy_hint`` uses, so the
-        planner reads them the round after; it never mutates goals.
-
-        Args:
-            task_id: Task being orchestrated.
-            activity: Task activity log.
-            stage_enabled: Stage toggle resolver from orchestrator config.
-            new_intents: Intents the planner proposed this round.
-        """
-        if not self.blindspot_enabled or new_intents:
-            return
-        try:
-            if not stage_enabled("blindspot"):
-                return
-        except Exception:
-            pass
-        rounds = self.budget.usage(task_id)["rounds"]
-        last = self._blindspot_last_round.get(task_id, -1)
-        if last >= 0 and rounds - last < _host().BLINDSPOT_ROUND_INTERVAL:
-            return
-        self._blindspot_last_round[task_id] = rounds
-        if activity is not None:
-            activity.emit(
-                "planner",
-                "blindspot",
-                f"planner went quiet; running the blindspot review (round {rounds})",
-            )
-        self.blindspot_review(task_id)
-
-    def _drain_triggers(self, task_id: str, graph: _host().ExplorationGraph) -> list[dict]:
-        """Build planner triggers from activity after scheduler watermark."""
-        try:
-            records = _host().ActivityLog(task_id).read(50)
-        except Exception:
-            return []
-        watermark = int(((self.store.get(task_id) or {}).get("sched", {}) or {}).get("last_trigger", 0))
-        triggers: list[dict] = []
-        for idx, record in enumerate(records[-10:]):
-            kind = str(record.get("kind", ""))
-            worker = str(record.get("worker", ""))
-            trig_id = watermark + idx + 1
-            if worker.startswith("worker-") and kind == "result":
-                triggers.append({"kind": "done", "intent": record.get("intent_id", 0), "id": trig_id})
-            elif kind == "verdict":
-                triggers.append({"kind": "finding", "text": str(record.get("text", ""))[:200], "id": trig_id})
-            elif worker == "human" and kind in ("hint", "intent", "goal"):
-                triggers.append(
-                    {
-                        "kind": "hint" if kind == "hint" else kind,
-                        "text": str(record.get("text", ""))[:200],
-                        "id": trig_id,
-                    }
-                )
-            elif kind == "hint-trigger":
-                triggers.append({"kind": "hint", "text": str(record.get("text", ""))[:200], "id": trig_id})
-            elif kind in ("cancelled", "intent-delete"):
-                triggers.append(
-                    {
-                        "kind": "cancelled",
-                        "intent": record.get("intent_id", 0),
-                        "text": str(record.get("text", ""))[:300],
-                        "id": trig_id,
-                    }
-                )
-            elif kind == "enriched":
-                triggers.append({"kind": "enriched", "text": str(record.get("text", ""))[:200], "id": trig_id})
-            elif kind == "chain-step":
-                triggers.append({"kind": "chain_step", "text": str(record.get("text", ""))[:200], "id": trig_id})
-        seen: set[str] = set()
-        unique: list[dict] = []
-        for item in triggers:
-            key = f"{item.get('kind')}:{item.get('intent', '')}:{str(item.get('text', ''))[:60]}"
-            if key not in seen:
-                seen.add(key)
-                unique.append(item)
-        out = unique[-5:]
-        if out:
-            self.runtime.note_trigger(task_id, max(int(t.get("id", watermark)) for t in out))
-        return out
-
-    def _auto_enrich(
-        self, task_id: str, graph: _host().ExplorationGraph, activity: _host().ActivityLog, limit: int = 2
-    ) -> int:
-        """Enrich untested scoped assets and record facts for the planner."""
-        record = self.store.get(task_id) or {}
-        scope = record.get("scope", []) or []
-        if not scope:
-            return 0
-        try:
-            cooldown = _host()._load_json(_host()._store_path("enrich_cooldown.json"), {"seen": {}}).get("seen", {})
-        except Exception:
-            cooldown = {}
-        now = _host()._now()
-        fresh = {k: v for k, v in cooldown.items() if now - float(v or 0) < self.enrich_cooldown_sec}
-        done = 0
-        for asset in self.assets.untested_for(graph, scope, limit=limit):
-            if str(asset.asset_id) in fresh:
-                continue
-            try:
-                result = _host().enrich_asset(asset.value)
-            except Exception:
-                continue
-            dns = result.get("dns", []) or []
-            http = result.get("http", {}) or {}
-            if not dns and not http:
-                continue
-            text = f"enrich {asset.kind} {asset.value}: dns={','.join(dns[:4])} http={http}"
-            node = graph.add_node("fact", text[:600], state="done", meta={"enrich": True, "asset_id": asset.asset_id})
-            graph.anchor(node.node_id, asset.asset_id)
-            activity.emit("enricher", "enriched", text[:300], intent_id=0)
-            fresh[str(asset.asset_id)] = now
-            done += 1
-        try:
-            _host()._save_json(_host()._store_path("enrich_cooldown.json"), {"seen": fresh})
-        except Exception:
-            pass
-        return done
-
-    def _auto_retest(
-        self,
-        task_id: str,
-        graph: _host().ExplorationGraph,
-        activity: _host().ActivityLog,
-        traffic: _host().TrafficLog,
-        executor=None,
-        limit: int = 3,
-    ) -> int:
-        """Automatically retest pending findings to a verdict."""
-        done = 0
-
-        def _gate(command: str) -> str:
-            try:
-                decision = _host().Guard(task_id).check("retest", command, source="retest")
-            except Exception as exc:
-                return f"guard unavailable: {exc}"
-            if str(decision.get("action", "")) != "allow":
-                return f"guard {decision.get('action')}: {decision.get('reason', '')}"
-            from core.command_scope import command_scope_refusal
-
-            def _check_host(host: str) -> str:
-                allowed, reason = _host().scope_allows_target(task_id, self.store, host)
-                return "" if allowed else f"scope {host}: {reason}"
-
-            def _check_network(network: str) -> str:
-                allowed, reason = _host().scope_allows_network(task_id, self.store, network)
-                return "" if allowed else f"scope network {network}: {reason}"
-
-            return command_scope_refusal(command, _check_host, _check_network)
-
-        retester = _host().Retester(graph, activity, traffic, gate=_gate)
-        for node in graph.list("finding", "pending")[: max(1, limit)]:
-            try:
-                retester.retest(node.node_id, executor=executor)
-                done += 1
-            except (KeyError, ValueError):
-                continue
-        return done
 
     def _veto_blocked_from_audit(self, task_id: str) -> int:
         """Turn the run's audit trail into planner feedback.

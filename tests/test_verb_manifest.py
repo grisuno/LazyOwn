@@ -132,3 +132,96 @@ class TestNoiseAndCost:
 
         cost = _parse_cost({"tokens": "many", "seconds": None})
         assert cost.tokens == 0 and cost.seconds == 0.0 and cost.toolcalls == 1
+
+
+def test_verb_policy_derives_tiers_from_manifest_and_headless_rules():
+    from types import SimpleNamespace
+
+    from modules.verb_policy import headless_hint, verb_tier
+
+    noisy = SimpleNamespace(noise=SimpleNamespace(weight=0.8), cost=SimpleNamespace(seconds=10.0, tokens=10))
+    costly = SimpleNamespace(noise=SimpleNamespace(weight=0.1), cost=SimpleNamespace(seconds=600.0, tokens=50))
+    calm = SimpleNamespace(noise=SimpleNamespace(weight=0.1), cost=SimpleNamespace(seconds=10.0, tokens=50))
+    assert verb_tier("evilwinrm", manifest=calm, risk="safe") == "blocked"
+    assert "evil-winrm" in headless_hint("EvilWinRM")
+    assert verb_tier("noisyverb", manifest=noisy, risk="safe") == "noisy"
+    assert verb_tier("costlyverb", manifest=costly, risk="safe") == "expensive"
+    assert verb_tier("calmverb", manifest=calm, risk="safe") == "safe"
+    assert verb_tier("exploitverb", manifest=calm, risk="exploit") == "noisy"
+
+
+def test_verb_yield_aggregates_apt_distil_attempts(monkeypatch):
+    from modules.apt_distil import store
+    from modules.verb_policy import verb_yields, yield_for
+
+    monkeypatch.setattr(
+        store,
+        "action_stats",
+        lambda **kwargs: [
+            {"action_id": "lazynmap", "attempts": 4, "successes": 3},
+            {"action_id": "lazynmap", "attempts": 1, "successes": 0},
+            {"action_id": "gobuster", "attempts": 2, "successes": 2},
+        ],
+    )
+    yields = verb_yields()
+    assert yields["lazynmap"] == {"attempts": 5, "successes": 3, "yield": 0.6}
+    assert yield_for("gobuster")["yield"] == 1.0
+    assert yield_for("missing") is None
+
+
+def test_verb_index_bm25_ranks_and_filters():
+    from modules.loop.verb_index import search
+
+    entries = {
+        "secretsdump": {"description": "Dump secrets credentials from target", "phase": "cred", "enabled": True},
+        "rpcdump": {"description": "Enumerate RPC endpoints", "phase": "enum", "enabled": True},
+        "webprobe": {"description": "Probe web credentials login form", "phase": "enum", "enabled": False},
+    }
+    hits = search("dump credentials", entries=entries, manifests={}, limit=3)
+    assert hits and hits[0]["verb"] == "secretsdump"
+    enabled = search("dump credentials", entries=entries, manifests={}, enabled_only=True)
+    assert all(hit["enabled"] for hit in enabled)
+    assert search("", entries=entries, manifests={}) == []
+
+
+def test_verb_manifest_check_and_draft_scripts(tmp_path):
+    import json
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent
+    checked = subprocess.run(
+        [sys.executable, str(root / "scripts" / "check_verb_manifests.py"), "--json"],
+        capture_output=True,
+        text=True,
+        cwd=root,
+        check=False,
+    )
+    assert checked.returncode == 0, checked.stderr
+    report = json.loads(checked.stdout)
+    assert report["typed"] >= 31
+    assert report["errors"] == []
+
+    output = tmp_path / "drafts.yaml"
+    drafted = subprocess.run(
+        [
+            sys.executable,
+            str(root / "scripts" / "draft_verb_manifests.py"),
+            "--only-enabled",
+            "--limit",
+            "1",
+            "--output",
+            str(output),
+        ],
+        capture_output=True,
+        text=True,
+        cwd=root,
+        check=False,
+    )
+    assert drafted.returncode == 0, drafted.stderr
+    import yaml
+
+    document = yaml.safe_load(output.read_text(encoding="utf-8"))
+    assert list(document["manifests"])
+    assert document["manifests"][next(iter(document["manifests"]))]["cost"]["toolcalls"] == 1

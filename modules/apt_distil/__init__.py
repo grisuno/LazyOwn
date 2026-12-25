@@ -21,7 +21,7 @@ from modules.apt_distil.epochs import (
     summarize,
 )
 from modules.apt_distil.fingerprint import normalize_action_id, scenario_fingerprint
-from modules.apt_distil.prompt import planner_block, rank_for_task, render_block, summary, worker_block
+from modules.apt_distil.prompt import rank_for_task, render_block, summary, worker_block
 from modules.apt_distil.ranker import beta_mean, rank_actions, score_stats
 from modules.apt_distil.store import (
     action_stats,
@@ -45,7 +45,6 @@ __all__ = [
     "list_attempts",
     "metrics_from_task",
     "normalize_action_id",
-    "planner_block",
     "rank_actions",
     "rank_for_task",
     "record_attempt",

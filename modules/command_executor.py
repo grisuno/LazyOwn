@@ -77,8 +77,10 @@ def thread_stdin_devnull() -> bool:
 def _kill_process_group(proc: subprocess.Popen) -> None:
     """Kill a tee'd child and every descendant in its session/process group."""
     try:
-        os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
-        return
+        pgid = os.getpgid(proc.pid)
+        if pgid != os.getpgrp():
+            os.killpg(pgid, signal.SIGKILL)
+            return
     except Exception:
         pass
     try:

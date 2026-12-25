@@ -114,11 +114,7 @@ def state_from_config(app_config: Any) -> ProtocolServerState:
 
 def _sessions_dir(app_config: Any) -> Path:
     """Resolve the sessions directory for the active app."""
-    raw = (
-        app_config.get("ALLOWED_DIRECTORY")
-        or app_config.get("SESSIONS_DIR")
-        or "sessions"
-    )
+    raw = app_config.get("ALLOWED_DIRECTORY") or app_config.get("SESSIONS_DIR") or "sessions"
     return Path(str(raw))
 
 
@@ -186,9 +182,12 @@ def _ack_command(app_config: Any, client_id: str, command: str) -> bool:
         # codeql[py/path-injection] _queue_path resolves strictly inside sessions_dir
         with file_lock(path):
             queue = _read_queue(path)
-            if command not in queue:
+            index = next((pos for pos, item in enumerate(queue) if item == command), -1)
+            if index < 0 and command:
+                index = next((pos for pos, item in enumerate(queue) if item.startswith(f"{command} ")), -1)
+            if index < 0:
                 return False
-            queue.remove(command)
+            queue.pop(index)
             # codeql[py/path-injection] _queue_path resolves strictly inside sessions_dir
             write_text_atomic(path, json.dumps(queue))
             return True

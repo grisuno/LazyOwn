@@ -15,6 +15,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from modules.beacon_mutation.longevity import lineage_fields, sensor_signature
+
 MEASUREMENT_CATALOGUE = "catalogue"
 MEASUREMENT_BASELINE = "baseline_exploratory"
 MEASUREMENT_ORACLE = "oracle_measured"
@@ -151,6 +153,7 @@ def build_matrix_row(
         "detection_surface": normalize_surface(meta.get("detection_surface")),
         "dwell_sec": max(0.0, float(dwell_sec or 0.0)),
     }
+    row["sensor_signature"] = sensor_signature(row)
     if reason:
         row["reason"] = str(reason)
     return row
@@ -211,6 +214,10 @@ def matrix_row_from_record(record: Mapping[str, Any], run_id: str = "") -> dict[
     matrix["accepted"] = bool(decision.get("accepted"))
     reasons = decision.get("reasons")
     matrix["reasons"] = list(reasons) if isinstance(reasons, (list, tuple)) else []
+    normalized_record = {**dict(record), "decision": {**dict(decision), "matrix": matrix}}
+    matrix.update(lineage_fields(normalized_record))
+    matrix["sensor_signature"] = matrix.get("sensor_signature") or sensor_signature(matrix)
+    matrix["knobs"] = list(record.get("knobs") or matrix.get("knobs") or [])
     return matrix
 
 
@@ -399,6 +406,9 @@ def render_markdown(rows: Iterable[Mapping[str, Any]], *, only_promotable: bool 
         "attempts",
         "time_to_evasion_s",
         "measured_at",
+        "series_id",
+        "observation_id",
+        "parent_observation_id",
     )
     lines = [
         "| " + " | ".join(columns) + " |",

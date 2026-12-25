@@ -62,6 +62,23 @@ def _fast_llm_connect_backoff(monkeypatch):
         return
 
 
+
+@pytest.fixture(autouse=True)
+def _isolated_config_caches() -> None:
+    """Drop short-TTL config views between tests so payload overrides never leak."""
+    try:
+        from modules import orchestrator_config
+        orchestrator_config.reload()
+    except Exception:
+        pass
+    try:
+        from modules import verb_catalog
+        verb_catalog._CACHE.update({"at": 0.0, "path": None, "config_key": None, "entries": None})
+    except Exception:
+        pass
+    yield
+
+
 @pytest.fixture(autouse=True)
 def _reset_world_model_singleton() -> None:
     """Drop the cached WorldModel before and after every test."""

@@ -27,13 +27,15 @@ Manifest document (``config/verb_manifests.yaml``)::
           - {fact: scan_completed, host: "{target}"}
         idempotent: true
 
-Facts form a closed vocabulary consumed by three surfaces:
+Facts form a closed vocabulary consumed by two surfaces:
 
 - ``plan_check``: semantic chain dry-runs (``apt_chain --dry-run`` stops
   being pure token resolution and reports proven-unmet preconditions).
-- the detection oracle: ``noise.weight`` is the operator prior that
-  profiles combine with the oracle probability.
-- the planner: ``cost`` and ``keywords`` rank proposals beyond text match.
+- chain and campaign distillation: unmanifested verbs are reported and
+  observed steps get a conservative generated manifest.
+
+``cost``/``noise`` remain declarative metadata for downstream consumers
+until they are wired into ranking or oracle scoring.
 
 Parsing is fail-safe: an invalid manifest logs and disappears instead of
 breaking the loop, mirroring :mod:`modules.verb_catalog` behaviour.
@@ -532,34 +534,3 @@ def plan_check(
     if untyped:
         problems.append(f"{untyped} untyped verb(s) not checked")
     return problems
-
-
-def coverage(total_verbs: int, path: Path | str | None = None) -> dict[str, object]:
-    """Summarise manifest coverage for registry reporting.
-
-    Args:
-        total_verbs: Size of the current shell command registry.
-        path: Optional manifest file override.
-
-    Returns:
-        Mapping with typed count, untyped remainder and per-verb rows.
-    """
-    store = manifests(path)
-    rows = [
-        {
-            "verb": manifest.verb,
-            "phase": manifest.phase,
-            "preconditions": len(manifest.preconditions),
-            "effects": len(manifest.effects),
-            "noise": manifest.noise.weight,
-            "cost_tokens": manifest.cost.tokens,
-            "idempotent": manifest.idempotent,
-        }
-        for manifest in sorted(store.values(), key=lambda item: item.verb)
-    ]
-    return {
-        "total_verbs": int(total_verbs),
-        "typed": len(store),
-        "untyped": max(0, total_verbs - len(store)),
-        "rows": rows,
-    }

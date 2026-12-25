@@ -75,7 +75,38 @@ ADDON_CATEGORY_PHASE_MAP: dict[str, str] = {
 _CACHE_TTL_SEC = 2.0
 _CACHE_LOCK = threading.Lock()
 _WRITE_LOCK = threading.Lock()
-_CACHE: dict[str, Any] = {"at": 0.0, "path": None, "entries": None}
+_CACHE: dict[str, Any] = {"at": 0.0, "path": None, "config_key": None, "entries": None}
+_ADDON_CACHE: dict[str, Any] = {"key": None, "rows": None}
+_INDEX_CACHE: dict[str, Any] = {"key": None, "rows": None}
+_LOAD_CACHE: dict[str, Any] = {"key": None, "verbs": None}
+
+
+def _parse_yaml(source: Any) -> Any:
+    """Parse YAML with the fast C loader when available."""
+    loader = getattr(yaml, "CSafeLoader", None)
+    if loader is not None:
+        return yaml.load(source, Loader=loader)
+    return yaml.safe_load(source)
+
+
+def _addon_fingerprint(directories: list[Path]) -> tuple:
+    """Return a cheap directory fingerprint for the lazyaddon sweep."""
+    fingerprint: list[tuple] = []
+    for base in directories:
+        try:
+            paths = sorted(Path(base).glob("*.yaml"))
+        except OSError:
+            fingerprint.append((str(base), "unreadable"))
+            continue
+        rows: list[tuple] = []
+        for path in paths:
+            try:
+                stat = path.stat()
+            except OSError:
+                continue
+            rows.append((str(path), stat.st_mtime_ns, stat.st_size))
+        fingerprint.append((str(base), tuple(rows)))
+    return tuple(fingerprint)
 
 
 @dataclass(frozen=True)
@@ -198,6 +229,9 @@ def _addon_discoveries(config: VerbCatalogConfig) -> dict[str, dict[str, str]]:
         directories = [config.addons_dir, *directories]
     if not directories:
         return {}
+    key = _addon_fingerprint(directories)
+    if _ADDON_CACHE["key"] == key and _ADDON_CACHE["rows"] is not None:
+        return {name: dict(meta) for name, meta in _ADDON_CACHE["rows"].items()}
     out: dict[str, dict[str, str]] = {}
     seen: set[str] = set()
     for base in directories:
@@ -208,7 +242,7 @@ def _addon_discoveries(config: VerbCatalogConfig) -> dict[str, dict[str, str]]:
             continue
         for path in paths:
             try:
-                data = yaml.safe_load(path.read_text(encoding="utf-8", errors="replace")) or {}
+                data = _parse_yaml(path.read_text(encoding="utf-8", errors="replace")) or {}
             except Exception as exc:
                 log.warning("lazyaddon unreadable at %s: %s", path, exc)
                 continue
@@ -229,6 +263,8 @@ def _addon_discoveries(config: VerbCatalogConfig) -> dict[str, dict[str, str]]:
                 else ""
             )
             out[f"{ADDON_VERB_PREFIX}{name}"] = {"summary": summary, "phase": phase}
+    _ADDON_CACHE["key"] = key
+    _ADDON_CACHE["rows"] = {name: dict(meta) for name, meta in out.items()}
     return out
 
 
@@ -285,6 +321,13 @@ def index_commands(config: VerbCatalogConfig | None = None) -> dict[str, dict[st
         Mapping of command name to ``{summary, phase}`` metadata.
     """
     cfg = config or _default_config()
+    try:
+        stat = cfg.index_path.stat()
+        index_key: tuple | None = (str(cfg.index_path), stat.st_mtime_ns, stat.st_size)
+    except OSError:
+        index_key = None
+    if index_key is not None and _INDEX_CACHE["key"] == index_key and _INDEX_CACHE["rows"] is not None:
+        return {name: dict(meta) for name, meta in _INDEX_CACHE["rows"].items()}
     discovered: dict[str, dict[str, str]] = {}
     try:
         if cfg.index_path.is_file():
@@ -308,6 +351,9 @@ def index_commands(config: VerbCatalogConfig | None = None) -> dict[str, dict[st
             discovered = {verb: {"summary": "", "phase": ""} for verb in cli_verbs()}
         except Exception:
             discovered = {}
+    if index_key is not None and discovered:
+        _INDEX_CACHE["key"] = index_key
+        _INDEX_CACHE["rows"] = {name: dict(meta) for name, meta in discovered.items()}
     return discovered
 
 
@@ -363,10 +409,17 @@ def load(config: VerbCatalogConfig | None = None) -> dict[str, dict[str, Any]]:
         log.warning("PyYAML is unavailable; verb catalog disabled")
         return {}
     try:
-        if not cfg.catalog_path.is_file() or cfg.catalog_path.stat().st_size > cfg.max_yaml_bytes:
-            return {}
+        stat = cfg.catalog_path.stat()
+    except OSError:
+        return {}
+    if stat.st_size > cfg.max_yaml_bytes:
+        return {}
+    key = (str(cfg.catalog_path), stat.st_mtime_ns, stat.st_size)
+    if _LOAD_CACHE["key"] == key and _LOAD_CACHE["verbs"] is not None:
+        return {str(name): dict(entry) for name, entry in _LOAD_CACHE["verbs"].items()}
+    try:
         with cfg.catalog_path.open("r", encoding="utf-8", errors="replace") as handle:
-            data = yaml.safe_load(handle)
+            data = _parse_yaml(handle)
     except Exception as exc:
         log.warning("verb catalog unreadable at %s: %s", cfg.catalog_path, exc)
         return {}
@@ -378,7 +431,23 @@ def load(config: VerbCatalogConfig | None = None) -> dict[str, dict[str, Any]]:
         log.warning("verb catalog invalid at %s: %s", cfg.catalog_path, "; ".join(errors))
         return {}
     verbs = data.get("verbs") or {}
-    return {str(name): dict(entry) for name, entry in verbs.items() if isinstance(entry, dict)}
+    result = {str(name): dict(entry) for name, entry in verbs.items() if isinstance(entry, dict)}
+    _LOAD_CACHE["key"] = key
+    _LOAD_CACHE["verbs"] = {name: dict(entry) for name, entry in result.items()}
+    return result
+
+
+def _entries_config_key(cfg: VerbCatalogConfig) -> tuple:
+    """Return the cache identity of one catalog configuration."""
+    directories = tuple(str(path) for path in cfg.extra_addons_dirs)
+    return (
+        str(cfg.catalog_path),
+        str(cfg.index_path),
+        str(cfg.addons_dir) if cfg.addons_dir is not None else "",
+        directories,
+        str(cfg.poc_catalog_path) if cfg.poc_catalog_path is not None else "",
+        bool(cfg.default_enabled),
+    )
 
 
 def entries(config: VerbCatalogConfig | None = None) -> dict[str, dict[str, Any]]:
@@ -393,10 +462,11 @@ def entries(config: VerbCatalogConfig | None = None) -> dict[str, dict[str, Any]
     """
     cfg = config or _default_config()
     key = str(cfg.catalog_path)
+    config_key = _entries_config_key(cfg)
     with _CACHE_LOCK:
-        cached_path = _CACHE["path"]
         fresh = (
-            cached_path == key
+            _CACHE["path"] == key
+            and _CACHE.get("config_key") == config_key
             and _CACHE["entries"] is not None
             and (time.monotonic() - float(_CACHE["at"])) < _CACHE_TTL_SEC
         )
@@ -432,6 +502,7 @@ def entries(config: VerbCatalogConfig | None = None) -> dict[str, dict[str, Any]
         }
     with _CACHE_LOCK:
         _CACHE["path"] = key
+        _CACHE["config_key"] = config_key
         _CACHE["entries"] = dict(merged)
         _CACHE["at"] = time.monotonic()
     return dict(merged)

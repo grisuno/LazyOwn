@@ -11,7 +11,9 @@ MAX_BLOCK_CHARS = 1200
 DEFAULT_LIMIT = 6
 
 
-def _task_context(task_id: str, *, sessions_dir: Any = None, edr_profile: str = "") -> tuple[dict[str, Any], dict[str, Any] | None]:
+def _task_context(
+    task_id: str, *, sessions_dir: Any = None, edr_profile: str = ""
+) -> tuple[dict[str, Any], dict[str, Any] | None]:
     try:
         from modules.lazy_loop import TaskStore
 
@@ -59,9 +61,7 @@ def render_block(
         ),
     )
     avoided = [
-        row
-        for row in avoided
-        if float(row.get("failures", 0) or 0) > 0 or float(row.get("detections", 0) or 0) > 0
+        row for row in avoided if float(row.get("failures", 0) or 0) > 0 or float(row.get("detections", 0) or 0) > 0
     ][: max(1, limit)]
     lines = [f"{header} [{scenario_key}]:"]
     for row in ranked:
@@ -75,12 +75,6 @@ def render_block(
             f"fail {row['failures']}, det {row['detection_rate']:.2f})"
         )
     return "\n".join(lines)[:MAX_BLOCK_CHARS]
-
-
-def planner_block(task_id: str, *, limit: int = DEFAULT_LIMIT, phase: str = "") -> str:
-    """Render the task-scenario prior block for the planner prompt."""
-    fp, _record = _task_context(task_id)
-    return render_block(fp["scenario_key"], phase=phase, limit=limit)
 
 
 def worker_block(task_id: str, *, limit: int = DEFAULT_LIMIT, phase: str = "") -> str:
@@ -108,7 +102,6 @@ def summary(task_id: str = "", scenario_key: str = "") -> dict[str, Any]:
 __all__ = [
     "DEFAULT_LIMIT",
     "MAX_BLOCK_CHARS",
-    "planner_block",
     "rank_for_task",
     "render_block",
     "summary",

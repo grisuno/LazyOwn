@@ -29,6 +29,38 @@ from modules.beacon_mutation.surfaces import (
 )
 
 
+def _schema_matrix(**overrides):
+    row = {
+        "technique": "beacon_mutate",
+        "sensor": "defender",
+        "platform": "windows",
+        "version": "1.0",
+        "policy": "defender-default",
+        "cloud_connectivity": "saas",
+        "runtime": "winbox",
+        "measured_at": "2026-12-20T10:00:00+00:00",
+        "measurement_class": "oracle_measured",
+        "oracle_scope": "lab_only",
+        "state": "absent",
+        "verdict": "clean",
+        "accepted": True,
+        "detected": False,
+        "blocked": False,
+        "telemetry_verified": True,
+        "telemetry_recorded": True,
+        "canary_passed": True,
+        "ground_truth_configured": False,
+        "ground_truth_observed": False,
+        "checkin_passed": True,
+        "beacon_loop_ok": True,
+        "beacon_loop_verdict": "success",
+        "detection_surface": "unknown",
+        "dwell_sec": 20.0,
+    }
+    row.update(overrides)
+    return row
+
+
 def _recipe(**overrides):
     data = {
         "schema": SCHEMA_ID,
@@ -264,3 +296,169 @@ def test_promotion_gate_never_promotes_missing_evidence_properties() -> None:
     ground_truth_broken = dict(base, ground_truth_configured=True, ground_truth_observed=False)
     assert promotable_row(ground_truth_broken) is False
     assert pytest.approx(ground_truth_broken["dwell_sec"]) == 20.0
+
+
+def test_matrix_row_preserves_v2_lineage_fields() -> None:
+    """Given a report record with lineage, When normalized, Then every v2 field is preserved."""
+    from modules.beacon_mutation.longevity import lineage_fields, longevity_summary, sensor_signature
+    from modules.beacon_mutation.matrix import matrix_row_from_record
+
+    matrix = {
+        "technique": "beacon_mutate",
+        "sensor": "defender",
+        "platform": "windows",
+        "version": "1.0",
+        "policy": "default",
+        "cloud_connectivity": "saas",
+        "runtime": "winbox",
+        "measured_at": "2026-12-20T10:00:00+00:00",
+        "verdict": "clean",
+        "state": "absent",
+        "accepted": True,
+    }
+    record = {
+        "candidate_id": "cand_01",
+        "attempt_index": 1,
+        "recipe_id": "recipe_a",
+        "seed": "deadbeef",
+        "change_surfaces": ["artifact_static"],
+        "build_metadata": {"toolchain": "mingw"},
+        "recipe_fingerprint": "abc123",
+        "observation_id": "obs_1",
+        "parent_observation_id": "obs_0",
+        "knobs": ["params.sleep_base_ms"],
+        "decision": {"accepted": True, "reasons": [], "matrix": matrix},
+    }
+    row = matrix_row_from_record(record, "run_1")
+    assert row is not None
+    assert row["seed"] == "deadbeef"
+    assert row["change_surfaces"] == ["artifact_static"]
+    assert row["build_metadata"] == {"toolchain": "mingw"}
+    assert row["recipe_fingerprint"] == "abc123"
+    assert row["series_id"]
+    assert row["observation_id"] == "obs_1"
+    assert row["parent_observation_id"] == "obs_0"
+    assert row["knobs"] == ["params.sleep_base_ms"]
+    assert row["sensor_signature"] == sensor_signature(row)
+
+    derived = lineage_fields({**record, "decision": {**record["decision"], "matrix": row}})
+    assert derived["recipe_fingerprint"] == "abc123"
+    assert derived["series_id"] == row["series_id"]
+    summary = longevity_summary([row])
+    assert summary["observations"] == 1
+    assert summary["clusters"][0]["series_id"] == row["series_id"]
+
+
+def test_longevity_clusters_group_same_series_and_keep_parent_links() -> None:
+    """Given two observations of the same recipe/sensor, When clustered, Then they share a series."""
+    from modules.beacon_mutation.longevity import longevity_summary
+    from modules.beacon_mutation.matrix import matrix_row_from_record
+
+    def _record(candidate: str, measured: str, parent: str = "") -> dict:
+        matrix = _schema_matrix(measured_at=measured)
+        return {
+            "candidate_id": candidate,
+            "attempt_index": int(candidate.split("_")[1]),
+            "recipe_id": "windows_lab_baseline",
+            "seed": "deadbeef",
+            "change_surfaces": ["artifact_static"],
+            "build_metadata": {"toolchain": "mingw"},
+            "observation_id": f"obs_{candidate}",
+            "parent_observation_id": parent,
+            "knobs": ["params.sleep_base_ms"],
+            "decision": {"accepted": True, "reasons": [], "matrix": matrix},
+        }
+
+    first = matrix_row_from_record(_record("cand_01", "2026-12-20T10:00:00+00:00"), "run_a")
+    second = matrix_row_from_record(_record("cand_02", "2026-12-20T10:05:00+00:00", parent="obs_cand_01"), "run_b")
+    assert first is not None and second is not None
+    assert second["parent_observation_id"] == "obs_cand_01"
+    assert first["series_id"] == second["series_id"]
+    summary = longevity_summary([first, second])
+    assert summary["series"] == 1
+    assert summary["repeated_series"] == 1
+    cluster = summary["clusters"][0]
+    assert cluster["observations"] == 2
+    assert cluster["candidate_ids"] == ["cand_01", "cand_02"]
+
+
+def test_beta_priors_key_by_sensor_recipe_and_knob() -> None:
+    """Given historical rows, When folded, Then Beta priors and prompt hints reflect them."""
+    from modules.beacon_mutation.priors import build_priors, knob_prior, prompt_hint, recipe_prior
+    from modules.beacon_mutation.matrix import matrix_row_from_record
+
+    rows = []
+    for index, accepted in enumerate((True, True, False), start=1):
+        matrix = _schema_matrix(accepted=accepted, verdict="clean" if accepted else "alerted")
+        record = {
+            "candidate_id": f"cand_0{index}",
+            "attempt_index": index,
+            "recipe_id": "windows_lab_baseline",
+            "seed": "deadbeef",
+            "change_surfaces": ["artifact_static"],
+            "knobs": ["params.sleep_base_ms"],
+            "decision": {"accepted": accepted, "reasons": [], "matrix": matrix},
+        }
+        row = matrix_row_from_record(record, "run_1")
+        assert row is not None
+        rows.append(row)
+    sensor = rows[0]["sensor_signature"]
+    priors = build_priors(rows)
+    prior = recipe_prior(priors, sensor, "windows_lab_baseline")
+    assert prior is not None
+    assert prior["observations"] == 3
+    assert prior["successes"] == 2
+    assert prior["failures"] == 1
+    knob = knob_prior(priors, sensor, "artifact_static", "params.sleep_base_ms")
+    assert knob is not None and knob["observations"] == 3
+    hint = prompt_hint(rows, sensor=sensor)
+    assert "windows_lab_baseline" in hint
+    assert "params.sleep_base_ms" in hint
+
+
+def test_llm_proposal_prompt_includes_observed_priors(tmp_path: Path) -> None:
+    """Given stored mutation rows, When the LLM proposes, Then its prompt carries Beta priors."""
+    from modules.beacon_mutation.matrix import matrix_row_from_record
+
+    store = RecipeStore(root=tmp_path / "state", seeds_dir=tmp_path / "seeds")
+    store.seeds_dir.mkdir(parents=True)
+    prior_record = {
+        "candidate_id": "cand_01",
+        "attempt_index": 1,
+        "recipe_id": "seed_recipe",
+        "seed": "deadbeef",
+        "change_surfaces": ["artifact_static"],
+        "knobs": ["params.binary_name"],
+        "decision": {
+            "accepted": False,
+            "reasons": ["detected"],
+            "matrix": _schema_matrix(accepted=False, verdict="alerted"),
+        },
+    }
+    store.append_report("old_run", prior_record)
+    prior_row = matrix_row_from_record(prior_record, "old_run")
+    assert prior_row is not None
+
+    prompts: list[str] = []
+
+    def llm(prompt: str, _tokens: int) -> str:
+        prompts.append(prompt)
+        return json.dumps(
+            {
+                "schema": SCHEMA_ID,
+                "id": "blacksandbeacon_llm_candidate_2",
+                "target": "blacksandbeacon",
+                "params": {"binary_name": "renamed"},
+            }
+        )
+
+    engine = MutationEngine(store=store, llm_complete=llm)
+    proposal = engine._llm_proposal(
+        _recipe(),
+        OracleDecision(accepted=False, reasons=("detected",), matrix=prior_row),
+        2,
+        surface="artifact_static",
+    )
+    assert proposal is not None
+    assert prompts and "Observed recipe priors" in prompts[0]
+    assert "seed_recipe" in prompts[0]

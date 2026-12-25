@@ -243,9 +243,12 @@ class BeaconStore:
         try:
             with file_lock(path, timeout=QUEUE_LOCK_TIMEOUT_S):
                 queue = self.load_queue(client_id)
-                if text not in queue:
+                index = next((pos for pos, item in enumerate(queue) if item == text), -1)
+                if index < 0 and text:
+                    index = next((pos for pos, item in enumerate(queue) if item.startswith(f"{text} ")), -1)
+                if index < 0:
                     return False
-                queue.remove(text)
+                queue.pop(index)
                 return self.save_queue(client_id, queue)
         except OSError as exc:
             _log.warning("queue ack failed: %s", exc)

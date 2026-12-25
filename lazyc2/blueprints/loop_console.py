@@ -342,6 +342,7 @@ def api_task_questions(task_id: str):
 
 
 @loop_console_bp.route("/api/loop/task/<task_id>/questions/<question_id>/answer", methods=["POST"])
+@csrf_guard
 def api_task_question_answer(task_id: str, question_id: str):
     """Answer one operator question and reopen its intent."""
     from modules.loop import operator_questions
@@ -365,6 +366,7 @@ def api_task_question_answer(task_id: str, question_id: str):
 
 
 @loop_console_bp.route("/api/loop/task/<task_id>/questions/<question_id>/cancel", methods=["POST"])
+@csrf_guard
 def api_task_question_cancel(task_id: str, question_id: str):
     """Cancel one pending operator question."""
     from modules.loop import operator_questions

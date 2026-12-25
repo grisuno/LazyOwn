@@ -345,3 +345,20 @@ def test_document_cache_expires_with_ttl(payload_store, tmp_path, monkeypatch):
     assert config.limits()["rounds"] == 3
     clock["now"] += config.CACHE_TTL_SEC + 1
     assert config.limits()["rounds"] == 7
+
+
+def test_builtin_verb_honors_catalog_toggle_without_payload_override(payload_store, monkeypatch):
+    """Given a catalog-disabled builtin, When resolved, Then it is disabled until overridden."""
+    from modules import orchestrator_config as config
+    from modules import verb_catalog
+
+    monkeypatch.setattr(
+        verb_catalog,
+        "entries",
+        lambda config=None: {"auto_pwn": {"enabled": False, "description": "catalog says off", "source": "builtin"}},
+    )
+    config.reload()
+    entry = config.verb_config("auto_pwn")
+    assert entry is not None and entry["enabled"] is False
+    config.upsert_verb("auto_pwn", enabled=True)
+    assert config.verb_config("auto_pwn")["enabled"] is True

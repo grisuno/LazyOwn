@@ -7,8 +7,11 @@ live here so the server-side contract is testable without a running agent.
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Iterable
+
+from modules.loop.vocabulary import MAX_PRIORITY
 
 MAX_BATCH = 4
 
@@ -976,3 +979,237 @@ def agentic_plan(planner, goals, existing: set[str], triggers) -> list:
             "planner", "agentic", f"LLM planner queued {len(created)} intent(s) in {result.get('turns', 0)} turn(s)"
         )
     return created
+
+
+def _host():
+    """Return the host module for call-time lookups of shared state."""
+    from modules import lazy_loop
+
+    return lazy_loop
+
+
+class PlannerAccessMixin:
+    """Credential, chain, lateral and initial-access candidate rules."""
+
+    @staticmethod
+    def _has_creds() -> bool:
+        """Return True when usable credentials are configured in the payload."""
+        try:
+            from core.config import load_payload
+
+            payload = load_payload() or {}
+            user = str(payload.get("start_user", "") or "").strip()
+            secret = str(payload.get("start_pass", "") or payload.get("hash", "") or "").strip()
+            return bool(user and secret)
+        except Exception:
+            return False
+
+    def _pivot_prefix(self) -> str:
+        """Return a proxychains prefix for the active pivot chain.
+
+        Reads ``sessions/pivot_chain.json`` (written by ``autopivot``) and
+        renders a dedicated proxychains config so lateral commands to
+        internal hosts route through the last hop. Returns an empty string
+        when no hop is active or the config cannot be written, so the
+        proposal still runs directly instead of failing closed.
+        """
+        try:
+            import shlex
+
+            chain = json.loads((_host().SESSIONS_DIR / "pivot_chain.json").read_text(encoding="utf-8"))
+            hops = chain.get("hops", []) or []
+            if not hops:
+                return ""
+            port = int(hops[-1].get("port", 0) or 0)
+            if port <= 0:
+                return ""
+            config = _host().SESSIONS_DIR / "pivot_proxychains.conf"
+            body = (
+                "strict_chain\nproxy_dns\ntcp_read_time_out 15000\n"
+                f"tcp_connect_time_out 8000\n[ProxyList]\nsocks5 127.0.0.1 {port}\n"
+            )
+            if not config.is_file() or config.read_text(encoding="utf-8") != body:
+                config.write_text(body, encoding="utf-8")
+            return f"proxychains4 -q -f {shlex.quote(str(config))}"
+        except Exception:
+            return ""
+
+    def _chain_credentials(self) -> list[dict]:
+        """Return credential metadata rows for deterministic chain perception."""
+        try:
+            from modules.loop.context import LoopRuntime
+            from modules.world_model import read_state_dict
+
+            raw = read_state_dict(LoopRuntime.context().SESSIONS_DIR / "world_model.json") or {}
+            rows = []
+            for item in raw.get("credentials", []) or []:
+                if not isinstance(item, dict):
+                    continue
+                rows.append(
+                    {
+                        "domain": item.get("domain", "") or item.get("host", ""),
+                        "host": item.get("host", ""),
+                        "username": item.get("username", "") or item.get("user", ""),
+                    }
+                )
+            return rows
+        except Exception:
+            return []
+
+    def _chain_candidates(self) -> list[tuple[str, list[int], list[int], int]]:
+        """Turn deterministic unlocked chains into planner intent candidates."""
+        try:
+            from modules.loop import chain_perceptor
+        except Exception:
+            return []
+        chains = chain_perceptor.perceive(self.graph, credentials=self._chain_credentials())
+        if not chains:
+            return []
+        existing = {str(node.text or "").strip().lower() for node in self.graph.list("intent")}
+        out: list[tuple[str, list[int], list[int], int]] = []
+        assets_by_value: dict[str, int] = {}
+        try:
+            for node in self.assets.list():
+                value = str(getattr(node, "value", "") or "").strip().lower()
+                if value and value not in assets_by_value:
+                    assets_by_value[value] = int(getattr(node, "asset_id", 0) or 0)
+        except Exception:
+            pass
+        for chain in chains:
+            summary = chain.next_action.strip()
+            if not summary:
+                continue
+            if not summary.lower().startswith(("chain ", "run ", "test ")):
+                summary = f"chain {summary}"
+            if summary.lower() in existing:
+                continue
+            asset_ids = [assets_by_value[chain.host]] if chain.host in assets_by_value else []
+            out.append((summary, asset_ids, list(chain.evidence_node_ids), int(chain.priority)))
+        return out
+
+    def _lateral_candidates(self) -> list[tuple[str, list[int], list[int], int]]:
+        """Propose host-bound lateral movement from world-model evidence.
+
+        Only runs once the primary target has a proven foothold, so lateral
+        steps never queue before initial access. Every proposal is filtered
+        through the same scope helper the worker uses and the host asset is
+        inserted with the task id, so the asset gate has the final word.
+        """
+        try:
+            from modules.loop.lateral_planner import plan_lateral
+            from modules.world_model import read_state_dict
+        except Exception:
+            return []
+        target = (_host().resolve_target(self.task_id, self.store, self.graph) or "").strip()
+        if not target or not _host()._target_foothold_proven(target, self.task_id):
+            return []
+        try:
+            raw = read_state_dict(_host().SESSIONS_DIR / "world_model.json") or {}
+        except Exception:
+            return []
+        hosts = {ip: value for ip, value in (raw.get("hosts", {}) or {}).items() if str(ip).strip() != target}
+        if not hosts:
+            return []
+        credentials = list(raw.get("credentials", []) or [])
+        try:
+            from core.config import load_payload
+
+            payload = load_payload() or {}
+            payload_user = str(payload.get("start_user", "") or "").strip()
+            payload_secret = str(payload.get("start_pass", "") or payload.get("hash", "") or "").strip()
+            if payload_user and payload_secret:
+                credentials.append({"value": f"{payload_user}:{payload_secret}", "host": "", "service": ""})
+        except Exception:
+            pass
+        marker = self._ACTION_MARKER
+        taken = {
+            node.text[len(marker) :].strip()
+            for node in self.graph.list("intent")
+            if node.text.startswith(marker) and node.text[len(marker) :].strip()
+        }
+        proposals = plan_lateral(
+            hosts,
+            credentials,
+            pivot_prefix=self._pivot_prefix(),
+            exclude=taken,
+            limit=_host().MAX_LATERAL_INTENTS,
+        )
+        out: list[tuple[str, list[int], list[int], int]] = []
+
+        def _insert_asset(ip: str):
+            asset = next((a for a in self.assets.list("ip") if a.value == ip), None)
+            if asset is None:
+                try:
+                    asset = self.assets.insert("ip", ip, task_id=self.task_id)
+                except ValueError:
+                    return None
+            return asset
+
+        for ip, value in sorted(hosts.items()):
+            services = (value or {}).get("services", {}) or {}
+            state = str((value or {}).get("state", "") or "")
+            if services or state not in ("unscanned", "", "scanned", None):
+                continue
+            if f"lazynmap {ip}" in taken:
+                continue
+            allowed, reason = _host().scope_allows_target(self.task_id, self.store, ip)
+            if not allowed:
+                continue
+            asset = _insert_asset(ip)
+            if asset is None:
+                continue
+            out.append((f"{marker}lazynmap {ip}", [asset.asset_id], [], MAX_PRIORITY + 1))
+            self.activity.emit("planner", "lateral-scan", f"side host {ip} has no world-model services; scanning")
+            taken.add(f"lazynmap {ip}")
+        for proposal in proposals:
+            allowed, reason = _host().scope_allows_target(self.task_id, self.store, proposal.host)
+            if not allowed:
+                self.activity.emit("planner", "lateral-skip", f"{proposal.host}: {reason}")
+                continue
+            asset = _insert_asset(proposal.host)
+            if asset is None:
+                self.activity.emit("planner", "lateral-skip", f"{proposal.host}: asset rejected")
+                continue
+            out.append((f"{marker}{proposal.command}", [asset.asset_id], [], MAX_PRIORITY + 1))
+            self.activity.emit(
+                "planner",
+                "lateral",
+                f"{proposal.service} {proposal.host} via {proposal.credential_user or 'daemon'}",
+            )
+        return out
+
+    def _initial_access_candidate(self, existing: set[str]) -> tuple[str, list[int], list[int], int] | None:
+        """Guarantee one exploitation-class intent while no foothold exists.
+
+        Winning a foothold is the loop's purpose, so this never depends on the
+        operator goal wording. It emits one highest-priority ``gain initial
+        access`` intent for any goal whose target has no proven foothold yet, so
+        ``Worker._steps_for`` resolves ``auto_pwn <target>`` even when every
+        model is unavailable. Once the host reaches ``exploited``/``owned`` the
+        gate closes.
+
+        Args:
+            existing: Intent summaries already in the graph.
+
+        Returns:
+            The candidate tuple, or None when an access intent already exists,
+            the target is unknown, a foothold is already proven, or the
+            ``auto_pwn`` verb is unavailable.
+        """
+        if any(_host()._initial_access_intent(node.text.lower()) for node in self.graph.list("intent")):
+            return None
+        try:
+            from modules.auto_registry import verb_enabled, verb_gap
+
+            if verb_gap("auto_pwn") or not verb_enabled("auto_pwn"):
+                return None
+        except Exception:
+            pass
+        target = (_host().resolve_target(self.task_id, self.store, self.graph) or "").strip()
+        if not target or _host()._target_foothold_proven(target, self.task_id):
+            return None
+        summary = f"gain initial access on {target}"
+        if summary in existing:
+            return None
+        anchors = [a.asset_id for a in self.assets.list() if (a.value or "").strip() == target][:1]
+        return summary, anchors, [], 10

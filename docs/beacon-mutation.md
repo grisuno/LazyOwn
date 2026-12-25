@@ -117,7 +117,9 @@ Every decision stores a `matrix` row with technique, sensor, platform,
 version, policy, cloud connectivity, runtime, `measured_at`,
 `measurement_class`, `oracle_scope`, state, verdict, telemetry, canary and
 ground-truth evidence plus provenance (`run_id`, `candidate_id`,
-`attempt_index`, `recipe_id`). `beacon_mutate matrix [run_id]` prints the rows
+`attempt_index`, `recipe_id`, `seed`, `change_surfaces`, `build_metadata`,
+`recipe_fingerprint`, `series_id`, `observation_id`,
+`parent_observation_id`, `sensor_signature`). `beacon_mutate matrix [run_id]` prints the rows
 from stored reports; legacy reports without the new fields default to
 `measurement_class=catalogue` and are never promotable.
 
@@ -128,7 +130,7 @@ matrix.
 ## What mutation does not change
 
 Artifact mutation changes hashes, build nonce, XOR keys, jitter and build
-environment. Three boundaries remain and are attached to every matrix output
+environment. Four boundaries remain and are attached to every matrix output
 as caveats:
 
 1. **Technique-invariant detections.** Process-chain, memory and behavioural
@@ -149,6 +151,10 @@ as caveats:
    and can be searched later. Mutation protects future builds, not activity
    already recorded. Network encryption hides payloads, not timing and
    metadata.
+4. **Lineage clusters are not independent samples.** Observations sharing
+   `recipe_fingerprint` and `sensor_signature` belong to one series
+   (`series_id`); judge longevity from the cluster and its parent links,
+   never from a single row.
 
 ## Instrumentation and planner hygiene
 

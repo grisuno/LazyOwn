@@ -874,6 +874,7 @@ class WorkerLazymodeMixin:
                 attempts=len(errors),
                 previous_script=failed_scripts[-1] if failed_scripts else "",
                 current_script=final_script,
+                toolchain="python",
             )
         except Exception:
             pass

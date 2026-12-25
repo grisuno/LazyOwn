@@ -145,3 +145,29 @@ class TestTerminalTransitions:
 
     def test_unknown_task_returns_false(self, store) -> None:
         assert store.set_status("t9999", "done") is False
+
+
+class TestStopTask:
+    def test_stop_marks_failed_with_killed_cause_and_gate(self, store, tmp_path, monkeypatch):
+        """Given a running task, When stopped, Then it fails with a killed cause and terminal gate."""
+        import modules.lazy_loop as loop
+
+        monkeypatch.setattr(loop_paths, "STORE_DIR", tmp_path)
+        monkeypatch.setattr(loop_paths, "store_path", lambda name: tmp_path / name)
+        monkeypatch.setattr(loop, "SESSIONS_DIR", tmp_path)
+        engine = loop.LazyLoopEngine()
+        task_id = engine.create_task("gain initial access on 127.0.0.1")["task_id"]
+        assert engine._pre_round_gate(task_id) == ""
+        assert engine.stop_task(task_id, "operator test") is True
+        record = engine.store.get(task_id)
+        assert record["status"] == "failed"
+        assert record["runtime"]["abort_cause"] == "killed"
+        assert engine._pre_round_gate(task_id) == "failed"
+        assert engine.stop_task(task_id, "again") is True
+
+    def test_stop_unknown_task_raises(self, store):
+        import modules.lazy_loop as loop
+
+        engine = loop.LazyLoopEngine()
+        with pytest.raises(KeyError):
+            engine.stop_task("tmissing", "operator")

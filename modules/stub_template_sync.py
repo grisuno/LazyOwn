@@ -121,6 +121,10 @@ def synchronize() -> list[tuple[str, str]]:
             continue
         match = _CAP_DEFINE_RE.search(text)
         if not match:
+            tracked = {str(REPO_ROOT / rel) for rel, _ in TRACKED_TEMPLATE_HOMES}
+            if str(path) not in tracked:
+                results.append((str(path), "missing"))
+                continue
             raise TemplateSyncError(f"no MAX_PAYLOAD_SIZE define in {path}")
         write_text_atomic(path, _CAP_DEFINE_RE.sub(canonical, text, count=1))
         results.append((str(path), "restored"))

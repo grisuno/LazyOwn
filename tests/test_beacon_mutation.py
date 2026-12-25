@@ -1044,6 +1044,8 @@ def test_cli_matrix_flags_emit_scope_summary_and_promotable_markdown(tmp_path, c
     assert "| technique | sensor |" in markdown_out
     assert "legacy" not in markdown_out
     assert "cand_03" not in markdown_out
+    assert "lab-only measurement log" in markdown_out
+    assert "technique_invariant_detections" in markdown_out
 
     command._matrix(store, ["run_cli", "--published"])
     published_out = capsys.readouterr().out

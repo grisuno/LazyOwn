@@ -423,6 +423,9 @@ _CACHE: dict[str, Any] = {
     "document": None,
     "document_path": "",
     "document_at": 0.0,
+    "document_version": 0,
+    "profiles": None,
+    "profiles_version": -1,
 }
 CACHE_TTL_SEC = 1.0
 
@@ -436,6 +439,9 @@ def _invalidate() -> None:
         _CACHE["document_path"] = ""
         _CACHE["at"] = 0.0
         _CACHE["document_at"] = 0.0
+        _CACHE["document_version"] += 1
+        _CACHE["profiles"] = None
+        _CACHE["profiles_version"] = -1
 
 
 def reload() -> None:
@@ -494,7 +500,8 @@ def _read_yaml(path: Path | str | None = None) -> dict:
         if not target.is_file() or target.stat().st_size > _MAX_YAML_BYTES:
             return {}
         with target.open("r", encoding="utf-8", errors="replace") as handle:
-            data = yaml.safe_load(handle)
+            loader = getattr(yaml, "CSafeLoader", None)
+            data = yaml.load(handle, Loader=loader) if loader is not None else yaml.safe_load(handle)
     except Exception as exc:
         log.warning("orchestrator YAML unreadable at %s: %s", target, exc)
         return {}
@@ -510,6 +517,7 @@ def _read_yaml(path: Path | str | None = None) -> dict:
             _CACHE["document"] = copy.deepcopy(data)
             _CACHE["document_path"] = str(target)
             _CACHE["document_at"] = time.monotonic()
+            _CACHE["document_version"] += 1
     return data
 
 
@@ -603,8 +611,23 @@ def _resolve_profile(name: str, raw_profiles: dict, stack: tuple[str, ...] = ())
     return _merge_profile(parent, raw)
 
 
-def profiles() -> dict[str, dict]:
-    """Return every resolved profile, including inherited values."""
+def _document_fresh_locked(target: Path) -> bool:
+    """Return whether the cached default document is still within its TTL."""
+    cached = _CACHE["document"]
+    return (
+        cached is not None
+        and _CACHE["document_path"] == str(target)
+        and (time.monotonic() - float(_CACHE["document_at"])) < CACHE_TTL_SEC
+    )
+
+
+def _resolved_profiles() -> dict[str, dict]:
+    """Return the shared resolved-profile mapping, cached per document version."""
+    with _CACHE_LOCK:
+        cached = _CACHE.get("profiles")
+        fresh = _document_fresh_locked(Path(ORCHESTRATOR_YAML_PATH))
+        if cached is not None and fresh and _CACHE.get("profiles_version") == _CACHE.get("document_version"):
+            return cached
     data = _read_yaml()
     raw_profiles = data.get("profiles") or {}
     if not isinstance(raw_profiles, dict) or not raw_profiles:
@@ -615,26 +638,35 @@ def profiles() -> dict[str, dict]:
             resolved[str(name)] = _resolve_profile(str(name), raw_profiles)
         except ValueError as exc:
             log.warning("Skipping profile %s: %s", name, exc)
-    return resolved or {"default": _fallback_profile()}
+    result = resolved or {"default": _fallback_profile()}
+    with _CACHE_LOCK:
+        _CACHE["profiles"] = result
+        _CACHE["profiles_version"] = _CACHE.get("document_version", 0)
+    return result
 
 
-def _default_profile_name(data: dict | None = None) -> str:
+def profiles() -> dict[str, dict]:
+    """Return every resolved profile, including inherited values."""
+    return copy.deepcopy(_resolved_profiles())
+
+
+def _default_profile_name(data: dict | None = None, available: dict[str, dict] | None = None) -> str:
     """Return the configured default profile name."""
     document = data if data is not None else _read_yaml()
     name = str(document.get("default_profile", "") or "")
-    available = profiles()
-    if name in available:
+    profiles_map = available if available is not None else _resolved_profiles()
+    if name in profiles_map:
         return name
-    return "default" if "default" in available else next(iter(available))
+    return "default" if "default" in profiles_map else next(iter(profiles_map))
 
 
 def active_profile() -> str:
     """Return the profile selected by the payload, falling back safely."""
-    available = profiles()
+    available = _resolved_profiles()
     selected = str(_section().get("profile", "") or "")
     if selected in available:
         return selected
-    fallback = _default_profile_name()
+    fallback = _default_profile_name(available=available)
     if selected and selected not in available:
         log.warning("Unknown orchestrator profile %r; using %r", selected, fallback)
     return fallback
@@ -642,9 +674,12 @@ def active_profile() -> str:
 
 def profile_config(name: str = "") -> dict:
     """Return one resolved profile by name, or the active profile."""
-    available = profiles()
+    available = _resolved_profiles()
     wanted = str(name or active_profile())
-    return copy.deepcopy(available.get(wanted, available[_default_profile_name()]))
+    profile = available.get(wanted)
+    if profile is None:
+        profile = available[_default_profile_name(available=available)]
+    return copy.deepcopy(profile)
 
 
 def set_profile(name: str) -> dict:
@@ -1451,9 +1486,7 @@ def beaconing_config() -> dict[str, Any]:
     protocol = str(merged.get("protocol", "") or "hybrid_pq").strip()
     merged["protocol"] = "hybrid_pq" if protocol in ("hybrid_pq", "lazybeacon/2") else "hybrid_pq"
     merged["allow_legacy_fallback"] = False
-    merged["auto_loop_require_full_itinerary"] = bool(
-        merged.get("auto_loop_require_full_itinerary", True)
-    )
+    merged["auto_loop_require_full_itinerary"] = bool(merged.get("auto_loop_require_full_itinerary", True))
     merged["mutation_enabled"] = bool(merged.get("mutation_enabled", True))
     return merged
 
@@ -2084,19 +2117,26 @@ def effective_verbs() -> list[dict]:
     except ImportError:
         AUTO_VERBS = ()
     overrides = dict(_section().get("auto_verbs") or {})
+    try:
+        from modules.verb_catalog import entries as catalog_entries
+
+        catalog_table = catalog_entries()
+    except Exception:
+        catalog_table = {}
     merged: list[dict] = []
     seen: set[str] = set()
     for spec in AUTO_VERBS:
         raw = dict(overrides.get(spec.verb) or {})
+        stored = dict(catalog_table.get(spec.verb) or {})
         merged.append(
             {
                 "name": spec.verb,
-                "enabled": bool(raw.get("enabled", True)),
+                "enabled": bool(raw.get("enabled", stored.get("enabled", True))),
                 "phases": list(raw.get("phases", spec.phases) or []),
                 "keywords": list(raw.get("keywords", spec.keywords) or []),
                 "needs_target": bool(raw.get("needs_target", spec.needs_target)),
                 "extra_args": str(raw.get("extra_args", spec.extra_args) or ""),
-                "description": str(raw.get("description", spec.description) or ""),
+                "description": str(raw.get("description", spec.description) or stored.get("description") or ""),
                 "os": str(raw.get("os", getattr(spec, "os", "any") or "any") or "any"),
                 "source": "builtin",
             }
@@ -2120,14 +2160,14 @@ def effective_verbs() -> list[dict]:
             }
         )
         seen.add(verb)
-    merged.extend(_catalog_verbs(seen, overrides))
+    merged.extend(_catalog_verbs(seen, overrides, catalog_table))
     with _CACHE_LOCK:
         _CACHE["verbs"] = merged
         _CACHE["at"] = time.monotonic()
     return [dict(entry) for entry in merged]
 
 
-def _catalog_verbs(seen: set[str], overrides: dict) -> list[dict]:
+def _catalog_verbs(seen: set[str], overrides: dict, table: dict | None = None) -> list[dict]:
     """Append catalog CLI verbs not already covered by built-ins or overrides.
 
     Args:
@@ -2137,11 +2177,12 @@ def _catalog_verbs(seen: set[str], overrides: dict) -> list[dict]:
     Returns:
         Catalog entries shaped like the merged verb view.
     """
-    try:
-        from modules.verb_catalog import entries as catalog_entries
-    except ImportError:
-        return []
-    table = catalog_entries()
+    if table is None:
+        try:
+            from modules.verb_catalog import entries as catalog_entries
+        except ImportError:
+            return []
+        table = catalog_entries()
     out: list[dict] = []
     for name, stored in sorted(table.items()):
         if name in seen:

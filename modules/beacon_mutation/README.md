@@ -6,7 +6,9 @@ Linux `blacksandbeacon` BlackWraith v4 variant.
 Responsibilities: `oracle.py` orchestrates lab gates, `detection.py` parses
 alerts/telemetry and computes the baseline delta, `surfaces.py` maps every
 recipe knob to the detection surface it can change, `matrix.py` owns the row
-schema, promotion gate, summary and Markdown rendering, `service.py` runs
+schema, promotion gate, summary and Markdown rendering, `longevity.py` owns
+lineage fields, series clusters and the lineage boundary, `priors.py` folds
+stored rows into Beta priors for the LLM mutation planner, `service.py` runs
 candidates and fallback delivery, and `sandbox_linux.py` builds the Linux
 compile-on-victim candidate with recorded toolchain metadata.
 

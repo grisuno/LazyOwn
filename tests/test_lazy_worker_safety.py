@@ -362,3 +362,31 @@ def test_goal_named_target_wins_over_payload_scope(tmp_path, monkeypatch):
     summary = engine.create_task("gain initial access on 172.17.0.2")
     task_id = summary["task_id"]
     assert loop.resolve_target(task_id, engine.store, loop.ExplorationGraph(task_id)) == "172.17.0.2"
+
+
+def test_guard_step_audits_every_blocked_gate(tmp_path, monkeypatch):
+    """Given a prose step, When the gate refuses it, Then the audit records the block."""
+    import modules.loop_audit as loop_audit
+
+    loop, engine = _engine(tmp_path, monkeypatch)
+    task_id = engine.create_task("gain initial access on 127.0.0.1")["task_id"]
+    worker, graph = _worker(loop, engine, task_id)
+    intent = graph.add_node("intent", "probe http surface")
+    recorded: list[tuple[str, str, str]] = []
+
+    class _Audit:
+        def blocked(self, source, reason, command="", worker="", intent=0):
+            recorded.append((source, reason, command))
+
+    monkeypatch.setattr(loop_audit, "audit_for", lambda task_id: _Audit())
+    output, status, detail = worker._guard_step_inner(
+        graph.get(intent.node_id),
+        "Let's proceed step by step.",
+        None,
+        None,
+        None,
+        {},
+    )
+    assert status == "blocked" and detail == "prose" and output == ""
+    assert recorded and recorded[0][0] == "prose"
+    worker.close()

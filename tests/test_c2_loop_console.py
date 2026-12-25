@@ -182,3 +182,25 @@ def test_retest_gate_fails_closed_when_guard_raises(monkeypatch):
 
     monkeypatch.setattr(modules.lazy_loop, "Guard", _BrokenGuard)
     assert "guard unavailable" in _retest_gate("task-x")("id")
+
+
+def test_question_mutation_routes_enforce_csrf(monkeypatch):
+    """Given CSRF enabled, When a question POST lacks a token, Then it is rejected."""
+    import types
+
+    from lazyc2.blueprints import session_auth
+    from lazyc2.security.csrf import CSRFPolicy
+
+    monkeypatch.setattr(
+        session_auth,
+        "current_user",
+        types.SimpleNamespace(is_authenticated=True),
+    )
+    app = _app()
+    app.config["LAZYOWN_CSRF_POLICY"] = CSRFPolicy()
+    app.config["LAZYOWN_CSRF_ENABLED_FN"] = lambda: True
+    client = app.test_client()
+    answer = client.post("/api/loop/task/t1/questions/q1/answer", json={"text": "yes"})
+    cancel = client.post("/api/loop/task/t1/questions/q1/cancel")
+    assert answer.status_code == 403
+    assert cancel.status_code == 403

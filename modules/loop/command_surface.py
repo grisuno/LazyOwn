@@ -26,6 +26,8 @@ import shutil
 from dataclasses import dataclass
 from typing import Any
 
+from modules.verb_policy import _HEADLESS_UNSAFE_VERBS
+
 SURFACE_LAZYOWN = "lazyown"
 SURFACE_SHELL = "shell"
 SURFACE_INSTALL = "install"
@@ -49,22 +51,6 @@ _SURFACE_ALIASES = {
 }
 _LAZYOWN_PREFIXES = ("custom tool ", "lazy_addon ", "lazy_workspace ")
 
-_HEADLESS_UNSAFE_VERBS: dict[str, str] = {
-    "getadusers": "use LazyOwn verb 'getadusers_headless' (payload credentials) or surface='shell' with impacket-GetADUsers <domain>/<user> -dc-ip <target> -all",
-    "evilwinrm": "use LazyOwn verb 'evilwinrm_headless' or surface='shell' with evil-winrm -i <target> -u <user> -p <password> -n (non-interactive flags)",
-    "psexec_py": "use LazyOwn verb 'psexec_py_headless' or surface='shell' with impacket-psexec <target> <command>",
-    "adgetpass": "use LazyOwn verb 'adgetpass_headless' with instance/entropy GUIDs, or supply all arguments to the interactive command",
-    "ad_ldap_enum": "this LazyOwn verb ignores target flags and opens an interactive credential-file menu; use LazyOwn verb 'ad_ldap_enum_headless' or surface='shell' with python3 external/.exploit/ad_ldap_enum/ad-ldap-enum.py <domain>/<user>:<password>@<target> -o sessions/ad-ldap-enum_, or nxc ldap",
-    "cme": "this LazyOwn verb only accepts action words (rid/shares/user/brute/hash) and ignores general flags; use LazyOwn verb 'cme_headless' or surface='shell' with nxc smb <target> ...",
-    "ldapsearch": "this LazyOwn verb ignores passed flags and prompts for credentials; use LazyOwn verb 'ldapsearch_headless' or surface='shell' with ldapsearch -x -H ldap://<target> -D <user> -w <password> -b <base>, or nxc ldap",
-    "msfconsole": "use a non-interactive LazyOwn verb (automsf/atomic_exploit) instead of the interactive console",
-    "shell": "interactive operator shell is unavailable headless; use surface='shell' for one external program",
-    "py": "interactive Python REPL is unavailable headless",
-    "pyscript": "interactive Python script host is unavailable headless",
-    "run_script": "interactive script host is unavailable headless",
-    "form": "interactive operator form is unavailable headless",
-    "addalias": "interactive alias editor is unavailable headless",
-}
 
 _SHELL_DENIED_HEADS = frozenset(
     {
@@ -274,9 +260,7 @@ def _resolve_install(command: str, head: str, requested: str) -> SurfaceDecision
         argv = tuple(shlex.split(command, posix=True))
     except ValueError as exc:
         return SurfaceDecision(requested, "", command, head, blocked=f"install recipe quoting invalid: {exc}")
-    return SurfaceDecision(
-        requested, SURFACE_INSTALL, command, head, argv=argv, note="allowlisted install recipe"
-    )
+    return SurfaceDecision(requested, SURFACE_INSTALL, command, head, argv=argv, note="allowlisted install recipe")
 
 
 def _known_lazyown(command: str, head: str) -> bool:
@@ -439,9 +423,7 @@ def _resolve_lazyown(command: str, head: str, requested: str) -> SurfaceDecision
             "",
             command,
             head,
-            blocked=(
-                f"LazyOwn verb {head!r} is interactive and cannot run in the headless loop: {reason}."
-            ),
+            blocked=(f"LazyOwn verb {head!r} is interactive and cannot run in the headless loop: {reason}."),
         )
     syntax = _unquoted_control_error(command)
     if syntax:

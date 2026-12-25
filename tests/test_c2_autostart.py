@@ -264,8 +264,10 @@ class TestMaybeStartC2:
 
 class TestC2HealthProbe:
     def test_tcp_alone_is_not_enough(self, runner, monkeypatch):
-        monkeypatch.setattr(runner, "_c2_tcp_open", lambda host, port: True)
-        monkeypatch.setattr(runner, "_c2_http_alive", lambda host, port: False)
+        from modules.loop import launch as c2_startup
+
+        monkeypatch.setattr(c2_startup, "_c2_tcp_open", lambda host, port: True)
+        monkeypatch.setattr(c2_startup, "_c2_http_alive", lambda host, port: False)
         assert runner._c2_port_alive("10.0.0.1", 4444) is False
 
     def test_health_json_body_marks_live_c2(self, runner, monkeypatch):
@@ -314,27 +316,30 @@ class TestC2HealthProbe:
 
 class TestC2StateProbe:
     def test_auth_accepts_200_and_rejects_401(self, runner, monkeypatch):
+        from modules.loop import launch as c2_startup
+
         monkeypatch.setattr(
             "modules.c2_credentials.resolve_credentials",
             lambda params=None: ("operator", "secret"),
         )
-        monkeypatch.setattr(runner, "_c2_http_request", lambda *a, **k: (200, {}, "{}"))
+        monkeypatch.setattr(c2_startup, "_c2_http_request", lambda *a, **k: (200, {}, "{}"))
         assert runner._c2_auth_status("10.0.0.1", 4444, {}) == "valid"
-        monkeypatch.setattr(runner, "_c2_http_request", lambda *a, **k: (401, {}, ""))
+        monkeypatch.setattr(c2_startup, "_c2_http_request", lambda *a, **k: (401, {}, ""))
         assert runner._c2_auth_status("10.0.0.1", 4444, {}) == "invalid"
-        monkeypatch.setattr(runner, "_c2_http_request", lambda *a, **k: (0, {}, ""))
+        monkeypatch.setattr(c2_startup, "_c2_http_request", lambda *a, **k: (0, {}, ""))
         assert runner._c2_auth_status("10.0.0.1", 4444, {}) == "unknown"
 
     def test_build_status_compares_health_header(self, runner, monkeypatch):
         from modules import c2_build
+        from modules.loop import launch as c2_startup
 
         expected = c2_build.compute_build_id()
         header = c2_build.BUILD_HEADER.lower()
-        monkeypatch.setattr(runner, "_c2_http_request", lambda *a, **k: (200, {header: expected}, "{}"))
+        monkeypatch.setattr(c2_startup, "_c2_http_request", lambda *a, **k: (200, {header: expected}, "{}"))
         assert runner._c2_build_status("10.0.0.1", 4444) == "current"
-        monkeypatch.setattr(runner, "_c2_http_request", lambda *a, **k: (200, {}, "{}"))
+        monkeypatch.setattr(c2_startup, "_c2_http_request", lambda *a, **k: (200, {}, "{}"))
         assert runner._c2_build_status("10.0.0.1", 4444) == "missing"
-        monkeypatch.setattr(runner, "_c2_http_request", lambda *a, **k: (200, {header: "deadbeef"}, "{}"))
+        monkeypatch.setattr(c2_startup, "_c2_http_request", lambda *a, **k: (200, {header: "deadbeef"}, "{}"))
         assert runner._c2_build_status("10.0.0.1", 4444) == "stale"
 
     def test_listen_inode_parser_filters_port_and_state(self, runner):

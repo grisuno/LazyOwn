@@ -476,8 +476,7 @@ def update_ratchet(ledger: dict[str, object], path: Path | None = None) -> dict[
     measured = _measured_counts(ledger)
     current = read_ratchet(target)
     new_floor = {
-        key: min(current[key], measured[key]) if current.get(key, 0) > 0 else measured[key]
-        for key in measured
+        key: min(current[key], measured[key]) if current.get(key, 0) > 0 else measured[key] for key in measured
     }
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(json.dumps(new_floor, indent=2, sort_keys=True) + "\n", encoding="utf-8")

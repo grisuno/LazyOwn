@@ -120,7 +120,7 @@
     "cli/commands/winbox_gym.py"
   ],
   "source_sha256": {
-    "lazyown.py": "e8265c4816f30a34a4dbc86c7228fca06dc65f058e3156bf1996bdcafc2062fb",
+    "lazyown.py": "06d486ab7da9b7004d7ae607a3b77c103219b7c0df22af009bdd61d075c45bbd",
     "cli/commands/active_directory.py": "ce9005f612864c2cd2968611928317b8ac175a221d5b61cf8f4495a70dc440fd",
     "cli/commands/ai.py": "54f6f733d22e66240264bef9525d114a01bc5967ece7378698d4c26a0063ab09",
     "cli/commands/android.py": "dea78467f8aa4b2f1effcac6661d9a0da19120a4afd8d1ce78b9f7c460cadbc9",
@@ -129,7 +129,7 @@
     "cli/commands/apt_distil.py": "c1747ad26fff3e9f9aaa16707c13bcaf9bce2d44b2750332eca2d5a113cc47d6",
     "cli/commands/audit.py": "14c827d8cedb5d8993f7c02f2dc85fb62161a511bfdc926e15a5ab500f79b0aa",
     "cli/commands/automation.py": "5b973734c0da676a6b21ac6d5367816dc1c2a19aa7da4275f121d543cde89988",
-    "cli/commands/beacon_mutation.py": "917f8aae7deb3608b0ba40279b8ca443fad4cbfba7f4fe953451ff57bf7cac58",
+    "cli/commands/beacon_mutation.py": "6c47e26d26268605e949a4e26aad9afa5029d355e79a0c1c1ef302d0b00e0b62",
     "cli/commands/bitm.py": "254d77ee1ff099769a0639f90c25e2e9329b74624341cb52849c64fde65880cc",
     "cli/commands/bof_registry.py": "99ab5119418273d8d701ec97928a3cf9841b768672fd93f3113460f0b8260554",
     "cli/commands/browser_sync.py": "a59cff19b90903bc764edc1dff1d97c6c700170b2f573169f2e580e87b0e9cd2",
@@ -144,7 +144,7 @@
     "cli/commands/cloud.py": "55253fa9ba05b457327c7b5ae1e081ba4bfcae68890a7464f3c6d2aef24ec2ed",
     "cli/commands/cloud_attacks.py": "5c3ab1d2b36d1ef3c3ee0f801d67553b03d09f26e965ad9000036b18877271f4",
     "cli/commands/collaboration.py": "c6d6290b255cc64d22f5d6b6586567db0babf2ad1d14b359d98675a3a0a2fdb5",
-    "cli/commands/command_and_control.py": "31756903b4613cfd0abec35ea1a9ae8a31d4ab36ddece603c1307e293d50d415",
+    "cli/commands/command_and_control.py": "10123f313f81ce4df157ff30c3ac94cfb565d2818572c46ee3a65a90f6a434b0",
     "cli/commands/containers.py": "568632938ed52ae040b94c031bb5d653ddc103f42221e9e3da5023e08765d2b0",
     "cli/commands/cred.py": "94208e7b48c91428f56f4c51b4c3a52b15135d97a6948e9b99ecd6c64933388e",
     "cli/commands/crystal_ball.py": "2a8849f7155c42704d1fe3ae777f109b1e4dc1d1fb2fd0d99e459c008231fe35",
@@ -3018,7 +3018,7 @@
     },
     {
       "name": "do_beacon_mutate",
-      "line": 66,
+      "line": 67,
       "summary": "Run and manage sandboxed beacon mutation recipes.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -4118,7 +4118,7 @@
     },
     {
       "name": "do_chain_distill",
-      "line": 2621,
+      "line": 2596,
       "summary": "Turn one autonomous-loop trace into a reusable chain YAML.",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -4129,7 +4129,7 @@
     },
     {
       "name": "do_apt_playbook",
-      "line": 2671,
+      "line": 2646,
       "summary": "List, validate, and run APT playbooks based on public threat reports.",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -4140,7 +4140,7 @@
     },
     {
       "name": "do_mitre_test",
-      "line": 2791,
+      "line": 2766,
       "summary": "Interacts with the MITRE ATT&CK framework using the STIX 2.0 format.",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -4151,7 +4151,7 @@
     },
     {
       "name": "do_generate_playbook",
-      "line": 2899,
+      "line": 2874,
       "summary": "Generates a playbook that integrates Atomic Red Team tests and MITRE ATT&CK techniques.",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -4162,7 +4162,7 @@
     },
     {
       "name": "do_my_playbook",
-      "line": 3081,
+      "line": 3056,
       "summary": "Generates a playbook from your custom technique database.",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -4173,7 +4173,7 @@
     },
     {
       "name": "do_caldera",
-      "line": 3138,
+      "line": 3113,
       "summary": "Installs and starts the Caldera server.",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -4184,7 +4184,7 @@
     },
     {
       "name": "do_caldera_import",
-      "line": 3189,
+      "line": 3164,
       "summary": "Import CALDERA abilities into LazyOwn playbooks.",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -4195,7 +4195,7 @@
     },
     {
       "name": "do_caldera_export",
-      "line": 3279,
+      "line": 3254,
       "summary": "Export a LazyOwn playbook to CALDERA ability YAML.",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -15316,7 +15316,7 @@
     },
     {
       "name": "do_set",
-      "line": 833,
+      "line": 832,
       "summary": "Set a parameter — the unified ``set``/``assign`` surface.",
       "category": null,
       "phase": "uncategorized",

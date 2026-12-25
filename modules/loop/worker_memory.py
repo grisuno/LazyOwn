@@ -60,6 +60,65 @@ class WorkerMemoryMixin:
             self._campaign_fact_store = CampaignMemory(CampaignStore())
         return self._campaign_fact_store
 
+    def _task_executed_commands(self) -> set[str]:
+        """Commands already executed anywhere in this task.
+
+        The LLM planner sometimes re-proposes a verb (``lazynmap``,
+        ``auto_pwn``) under a new intent. Replaying a finished command
+        adds no information, so pooled steps are filtered against the
+        task's whole tool history, not only the current intent.
+        """
+        out: set[str] = set()
+        try:
+            records = self.activity.read(10000)
+        except Exception:
+            return out
+        for record in records:
+            if str(record.get("kind", "")) != "tool":
+                continue
+            text = str(record.get("text", ""))
+            command = text.split("] ", 1)[1] if "] " in text else text
+            command = command.strip()
+            if command:
+                out.add(command[:200])
+        return out
+
+    def _attempted_families(self, exclude_intent: int = 0) -> set[str]:
+        """Return action families already attempted anywhere in this task.
+
+        Exact-command dedupe misses a re-worded repeat: ``bloodhound`` then
+        ``collect BloodHound ZIP via alternate tooling`` or
+        ``bloodhound-python`` reach the same tool with a different string.
+        Collapsing both to an action family stops the planner/worker from
+        burning a round on an action that already ran.
+
+        Args:
+            exclude_intent: Intent currently executing; its own history is
+                not an attempt for this check.
+
+        Returns:
+            Lower-case family slugs (empty string removed).
+        """
+        from modules import lazy_loop
+
+        families: set[str] = set()
+        try:
+            for node in self.graph.list("intent"):
+                if int(node.node_id) == int(exclude_intent or 0):
+                    continue
+                if node.state in ("done", "blocked", "exhausted", "timeout", "failed"):
+                    family = lazy_loop.action_family(node.text)
+                    if family:
+                        families.add(family)
+        except Exception:
+            pass
+        for command in self._task_executed_commands():
+            family = lazy_loop.action_family(command)
+            if family:
+                families.add(family)
+        families.discard("")
+        return families
+
     def _remember_fact(self, intent, command: str, output: str) -> None:
         """Embed one successful step into the task's vector memory."""
         try:

@@ -1,7 +1,7 @@
 # LazyOwn Test Suite
 
 Risk-based production suite. The 553-file historical corpus was reduced to
-126 focused modules (about 2,420 tests) so every file protects a live
+769 focused test files (about 11,000 tests) so every file protects a live
 contract instead of mirroring implementation details.
 
 ## Tiers

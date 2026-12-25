@@ -157,6 +157,40 @@ class EngineTaskMixin:
         self._sync_c2_board([task_id])
         return True
 
+    def stop_task(self, task_id: str, reason: str = "operator") -> bool:
+        """Stop one task immediately, without terminal fallback or wrap-up.
+
+        Marks the task failed (a terminal state the round gate honors), records
+        the ``killed`` abort cause and emits an operator-visible stop event so
+        the running loop exits at its next gate instead of continuing or
+        launching the terminal auto_pwn fallback.
+
+        Args:
+            task_id: Task to stop.
+            reason: Operator-supplied stop reason.
+
+        Returns:
+            True when the task transitioned to ``failed``; False when it was
+            already terminal or unknown.
+
+        Raises:
+            KeyError: When the task does not exist.
+        """
+        from modules.lazy_loop import ActivityLog, RuntimeTracker
+
+        record = self.store.get(task_id)
+        if record is None:
+            raise KeyError(f"unknown task: {task_id}")
+        status = str(record.get("status", "") or "")
+        if status in ("done", "failed", "timeout", "exhausted", "handoff"):
+            return status == "failed"
+        if not self.store.set_status(task_id, "failed"):
+            return False
+        RuntimeTracker(self.store).abort(task_id, "killed", str(reason or "operator stop")[:300])
+        ActivityLog(task_id).emit("engine", "stop", f"stopped: {str(reason or 'operator stop')[:200]}")
+        self._sync_c2_board([task_id])
+        return True
+
     def resume_task(self, task_id: str) -> bool:
         """Resume a paused task from here (cross-task control)."""
         from modules.lazy_loop import ActivityLog

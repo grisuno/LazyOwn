@@ -37,6 +37,7 @@ from __future__ import annotations
 
 import base64
 import copy
+import functools
 import json
 import logging
 import os
@@ -90,16 +91,23 @@ def _derive_crypto_key(password: str, salt: bytes, iterations: int | None = None
     Returns:
         Base64-encoded Fernet key bytes.
     """
+    from core.crypto import _PBKDF2_ITERATIONS
+
+    resolved_iterations = int(iterations or _PBKDF2_ITERATIONS)
+    return _derive_cached_key(password, bytes(salt), resolved_iterations)
+
+
+@functools.lru_cache(maxsize=32)
+def _derive_cached_key(password: str, salt: bytes, iterations: int) -> bytes:
+    """Return the cached PBKDF2-derived Fernet key for one parameter set."""
     from cryptography.hazmat.primitives import hashes
     from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
-
-    from core.crypto import _PBKDF2_ITERATIONS
 
     kdf = PBKDF2HMAC(
         algorithm=hashes.SHA256(),
         length=32,
         salt=salt,
-        iterations=iterations or _PBKDF2_ITERATIONS,
+        iterations=iterations,
     )
     return base64.urlsafe_b64encode(kdf.derive(password.encode()))
 

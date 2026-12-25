@@ -12,8 +12,15 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from modules.beacon_mutation.matrix import SURFACE_UNKNOWN, matrix_row_from_record, normalize_surface
+from modules.beacon_mutation.longevity import observation_id, sensor_signature, series_id
+from modules.beacon_mutation.matrix import (
+    SURFACE_UNKNOWN,
+    collect_matrix_rows,
+    matrix_row_from_record,
+    normalize_surface,
+)
 from modules.beacon_mutation.oracle import LabOracle, OracleDecision
+from modules.beacon_mutation.priors import prompt_hint, recipe_knobs
 from modules.beacon_mutation.recipes import (
     LINUX_TARGET,
     SCHEMA_ID,
@@ -243,6 +250,7 @@ class MutationEngine:
         except Exception:
             build_payload_base = dict(payload)
         seen: set[str] = set()
+        parent_by_recipe: dict[str, str] = {}
         index = 0
         while queue and index < max_candidates:
             if time.monotonic() - started >= max_seconds:
@@ -257,11 +265,17 @@ class MutationEngine:
             candidate_id = f"cand_{index:02d}"
             candidate_payload = dict(build_payload_base)
             candidate_payload["beacon_client_id"] = f"lzmut_{run_id[-6:]}_{index:02d}"
+            fingerprint = recipe.digest()
+            obs_id = observation_id(run_id, candidate_id, index, fingerprint)
             row: dict[str, Any] = {
                 "candidate_id": candidate_id,
                 "attempt_index": index,
                 "recipe_id": recipe.id,
+                "recipe_fingerprint": fingerprint,
+                "observation_id": obs_id,
+                "parent_observation_id": parent_by_recipe.get(fingerprint, ""),
                 "change_surfaces": sorted(recipe_change_surfaces(recipe)),
+                "knobs": recipe_knobs(recipe),
             }
             try:
                 candidate = self.builder.prepare(
@@ -286,6 +300,9 @@ class MutationEngine:
                 decision = OracleDecision(accepted=False, reasons=(f"{type(exc).__name__}: {str(exc)[:180]}",))
                 candidate = None
             row["decision"] = decision.to_mapping()
+            matrix_view = dict((row.get("decision") or {}).get("matrix") or {})
+            row["sensor_signature"] = matrix_view.get("sensor_signature") or sensor_signature(matrix_view)
+            row["series_id"] = series_id(fingerprint, row["sensor_signature"])
             report.candidates.append(row)
             self.store.append_report(run_id, row)
             self.log(
@@ -302,6 +319,7 @@ class MutationEngine:
             if self.llm_complete is not None and index < max_candidates:
                 proposal = self._llm_proposal(recipe, decision, index + 1, surface=surface)
                 if proposal is not None and proposal.digest() not in seen:
+                    parent_by_recipe.setdefault(proposal.digest(), obs_id)
                     queue.append(proposal)
         report.finished_at = datetime.now(UTC).isoformat()
         report.elapsed_s = time.monotonic() - started
@@ -349,6 +367,14 @@ class MutationEngine:
             if surface != SURFACE_UNKNOWN
             else ""
         )
+        prior_hint = ""
+        try:
+            prior_rows = collect_matrix_rows(self.store.reports_dir)
+            decision_matrix = dict(getattr(decision, "matrix", {}) or {})
+            prior_hint = prompt_hint(prior_rows, sensor=sensor_signature(decision_matrix))
+        except Exception:
+            prior_hint = ""
+        prior_block = f"{prior_hint}\n" if prior_hint else ""
         last_error = ""
         for attempt in range(1, self.llm_retries + 2):
             corrective = f"Previous attempt was rejected: {last_error}\n" if last_error else ""
@@ -361,6 +387,7 @@ class MutationEngine:
                 "[A-Za-z0-9_]{1,32}; masq is non-empty; boolean flags use true/false; sleep_base_ms, "
                 "min_jitter_pct and max_jitter_pct are integers.\n"
                 f"{surface_hint}"
+                f"{prior_block}"
                 f"{corrective}"
                 f"Previous recipe:\n{json.dumps(previous.to_mapping(), sort_keys=True)[:6000]}\n"
                 f"Oracle result:\n{json.dumps(decision.to_mapping(), sort_keys=True)[:3000]}\n"

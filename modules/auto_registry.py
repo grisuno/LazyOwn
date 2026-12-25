@@ -1345,9 +1345,14 @@ def cancel_running_commands() -> int:
         processes = list(_ACTIVE_PROCS)
         _ACTIVE_PROCS.clear()
     killed = 0
+    own_group = os.getpgrp()
     for process in processes:
         try:
-            os.killpg(os.getpgid(process.pid), signal.SIGKILL)
+            pgid = os.getpgid(process.pid)
+            if pgid != own_group:
+                os.killpg(pgid, signal.SIGKILL)
+            else:
+                process.kill()
             killed += 1
         except Exception:
             try:

@@ -11,6 +11,7 @@ from pathlib import Path
 import cmd2
 
 from cli.commands._base import LazyOwnCommandSet
+from modules.beacon_mutation.longevity import LINEAGE_CLUSTER_BOUNDARY, longevity_summary
 from modules.beacon_mutation.matrix import (
     ORACLE_SCOPE_LAB,
     SURFACE_UNKNOWN,
@@ -200,12 +201,21 @@ class BeaconMutationCommandSet(LazyOwnCommandSet):
             if not table:
                 print_warn("no promotable matrix rows for Markdown output")
                 return
-            print_msg(table)
+            notice = (
+                f"{MATRIX_SCOPE_NOTICE}\n\n{table}\n\n"
+                f"{json.dumps({'scope': scope, 'longevity': longevity_summary(rows), 'caveats': self._matrix_caveats()}, indent=2)}"
+            )
+            print_msg(notice)
             return
         if summary:
             print_msg(
                 json.dumps(
-                    {"summary": summarize_rows(rows), "scope": scope, "caveats": self._matrix_caveats()},
+                    {
+                        "summary": summarize_rows(rows),
+                        "longevity": longevity_summary(rows),
+                        "scope": scope,
+                        "caveats": self._matrix_caveats(),
+                    },
                     indent=2,
                 )
             )
@@ -220,6 +230,7 @@ class BeaconMutationCommandSet(LazyOwnCommandSet):
             "technique_invariant_detections": ("artifact mutation does not change process/memory/network detections"),
             "oracle_feedback": "available only inside the controlled lab",
             "telemetry_retention": "telemetry is recorded even when no alert fires",
+            "lineage_cluster": LINEAGE_CLUSTER_BOUNDARY,
         }
 
     def _run(self, rest: list[str]) -> None:

@@ -23,7 +23,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-from cli.recommendation import (
+from modules.recommendations.engine import (
     KIND_ADDON,
     KIND_COMMAND,
     KIND_TOOL,
@@ -786,7 +786,7 @@ def _try_build_recon_signal(payload: Mapping[str, Any]) -> ReconPlanSignal | Non
 
 def _build_killchain_signal() -> KillChainSignal:
     """Build the unconditional static-table :class:`KillChainSignal`."""
-    from cli.reactive_hints import _KILL_CHAIN_NEXT, _PHASE_PRIORITY
+    from modules.recommendations.tables import _KILL_CHAIN_NEXT, _PHASE_PRIORITY
 
     return KillChainSignal(next_table=_KILL_CHAIN_NEXT, phase_table=_PHASE_PRIORITY)
 

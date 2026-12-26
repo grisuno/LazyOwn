@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import math
 import re
 import shlex
 import shutil
@@ -2318,15 +2317,12 @@ class WorkerAgenticMixin:
         return members[:3]
 
     def _command_catalog_for_prompt(self, intent_text: str = "") -> str:
-        """Return the most relevant routable commands with one-line summaries.
+        """Return the most relevant enabled routable commands with summaries.
 
-        Mirrors opencode's tool descriptions: instead of a bare name dump,
-        every verb carries the summary the command index knows, ranked by
-        overlap with the intent wording. Stopwords are dropped, exact name
-        tokens weigh most, compound fragments of a name (``dump`` in
-        ``secretsdump``) next, and summary hits least; every token is
-        weighted by inverse document frequency so a generic word shared by
-        hundreds of summaries cannot outrank a specific verb.
+        Delegates ranking and enabled filtering to
+        :mod:`modules.loop.verb_index` (BM25 over catalog entries and verb
+        manifests, cached per catalog version). Disabled verbs never reach
+        the worker prompt.
 
         Args:
             intent_text: Intent wording used to rank verbs.
@@ -2334,57 +2330,41 @@ class WorkerAgenticMixin:
         Returns:
             Newline-separated ``- name: summary`` lines, bounded.
         """
-        try:
-            from modules.verb_catalog import index_commands
-
-            index = index_commands()
-        except Exception:
-            index = {}
-        tokens = {
-            token
-            for token in re.findall(r"[a-z0-9_]{3,}", (intent_text or "").lower())
-            if token not in _CATALOG_STOPWORDS
-        }
-        name_tokens_by_verb: dict[str, set[str]] = {}
-        summary_tokens_by_verb: dict[str, set[str]] = {}
-        document_frequency: dict[str, int] = {}
-        for name, meta in index.items():
-            name_tokens = set(re.findall(r"[a-z0-9_]{3,}", name.replace("_", " ").lower()))
-            summary_tokens = set(re.findall(r"[a-z0-9_]{3,}", str(meta.get("summary") or "").lower()))
-            name_tokens_by_verb[name] = name_tokens
-            summary_tokens_by_verb[name] = summary_tokens
-            for token in name_tokens | summary_tokens:
-                document_frequency[token] = document_frequency.get(token, 0) + 1
-        total_verbs = max(1, len(index))
-
-        def _idf(token: str) -> float:
-            return math.log(1 + total_verbs / max(1, document_frequency.get(token, 0)))
-
-        ranked: list[tuple[float, str, str]] = []
-        for name, meta in index.items():
-            if name in _TEXT_TOOL_EXCLUDED_VERBS:
-                continue
-            summary = str(meta.get("summary") or "").strip()
-            verb_tokens = name_tokens_by_verb[name]
-            summary_tokens = summary_tokens_by_verb[name]
-            score = 0.0
-            for token in tokens:
-                if token in verb_tokens:
-                    score += 3 * _idf(token)
-                elif any(
-                    token in candidate and len(token) >= 4 and len(candidate) > len(token) for candidate in verb_tokens
-                ):
-                    score += 2 * _idf(token)
-                elif token in summary_tokens:
-                    score += _idf(token)
-            ranked.append((score, name, summary))
-        ranked.sort(key=lambda row: (-row[0], row[1]))
         lines: list[str] = []
-        for score, name, summary in ranked:
+        try:
+            from modules.loop import verb_index
+
+            ranked = verb_index.search(
+                intent_text or "",
+                limit=_TEXT_TOOL_CATALOG_MAX + 8,
+                enabled_only=True,
+            )
+        except Exception:
+            ranked = []
+        for row in ranked:
             if len(lines) >= _TEXT_TOOL_CATALOG_MAX:
                 break
-            if score == 0 and len(lines) >= _TEXT_TOOL_CATALOG_MIN:
+            name = str(row.get("verb", "") or "")
+            if not name or name in _TEXT_TOOL_EXCLUDED_VERBS:
+                continue
+            summary = str(row.get("description", "") or "").strip()
+            lines.append(f"- {name}: {summary[:90]}" if summary else f"- {name}")
+        if lines:
+            return "\n".join(lines)
+        try:
+            from modules.verb_catalog import entries as catalog_entries
+
+            enabled = {
+                name: meta
+                for name, meta in (catalog_entries() or {}).items()
+                if name not in _TEXT_TOOL_EXCLUDED_VERBS and bool((meta or {}).get("enabled"))
+            }
+        except Exception:
+            enabled = {}
+        for name in sorted(enabled):
+            if len(lines) >= max(_TEXT_TOOL_CATALOG_MIN, 1):
                 break
+            summary = str((enabled[name] or {}).get("description", "") or "").strip()
             lines.append(f"- {name}: {summary[:90]}" if summary else f"- {name}")
         return "\n".join(lines) or "(catalog unavailable)"
 

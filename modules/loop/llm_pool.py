@@ -11,11 +11,118 @@ logging handle stay owned by the host module and resolve through
 
 from __future__ import annotations
 
+import contextlib
+import json
+import threading
 import time
+import urllib.request
 
 from modules.loop.vocabulary import LLM_EMPTY_RETRIES, RAW_LOG_TASK_LIMIT
 from modules.session_affinity import affinity_scope
 
+_SLOT_LOCK = threading.Lock()
+_SLOT_SEMS: dict[str, tuple[int, threading.BoundedSemaphore]] = {}
+_SLOT_PROBE_CACHE: dict[str, tuple[float, int]] = {}
+_SLOT_PROBE_TTL_SEC = 30.0
+_SLOT_PROBE_TIMEOUT_SEC = 0.5
+
+
+def reset_slot_semaphores() -> None:
+    """Clear the process-wide member-slot semaphores and probe cache."""
+    with _SLOT_LOCK:
+        _SLOT_SEMS.clear()
+        _SLOT_PROBE_CACHE.clear()
+
+
+def _slot_base_url(member: dict) -> str:
+    """Resolve the llama.cpp HTTP base URL for one member."""
+    explicit = str(member.get("base_url", "") or "").strip().rstrip("/")
+    if explicit:
+        return explicit
+    try:
+        from modules.local_llm_profile import resolve
+
+        profile = resolve()
+        host = str(getattr(profile, "host", "") or "").strip().rstrip("/")
+        if host:
+            return host
+    except Exception:
+        pass
+    return "http://127.0.0.1:8080"
+
+
+def _http_json(url: str, timeout: float) -> object:
+    """Fetch one JSON document from a local llama.cpp endpoint."""
+    request = urllib.request.Request(url, headers={"Accept": "application/json"})
+    with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310 - local server URL
+        return json.loads(response.read(1_000_000).decode("utf-8", "replace"))
+
+
+def _server_slot_count(member: dict, *, timeout: float = _SLOT_PROBE_TIMEOUT_SEC) -> int:
+    """Return the llama.cpp server slot count from ``/props`` or ``/slots``.
+
+    Falls back to ``member['slots']`` or the local profile slot count when the
+    server cannot be probed.
+    """
+    base = _slot_base_url(member)
+    now = time.time()
+    with _SLOT_LOCK:
+        cached = _SLOT_PROBE_CACHE.get(base)
+        if cached is not None and now - cached[0] < _SLOT_PROBE_TTL_SEC:
+            return cached[1]
+    slots = 0
+    for path in ("/props", "/slots"):
+        try:
+            data = _http_json(f"{base}{path}", timeout)
+        except Exception:
+            continue
+        if isinstance(data, list):
+            slots = len(data)
+        elif isinstance(data, dict):
+            for key in ("total_slots", "n_parallel", "parallel_requests"):
+                try:
+                    if int(data.get(key, 0) or 0) > 0:
+                        slots = int(data[key])
+                        break
+                except (TypeError, ValueError):
+                    continue
+            if not slots and isinstance(data.get("default_generation_settings"), dict):
+                nested = data["default_generation_settings"].get("n_parallel", 0)
+                try:
+                    if int(nested or 0) > 0:
+                        slots = int(nested)
+                except (TypeError, ValueError):
+                    slots = 0
+        if slots > 0:
+            break
+    if slots <= 0:
+        try:
+            slots = int(member.get("slots", 0) or 0)
+        except (TypeError, ValueError):
+            slots = 0
+    if slots <= 0:
+        try:
+            from modules.local_llm_profile import resolve
+
+            slots = max(1, int(resolve().slots or 1))
+        except Exception:
+            slots = 1
+    slots = max(1, min(64, slots))
+    with _SLOT_LOCK:
+        _SLOT_PROBE_CACHE[base] = (now, slots)
+    return slots
+
+
+def _slot_semaphore(member: dict) -> threading.BoundedSemaphore:
+    """Return the shared semaphore sized to one server's slot count."""
+    key = _slot_base_url(member)
+    slots = _server_slot_count(member)
+    with _SLOT_LOCK:
+        entry = _SLOT_SEMS.get(key)
+        if entry is None or entry[0] != slots:
+            entry = (slots, threading.BoundedSemaphore(slots))
+            _SLOT_SEMS[key] = entry
+        return entry[1]
 
 def _ctx():
     """Return the loop composition context for call-time lookups."""
@@ -332,6 +439,39 @@ class LlmPool:
         except Exception:
             return
 
+    @contextlib.contextmanager
+    def slot(self, member: dict, *, timeout: float | None = None):
+        """Hold one server LLM slot for the duration of one model call only.
+
+        Sizes a shared semaphore from the llama.cpp server ``/props`` or
+        ``/slots`` endpoint (falling back to the member/profile slot count).
+        Workers executing tools never hold a slot; only the model call does.
+
+        Args:
+            member: Chain member mapping (``model``/``base_url``/``slots``).
+            timeout: Maximum seconds to wait for a free slot.
+
+        Raises:
+            TimeoutError: No slot became free before the timeout.
+        """
+        model_spec = str((member or {}).get("model", "") or "")
+        if not model_spec.startswith("llamacpp:"):
+            yield
+            return
+        if timeout is None:
+            try:
+                profile = self._profile()
+                timeout = float(getattr(profile, "queue_timeout_sec", 300.0) or 300.0)
+            except Exception:
+                timeout = 300.0
+        sem = _slot_semaphore(dict(member or {}))
+        if not sem.acquire(timeout=max(0.0, float(timeout))):
+            raise TimeoutError("local LLM server slots busy")
+        try:
+            yield
+        finally:
+            sem.release()
+
     def complete(
         self,
         prompt: str,
@@ -513,10 +653,14 @@ class LlmPool:
                         scheduler_slot = shared_scheduler().acquire(priority, timeout=timeout, label=name)
                         gate = _ctx()._local_llm_gate()
                         local_slot = gate.acquire(timeout=timeout) if gate is not None else _ctx()._LOCAL_LLM_LOCK
+                    member_slot = (
+                        self.slot(member, timeout=timeout) if str(model_spec).startswith("llamacpp:") else nullcontext()
+                    )
                     with (
                         scheduler_slot,
                         local_slot if local_slot is not None else nullcontext(),
                         affinity_scope(affinity_key),
+                        member_slot,
                     ):
                         if use_stream:
                             from modules.llm_factory import stream_complete as _stream

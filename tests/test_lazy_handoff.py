@@ -134,7 +134,7 @@ class TestHandoffStart:
         assert lazy_handoff.maybe_beacon_handoff("10.0.0.8", sessions_dir=tmp_path) is True
         assert len(spawns) == 1
 
-    def test_live_beacon_keeps_deployed_marker(self, monkeypatch, tmp_path):
+    def test_live_beacon_resumes_loop_without_redeploy(self, monkeypatch, tmp_path):
         self._enable(monkeypatch)
         marker = lazy_handoff._marker_path("10.0.0.9", tmp_path)
         marker.write_text(
@@ -142,16 +142,23 @@ class TestHandoffStart:
                 {
                     "target": "10.0.0.9",
                     "status": "deployed",
+                    "client_id": "linux_beacon",
                     "updated_at": "2020-01-01T00:00:00+00:00",
                 }
             ),
             encoding="utf-8",
         )
         monkeypatch.setattr(lazy_handoff, "_beacon_is_live", lambda host, sessions, client_id="": True)
+        monkeypatch.setattr(lazy_handoff, "_live_beacon_client", lambda host, sessions, client_id="": "linux_beacon")
         spawns = []
         monkeypatch.setattr(subprocess, "Popen", lambda *a, **kw: spawns.append(a))
-        assert lazy_handoff.maybe_beacon_handoff("10.0.0.9", sessions_dir=tmp_path) is False
-        assert spawns == []
+        assert lazy_handoff.maybe_beacon_handoff("10.0.0.9", sessions_dir=tmp_path) is True
+        assert len(spawns) == 1
+        assert "--live-client" in spawns[0][0]
+        assert spawns[0][0][-1] == "linux_beacon"
+        state = json.loads(marker.read_text(encoding="utf-8"))
+        assert state["status"] == "deployed"
+        assert state["loop_state"] == "starting"
 
     def test_task_id_reaches_worker_and_marker(self, monkeypatch, tmp_path):
         self._enable(monkeypatch)
@@ -634,18 +641,27 @@ class TestSkipReason:
         lazy_handoff._log_skip_reason("10.0.0.2", tmp_path, lines.append)
         assert any("re-arm" in line for line in lines)
 
-    def test_skip_is_logged_not_silent(self, monkeypatch, tmp_path):
+    def test_running_loop_skip_is_logged_not_silent(self, monkeypatch, tmp_path):
         self._enable(monkeypatch)
         lines = []
         spawns = []
         monkeypatch.setattr(subprocess, "Popen", lambda *a, **kw: spawns.append(a))
         lazy_handoff._marker_path("10.0.0.2", tmp_path).write_text(
-            json.dumps({"status": "deployed", "client_id": "linux_beacon"}), encoding="utf-8"
+            json.dumps(
+                {
+                    "status": "deployed",
+                    "client_id": "linux_beacon",
+                    "loop_state": "running",
+                    "loop_started_at": datetime.now(UTC).timestamp(),
+                }
+            ),
+            encoding="utf-8",
         )
         monkeypatch.setattr(lazy_handoff, "_beacon_is_live", lambda host, sessions, client_id="": True)
+        monkeypatch.setattr(lazy_handoff, "_live_beacon_client", lambda host, sessions, client_id="": "linux_beacon")
         assert lazy_handoff.maybe_beacon_handoff("10.0.0.2", sessions_dir=tmp_path, log=lines.append) is False
         assert spawns == []
-        assert any("skipped" in line for line in lines)
+        assert any("skipped" in line and "already running" in line for line in lines)
 
 
 class TestC2Preflight:
@@ -747,6 +763,40 @@ class TestHandoffDeliveryOrder:
         lazy_handoff._handoff_worker("10.0.0.5", "test", log.append, tmp_path, wait_s=1, rounds=1)
         assert statuses == ["failed"]
         assert any("beacon_loop NOT started" in line for line in log)
+
+    def test_live_client_worker_runs_loop_without_deploy(self, monkeypatch, tmp_path):
+        import modules.beacon_loop as beacon_loop
+        from modules import bof_delivery
+
+        monkeypatch.setattr(lazy_handoff, "_beacon_is_live", lambda host, sessions, client_id="": True)
+        called = []
+        monkeypatch.setattr(
+            bof_delivery,
+            "deploy_client",
+            lambda *a, **kw: called.append("deploy") or {"success": False},
+        )
+        seen = []
+        monkeypatch.setattr(
+            beacon_loop,
+            "run_beacon_loop",
+            lambda config, *a, **kw: seen.append(config) or SimpleNamespace(verdict="success", commands_queued=[]),
+        )
+        monkeypatch.setattr(beacon_loop, "write_report", lambda *a, **kw: None)
+        log = []
+        lazy_handoff._handoff_worker(
+            "10.0.0.5",
+            "test",
+            log.append,
+            tmp_path,
+            wait_s=0,
+            rounds=1,
+            live_client="linux_beacon",
+        )
+        assert called == []
+        assert seen and seen[0].client_id == "linux_beacon"
+        assert any("resuming live beacon linux_beacon" in line for line in log)
+        state = json.loads(lazy_handoff._marker_path("10.0.0.5", tmp_path).read_text(encoding="utf-8"))
+        assert state["loop_state"] == "finished"
 
     def test_windows_beacon_runs_loop_after_checkin(self, monkeypatch, tmp_path):
         import modules.beacon_loop as beacon_loop

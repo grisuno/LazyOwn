@@ -66,6 +66,7 @@ HANDOFF_SHELL_RETRY_S: float = 5.0
 DEFAULT_ROUNDS: int = 16
 HANDOFF_REARM_S: float = 600.0
 HANDOFF_INFLIGHT_S: float = 900.0
+LOOP_INFLIGHT_S: float = 3600.0
 BEACON_LIVENESS_S: float = 45.0
 _MARKER_PREFIX: str = "beacon_handoff_"
 _marker_lock = threading.Lock()
@@ -538,25 +539,58 @@ def maybe_beacon_handoff(
     sessions_dir.mkdir(parents=True, exist_ok=True)
     marker = _marker_path(host, sessions_dir)
     resolved_task = _resolve_task_id(task_id)
+    resume_client = ""
     with _marker_lock:
-        if already_handed_off(host, sessions_dir):
-            _log_skip_reason(host, sessions_dir, log)
-            return False
-        try:
-            marker.write_text(
-                json.dumps(
+        state = {}
+        if marker.is_file():
+            try:
+                state = json.loads(marker.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                state = {}
+        if str(state.get("status", "") or "") == "deployed":
+            marker_client = str(state.get("client_id", "") or "")
+            live_client = _live_beacon_client(host, sessions_dir, marker_client)
+            if not live_client and _beacon_is_live(host, sessions_dir, marker_client):
+                live_client = marker_client or "beacon"
+            if live_client:
+                if _loop_in_flight(host, sessions_dir):
+                    log(f"[handoff] skipped for {host}: beacon_loop already running for {live_client}")
+                    return False
+                resume_client = live_client
+                state.update(
                     {
                         "target": host,
-                        "source": source,
-                        "status": "pending",
+                        "source": source or str(state.get("source", "") or ""),
+                        "client_id": live_client,
                         "task_id": resolved_task,
-                    },
-                    indent=2,
-                ),
-                encoding="utf-8",
-            )
-        except OSError:
-            return False
+                        "loop_state": "starting",
+                        "loop_started_at": time.time(),
+                        "updated_at": datetime.now(UTC).isoformat(),
+                    }
+                )
+                try:
+                    marker.write_text(json.dumps(state, indent=2), encoding="utf-8")
+                except OSError:
+                    return False
+        if not resume_client:
+            if already_handed_off(host, sessions_dir):
+                _log_skip_reason(host, sessions_dir, log)
+                return False
+            try:
+                marker.write_text(
+                    json.dumps(
+                        {
+                            "target": host,
+                            "source": source,
+                            "status": "pending",
+                            "task_id": resolved_task,
+                        },
+                        indent=2,
+                    ),
+                    encoding="utf-8",
+                )
+            except OSError:
+                return False
     worker_args = [
         sys.executable,
         "-u",
@@ -574,6 +608,8 @@ def maybe_beacon_handoff(
         "--task-id",
         resolved_task,
     ]
+    if resume_client:
+        worker_args.extend(["--live-client", resume_client])
     try:
         sessions_dir.mkdir(parents=True, exist_ok=True)
         log_path = sessions_dir / f"{_MARKER_PREFIX}{_sanitize_filename(host)}.log"
@@ -593,12 +629,18 @@ def maybe_beacon_handoff(
                 start_new_session=True,
             )
     except OSError:
-        _mark_status(host, sessions_dir, "failed")
+        if resume_client:
+            _mark_loop_state(host, sessions_dir, "failed", client_id=resume_client)
+        else:
+            _mark_status(host, sessions_dir, "failed")
         return False
-    log(
-        f"[handoff] foothold on {host}: shell-to-beacon handoff worker started; "
-        f"deployment result in sessions/{_MARKER_PREFIX}{_sanitize_filename(host)}.log"
-    )
+    if resume_client:
+        log(f"[handoff] live beacon {resume_client} on {host}: restarting beacon_loop without redeploy")
+    else:
+        log(
+            f"[handoff] foothold on {host}: shell-to-beacon handoff worker started; "
+            f"deployment result in sessions/{_MARKER_PREFIX}{_sanitize_filename(host)}.log"
+        )
     return True
 
 
@@ -669,8 +711,9 @@ def _handoff_worker(
     wait_s: float,
     rounds: int,
     task_id: str = "",
+    live_client: str = "",
 ) -> None:
-    """Deploy the beacon then drive the playbook beacon loop (worker thread).
+    """Deploy the beacon or resume a live one, then drive beacon_loop.
 
     Args:
         target: Host the shell was confirmed on.
@@ -680,6 +723,7 @@ def _handoff_worker(
         wait_s: Seconds to wait for the first beacon check-in.
         rounds: Maximum beacon_loop rounds.
         task_id: Loop task id used for activity-log notifications.
+        live_client: Existing live beacon client id; skips deployment.
     """
 
     def tlog(line: str) -> None:
@@ -714,7 +758,10 @@ def _handoff_worker(
         """Record a loud, truthful handoff failure in log and activity board."""
         tlog(f"[handoff] FAILED: {reason}")
         activity("failed", f"handoff FAILED for {target}: {reason}; log=sessions/{worker_log.name}")
-        _mark_status(target, sessions_dir, "failed")
+        if live_client:
+            _mark_loop_state(target, sessions_dir, "failed", client_id=live_client)
+        else:
+            _mark_status(target, sessions_dir, "failed")
 
     try:
         activity("start", f"handoff worker started for {target} (source={source}); log=sessions/{worker_log.name}")
@@ -730,6 +777,7 @@ def _handoff_worker(
                 fail(f"beacon {client_id} is not live in the C2; beacon_loop NOT started")
                 return
             _mark_status(target, sessions_dir, "deployed", client_id=client_id)
+            _mark_loop_state(target, sessions_dir, "running", client_id=client_id)
             activity("deployed", f"beacon {client_id} checked in on {target}; starting beacon_loop")
             tlog(f"[handoff] beacon {client_id} checked in on {target}; starting beacon_loop")
             platform = "windows" if _target_os_is_windows(target, sessions_dir) else ""
@@ -763,21 +811,30 @@ def _handoff_worker(
                 """Publish the beacon plan to the task activity stream."""
                 activity("script", title, data={"lang": language, "script": code})
 
-            report = run_beacon_loop(
-                config,
-                log=tlog,
-                sessions_dir=sessions_dir,
-                lateral_runner=run_lateral,
-                authorize=_authorize_beacon_command,
-                code_log=_show_code,
-            )
+            try:
+                report = run_beacon_loop(
+                    config,
+                    log=tlog,
+                    sessions_dir=sessions_dir,
+                    lateral_runner=run_lateral,
+                    authorize=_authorize_beacon_command,
+                    code_log=_show_code,
+                )
+            except Exception:
+                _mark_loop_state(target, sessions_dir, "failed", client_id=client_id)
+                raise
             write_report(report, sessions_dir=sessions_dir)
+            _mark_loop_state(target, sessions_dir, "finished", client_id=client_id)
             tlog(f"[handoff] beacon_loop finished for {client_id} verdict={report.verdict}")
             activity(
                 "complete",
                 f"beacon_loop {client_id} verdict={report.verdict} queued={len(report.commands_queued)}",
             )
 
+        if live_client:
+            tlog(f"[handoff] resuming live beacon {live_client} on {target}; skipping deployment")
+            finish_beacon(live_client)
+            return
         try:
             from core.config import load_payload as _load_payload
             from modules.atomic_exploit_bridge import open_shell
@@ -2143,6 +2200,57 @@ def _deliver_windows_beacon(
     return ""
 
 
+def _mark_loop_state(target: str, sessions_dir: Path, state: str, client_id: str = "") -> None:
+    """Persist the beacon-loop lifecycle state in the handoff marker.
+
+    Args:
+        target: Host address.
+        sessions_dir: Sessions directory.
+        state: One of ``starting``, ``running``, ``finished`` or ``failed``.
+        client_id: Live beacon client id.
+    """
+    try:
+        marker = _marker_path(target, sessions_dir)
+        data = {}
+        if marker.is_file():
+            data = json.loads(marker.read_text(encoding="utf-8"))
+        now = time.time()
+        data["loop_state"] = state
+        data["updated_at"] = datetime.now(UTC).isoformat()
+        if client_id:
+            data["client_id"] = client_id
+        if state in ("starting", "running"):
+            data["loop_started_at"] = now
+        else:
+            data["loop_finished_at"] = now
+        marker.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    except (OSError, ValueError):
+        pass
+
+
+def _loop_in_flight(target: str, sessions_dir: Path) -> bool:
+    """Return True when a beacon-loop worker is still inside its lease.
+
+    Args:
+        target: Host address.
+        sessions_dir: Sessions directory.
+
+    Returns:
+        True only for a fresh ``starting``/``running`` loop marker.
+    """
+    try:
+        state = json.loads(_marker_path(target, sessions_dir).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    if str(state.get("loop_state", "") or "") not in ("starting", "running"):
+        return False
+    try:
+        started = float(state.get("loop_started_at", 0.0) or 0.0)
+    except (TypeError, ValueError):
+        return False
+    return (time.time() - started) < LOOP_INFLIGHT_S
+
+
 def _mark_status(target: str, sessions_dir: Path, status: str, client_id: str = "") -> None:
     """Update the dedupe marker status (never raises).
 
@@ -2184,6 +2292,7 @@ def _main() -> int:
     parser.add_argument("--wait-s", type=float, default=DEFAULT_DEPLOY_WAIT_S)
     parser.add_argument("--rounds", type=int, default=DEFAULT_ROUNDS)
     parser.add_argument("--task-id", default="")
+    parser.add_argument("--live-client", default="")
     args = parser.parse_args()
     _handoff_worker(
         args.target,
@@ -2193,6 +2302,7 @@ def _main() -> int:
         wait_s=args.wait_s,
         rounds=args.rounds,
         task_id=args.task_id,
+        live_client=args.live_client,
     )
     return 0
 

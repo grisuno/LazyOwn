@@ -95,6 +95,7 @@ class EngineWeights:
     category_prior_span: float = 0.8
     neutral_prior: float = 1.0
     category_recommendation_weight: float = 0.45
+    min_normalisation_peak: float = 1.0
 
 
 @dataclass(frozen=True)
@@ -316,8 +317,9 @@ class RecommendationEngine:
             peak = max((_non_negative(p.weight) for p in concrete), default=0.0)
             if peak <= 0.0:
                 continue
+            denominator = max(peak, max(0.0, float(self._weights.min_normalisation_peak or 0.0)))
             for proposal in concrete:
-                normalised = _non_negative(proposal.weight) / peak
+                normalised = _non_negative(proposal.weight) / denominator
                 category = proposal.category or self._resolver.category_for(proposal.action)
                 prior = priors.get(category, self._weights.neutral_prior)
                 contribution = global_weight * normalised * prior

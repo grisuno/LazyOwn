@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block content %}
+<link rel="stylesheet" href="/static/css/loop_console.css">
+<div class="lz">
+{% include "_loop_nav.html" %}
+<h1>Campaign events</h1>
+<div class="lz-row">
+  <span class="muted" id="lz-meta"></span>
+  <input id="lz-kind" placeholder="filter engine kind (optional)">
+  <button class="primary" id="lz-refresh">Refresh</button>
+  <button id="lz-seed">Seed catalog from YAML</button>
+  <span class="muted" id="lz-msg"></span>
+</div>
+<div class="lz-panel">
+  <h2>Event catalog (SQLite)</h2>
+  <table>
+    <thead><tr><th>Id</th><th>Kind</th><th>Severity</th><th>Enabled</th><th>Agent</th><th>Action</th><th>Match</th><th>Description</th></tr></thead>
+    <tbody id="lz-catalog"></tbody>
+  </table>
+</div>
+<div class="lz-panel">
+  <h2>Recent engine events (SQLite mirror)</h2>
+  <table>
+    <thead><tr><th>Id</th><th>When</th><th>Kind</th><th>Severity</th><th>Success</th><th>Host/Target</th><th>Title</th><th>Metadata</th></tr></thead>
+    <tbody id="lz-events"></tbody>
+  </table>
+</div>
+<div class="lz-panel">
+  <h2>Event triggers</h2>
+  <table>
+    <thead><tr><th>Id</th><th>Event</th><th>Agent</th><th>Action</th><th>Enabled</th><th>Message</th></tr></thead>
+    <tbody id="lz-triggers"></tbody>
+  </table>
+</div>
+</div>
+<script src="/static/js/loop_console/common.js"></script>
+<script>
+(function () {
+  "use strict";
+  function metaText(row) {
+    var meta = row.metadata || {};
+    var keys = ["chain", "step_id", "status", "gym_id", "scenario", "fallback_failed", "failure_classes", "run_id"];
+    return keys.filter(function (k) { return meta[k] !== undefined && meta[k] !== "" && meta[k] !== false; })
+      .map(function (k) { return k + "=" + JSON.stringify(meta[k]); }).join(" ");
+  }
+  function load() {
+    var kind = document.getElementById("lz-kind").value.trim();
+    var url = "/api/loop/events?limit=100" + (kind ? "&kind=" + encodeURIComponent(kind) : "");
+    LZ.get(url).then(function (d) {
+      var catalog = d.catalog || [];
+      LZ.setText("lz-meta", catalog.length + " catalog events, " + (d.events || []).length + " recent events");
+      LZ.show("lz-catalog", catalog.map(function (e) {
+        return "<tr><td><code>" + LZ.esc(e.id) + "</code></td><td>" + LZ.esc(e.kind) + "</td><td>" + LZ.esc(e.severity) +
+          "</td><td><span class='lz-badge " + (e.enabled ? "ok" : "bad") + "'>" + (e.enabled ? "on" : "off") +
+          "</span> <button data-catalog='" + LZ.esc(e.id) + "' data-enabled='" + (e.enabled ? "0" : "1") + "'>" +
+          (e.enabled ? "Disable" : "Enable") + "</button></td><td>" + LZ.esc((e.trigger || {}).agent || "-") +
+          "</td><td>" + LZ.esc((e.trigger || {}).action || "-") + "</td><td><code>" +
+          LZ.esc(JSON.stringify(e.match || {})) + "</code></td><td>" + LZ.esc(e.description || "") + "</td></tr>";
+      }).join("") || "<tr><td colspan='8' class='muted'>No catalog events seeded.</td></tr>");
+      LZ.show("lz-events", (d.events || []).map(function (row) {
+        return "<tr><td>" + LZ.esc(row.id) + "</td><td>" + LZ.esc(LZ.fmtTs(row.ts)) + "</td><td><code>" + LZ.esc(row.kind) +
+          "</code></td><td>" + LZ.esc(row.severity) + "</td><td>" + LZ.esc(String(row.success)) + "</td><td>" +
+          LZ.esc(row.host || row.target || "-") + "</td><td>" + LZ.esc(row.title || "") + "</td><td><code>" +
+          LZ.esc(metaText(row)) + "</code></td></tr>";
+      }).join("") || "<tr><td colspan='8' class='muted'>No events recorded yet.</td></tr>");
+      LZ.show("lz-triggers", (d.triggers || []).map(function (t) {
+        return "<tr><td>" + LZ.esc(t.id) + "</td><td><code>" + LZ.esc(t.arg || "") + "</code></td><td>" +
+          LZ.esc(t.agent || "-") + "</td><td>" + LZ.esc(t.action || "fact") + "</td><td>" +
+          (t.enabled ? "on" : "off") + "</td><td>" + LZ.esc(t.message || "") + "</td></tr>";
+      }).join("") || "<tr><td colspan='6' class='muted'>No event triggers.</td></tr>");
+    }).catch(function (e) { LZ.setText("lz-msg", e.message); });
+  }
+  document.getElementById("lz-refresh").addEventListener("click", load);
+  document.getElementById("lz-seed").addEventListener("click", function () {
+    LZ.post("/api/loop/events/seed", {}).then(function (r) {
+      LZ.setText("lz-msg", "seeded: +" + (r.added || 0) + " events, " + (r.triggers_added || 0) + " triggers");
+      load();
+    }).catch(function (e) { LZ.setText("lz-msg", e.message); });
+  });
+  document.getElementById("lz-catalog").addEventListener("click", function (ev) {
+    var btn = ev.target.closest("button[data-catalog]");
+    if (!btn) { return; }
+    LZ.post("/api/loop/events/toggle", {
+      id: btn.getAttribute("data-catalog"),
+      enabled: btn.getAttribute("data-enabled") === "1"
+    }).then(function () { load(); }).catch(function (e) { LZ.setText("lz-msg", e.message); });
+  });
+  load();
+})();
+</script>
+{% endblock %}

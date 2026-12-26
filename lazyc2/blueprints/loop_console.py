@@ -1826,4 +1826,239 @@ def api_catalog_bind():
     return jsonify({"tools": store.bind(agent, tool)}), 200
 
 
+
+# --------------------------------------------------------------------------
+# Campaign events, cron and compact world model
+# --------------------------------------------------------------------------
+
+
+@loop_console_bp.route("/loop/events", methods=["GET"])
+def loop_events_page():
+    """Render the campaign events console (catalog, recent events, triggers)."""
+    return render_template("loop_events.html")
+
+
+@loop_console_bp.route("/loop/cron", methods=["GET"])
+def loop_cron_page():
+    """Render the persistent campaign cron console."""
+    return render_template("loop_cron.html")
+
+
+@loop_console_bp.route("/loop/world", methods=["GET"])
+def loop_world_page():
+    """Render the compact full world-model console."""
+    return render_template("loop_world.html")
+
+
+@loop_console_bp.route("/api/loop/events", methods=["GET"])
+def api_loop_events():
+    """Return the event catalog, recent SQLite engine events and event triggers."""
+    from modules import campaign_events
+    from modules.loop_triggers import TriggerStore
+
+    limit = _int_query("limit", 50, 1, 200)
+    kind = str(request.args.get("kind", "") or "").strip()
+    catalog = campaign_events.list_events()
+    events = campaign_events.recent_events(kind=kind, limit=limit)
+    triggers = [item for item in TriggerStore("").list() if item.get("kind") == "event"]
+    return jsonify({"catalog": catalog, "events": events, "triggers": triggers}), 200
+
+
+@loop_console_bp.route("/api/loop/events/toggle", methods=["POST"])
+@csrf_guard
+def api_loop_events_toggle():
+    """Enable or disable one campaign event catalog entry.
+
+    Body: ``{"id": "gym.metasploitable_full_chain.chain_failed", "enabled": true}``.
+    """
+    from modules import campaign_events
+
+    data = _body()
+    event_id = str(data.get("id", "") or "").strip()
+    if not event_id:
+        return jsonify({"error": "id is required"}), 400
+    if campaign_events.get_event(event_id) is None:
+        return jsonify({"error": "unknown event id"}), 404
+    enabled = bool(data.get("enabled", True))
+    changed = campaign_events.set_enabled(event_id, enabled)
+    return jsonify({"id": event_id, "enabled": enabled, "changed": changed}), 200
+
+
+@loop_console_bp.route("/api/loop/events/seed", methods=["POST"])
+@csrf_guard
+def api_loop_events_seed():
+    """Re-seed the campaign event catalog and event triggers from YAML."""
+    from modules import campaign_events
+
+    return jsonify(campaign_events.seed_store()), 200
+
+
+@loop_console_bp.route("/api/loop/cron", methods=["GET"])
+def api_loop_cron():
+    """Return cron scheduler status, jobs and recent runs."""
+    from modules import campaign_cron
+
+    limit = _int_query("limit", 30, 1, 200)
+    return (
+        jsonify(
+            {
+                "scheduler": campaign_cron.scheduler_status(),
+                "jobs": campaign_cron.list_jobs(),
+                "runs": campaign_cron.recent_runs(limit=limit),
+            }
+        ),
+        200,
+    )
+
+
+@loop_console_bp.route("/api/loop/cron/add", methods=["POST"])
+@csrf_guard
+def api_loop_cron_add():
+    """Create or update one persistent campaign cron job.
+
+    Body: ``{name, schedule, kind, misfire, enabled, payload}`` or the
+    kind-specific fields (``command`` / ``chain``+``target`` / ``goal``).
+    """
+    from modules import campaign_cron
+
+    data = _body()
+    name = str(data.get("name", "") or "").strip()
+    schedule = str(data.get("schedule", "") or "").strip()
+    kind = str(data.get("kind", "command") or "command").strip().lower()
+    payload = data.get("payload") if isinstance(data.get("payload"), dict) else {}
+    if not payload:
+        if kind == "command":
+            payload = {"command": str(data.get("command", "") or "")}
+        elif kind == "chain":
+            payload = {
+                "chain": str(data.get("chain", "") or ""),
+                "target": str(data.get("target", "") or ""),
+                "vars": data.get("vars") if isinstance(data.get("vars"), dict) else {},
+            }
+        elif kind == "task":
+            payload = {
+                "goal": str(data.get("goal", "") or ""),
+                "description": str(data.get("description", "") or ""),
+            }
+    try:
+        job = campaign_cron.add_job(
+            name,
+            schedule,
+            kind=kind,
+            payload=payload,
+            enabled=bool(data.get("enabled", True)),
+            misfire=str(data.get("misfire", "skip") or "skip"),
+            created_by="c2",
+        )
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    return jsonify({"job": job}), 200
+
+
+@loop_console_bp.route("/api/loop/cron/toggle", methods=["POST"])
+@csrf_guard
+def api_loop_cron_toggle():
+    """Enable or disable one cron job. Body: ``{"name", "enabled"}``."""
+    from modules import campaign_cron
+
+    data = _body()
+    name = str(data.get("name", "") or "").strip()
+    if not name:
+        return jsonify({"error": "name is required"}), 400
+    if campaign_cron.get_job(name) is None:
+        return jsonify({"error": "unknown cron job"}), 404
+    enabled = bool(data.get("enabled", True))
+    changed = campaign_cron.set_enabled(name, enabled)
+    return jsonify({"name": name, "enabled": enabled, "changed": changed}), 200
+
+
+@loop_console_bp.route("/api/loop/cron/remove", methods=["POST"])
+@csrf_guard
+def api_loop_cron_remove():
+    """Delete one cron job. Body: ``{"name"}``."""
+    from modules import campaign_cron
+
+    name = str(_body().get("name", "") or "").strip()
+    if not name:
+        return jsonify({"error": "name is required"}), 400
+    if campaign_cron.get_job(name) is None:
+        return jsonify({"error": "unknown cron job"}), 404
+    removed = campaign_cron.remove_job(name)
+    return jsonify({"name": name, "removed": removed}), 200
+
+
+@loop_console_bp.route("/api/loop/cron/run", methods=["POST"])
+@csrf_guard
+def api_loop_cron_run():
+    """Run one cron job now in the background. Body: ``{"name"}``."""
+    import threading
+
+    from modules import campaign_cron
+
+    name = str(_body().get("name", "") or "").strip()
+    if not name:
+        return jsonify({"error": "name is required"}), 400
+    if campaign_cron.get_job(name) is None:
+        return jsonify({"error": "unknown cron job"}), 404
+    threading.Thread(
+        target=campaign_cron.run_job,
+        args=(name,),
+        daemon=True,
+        name=f"cron-run-{name[:24]}",
+    ).start()
+    return jsonify({"queued": True, "name": name}), 202
+
+
+@loop_console_bp.route("/api/loop/cron/scheduler", methods=["POST"])
+@csrf_guard
+def api_loop_cron_scheduler():
+    """Start or stop the in-process ticker. Body: ``{"action": "start|stop"}``."""
+    from modules import campaign_cron
+
+    action = str(_body().get("action", "") or "").strip().lower()
+    if action == "start":
+        campaign_cron.start_scheduler()
+    elif action == "stop":
+        campaign_cron.stop_scheduler()
+    else:
+        return jsonify({"error": "action must be start or stop"}), 400
+    return jsonify(campaign_cron.scheduler_status()), 200
+
+
+@loop_console_bp.route("/api/loop/world", methods=["GET"])
+def api_loop_world():
+    """Return the compact full world-model view and section counters."""
+    from modules import world_model_compact
+
+    target = str(request.args.get("target", "") or "").strip()
+    budget = _int_query("budget", world_model_compact.DEFAULT_FULL_CHARS, 200, world_model_compact.MAX_FULL_CHARS)
+    state = world_model_compact.load_state()
+    sections = world_model_compact.build_sections(state, target=target)
+    compact = world_model_compact.render_compact(state, target=target, budget=budget)
+    return (
+        jsonify(
+            {
+                "header": world_model_compact.header_line(state, target),
+                "counts": {name: len(lines) for name, lines in sections},
+                "compact": compact,
+                "budget": budget,
+                "artifacts": len(world_model_compact.session_artifacts()),
+            }
+        ),
+        200,
+    )
+
+
+@loop_console_bp.route("/api/loop/world/query", methods=["GET"])
+def api_loop_world_query():
+    """Search the campaign stores through the read-only LLM navigation tool."""
+    from modules.loop import campaign_query
+
+    query_text = str(request.args.get("q", "") or "").strip()
+    source = str(request.args.get("source", "all") or "all").strip().lower()
+    target = str(request.args.get("target", "") or "").strip()
+    limit = _int_query("limit", 10, 1, 40)
+    text = campaign_query.query(query_text, source=source, target=target, limit=limit)
+    return jsonify({"source": source, "text": text}), 200
+
 __all__ = ["loop_console_bp"]

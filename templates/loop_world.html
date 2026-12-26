@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block content %}
+<link rel="stylesheet" href="/static/css/loop_console.css">
+<div class="lz">
+{% include "_loop_nav.html" %}
+<h1>World model (compact)</h1>
+<div class="lz-row">
+  <span class="muted" id="lz-meta"></span>
+  <input id="lz-target" placeholder="target host (optional)">
+  <input id="lz-budget" type="number" min="200" max="12000" value="2000">
+  <button class="primary" id="lz-refresh">Refresh</button>
+  <span class="muted" id="lz-msg"></span>
+</div>
+<div class="lz-panel">
+  <h2>Compact TSV projection</h2>
+  <pre class="lz-pre" id="lz-compact"></pre>
+</div>
+<div class="lz-panel">
+  <h2>Read-only navigation query</h2>
+  <div class="lz-row">
+    <select id="lz-source">
+      <option value="all">all</option><option value="world">world</option><option value="hosts">hosts</option>
+      <option value="services">services</option><option value="vulns">vulns</option><option value="creds">creds</option>
+      <option value="events">events</option><option value="campaign">campaign</option><option value="cron">cron</option>
+      <option value="triggers">triggers</option><option value="sessions">sessions</option>
+    </select>
+    <input id="lz-q" class="lz-fill" placeholder="keywords (empty = overview)">
+    <input id="lz-limit" type="number" min="1" max="40" value="10">
+    <button id="lz-query">Query</button>
+  </div>
+  <pre class="lz-pre" id="lz-result"></pre>
+</div>
+</div>
+<script src="/static/js/loop_console/common.js"></script>
+<script>
+(function () {
+  "use strict";
+  function load() {
+    var target = document.getElementById("lz-target").value.trim();
+    var budget = document.getElementById("lz-budget").value || "2000";
+    LZ.get("/api/loop/world?budget=" + encodeURIComponent(budget) + (target ? "&target=" + encodeURIComponent(target) : ""))
+      .then(function (d) {
+        var counts = Object.keys(d.counts || {}).map(function (k) { return k + "=" + d.counts[k]; }).join(" ");
+        LZ.setText("lz-meta", (d.header || "") + " | " + counts + " | artifacts=" + (d.artifacts || 0));
+        LZ.setText("lz-compact", d.compact || "(empty world model)");
+      }).catch(function (e) { LZ.setText("lz-msg", e.message); });
+  }
+  function query() {
+    var source = document.getElementById("lz-source").value;
+    var q = document.getElementById("lz-q").value.trim();
+    var target = document.getElementById("lz-target").value.trim();
+    var limit = document.getElementById("lz-limit").value || "10";
+    LZ.get("/api/loop/world/query?source=" + encodeURIComponent(source) +
+      "&q=" + encodeURIComponent(q) + "&target=" + encodeURIComponent(target) +
+      "&limit=" + encodeURIComponent(limit))
+      .then(function (d) { LZ.setText("lz-result", d.text || ""); })
+      .catch(function (e) { LZ.setText("lz-result", e.message); });
+  }
+  document.getElementById("lz-refresh").addEventListener("click", load);
+  document.getElementById("lz-query").addEventListener("click", query);
+  load();
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% block content %}
+<link rel="stylesheet" href="/static/css/loop_console.css">
+<div class="lz">
+{% include "_loop_nav.html" %}
+<h1>Campaign cron</h1>
+<div class="lz-row">
+  <span class="muted" id="lz-meta"></span>
+  <button class="primary" id="lz-refresh">Refresh</button>
+  <button id="lz-sched-start">Start ticker</button>
+  <button id="lz-sched-stop">Stop ticker</button>
+  <span class="muted" id="lz-msg"></span>
+</div>
+<div class="lz-panel">
+  <h2>Persistent jobs (SQLite)</h2>
+  <table>
+    <thead><tr><th>Id</th><th>Name</th><th>Kind</th><th>Schedule</th><th>Enabled</th><th>Next run</th><th>Last status</th><th>Payload</th><th>Actions</th></tr></thead>
+    <tbody id="lz-jobs"></tbody>
+  </table>
+</div>
+<div class="lz-panel">
+  <h2>Add or update job</h2>
+  <div class="lz-row">
+    <select id="lz-kind"><option value="command">command</option><option value="chain">chain</option><option value="task">task</option></select>
+    <input id="lz-name" placeholder="job name (letters, digits, _ . : -)">
+    <input id="lz-schedule" placeholder="HH:MM | every:60 | 5-field crontab">
+    <select id="lz-misfire"><option value="skip">misfire: skip</option><option value="run_once">misfire: run_once</option></select>
+  </div>
+  <div class="lz-row">
+    <input id="lz-payload" class="lz-fill" placeholder="command line, or chain name (optional target after |), or task goal">
+    <button class="primary" id="lz-add">Save job</button>
+  </div>
+</div>
+<div class="lz-panel">
+  <h2>Recent runs</h2>
+  <table>
+    <thead><tr><th>When</th><th>Job</th><th>Status</th><th>Duration ms</th><th>Detail</th><th>By</th></tr></thead>
+    <tbody id="lz-runs"></tbody>
+  </table>
+</div>
+</div>
+<script src="/static/js/loop_console/common.js"></script>
+<script>
+(function () {
+  "use strict";
+  function payloadFor(kind, raw) {
+    if (kind === "command") { return { command: raw }; }
+    if (kind === "chain") {
+      var parts = raw.split("|");
+      return { chain: parts[0].trim(), target: (parts[1] || "").trim() };
+    }
+    return { goal: raw };
+  }
+  function payloadText(job) {
+    var p = job.payload || {};
+    return p.command || p.chain || p.goal || JSON.stringify(p);
+  }
+  function load() {
+    LZ.get("/api/loop/cron?limit=40").then(function (d) {
+      var s = d.scheduler || {};
+      LZ.setText("lz-meta", "ticker=" + (s.running ? "running" : "stopped") + " backend=" + (s.backend || "-") +
+        " jobs=" + (s.jobs || 0) + " enabled=" + (s.enabled || 0));
+      LZ.show("lz-jobs", (d.jobs || []).map(function (job) {
+        return "<tr><td>" + LZ.esc(job.id) + "</td><td><code>" + LZ.esc(job.name) + "</code></td><td>" + LZ.esc(job.kind) +
+          "</td><td><code>" + LZ.esc(job.schedule) + "</code></td><td><span class='lz-badge " + (job.enabled ? "ok" : "bad") + "'>" +
+          (job.enabled ? "on" : "off") + "</span></td><td>" + LZ.esc(job.next_run ? LZ.fmtTs(job.next_run) : "-") +
+          "</td><td>" + LZ.esc(job.last_status || "-") + "</td><td><code>" + LZ.esc(payloadText(job)) + "</code></td><td>" +
+          "<button data-cron-toggle='" + LZ.esc(job.name) + "' data-enabled='" + (job.enabled ? "0" : "1") + "'>" +
+          (job.enabled ? "Disable" : "Enable") + "</button> " +
+          "<button data-cron-run='" + LZ.esc(job.name) + "'>Run now</button> " +
+          "<button class='danger' data-cron-remove='" + LZ.esc(job.name) + "'>Remove</button></td></tr>";
+      }).join("") || "<tr><td colspan='9' class='muted'>No cron jobs.</td></tr>");
+      LZ.show("lz-runs", (d.runs || []).map(function (r) {
+        return "<tr><td>" + LZ.esc(LZ.fmtTs(r.ts)) + "</td><td><code>" + LZ.esc(r.name) + "</code></td><td>" + LZ.esc(r.status) +
+          "</td><td>" + LZ.esc(r.duration_ms) + "</td><td>" + LZ.esc(r.detail || "") + "</td><td>" + LZ.esc(r.created_by || "") + "</td></tr>";
+      }).join("") || "<tr><td colspan='6' class='muted'>No runs recorded yet.</td></tr>");
+    }).catch(function (e) { LZ.setText("lz-msg", e.message); });
+  }
+  document.getElementById("lz-refresh").addEventListener("click", load);
+  document.getElementById("lz-add").addEventListener("click", function () {
+    var kind = document.getElementById("lz-kind").value;
+    var body = {
+      kind: kind,
+      name: document.getElementById("lz-name").value.trim(),
+      schedule: document.getElementById("lz-schedule").value.trim(),
+      misfire: document.getElementById("lz-misfire").value,
+      payload: payloadFor(kind, document.getElementById("lz-payload").value.trim()),
+      enabled: true
+    };
+    LZ.post("/api/loop/cron/add", body).then(function (r) {
+      LZ.setText("lz-msg", "saved " + (r.job || {}).name);
+      load();
+    }).catch(function (e) { LZ.setText("lz-msg", e.message); });
+  });
+  document.getElementById("lz-sched-start").addEventListener("click", function () {
+    LZ.post("/api/loop/cron/scheduler", { action: "start" }).then(load).catch(function (e) { LZ.setText("lz-msg", e.message); });
+  });
+  document.getElementById("lz-sched-stop").addEventListener("click", function () {
+    LZ.post("/api/loop/cron/scheduler", { action: "stop" }).then(load).catch(function (e) { LZ.setText("lz-msg", e.message); });
+  });
+  document.getElementById("lz-jobs").addEventListener("click", function (ev) {
+    var t = ev.target;
+    if (t.hasAttribute("data-cron-toggle")) {
+      LZ.post("/api/loop/cron/toggle", { name: t.getAttribute("data-cron-toggle"), enabled: t.getAttribute("data-enabled") === "1" })
+        .then(load).catch(function (e) { LZ.setText("lz-msg", e.message); });
+    } else if (t.hasAttribute("data-cron-run")) {
+      LZ.post("/api/loop/cron/run", { name: t.getAttribute("data-cron-run") })
+        .then(function () { LZ.setText("lz-msg", "run queued"); load(); }).catch(function (e) { LZ.setText("lz-msg", e.message); });
+    } else if (t.hasAttribute("data-cron-remove")) {
+      LZ.post("/api/loop/cron/remove", { name: t.getAttribute("data-cron-remove") })
+        .then(load).catch(function (e) { LZ.setText("lz-msg", e.message); });
+    }
+  });
+  load();
+})();
+</script>
+{% endblock %}

@@ -864,3 +864,20 @@ The default single planner/worker loop is unchanged while off.
 - Manual scan artifacts enter the execution ledger through
   `lazy_scan register <artifact>` / `--trust-manual` (`execution_integrity.
   record_manual_execution`) instead of disabling `LAZYOWN_FACT_PROVENANCE`.
+
+
+## Handoff policy and local model priority
+
+- `orchestrator.handoff` (YAML profile + lazy_orchestrator Config tab)
+  controls foothold-to-beacon handoff: `enabled`, `on_live_beacon`
+  (`new_id` default, `reuse` or `skip`) and `rounds`. With `new_id`, the
+  automatic loop treats a live beacon on the host as a reason to deploy a
+  fresh beacon with a new client id; delivery waits only for that exact
+  id, never mistaking the previous beacon's check-ins for the new one.
+  In-flight beacon loops are deduplicated by `loop_state`/lease.
+- Local `llamacpp` members are always ordered ahead of Groq and other
+  backends in `LlmPool.complete`, `members()`, task chains, planner,
+  swarm roles and code-mode selection. Model-trust enforcement never
+  removes a `llamacpp` member; only the health breaker fails over when
+  the local server cannot answer. Codegen still enforces the `<7B` floor
+  on known parameter sizes.

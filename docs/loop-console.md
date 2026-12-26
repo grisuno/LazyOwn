@@ -89,9 +89,11 @@ beyond shell commands: `skill_plan`, `experiment_record`, `capture_flag`,
 worker pipeline: remote commands and beacon deployment still pass scope,
 deny, sudo and guard preflight; `install_tool` only runs allowlisted
 recipes; pivot helpers only record state. `beacon_deploy` wraps
-`lazy_handoff.maybe_beacon_handoff` and refuses when
-`loop_beacon_handoff` is disabled or a handoff is already deployed/in
-flight.
+`lazy_handoff.maybe_beacon_handoff` and uses the `orchestrator.handoff`
+configuration (`enabled`, `on_live_beacon: new_id|reuse|skip`, `rounds`).
+The default `new_id` starts a fresh beacon handoff with a new client id
+when a beacon on the host is already live; an in-flight beacon loop is
+never duplicated. `loop_beacon_handoff` remains the legacy enabled flag.
 
 Destructive commands that reach the `confirm` stage (`ask` or opsec
 confirm) can be auto-approved when `orchestrator.confirm_destructive` is

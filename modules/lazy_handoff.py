@@ -93,13 +93,18 @@ def handoff_enabled(payload: dict[str, Any] | None = None) -> bool:
     if str(os.environ.get(HANDOFF_ENV, "") or "").strip() == "0":
         return False
     try:
-        if payload is None:
-            from core.config import load_payload
+        from modules import orchestrator_config
 
-            payload = load_payload() or {}
-        return bool(payload.get(HANDOFF_FLAG))
+        return bool(orchestrator_config.handoff_config(payload).get("enabled", False))
     except Exception:
-        return False
+        try:
+            if payload is None:
+                from core.config import load_payload
+
+                payload = load_payload() or {}
+            return bool(payload.get(HANDOFF_FLAG))
+        except Exception:
+            return False
 
 
 def _marker_path(target: str, sessions_dir: Path) -> Path:
@@ -329,6 +334,63 @@ def _live_beacon_client(target: str, sessions_dir: Path, client_id: str = "") ->
     return ""
 
 
+def _expected_beacon_checkin(
+    target: str,
+    sessions_dir: Path,
+    payload: dict,
+    client_id: str,
+) -> tuple[str, str]:
+    """Return the check-in state for one exact beacon client id only.
+
+    A new handoff must not mistake a previously live beacon on the same
+    host for its own fresh deployment: every wait here requires the id
+    generated for this handoff.
+
+    Args:
+        target: Host address reported in records.
+        sessions_dir: Sessions directory holding beacon history.
+        payload: Live payload mapping for the C2 query.
+        client_id: Exact expected client id.
+
+    Returns:
+        ``(client_id, timestamp)``; empty when that id has not reported.
+    """
+    expected = str(client_id or "").strip()
+    if not expected:
+        return "", ""
+    try:
+        from modules.beacon_history import BeaconHistoryConfig, read_records
+        from modules.bof_delivery import BofDeliveryConfig, connected_clients
+    except ImportError:
+        return "", ""
+    cfg = BofDeliveryConfig(sessions_dir=sessions_dir)
+    try:
+        live_clients = connected_clients(cfg, payload)
+    except Exception:
+        live_clients = set()
+    if expected in live_clients:
+        return expected, datetime.now(UTC).isoformat()
+    history_cfg = BeaconHistoryConfig(base_dir=Path(sessions_dir).parent)
+    try:
+        rows = read_records(expected, config=history_cfg)
+    except Exception:
+        rows = []
+    for row in reversed(rows):
+        ips = {ip.strip() for ip in str(row.get("ips", "") or "").split(",")}
+        if target and target not in ips:
+            continue
+        stamp = str(row.get("timestamp", "") or "")
+        if stamp:
+            return expected, stamp
+    return "", ""
+
+
+def _expected_beacon_live(target: str, sessions_dir: Path, payload: dict, client_id: str) -> str:
+    """Return the exact expected client id when its check-in is fresh."""
+    found, stamp = _expected_beacon_checkin(target, sessions_dir, payload, client_id)
+    return found if found and _checkin_is_live(stamp) else ""
+
+
 def _wait_for_beacon_client(
     target: str,
     sessions_dir: Path,
@@ -364,17 +426,17 @@ def _wait_for_beacon_client(
         tlog(f"[handoff] active check-in probe skipped: {exc}")
     tlog(f"[handoff] waiting up to {timeout_s:.0f}s for beacon check-in from {target}")
     while True:
-        client_id, stamp = _beacon_checkin(target, sessions_dir, payload, expected)
-        if client_id and stamp:
+        found, stamp = _expected_beacon_checkin(target, sessions_dir, payload, expected)
+        if found and stamp:
             try:
                 moment = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
                 if moment.tzinfo is None:
                     moment = moment.replace(tzinfo=UTC)
                 if moment.timestamp() >= started_at - 5:
-                    tlog(f"[handoff] C2 check-in confirmed: client={client_id} last_seen={stamp}")
-                    return client_id
+                    tlog(f"[handoff] C2 check-in confirmed: client={found} last_seen={stamp}")
+                    return found
             except ValueError:
-                log.debug("beacon check-in timestamp invalid for %s: %s", client_id, stamp)
+                log.debug("beacon check-in timestamp invalid for %s: %s", found, stamp)
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             return ""
@@ -511,7 +573,7 @@ def maybe_beacon_handoff(
     log: Callable[[str], None] = print,
     sessions_dir: Path = SESSIONS_DIR,
     wait_s: float = DEFAULT_DEPLOY_WAIT_S,
-    rounds: int = DEFAULT_ROUNDS,
+    rounds: int | None = None,
     task_id: str = "",
 ) -> bool:
     """Start the beacon handoff for one confirmed foothold.
@@ -536,10 +598,21 @@ def maybe_beacon_handoff(
     host = str(target or "").strip()
     if not host or not handoff_enabled():
         return False
+    try:
+        from modules import orchestrator_config
+
+        cfg = orchestrator_config.handoff_config()
+    except Exception:
+        cfg = {"on_live_beacon": "new_id", "rounds": DEFAULT_ROUNDS}
+    policy = str(cfg.get("on_live_beacon", "new_id") or "new_id").strip().lower()
+    if policy not in ("new_id", "reuse", "skip"):
+        policy = "new_id"
+    resolved_rounds = max(1, min(100, int(cfg.get("rounds", DEFAULT_ROUNDS) or DEFAULT_ROUNDS))) if rounds is None else rounds
     sessions_dir.mkdir(parents=True, exist_ok=True)
     marker = _marker_path(host, sessions_dir)
     resolved_task = _resolve_task_id(task_id)
     resume_client = ""
+    live_client = ""
     with _marker_lock:
         state = {}
         if marker.is_file():
@@ -556,39 +629,41 @@ def maybe_beacon_handoff(
                 if _loop_in_flight(host, sessions_dir):
                     log(f"[handoff] skipped for {host}: beacon_loop already running for {live_client}")
                     return False
-                resume_client = live_client
-                state.update(
-                    {
-                        "target": host,
-                        "source": source or str(state.get("source", "") or ""),
-                        "client_id": live_client,
-                        "task_id": resolved_task,
-                        "loop_state": "starting",
-                        "loop_started_at": time.time(),
-                        "updated_at": datetime.now(UTC).isoformat(),
-                    }
-                )
-                try:
-                    marker.write_text(json.dumps(state, indent=2), encoding="utf-8")
-                except OSError:
+                if policy == "skip":
+                    log(f"[handoff] skipped for {host}: policy on_live_beacon=skip ({live_client} live)")
                     return False
-        if not resume_client:
-            if already_handed_off(host, sessions_dir):
-                _log_skip_reason(host, sessions_dir, log)
-                return False
-            try:
-                marker.write_text(
-                    json.dumps(
+                if policy == "reuse":
+                    resume_client = live_client
+                    state.update(
                         {
                             "target": host,
-                            "source": source,
-                            "status": "pending",
+                            "source": source or str(state.get("source", "") or ""),
+                            "client_id": live_client,
                             "task_id": resolved_task,
-                        },
-                        indent=2,
-                    ),
-                    encoding="utf-8",
-                )
+                            "loop_state": "starting",
+                            "loop_started_at": time.time(),
+                            "updated_at": datetime.now(UTC).isoformat(),
+                        }
+                    )
+                    try:
+                        marker.write_text(json.dumps(state, indent=2), encoding="utf-8")
+                    except OSError:
+                        return False
+        if not resume_client:
+            if not (live_client and policy == "new_id"):
+                if already_handed_off(host, sessions_dir):
+                    _log_skip_reason(host, sessions_dir, log)
+                    return False
+            pending = {
+                "target": host,
+                "source": source,
+                "status": "pending",
+                "task_id": resolved_task,
+            }
+            if live_client:
+                pending["replaced_client_id"] = live_client
+            try:
+                marker.write_text(json.dumps(pending, indent=2), encoding="utf-8")
             except OSError:
                 return False
     worker_args = [
@@ -604,7 +679,7 @@ def maybe_beacon_handoff(
         "--wait-s",
         str(wait_s),
         "--rounds",
-        str(rounds),
+        str(resolved_rounds),
         "--task-id",
         resolved_task,
     ]
@@ -636,6 +711,8 @@ def maybe_beacon_handoff(
         return False
     if resume_client:
         log(f"[handoff] live beacon {resume_client} on {host}: restarting beacon_loop without redeploy")
+    elif live_client:
+        log(f"[handoff] live beacon {live_client} on {host}: starting new beacon handoff with fresh client_id")
     else:
         log(
             f"[handoff] foothold on {host}: shell-to-beacon handoff worker started; "
@@ -2167,7 +2244,7 @@ def _deliver_windows_beacon(
     client_id = _handoff_client_id(target)
     for index, (name, deploy) in enumerate(stages):
         if index:
-            late = _live_beacon_client(target, sessions_dir, client_id)
+            late = _expected_beacon_live(target, sessions_dir, payload, client_id)
             if late:
                 tlog(f"[handoff] {late} checked in before the {name} fallback; skipping further delivery")
                 return late

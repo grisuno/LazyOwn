@@ -690,6 +690,8 @@ the routing and the synced identity. Disabled under pytest through
 | Planner scenario priors | `modules/apt_distil/prompt.py::scenario_block` + `modules/loop/passive_signals.py::scenario_prior_block` | `planner_core` `_passive_block`; tests `tests/test_planner_scenario_priors.py` |
 | Benchmark baseline | `config/apt_emulation_matrix.yaml` (`local_14b` + `local_30b_moe` `--n-cpu-moe`) | docs `docs/apt-emulation-benchmark.md`; tests `tests/test_benchmark_baseline_presets.py` |
 | Plan-contract backchaining | `modules/loop/plan_contract.py` (`gate_intent`, `verify_effects`, `replan_hint`) | planner/worker; tests `tests/test_plan_contract_backchain.py` |
+| Foothold-to-beacon handoff policy | `modules/orchestrator_config.py::handoff_config` (`enabled`, `on_live_beacon: new_id|reuse|skip`, `rounds`) + `modules/lazy_handoff.py` | `CONFIG_FIELDS` (`orchestrator.handoff.*`), `config/orchestrator.yaml` profile `handoff`; live beacon defaults to a fresh client id and strict per-id check-in waits; tests `tests/test_lazy_handoff.py`, `tests/test_loop_handoff_liveness.py`, `tests/test_review_hardening.py` |
+| Local llama.cpp priority | `modules/loop/llm_pool.py::prefer_llamacpp` | `LlmPool.members/complete`, `task_llm_chain`, `swarm_roles.order_for_role`, `planner_core._planner_model`, `worker_lazymode._codegen_members/_codegen_capable_members`, `model_trust.filter_members`; tests `tests/test_llama_prefer.py`, `tests/test_loop_lazymode_size.py` |
 
 <!-- readmenator-agent-kb-link -->
 ## Project Knowledge Base (MUST read before coding)

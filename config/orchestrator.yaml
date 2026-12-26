@@ -222,6 +222,10 @@ profiles:
     mode: redteam
     chain: apt_chain
     playbook: rocke
+    handoff:
+      enabled: true
+      on_live_beacon: new_id
+      rounds: 16
     lazymode:
       enabled: true
       max_tokens: 4096

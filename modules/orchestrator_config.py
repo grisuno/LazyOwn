@@ -235,6 +235,14 @@ FALLBACK_LOCAL_LLM: dict[str, Any] = {
     "local_only": False,
 }
 
+FALLBACK_HANDOFF: dict[str, Any] = {
+    "enabled": False,
+    "on_live_beacon": "new_id",
+    "rounds": 16,
+}
+
+HANDOFF_LIVE_BEACON_POLICIES: tuple[str, ...] = ("new_id", "reuse", "skip")
+
 FALLBACK_OVERLAYS: dict[str, Any] = {
     "addon_dirs": [],
     "playbook_dirs": [],
@@ -1196,6 +1204,43 @@ def lazymode_config() -> dict[str, Any]:
     except (TypeError, ValueError):
         merged["repair_attempts"] = FALLBACK_LAZYMODE["repair_attempts"]
     merged["backend"] = str(merged.get("backend", "") or "").strip().lower()
+    return merged
+
+
+def handoff_config(payload: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Return resolved foothold-to-beacon handoff settings.
+
+    Precedence: module fallback < YAML profile ``handoff`` < legacy payload
+    ``loop_beacon_handoff`` (enabled only) < payload
+    ``orchestrator.handoff``.
+
+    Args:
+        payload: Optional payload mapping override (tests).
+
+    Returns:
+        Mapping with ``enabled``, ``on_live_beacon`` (``new_id``, ``reuse``
+        or ``skip``) and bounded ``rounds``.
+    """
+    merged = dict(FALLBACK_HANDOFF)
+    merged.update(profile_config().get("handoff") or {})
+    data = payload if payload is not None else _payload()
+    if "loop_beacon_handoff" in data:
+        merged["enabled"] = data.get("loop_beacon_handoff")
+    section = _section(data).get("handoff") or {}
+    if isinstance(section, dict):
+        merged.update(section)
+    raw_enabled = merged.get("enabled", False)
+    merged["enabled"] = (
+        str(raw_enabled).strip().lower() not in ("0", "false", "no", "off", "")
+        if isinstance(raw_enabled, str)
+        else bool(raw_enabled)
+    )
+    policy = str(merged.get("on_live_beacon", "new_id") or "new_id").strip().lower()
+    merged["on_live_beacon"] = policy if policy in HANDOFF_LIVE_BEACON_POLICIES else "new_id"
+    try:
+        merged["rounds"] = max(1, min(100, int(merged.get("rounds", 16) or 16)))
+    except (TypeError, ValueError):
+        merged["rounds"] = FALLBACK_HANDOFF["rounds"]
     return merged
 
 
@@ -2663,6 +2708,7 @@ __all__ = [
     "findings_config",
     "leases_config",
     "limits",
+    "handoff_config",
     "local_llm_config",
     "set_local_llm",
     "loop_intel_config",

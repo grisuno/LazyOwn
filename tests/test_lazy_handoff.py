@@ -134,8 +134,42 @@ class TestHandoffStart:
         assert lazy_handoff.maybe_beacon_handoff("10.0.0.8", sessions_dir=tmp_path) is True
         assert len(spawns) == 1
 
-    def test_live_beacon_resumes_loop_without_redeploy(self, monkeypatch, tmp_path):
+    def test_live_beacon_starts_new_handoff_with_fresh_id(self, monkeypatch, tmp_path):
         self._enable(monkeypatch)
+        marker = lazy_handoff._marker_path("10.0.0.9", tmp_path)
+        marker.write_text(
+            json.dumps(
+                {
+                    "target": "10.0.0.9",
+                    "status": "deployed",
+                    "client_id": "linux_beacon",
+                    "updated_at": "2020-01-01T00:00:00+00:00",
+                }
+            ),
+            encoding="utf-8",
+        )
+        monkeypatch.setattr(lazy_handoff, "_beacon_is_live", lambda host, sessions, client_id="": True)
+        monkeypatch.setattr(lazy_handoff, "_live_beacon_client", lambda host, sessions, client_id="": "linux_beacon")
+        spawns = []
+        monkeypatch.setattr(subprocess, "Popen", lambda *a, **kw: spawns.append(a))
+        lines = []
+        assert lazy_handoff.maybe_beacon_handoff("10.0.0.9", sessions_dir=tmp_path, log=lines.append) is True
+        assert len(spawns) == 1
+        assert "--live-client" not in spawns[0][0]
+        state = json.loads(marker.read_text(encoding="utf-8"))
+        assert state["status"] == "pending"
+        assert state["replaced_client_id"] == "linux_beacon"
+        assert any("fresh client_id" in line for line in lines)
+
+    def test_live_beacon_reuse_policy_resumes_loop_without_redeploy(self, monkeypatch, tmp_path):
+        self._enable(monkeypatch)
+        from modules import orchestrator_config
+
+        monkeypatch.setattr(
+            orchestrator_config,
+            "handoff_config",
+            lambda *a, **k: {"enabled": True, "on_live_beacon": "reuse", "rounds": 4},
+        )
         marker = lazy_handoff._marker_path("10.0.0.9", tmp_path)
         marker.write_text(
             json.dumps(
@@ -1082,3 +1116,30 @@ class TestChainPrepStdin:
         monkeypatch.setattr(lazy_handoff, "_resolve_task_id", lambda value: "")
         assert lazy_handoff.maybe_beacon_handoff("10.0.0.6", sessions_dir=tmp_path) is True
         assert captured.get("stdin") is subprocess.DEVNULL
+
+
+class TestHandoffConfig:
+    def test_default_policy_uses_new_id(self):
+        from modules import orchestrator_config
+
+        cfg = orchestrator_config.handoff_config({"loop_beacon_handoff": True})
+        assert cfg["enabled"] is True
+        assert cfg["on_live_beacon"] == "new_id"
+        assert cfg["rounds"] == 16
+
+    def test_payload_overrides_yaml_and_invalid_policy_falls_back(self):
+        from modules import orchestrator_config
+
+        cfg = orchestrator_config.handoff_config(
+            {
+                "loop_beacon_handoff": False,
+                "orchestrator": {"handoff": {"enabled": True, "on_live_beacon": "skip", "rounds": 4}},
+            }
+        )
+        assert cfg["enabled"] is True
+        assert cfg["on_live_beacon"] == "skip"
+        assert cfg["rounds"] == 4
+        bad = orchestrator_config.handoff_config(
+            {"loop_beacon_handoff": True, "orchestrator": {"handoff": {"on_live_beacon": "bogus"}}}
+        )
+        assert bad["on_live_beacon"] == "new_id"

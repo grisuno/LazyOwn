@@ -321,7 +321,7 @@ def test_compressloader_checkin_wait_covers_late_first_checkin():
     assert lazy_handoff._COMPRESSLOADER_CHECKIN_WAIT_S >= 300.0
 
 
-def test_deliver_windows_beacon_accepts_late_live_beacon(tmp_path, monkeypatch):
+def test_deliver_windows_beacon_ignores_other_live_beacon(tmp_path, monkeypatch):
     from modules import lazy_handoff
 
     calls: list[str] = []
@@ -330,23 +330,27 @@ def test_deliver_windows_beacon_accepts_late_live_beacon(tmp_path, monkeypatch):
         calls.append("agent")
         return False
 
-    def forbidden_loader(*args, **kwargs):
+    def fail_loader(*args, **kwargs):
         calls.append("loader")
-        raise AssertionError("fallback must not run when a beacon is already live")
+        return False
 
     monkeypatch.setattr(lazy_handoff, "_deploy_windows_beacon_agent", fail_agent)
-    monkeypatch.setattr(lazy_handoff, "_deploy_windows_loader", forbidden_loader)
+    monkeypatch.setattr(lazy_handoff, "_deploy_windows_loader", fail_loader)
+    monkeypatch.setattr(lazy_handoff, "_deploy_windows_cve22077", lambda *a, **k: False)
+    monkeypatch.setattr(lazy_handoff, "_deploy_windows_beacon_only", lambda *a, **k: False)
+    monkeypatch.setattr(lazy_handoff, "_deploy_windows_beacon_mutation", lambda *a, **k: False)
     monkeypatch.setattr(lazy_handoff, "_handoff_client_id", lambda target: "beacon_wanted")
-    monkeypatch.setattr(lazy_handoff, "_beacon_checkin", lambda target, sessions, payload, cid="": ("beacon_live", ""))
+    monkeypatch.setattr(lazy_handoff, "_wait_for_beacon_client", lambda *a, **k: "")
+    monkeypatch.setattr(lazy_handoff, "_beacon_checkin", lambda target, sessions, payload, cid="": ("beacon_old", ""))
     monkeypatch.setattr(lazy_handoff, "_checkin_is_live", lambda stamp: True)
 
     result = lazy_handoff._deliver_windows_beacon({}, lambda line: None, tmp_path, "10.0.0.9", 1.0)
 
-    assert result == "beacon_live"
-    assert calls == ["agent"]
+    assert result == ""
+    assert calls == ["agent", "loader"]
 
 
-def test_deliver_windows_beacon_uses_checkin_after_wait(tmp_path, monkeypatch):
+def test_deliver_windows_beacon_uses_expected_checkin_after_wait(tmp_path, monkeypatch):
     from modules import lazy_handoff
 
     calls: list[str] = []
@@ -363,12 +367,11 @@ def test_deliver_windows_beacon_uses_checkin_after_wait(tmp_path, monkeypatch):
     monkeypatch.setattr(lazy_handoff, "_deploy_windows_loader", forbidden_loader)
     monkeypatch.setattr(lazy_handoff, "_handoff_client_id", lambda target: "beacon_wanted")
     monkeypatch.setattr(lazy_handoff, "_wait_for_beacon_client", lambda *a, **k: "")
-    monkeypatch.setattr(lazy_handoff, "_beacon_checkin", lambda target, sessions, payload, cid="": ("beacon_late", ""))
-    monkeypatch.setattr(lazy_handoff, "_checkin_is_live", lambda stamp: True)
+    monkeypatch.setattr(lazy_handoff, "_expected_beacon_live", lambda *a, **k: "beacon_wanted")
 
     result = lazy_handoff._deliver_windows_beacon({}, lambda line: None, tmp_path, "10.0.0.9", 1.0)
 
-    assert result == "beacon_late"
+    assert result == "beacon_wanted"
     assert calls == ["agent"]
 
 

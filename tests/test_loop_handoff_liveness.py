@@ -122,3 +122,19 @@ def test_handoff_requires_live_beacon_but_uses_connected_poll_state(tmp_path, mo
     lazy_handoff._handoff_worker("10.0.0.5", "test", log.append, tmp_path, wait_s=1, rounds=1)
     assert calls == []
     assert any("not live in the C2" in line for line in log)
+
+
+def test_new_handoff_expectation_ignores_old_live_beacon(tmp_path, monkeypatch):
+    from modules import beacon_history, bof_delivery, lazy_handoff
+
+    old = (datetime.now(UTC) - timedelta(seconds=5)).isoformat()
+    monkeypatch.setattr(bof_delivery, "connected_clients", lambda *a, **k: {"beacon_old"})
+    monkeypatch.setattr(
+        beacon_history,
+        "read_records",
+        lambda cid, *a, **k: [{"client": cid, "ips": "192.168.122.59", "timestamp": old}] if cid == "beacon_old" else [],
+    )
+    found, stamp = lazy_handoff._expected_beacon_checkin("192.168.122.59", tmp_path, {}, "beacon_new")
+    assert (found, stamp) == ("", "")
+    assert lazy_handoff._expected_beacon_live("192.168.122.59", tmp_path, {}, "beacon_new") == ""
+    assert lazy_handoff._expected_beacon_live("192.168.122.59", tmp_path, {}, "beacon_old") == "beacon_old"

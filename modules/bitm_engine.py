@@ -402,7 +402,7 @@ function onRequest(req, res) {{
             ["bettercap", "-iface", interface, "-caplet", str(caplet_path)],
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
-            preexec_fn=os.setpgrp,
+            start_new_session=True,
         )
         time.sleep(1.5)
         return True, proc.pid
@@ -470,7 +470,7 @@ def _start_arpspoof(
             ["arpspoof", "-i", interface, "-t", target_ip, gateway_ip],
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
-            preexec_fn=os.setpgrp,
+            start_new_session=True,
         )
         time.sleep(1.5)
         return True, proc.pid

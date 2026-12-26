@@ -1029,6 +1029,7 @@ def _stream_command(
             stdin=subprocess.DEVNULL,
             shell=False,
             env=env,
+            start_new_session=True,
         )
     finally:
         os.close(slave)

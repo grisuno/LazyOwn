@@ -252,7 +252,7 @@ class CommandExecutor:
                 stdin=subprocess.DEVNULL if detached else None,
                 text=True,
                 env=env,
-                start_new_session=detached,
+                start_new_session=True,
             )
             try:
                 from modules.auto_registry import track_process
@@ -346,6 +346,7 @@ class CommandExecutor:
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 text=True,
+                start_new_session=True,
             )
         else:
             proc = subprocess.Popen(
@@ -353,6 +354,7 @@ class CommandExecutor:
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 text=True,
+                start_new_session=True,
             )
         output_parts: list[str] = []
         try:

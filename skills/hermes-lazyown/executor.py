@@ -155,6 +155,7 @@ class LazyOwnExecutor:
             stderr=subprocess.PIPE,
             cwd=str(self._lazyown_dir),
             env=env,
+            start_new_session=True,
         )
         try:
             stdout_b, stderr_b = proc.communicate(command.encode(), timeout=timeout)
@@ -187,6 +188,7 @@ class LazyOwnExecutor:
             stderr=slave_fd,
             cwd=str(self._lazyown_dir),
             env=env,
+            start_new_session=True,
         )
         os.close(slave_fd)
 

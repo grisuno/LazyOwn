@@ -393,6 +393,7 @@ def _setup_chisel_pivot(rhost: str, lhost: str, port: int, networks: list[str]) 
             ["chisel", "server", "-p", str(port), "--reverse"],
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
+            start_new_session=True,
         )
     except OSError as exc:
         print_error(f"chisel server failed to start: {exc}")
@@ -474,6 +475,7 @@ def _setup_socat_pivot(rhost: str, lhost: str, port: int, networks: list[str]) -
             ["socat", f"TCP-LISTEN:{port},fork,reuseaddr", f"TCP4:{rhost}:{port}"],
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
+            start_new_session=True,
         )
         subprocess.run(
             [

@@ -183,6 +183,7 @@ def run_command(command: str, timeout: float | None = None) -> str:
             text=True,
             errors="replace",
             env=terminal_env(),
+            start_new_session=True,
         )
     except FileNotFoundError:
         print_error(f"Command not found: {command_tokens[0] if command_tokens else command}")

@@ -45,6 +45,7 @@ async def handle(arguments: dict[str, Any], tool_name: str, ctx: MCPContext) -> 
                     [sys.executable, daemon_script, "start"],
                     stdout=subprocess.PIPE,
                     stderr=subprocess.PIPE,
+                    start_new_session=True,
                 )
                 out, err = proc.communicate(timeout=10)
                 return (out + err).decode(errors="replace").strip() or "Daemon start requested."

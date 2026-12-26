@@ -195,11 +195,16 @@ def _read_yaml(path: Path) -> dict[str, Any]:
     module = _yaml_module()
     loader = getattr(module, "CSafeLoader", None)
     text = target.read_text(encoding="utf-8", errors="replace")
+    try:
+        after = target.stat()
+    except OSError:
+        after = None
     data = module.load(text, Loader=loader) if loader is not None else module.safe_load(text)
     result = dict(data) if isinstance(data, dict) else {}
-    if len(_YAML_CACHE) >= _YAML_CACHE_MAX:
-        _YAML_CACHE.clear()
-    _YAML_CACHE[key] = copy.deepcopy(result)
+    if after is not None and (after.st_mtime_ns, after.st_size) == (stat.st_mtime_ns, stat.st_size):
+        if len(_YAML_CACHE) >= _YAML_CACHE_MAX:
+            _YAML_CACHE.clear()
+        _YAML_CACHE[key] = copy.deepcopy(result)
     return result
 
 

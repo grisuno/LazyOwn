@@ -301,3 +301,21 @@ timestamp and promotion gates on each row.
 - `tests/test_edr_targets.py`
 - `tests/test_edr_catalog.py`
 - `tests/test_lazy_handoff.py`
+
+
+## Lineage, priors and field dwell hardening
+
+- v1 rows without `series_id` derive lineage fields instead of collapsing into
+  one empty-series bucket; `recipe_mapping_digest` is shared by
+  `BeaconMutationRecipe.digest` and `longevity.recipe_fingerprint`, with v1
+  legacy fingerprints backfilled in `lineage_clusters` when a mapping/digest
+  is observed.
+- Priors are sensor-isolated: `prompt_hint` requires a non-empty sensor and
+  excludes the `unknown` bucket; rankings use Beta lower confidence bounds
+  (1/1 does not outrank 19/30), hint keys drop the `sensor::` prefix and
+  truncation keeps whole lines. `MutationEngine` caches matrix rows once per
+  run.
+- Field success is gated by `sensor_priors.dwell_clean`: a deployment only
+  records `success=True` when post-dwell EDR telemetry is verified clean;
+  early alerts record failure and unavailable telemetry defers the
+  observation.

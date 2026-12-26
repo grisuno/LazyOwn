@@ -12,6 +12,7 @@ and the phase-scoped migration targets that gradually replace the legacy
 |------|-----------|--------|-------------------|
 | `_base.py` | `LazyOwnCommandSet` | scaffolding | Shared base. Forwards unknown attribute reads to the bound shell (`self._cmd`) so migrated methods reference `self.params`, `self.scripts`, `self.run_script`, ... verbatim. |
 | `_dormancy.py` | `PendingCommandSet` | scaffolding | Marker base class. Subclasses are discovered but skipped by `register_command_sets`, so the migrated modules coexist with the legacy `do_*` methods on `LazyOwnShell`. |
+| `lazy_scan.py` | `LazyScanCommandSet` | active | `lazy_scan register <artifact>...` / `--trust-manual` records an audited manual execution in the provenance ledger. |
 | `campaign_cron.py` | `CampaignCronCommandSet` | active | `lazy_cron` persistent campaign cron admin (`list`, `status`, `scheduler start\|stop\|status`, `add command\|chain\|task`, `remove`, `enable`, `disable`, `run`, `runs`). |
 | `audit.py` | `AuditCommandSet` | active | `fz`, `form`, `status_tail`, `grep_log`, `reload_addons`, `audit_complete_keys`. |
 | `diagnostics.py` | `DiagnosticsCommandSet` | active | Framework health checks, version info. |

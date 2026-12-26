@@ -816,3 +816,51 @@ script with a `# FIX:` note. Every resolved or exhausted repair is stored in
 `sessions/lazy/codemode_cheatsheet.jsonl` with a human-readable mirror at
 `sessions/lazy/codemode_cheatsheet.md`; future code-mode prompts inject the
 most relevant unique error signatures and fixes as bounded untrusted hints.
+
+
+## Swarm mode (flag-gated, default off)
+
+Enable with `orchestrator.swarm.enabled: true` (payload or orchestrator YAML).
+The default single planner/worker loop is unchanged while off.
+
+- **Claims/leases**: `modules/loop/swarm.py` stores `swarm_claims` in
+  `sessions/db/loop_state.db` (`intent_id` PK, unique `(task_id, family,
+  target)`). Families are derived by `lazy_ledger.key_from_command`; claims
+  are transactional under `BEGIN IMMEDIATE`, heartbeats extend leases and the
+  reaper requeues expired claims. No JSON/file-lock claim store.
+- **Roles**: `modules/loop/swarm_roles.py` defines scout (deterministic, no
+  LLM), codegen/planner (floor 7B), verifier/mutator (floor 3B). Per-role
+  floors are enforced in `task_llm_chain(role=...)` and
+  `LlmPool.complete(role=...)`; ordering bids by conformance affinity plus
+  `verb_index` BM25 instead of blind round-robin.
+- **Event eligibility**: intents with `meta.requires` are eligible only when
+  graph facts satisfy every predicate (`swarm.eligible_intents`). A scout fact
+  unlocks the dependent exploit claim on the next evaluation and
+  `Frontier.pending()` filters by eligibility in swarm mode; only the
+  planner writes intents.
+- **Slot semaphore**: `LlmPool.slot(member)` bounds concurrent local calls to
+  the llama.cpp server slots probed from `/props` or `/slots` (fallback
+  member/profile slots). The slot is held only around the model call, never
+  while a worker executes tools.
+- **Backpressure**: `modules/loop/swarm_backpressure.py` reads the server
+  `/slots` snapshot and in-process scheduler stats; growing queues downgrade
+  workers to deterministic roles (`_llm_ready` false) and pause new task
+  admission. See `docs/swarm-serving.md` for the two-GPU llama.cpp presets
+  (`-np 2 -c 16384 --cache-type-k/v q8_0` main, `-np 4 -c 8192` small,
+  `CUDA_VISIBLE_DEVICES` per GPU, `--n-cpu-moe` for MoE, never `--tensor-split`).
+
+## Detection risk budget and hardening notes
+
+- `modules/loop/risk_budget.py` treats `limits.detection_budget` as a hard
+  per-campaign cap under `mode=enforce` (`blocks_dispatch` pauses planner
+  dispatch once exceeded), with phase+sensor weighted accumulation and
+  per-phase cooldowns/dwell (`phase_pacing`) consumed by worker and chain
+  pacing; `go_quiet` engages as risk accumulates.
+- Missing plan effects record a deviation and replan hint (`plan_contract`);
+  unmet preconditions queue prerequisite subgoals under enforce.
+- The falsifier challenger chooses a member distinct from the planner model
+  (`falsifier.challenger_review`), alongside distinct-mechanism retests and
+  anti-deception quarantine scoring.
+- Manual scan artifacts enter the execution ledger through
+  `lazy_scan register <artifact>` / `--trust-manual` (`execution_integrity.
+  record_manual_execution`) instead of disabling `LAZYOWN_FACT_PROVENANCE`.

@@ -46,6 +46,16 @@ Every fixed defect ships with a regression test. High-value examples:
   storage, the `event` trigger kind, chain failure/fallback events and catalog
   matching; `test_campaign_cron.py` pins persistent cron schedules, claims,
   executors and the scheduler ticker.
+- `test_loop_swarm_claims.py`, `test_loop_swarm_eligibility.py`,
+  `test_loop_swarm_roles.py`/`_integration.py`, `test_llm_pool_slots.py`,
+  `test_loop_swarm_backpressure.py`, `test_swarm_serving_docs.py` pin the
+  flag-gated swarm substrate (claims, fact eligibility, roles, slots,
+  backpressure, serving presets).
+- `test_plan_contract_backchain.py`, `test_risk_budget_hard_pacing.py`,
+  `test_falsifier_distinct_challenger.py`, `test_manual_provenance.py`,
+  `test_benchmark_baseline_presets.py`, `test_queue_ack_shared.py`,
+  `test_verb_policy_public.py`, `test_spawn_new_session.py`,
+  `test_planner_scenario_priors.py` pin the Phase 6/7 hardening contracts.
 - `test_world_model_compact.py` pins the deterministic compact full world
   model, prompt injection and the `world_model_query` navigation tool;
   `test_loop_console_loop_surfaces.py` covers the `/loop` events, cron and

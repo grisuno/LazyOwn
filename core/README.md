@@ -24,6 +24,7 @@ are single-concern helpers whose docstrings are the documentation.
 | `paths.py` | Filesystem containment for untrusted paths: realpath guards, segment/dir/YAML validators, `safe_open_under`, `sanitize_filename`. |
 | `tls.py` | Client TLS contexts: verifying default with TLS 1.2 floor and the gated self-signed lab fallback. |
 | `secrets.py` | Owner-only secret storage, Fernet sealing, `require_encryption_key`, sshpass `-e` environment contract. |
+| `queue_ack.py` | Shared exact-then-prefix beacon queue acknowledgement (`ack_index`, `remove_acked`) used by both `lazyc2.beacons.store` and `lazybeacon_server`; supports dict entries with ids for ack-by-id. |
 | `text.py` | HTML escaping, PowerShell quoting, emoji detection, credential redaction. |
 | `safe_subprocess.py` | Deprecated `SafeRunner` default-deny wrapper (JSON audit trail). New code uses `safe_exec` or `CommandExecutor`. |
 | `command_bridge.py` | Lazy double-checked bridge into the CLI shell for out-of-process consumers (bots, MCP). |

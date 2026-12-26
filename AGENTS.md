@@ -673,6 +673,24 @@ the routing and the synced identity. Disabled under pytest through
 `tests/conftest.py` (`WIRING_ENABLED`); tests: `tests/test_browser_sync.py`
 + `tests/test_bprfuzzer_identity.py` (23).
 
+## Swarm + hardening contracts (Phases 5-7)
+
+| Concern | Single home | Delegating surfaces |
+|---------|-------------|---------------------|
+| Swarm claims/leases (flag-gated) | `modules/loop/swarm.py` (`swarm_claims` SQLite table, `claim/claim_next/heartbeat/reap`, `eligible_intents/claim_eligible`) | `Frontier.pending` filters by fact eligibility when swarm enabled; `lazy_ledger.key_from_command` family dedupe; `enabled()` default false. Tests: `tests/test_loop_swarm_claims.py`, `tests/test_loop_swarm_eligibility.py` |
+| Swarm roles + affinity ordering | `modules/loop/swarm_roles.py` (`role_for_agent`, `min_model_b_for`, `order_for_role`) | `task_llm_chain(role=...)`, `LlmPool.complete(role=...)`; conformance affinity + `verb_index` BM25. Tests: `tests/test_loop_swarm_roles.py`, `_integration.py` |
+| Per-server LLM slot semaphore | `modules/loop/llm_pool.py` (`LlmPool.slot`, `_server_slot_count` from `/props`/`/slots`) | `complete()` holds slot only around local model call. Tests: `tests/test_llm_pool_slots.py` |
+| Swarm backpressure | `modules/loop/swarm_backpressure.py` (server `/slots` + scheduler stats) | `worker_core._llm_ready`, `engine_tasks.admission_check`; serving presets `docs/swarm-serving.md` + `config/orchestrator.yaml` `swarm`. Tests: `tests/test_loop_swarm_backpressure.py`, `tests/test_swarm_serving_docs.py` |
+| Risk hard budget + phase pacing | `modules/loop/risk_budget.py` (`blocks_dispatch`, `phase_pacing`, phase cooldown/dwell maps) | planner dispatch, worker and chain pacing; tests `tests/test_risk_budget_hard_pacing.py` |
+| Falsifier distinct challenger | `modules/loop/falsifier.py` (`challenger_review` excludes planner model/member) | retester/finding service; tests `tests/test_falsifier_distinct_challenger.py` |
+| Manual provenance registration | `modules/execution_integrity.py` (`record_manual_execution`) + `cli/commands/lazy_scan.py` (`lazy_scan register`/`--trust-manual`) | FactStore provenance admits attested artifacts; tests `tests/test_manual_provenance.py` |
+| Shared queue ack | `core/queue_ack.py` (`ack_index`/`remove_acked`, id support) | `lazyc2/beacons/store.py`, `modules/lazybeacon_server.py`; tests `tests/test_queue_ack_shared.py` |
+| Spawn session isolation | `start_new_session=True` in execution/daemon/relay spawn sites | `core/process.py`, `command_executor.py`, `bitm_engine.py`, ...; tests `tests/test_spawn_new_session.py` |
+| Public headless-unsafe API | `modules/verb_policy.py` (`HEADLESS_UNSAFE_VERBS`, `headless_unsafe_reason`) | `modules/loop/command_surface.py`; tests `tests/test_verb_policy_public.py` |
+| Planner scenario priors | `modules/apt_distil/prompt.py::scenario_block` + `modules/loop/passive_signals.py::scenario_prior_block` | `planner_core` `_passive_block`; tests `tests/test_planner_scenario_priors.py` |
+| Benchmark baseline | `config/apt_emulation_matrix.yaml` (`local_14b` + `local_30b_moe` `--n-cpu-moe`) | docs `docs/apt-emulation-benchmark.md`; tests `tests/test_benchmark_baseline_presets.py` |
+| Plan-contract backchaining | `modules/loop/plan_contract.py` (`gate_intent`, `verify_effects`, `replan_hint`) | planner/worker; tests `tests/test_plan_contract_backchain.py` |
+
 <!-- readmenator-agent-kb-link -->
 ## Project Knowledge Base (MUST read before coding)
 

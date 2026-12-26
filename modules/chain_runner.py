@@ -1264,7 +1264,10 @@ class ChainRunner:
                 outcome.reason = f"pre_check failed: {pre_reason or 'no output'}"
                 outcome.verify_output = pre_out[:_MAX_CAPTURE_CHARS]
                 return outcome
-        if step.confirm:
+        approval_needed = bool(step.confirm)
+        if self._consequence_gate(step, rendered):
+            approval_needed = True
+        if approval_needed:
             if self.approver is None:
                 outcome.status = "denied"
                 outcome.reason = "confirm step and no approver bound"
@@ -1408,6 +1411,20 @@ class ChainRunner:
             if not any(field_present(event, field_name) for event in events):
                 missing.append(field_name)
         return True, "", refs, sorted(missing)
+
+    def _consequence_gate(self, step: ChainStep, rendered: str) -> bool:
+        """Return True when the step's consequence class requires approval."""
+        try:
+            from modules import consequence
+
+            declared = str(getattr(step, "consequence_class", "") or "").strip()
+            if declared:
+                return consequence.requires_human_approval(rendered, declared)
+            if consequence.auto_classify_enabled():
+                return consequence.requires_human_approval(rendered)
+        except Exception:
+            return False
+        return False
 
     def _ask_approval(self, step_id: str, command: str) -> bool:
         """Ask the bound approver, failure-closed."""
@@ -1556,6 +1573,31 @@ class ChainRunner:
         return text
 
     def _execute(
+        self,
+        command: str,
+        timeout: int,
+        expect_exits: tuple[int, ...] = (),
+    ) -> tuple[bool, str, str]:
+        """Run one command, record execution provenance, return (ok, output, reason)."""
+        ok, output, reason = self._dispatch_execute(command, timeout, expect_exits)
+        try:
+            from modules import execution_integrity
+
+            tokens = getattr(self, "tokens", {}) or {}
+            execution_integrity.record_execution(
+                command,
+                tool="chain_step",
+                source="chain",
+                ok=bool(ok),
+                output=str(output or ""),
+                task_id=str(tokens.get("task_id", "") or ""),
+                target=str(tokens.get("target", "") or ""),
+            )
+        except Exception:
+            pass
+        return ok, output, reason
+
+    def _dispatch_execute(
         self,
         command: str,
         timeout: int,

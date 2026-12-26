@@ -1561,9 +1561,48 @@ class LazyLoopEngine(
             self._schedule_dreamer(task_id)
             self._extract_lessons(task_id)
             self._record_outcome(task_id)
+            try:
+                from modules.loop import credit as _credit
+
+                _credit.reconcile_task(task_id)
+            except Exception:
+                pass
+            try:
+                from modules.loop import model_feedback as _feedback
+
+                _feedback.resolve_task(
+                    task_id,
+                    success=str(record.get("status", "")) == "done" or bool(self._goals_met(task_id)),
+                )
+            except Exception:
+                pass
+            try:
+                from modules.loop import episode_memory as _episodes
+
+                _episodes.record_task(task_id)
+            except Exception:
+                pass
         elif record.get("status") == "failed":
             self._extract_lessons(task_id)
             self._record_outcome(task_id)
+            try:
+                from modules.loop import credit as _credit
+
+                _credit.reconcile_task(task_id)
+            except Exception:
+                pass
+            try:
+                from modules.loop import model_feedback as _feedback
+
+                _feedback.resolve_task(task_id, success=False)
+            except Exception:
+                pass
+            try:
+                from modules.loop import episode_memory as _episodes
+
+                _episodes.record_task(task_id)
+            except Exception:
+                pass
         verdict: dict = {}
         if record.get("status") in ("done", "exhausted", "timeout", "handoff") and _stage_enabled("wrapup"):
             try:

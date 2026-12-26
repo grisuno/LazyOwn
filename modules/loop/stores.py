@@ -242,6 +242,28 @@ class TaskStore:
         """Return all task records."""
         return sorted(self._raw.get("tasks", {}).values(), key=lambda t: t.get("task_id", ""))
 
+    def set_fields(self, task_id: str, values: dict[str, Any]) -> bool:
+        """Persist bounded metadata fields on an existing task record.
+
+        Args:
+            task_id: Task whose record is updated.
+            values: Mapping of field names to JSON-safe values.
+
+        Returns:
+            True when the task existed and was updated.
+        """
+        fields = {str(key): value for key, value in (values or {}).items() if str(key)}
+
+        def _apply(payload: dict) -> bool:
+            record = payload.get("tasks", {}).get(task_id)
+            if record is None:
+                return False
+            record.update(fields)
+            record["updated"] = _now()
+            return True
+
+        return bool(self._mutate(_apply))
+
     def set_status(self, task_id: str, status: str) -> bool:
         """Update task status through the transition FSM."""
         from modules.loop.task_fsm import require_transition

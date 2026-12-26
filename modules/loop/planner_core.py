@@ -1151,6 +1151,21 @@ class Planner(PlannerAccessMixin):
                             known.add(summary)
         except Exception as exc:
             _host()._LOG.debug("policy proposals skipped: %s", exc)
+        try:
+            from modules import management_plane as _management_plane
+
+            _management_plane.sync_fact(self.task_id, self.graph)
+            if _management_plane.reuse_enabled():
+                auto_target = _host().resolve_target(self.task_id, self.store, self.graph) or ""
+                known = {summary for summary, _a, _p, _pr in out}
+                for row in _management_plane.plan_candidates(self.graph, auto_target):
+                    summary = str(row.get("summary", "") or "")
+                    if summary and summary not in known:
+                        fact_ids = [int(row["fact_id"])] if row.get("fact_id") else []
+                        out.append((summary, [], fact_ids, int(row.get("priority", 8) or 8)))
+                        known.add(summary)
+        except Exception as exc:
+            _host()._LOG.debug("management-plane proposals skipped: %s", exc)
         return self._rl_rank(out)
 
     def _detection_penalties(self, out: list[tuple[str, list[int], list[int], int]]) -> dict[str, int]:
@@ -1187,16 +1202,36 @@ class Planner(PlannerAccessMixin):
         if budget_value <= 0:
             return {}
         try:
+            from modules.loop import risk_budget as _risk
+            from modules.loop import sensor_profile as _sensor_profile
             from modules.loop_ai_bridge import annotate_detection
             from modules.loop_guardrails import DetectionPressureBudget
         except ImportError:
             return {}
         budget = DetectionPressureBudget(budget_value)
+        try:
+            profile = _sensor_profile.build_sensor_profile(getattr(self, "task_id", ""))
+        except Exception:
+            profile = {}
         penalties: dict[str, int] = {}
         for summary, *_rest in out:
             try:
-                assessment = annotate_detection(summary, "execution") or {}
+                assessment = _risk.assess_candidate(
+                    summary,
+                    getattr(self, "task_id", ""),
+                    profile=profile,
+                    annotate=annotate_detection,
+                )
                 probability = float(assessment.get("probability", 0.0) or 0.0)
+                try:
+                    _risk.charge(
+                        getattr(self, "task_id", "") or "campaign",
+                        float(assessment.get("raw_probability", 0.0) or 0.0),
+                        phase=str(assessment.get("phase", "") or ""),
+                        profile=profile,
+                    )
+                except Exception:
+                    pass
             except (TypeError, ValueError, AttributeError) as exc:
                 _host()._LOG.warning("detection assessment failed for %s: %s", summary[:60], exc)
                 probability = 0.0
@@ -1238,7 +1273,14 @@ class Planner(PlannerAccessMixin):
         except Exception:
             yields = {}
         pressure = self._detection_penalties(out)
-        if not yields and not pressure:
+        credit_adjustments: dict[str, float] = {}
+        try:
+            from modules.loop import credit as _credit
+
+            credit_adjustments = _credit.rank_candidates([row[0] for row in out])
+        except Exception:
+            credit_adjustments = {}
+        if not yields and not pressure and not credit_adjustments:
             return out
         adjusted: list[tuple[str, list[int], list[int], int]] = []
         demoted = 0
@@ -1246,6 +1288,8 @@ class Planner(PlannerAccessMixin):
         for summary, asset_ids, parents, priority in out:
             quality = yields.get(summary)
             delta = pressure.get(summary, 0)
+            if summary in credit_adjustments:
+                delta += 1 if credit_adjustments[summary] > 0.25 else (-1 if credit_adjustments[summary] < -0.25 else 0)
             if quality is not None:
                 if quality >= _host().RL_YIELD_BOOST_STRONG:
                     delta += 2

@@ -100,6 +100,28 @@ def fence(label: str, content: str, value: str = "") -> str:
     return f"<{token}>\n{body}\n</{token}>"
 
 
+def fence_target(label: str, content: str, boundary_on: bool = True) -> str:
+    """Apply the target-content policy, falling back to the boundary fence.
+
+    Args:
+        label: Short surface label used in the fence marker.
+        content: Raw target-derived text.
+        boundary_on: Whether the legacy boundary fence is enabled.
+
+    Returns:
+        Policy-sanitized block when the content policy is enabled, else the
+        boundary-fenced block (or the raw content when the boundary is off).
+    """
+    try:
+        from modules.loop import content_policy
+
+        if content_policy.enabled():
+            return content_policy.sanitize(content, label)
+    except Exception:
+        pass
+    return fence(label, content) if boundary_on else str(content or "")
+
+
 def code_tail() -> str:
     """Return the fixed code-owned boundary tail."""
     return CODE_TAIL

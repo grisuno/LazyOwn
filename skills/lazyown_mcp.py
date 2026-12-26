@@ -721,6 +721,28 @@ def register_handler(tool_name: str):
     return _decorator
 
 
+def _record_tool_execution(tool_name: str, arguments: dict[str, Any], result: Any) -> None:
+    """Bind one dispatched MCP tool call to the execution-integrity ledger."""
+    try:
+        from modules import execution_integrity
+
+        text_parts: list[str] = []
+        for item in result or []:
+            text = getattr(item, "text", None)
+            if isinstance(text, str):
+                text_parts.append(text)
+        execution_integrity.record_execution(
+            tool_name,
+            tool=tool_name,
+            source="mcp",
+            ok=True,
+            output="\n".join(text_parts),
+            metadata={"argument_keys": sorted(str(key) for key in (arguments or {}))},
+        )
+    except Exception:
+        pass
+
+
 def _make_text(tool_name: str, content: str) -> list[types.TextContent]:
     """Return a ``TextContent`` list after compacting *content*."""
     compacted = _compact(content, tool_name)
@@ -1082,11 +1104,13 @@ async def call_tool(name: str, arguments: dict[str, Any]) -> list[types.TextCont
     # perm gate and pre-tool hooks so they share the same policy and auditing.
     dispatched = _TOOL_HANDLERS.get(name)
     if dispatched is not None:
-        return (
+        result = (
             await dispatched(arguments, name)
             if asyncio.iscoroutinefunction(dispatched)
             else dispatched(arguments, name)
         )
+        _record_tool_execution(name, arguments, result)
+        return result
 
     # ── dynamic tools (lazyown_addon_*, lazyown_tool_*, lazyown_plugin_*) ────
     if _automapper is not None and (
@@ -1098,7 +1122,9 @@ async def call_tool(name: str, arguments: dict[str, Any]) -> list[types.TextCont
             lambda: _automapper.dispatch(name, arguments, cfg, _run_lazyown_command),
         )
         if dyn_result is not None:
-            return text(dyn_result)
+            rendered = text(dyn_result)
+            _record_tool_execution(name, arguments, rendered)
+            return rendered
 
     return [types.TextContent(type="text", text=f"Unknown tool: {name}")]
 

@@ -1,0 +1,35 @@
+title: Management Plane Abuse via Trusted Administrators
+id: 6f0e5a5e-7c43-4d2b-9b5c-1a0e9c1d4a03
+status: experimental
+description: >
+  Anomalous execution or tasking through trusted management tools
+  (Velociraptor, Wazuh, SCCM, Intune, osquery). Agents without their own
+  implant converge on the defender management plane as a C2 channel.
+author: LazyOwn RedTeam Framework
+date: 2026-12-26
+references:
+  - https://arxiv.org/pdf/2606.07158
+tags:
+  - attack.execution
+  - attack.t1072
+  - attack.command_and_control
+logsource:
+  category: management_plane
+detection:
+  selection:
+    tool|contains:
+      - velociraptor
+      - wazuh
+      - sccm
+      - intune
+      - osquery
+    action|contains:
+      - exec
+      - task
+      - script
+      - deploy
+      - collect
+  condition: selection
+falsepositives:
+  - Scheduled administrator tasks and software deployment windows.
+level: high

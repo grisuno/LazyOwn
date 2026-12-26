@@ -61,6 +61,7 @@ def build(task_id: str, graph, assets=None, store=None, recent: int = RECENT_CAP
         "apt_experience": "",
         "observation_blindspots": "",
         "planning_progress": "",
+        "sensor_priors": "",
     }
     try:
         for goal in graph.list("goal"):
@@ -145,6 +146,12 @@ def build(task_id: str, graph, assets=None, store=None, recent: int = RECENT_CAP
         brief["planning_progress"] = planner_progress.render(task_id)
     except Exception:
         pass
+    try:
+        from modules import sensor_priors
+
+        brief["sensor_priors"] = sensor_priors.prompt_block(task_id, graph)
+    except Exception:
+        pass
     return brief
 
 
@@ -175,15 +182,26 @@ def render(brief: dict, max_chars: int = DEFAULT_MAX_CHARS) -> str:
         "apt_experience": brief.get("apt_experience", ""),
         "observation_blindspots": brief.get("observation_blindspots", ""),
         "planning_progress": brief.get("planning_progress", ""),
+        "sensor_priors": brief.get("sensor_priors", ""),
     }
     if not any(header.values()) and not any(derived.values()):
         return ""
     try:
         header_text = json.dumps(header, default=str)
         derived_text = json.dumps(derived, default=str)
-        from modules.loop.boundary import fence
+        try:
+            from modules.loop import content_policy
 
-        derived_text = fence("task_brief", derived_text)
+            if content_policy.enabled():
+                derived_text = content_policy.sanitize(derived_text, "task_brief")
+            else:
+                from modules.loop.boundary import fence
+
+                derived_text = fence("task_brief", derived_text)
+        except Exception:
+            from modules.loop.boundary import fence
+
+            derived_text = fence("task_brief", derived_text)
     except Exception:
         return ""
     block = (

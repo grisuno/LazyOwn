@@ -379,6 +379,65 @@ def export_sft(
     return manifest
 
 
+def export_preferences(
+    rows: Iterable[Mapping[str, Any]],
+    out_dir: str | Path,
+    *,
+    kind: str = "dpo",
+) -> dict[str, Any]:
+    """Export preference pairs for DPO or KTO LoRA training.
+
+    Args:
+        rows: Pairs containing ``prompt`` plus ``chosen`` and ``rejected``
+            (code-mode repair pairs are accepted directly).
+        out_dir: Destination directory.
+        kind: ``dpo`` or ``kto``.
+
+    Returns:
+        Manifest mapping with path, counts and skipped rows.
+    """
+    mode = str(kind or "dpo").strip().lower()
+    if mode not in ("dpo", "kto"):
+        raise ValueError("kind must be 'dpo' or 'kto'")
+    dpo_rows: list[dict[str, Any]] = []
+    kto_rows: list[dict[str, Any]] = []
+    skipped = 0
+    for row in rows:
+        if not isinstance(row, Mapping):
+            skipped += 1
+            continue
+        prompt = str(row.get("prompt") or row.get("intent") or "").strip()
+        chosen = str(row.get("chosen") or row.get("current_script") or "").strip()
+        rejected = str(row.get("rejected") or row.get("previous_script") or "").strip()
+        if not prompt or not chosen or not rejected or chosen == rejected:
+            skipped += 1
+            continue
+        dpo_rows.append({"prompt": prompt, "chosen": chosen, "rejected": rejected})
+        kto_rows.append({"prompt": prompt, "completion": chosen, "label": True})
+        kto_rows.append({"prompt": prompt, "completion": rejected, "label": False})
+    dest = Path(out_dir)
+    dest.mkdir(parents=True, exist_ok=True)
+    if mode == "dpo":
+        target = dest / "dpo_train.jsonl"
+        rows_out = dpo_rows
+    else:
+        target = dest / "kto_train.jsonl"
+        rows_out = kto_rows
+    with target.open("w", encoding="utf-8") as handle:
+        for item in rows_out:
+            handle.write(json.dumps(item, ensure_ascii=False) + "\n")
+    manifest = {
+        "schema": SCHEMA,
+        "kind": mode,
+        "pairs": len(dpo_rows),
+        "rows": len(rows_out),
+        "skipped": skipped,
+        "path": str(target),
+    }
+    (dest / f"{mode}_manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    return manifest
+
+
 __all__ = [
     "CalibrationBin",
     "CalibrationReport",
@@ -386,6 +445,7 @@ __all__ = [
     "apply_platt",
     "calibration_report",
     "evaluate_gate",
+    "export_preferences",
     "export_sft",
     "fit_platt",
     "load_decision_records",

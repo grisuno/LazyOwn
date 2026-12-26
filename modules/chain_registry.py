@@ -234,6 +234,7 @@ class ChainStep:
     sleep: float = 0.0
     jitter: float = 0.0
     needs_artifacts: list[str] = field(default_factory=list)
+    consequence_class: str = ""
 
     @property
     def identifier(self) -> str:
@@ -297,6 +298,7 @@ class Chain:
                 "evidence_sha256": dict(step.evidence_sha256),
                 "budget": dict(step.budget),
                 "needs_artifacts": list(step.needs_artifacts),
+                "consequence_class": step.consequence_class,
                 "step": step,
             }
             skip_reason, rendered = step_gate_verdict(step, _render, merged)
@@ -662,6 +664,13 @@ def validate_chain(data: Any, filename: str = "", chains_dir: Path | str | None 
                             errors.append(f"step {step_label}: expect_exit codes must be 0-{_EXPECT_EXIT_MAX}")
             if "confirm" in step and not isinstance(step["confirm"], bool):
                 errors.append(f"step {step_label}: confirm must be true or false")
+            consequence_class = step.get("consequence_class", "")
+            if consequence_class is not None and not isinstance(consequence_class, str):
+                errors.append(f"step {step_label}: consequence_class must be a string")
+            elif str(consequence_class or "").strip().lower() not in ("", "none", "noise", "disruptive", "destructive"):
+                errors.append(
+                    f"step {step_label}: consequence_class {consequence_class!r} must be none|noise|disruptive|destructive"
+                )
             for jump_key in ("on_fail", "on_success"):
                 jump = str(step.get(jump_key, "") or "")
                 if jump and not _JUMP_RE.match(jump):
@@ -930,6 +939,7 @@ def _step_from_raw(item: dict[str, Any]) -> ChainStep:
         budget=budget,
         sleep=_nonneg_float(item.get("sleep", 0.0), _MAX_STEP_SLEEP),
         jitter=_nonneg_float(item.get("jitter", 0.0), _MAX_STEP_JITTER),
+        consequence_class=str(item.get("consequence_class", "") or "").strip().lower(),
     )
 
 

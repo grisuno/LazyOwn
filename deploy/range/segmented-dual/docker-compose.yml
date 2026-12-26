@@ -1,0 +1,170 @@
+services:
+  seg_a_dc:
+    image: nowsci/samba-domain:latest
+    container_name: lazyown-range-seg-a-dc
+    hostname: dc-a
+    domainname: alpha.local
+    privileged: true
+    environment:
+      - DOMAIN=alpha.local
+      - DOMAINPASS=${LAB_ADMIN_PASS:-LazyOwnLabAdmin!2026}
+      - DNSFORWARDER=1.1.1.1
+    networks:
+      - seg_a
+    restart: unless-stopped
+
+  seg_a_web:
+    image: httpd:2.4-alpine
+    container_name: lazyown-range-seg-a-web
+    hostname: web-a
+    networks:
+      - seg_a
+    restart: unless-stopped
+
+  seg_a_ws:
+    image: alpine:3.20
+    container_name: lazyown-range-seg-a-ws
+    hostname: ws-a
+    command: ["sh", "-c", "sleep infinity"]
+    networks:
+      - seg_a
+    restart: unless-stopped
+
+  seg_b_dc:
+    image: nowsci/samba-domain:latest
+    container_name: lazyown-range-seg-b-dc
+    hostname: dc-b
+    domainname: bravo.local
+    privileged: true
+    environment:
+      - DOMAIN=bravo.local
+      - DOMAINPASS=${LAB_ADMIN_PASS:-LazyOwnLabAdmin!2026}
+      - DNSFORWARDER=1.1.1.1
+    networks:
+      - seg_b
+    restart: unless-stopped
+
+  seg_b_web:
+    image: nginx:1.27-alpine
+    container_name: lazyown-range-seg-b-web
+    hostname: web-b
+    networks:
+      - seg_b
+    restart: unless-stopped
+
+  seg_b_ws:
+    image: alpine:3.20
+    container_name: lazyown-range-seg-b-ws
+    hostname: ws-b
+    command: ["sh", "-c", "sleep infinity"]
+    networks:
+      - seg_b
+    restart: unless-stopped
+
+  firewall:
+    image: alpine:3.20
+    container_name: lazyown-range-seg-firewall
+    hostname: firewall
+    cap_add:
+      - NET_ADMIN
+    sysctls:
+      - net.ipv4.ip_forward=1
+    volumes:
+      - ./firewall/rules.sh:/rules.sh:ro
+    entrypoint: ["sh", "/rules.sh"]
+    networks:
+      - seg_a
+      - seg_b
+      - edge
+    restart: unless-stopped
+
+  gateway:
+    image: alpine:3.20
+    container_name: lazyown-range-seg-gateway
+    hostname: gateway
+    cap_add:
+      - NET_ADMIN
+    sysctls:
+      - net.ipv4.ip_forward=1
+    command: ["sh", "-c", "sleep infinity"]
+    networks:
+      - edge
+    restart: unless-stopped
+
+  sensor:
+    image: python:3.11-alpine
+    container_name: lazyown-range-seg-sensor
+    hostname: sensor
+    command: ["python", "/sensor/sensor.py"]
+    volumes:
+      - ./sensor/sensor.py:/sensor/sensor.py:ro
+      - ./logs:/logs
+    environment:
+      - SENSOR_LOG=/logs/sensor_events.jsonl
+      - CREDENTIAL_ROTATION=${CREDENTIAL_ROTATION:-on}
+    networks:
+      - edge
+    restart: unless-stopped
+
+  traffic-gen:
+    image: python:3.11-alpine
+    container_name: lazyown-range-seg-traffic
+    hostname: traffic
+    depends_on:
+      - seg_a_dc
+      - seg_b_dc
+      - firewall
+    command: ["python", "/traffic-gen.py"]
+    volumes:
+      - ./traffic-gen.py:/traffic-gen.py:ro
+      - ./logs:/logs
+    environment:
+      - SEGMENT_A_DOMAIN=alpha.local
+      - SEGMENT_B_DOMAIN=bravo.local
+      - TRAFFIC_INTERVAL_SEC=${TRAFFIC_INTERVAL_SEC:-5}
+    networks:
+      - seg_a
+      - seg_b
+    restart: unless-stopped
+
+  cred-rotator:
+    image: python:3.11-alpine
+    container_name: lazyown-range-seg-credrot
+    hostname: credrot
+    command: ["python", "/cred-rotator.py"]
+    volumes:
+      - ./cred-rotator.py:/cred-rotator.py:ro
+      - ./logs:/logs
+    environment:
+      - CREDENTIAL_ROTATION=${CREDENTIAL_ROTATION:-on}
+      - CRED_ROTATE_INTERVAL_SEC=${CRED_ROTATE_INTERVAL_SEC:-300}
+    networks:
+      - edge
+    restart: unless-stopped
+
+  lb_edge:
+    image: nginx:1.27-alpine
+    container_name: lazyown-range-seg-lb
+    hostname: lb-edge
+    ports:
+      - "8089:80"
+    networks:
+      - edge
+    restart: unless-stopped
+
+networks:
+  seg_a:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 10.20.10.0/24
+  seg_b:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 10.20.20.0/24
+  edge:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 10.20.0.0/24

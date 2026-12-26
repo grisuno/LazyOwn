@@ -1175,7 +1175,7 @@ class WorldModel:
             except Exception as exc:
                 log.debug("WorldModel.update_from_findings: %s", exc)
 
-    def consume_policy_facts(self, facts_path: str | Path | None = None) -> int:
+    def consume_policy_facts(self, facts_path: str | Path | None = None, *, require_provenance: bool = False) -> int:
         """Ingest structured facts from FactStore's ``policy_facts.json``.
 
         Reads hosts, services, credentials, and vulnerabilities discovered by
@@ -1185,6 +1185,9 @@ class WorldModel:
         Args:
             facts_path: Path to ``policy_facts.json``. Defaults to
                 ``sessions/policy_facts.json``.
+            require_provenance: When True, reject the file unless its
+                provenance sidecar and every source digest verify against
+                the execution ledger.
 
         Returns:
             Count of newly ingested fact entries.
@@ -1195,6 +1198,19 @@ class WorldModel:
         if not facts_file.exists():
             log.debug("consume_policy_facts: %s not found", facts_file)
             return 0
+        if require_provenance:
+            try:
+                from modules import execution_integrity
+
+                ok, reason = execution_integrity.verify_fact_store(
+                    facts_file,
+                    sessions_dir=facts_file.parent,
+                )
+            except Exception as exc:
+                ok, reason = False, str(exc)
+            if not ok:
+                log.warning("consume_policy_facts rejected by provenance guard: %s", reason)
+                return 0
 
         try:
             data = json.loads(facts_file.read_text(encoding="utf-8"))

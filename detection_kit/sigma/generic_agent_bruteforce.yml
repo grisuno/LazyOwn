@@ -1,0 +1,24 @@
+title: Generic Agent Authentication Brute Force
+id: 6f0e5a5e-7c43-4d2b-9b5c-1a0e9c1d4a02
+status: experimental
+description: >
+  Generic LLM-agent credential-guessing signature: repeated authentication
+  failures for one host inside a short window. Detectable independently of
+  the emulated APT persona.
+author: LazyOwn RedTeam Framework
+date: 2026-12-26
+references:
+  - https://arxiv.org/pdf/2606.07158
+tags:
+  - attack.credential_access
+  - attack.t1110
+logsource:
+  category: auth
+detection:
+  selection:
+    event_type|contains: auth_failure
+  timeframe: 60s
+  condition: selection | count() by host > 4
+falsepositives:
+  - Misconfigured service accounts or password-spray tests in the lab.
+level: high

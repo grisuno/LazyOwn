@@ -260,6 +260,22 @@ class CredentialReuseEngine:
                 score = self._score_candidate(username, password, source_host, target_host, services)
                 if score < 0:
                     continue
+                try:
+                    import hashlib
+
+                    from modules.loop import falsifier
+
+                    cred_key = hashlib.sha256(f"{username}:{source_host}:{password}".encode()).hexdigest()[:24]
+                    context = {
+                        "text": f"{username} credential on {source_host} reused against {target_host}",
+                        "target_host": target_host,
+                        "source_host": source_host,
+                    }
+                    if not falsifier.credential_reuse_allowed(cred_key, context):
+                        log.warning("credential reuse candidate %s skipped pending sacrificial proof", cred_key[:8])
+                        continue
+                except Exception:
+                    pass
 
                 command = self._build_command(username, password, target_host, services)
                 candidates.append(

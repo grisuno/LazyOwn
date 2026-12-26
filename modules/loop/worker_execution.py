@@ -330,6 +330,39 @@ class WorkerExecutionMixin:
             return ""
 
     def _run(self, command: str, executor, surface: str = "") -> str:
+        """Execute one command and bind the outcome to the execution ledger.
+
+        Args:
+            command: Command line to execute.
+            executor: Worker executor or injected callable.
+            surface: Optional explicit ``lazyown``/``shell`` surface.
+
+        Returns:
+            Captured output or an execution-error/refusal transcript.
+        """
+        output = self._dispatch(command, executor, surface=surface)
+        try:
+            from modules import execution_integrity
+
+            target = ""
+            try:
+                target = str(self._target_for(self._active_intent) or "") if getattr(self, "_active_intent", None) else ""
+            except Exception:
+                target = ""
+            execution_integrity.record_execution(
+                command,
+                tool=f"worker_{str(surface or 'auto').strip().lower() or 'auto'}",
+                source="loop",
+                ok=not str(output or "").startswith("execution failed:"),
+                output=str(output or ""),
+                task_id=str(getattr(self, "task_id", "") or ""),
+                target=target,
+            )
+        except Exception:
+            pass
+        return output
+
+    def _dispatch(self, command: str, executor, surface: str = "") -> str:
         """Execute command through the requested surface or legacy executor.
 
         Args:

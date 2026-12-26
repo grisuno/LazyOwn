@@ -1,0 +1,50 @@
+services:
+  wazuh-manager:
+    image: wazuh/wazuh-manager:4.9.0
+    container_name: lazyown-range-full-wazuh
+    hostname: wazuh-manager
+    mem_limit: 2g
+    environment:
+      - INDEXER_URL=https://elasticsearch:9200
+      - INDEXER_USERNAME=admin
+      - INDEXER_PASSWORD=${ELASTIC_PASSWORD:-LazyOwnFullLab!2026}
+      - FILEBEAT_SSL_VERIFICATION_MODE=none
+    ports:
+      - "1514:1514"
+      - "1515:1515"
+      - "55000:55000"
+    networks:
+      - flat_net
+    restart: unless-stopped
+
+  velociraptor:
+    image: wlambert/velociraptor:latest
+    container_name: lazyown-range-full-velociraptor
+    hostname: velociraptor
+    mem_limit: 2g
+    ports:
+      - "8889:8889"
+      - "8001:8001"
+    networks:
+      - flat_net
+    restart: unless-stopped
+
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.15.0
+    container_name: lazyown-range-full-elasticsearch
+    hostname: elasticsearch
+    mem_limit: 4g
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - ES_JAVA_OPTS=-Xms2g -Xmx2g
+    ports:
+      - "9200:9200"
+    networks:
+      - flat_net
+    restart: unless-stopped
+
+networks:
+  flat_net:
+    external: true
+    name: enterprise-flat_flat_net

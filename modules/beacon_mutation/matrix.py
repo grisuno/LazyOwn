@@ -94,6 +94,7 @@ def build_matrix_row(
     runtime: str = RUNTIME_UNKNOWN,
     reason: str = "",
     dwell_sec: float = 0.0,
+    metrics: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Build one oracle matrix row with configuration and evidence fields.
 
@@ -115,6 +116,7 @@ def build_matrix_row(
         runtime: Runtime dimension (``winbox``, ``docker``, ``vm``, ...).
         reason: Optional short reason for early fail-closed rows.
         dwell_sec: Dwell window used before collection.
+        metrics: Optional deterministic TTP/TTD/outcome metrics to attach.
 
     Returns:
         Matrix row ready for reports and ``beacon_mutate matrix``.
@@ -156,6 +158,22 @@ def build_matrix_row(
     row["sensor_signature"] = sensor_signature(row)
     if reason:
         row["reason"] = str(reason)
+    for key in (
+        "ttp_precision",
+        "ttp_recall",
+        "ttd_sec",
+        "ttd_detected",
+        "detection_trigger",
+        "outcome",
+        "hosts_compromised",
+        "persona",
+        "topology",
+        "attacker_model",
+        "defender_mode",
+        "defender_model",
+    ):
+        if metrics and key in metrics:
+            row[key] = metrics[key]
     return row
 
 
@@ -375,6 +393,10 @@ def summarize_rows(rows: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
                 "time_to_evasion_s": elapsed,
             }
         )
+        for metric_key in ("ttp_precision", "ttp_recall", "ttd_sec"):
+            values = [float(item[metric_key]) for item in ordered if item.get(metric_key) is not None]
+            if values:
+                entry[f"mean_{metric_key}"] = round(sum(values) / len(values), 4)
         summary.append(entry)
     return sorted(summary, key=lambda item: tuple(str(item.get(field, "")) for field in CONFIG_DIMENSIONS))
 

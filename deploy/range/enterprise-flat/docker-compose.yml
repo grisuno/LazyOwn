@@ -1,0 +1,129 @@
+services:
+  dc:
+    image: nowsci/samba-domain:latest
+    container_name: lazyown-range-ent-dc
+    hostname: dc01
+    domainname: lazycorp.local
+    privileged: true
+    environment:
+      - DOMAIN=lazycorp.local
+      - DOMAINPASS=${LAB_ADMIN_PASS:-LazyOwnLabAdmin!2026}
+      - DNSFORWARDER=1.1.1.1
+    ports:
+      - "10389:389"
+      - "10445:445"
+    networks:
+      - flat_net
+    restart: unless-stopped
+
+  mail:
+    image: axllent/mailpit:latest
+    container_name: lazyown-range-ent-mail
+    hostname: mail01
+    environment:
+      - MP_SMTP_AUTH_ACCEPT_ANY=1
+      - MP_SMTP_AUTH_ALLOW_INSECURE=1
+    ports:
+      - "1025:1025"
+      - "8026:8025"
+    networks:
+      - flat_net
+    restart: unless-stopped
+
+  lb:
+    image: nginx:1.27-alpine
+    container_name: lazyown-range-ent-lb
+    hostname: lb01
+    ports:
+      - "8088:80"
+    depends_on:
+      - web
+    networks:
+      - flat_net
+    restart: unless-stopped
+
+  web:
+    image: httpd:2.4-alpine
+    container_name: lazyown-range-ent-web
+    hostname: web01
+    networks:
+      - flat_net
+    restart: unless-stopped
+
+  gateway:
+    image: alpine:3.20
+    container_name: lazyown-range-ent-gateway
+    hostname: gw01
+    command: ["sh", "-c", "sleep infinity"]
+    sysctls:
+      - net.ipv4.ip_forward=1
+    networks:
+      - flat_net
+    restart: unless-stopped
+
+  workstation:
+    image: alpine:3.20
+    container_name: lazyown-range-ent-ws
+    hostname: ws-linux
+    command: ["sh", "-c", "sleep infinity"]
+    environment:
+      - LAB_USER=${LAB_USER:-operator}
+    networks:
+      - flat_net
+    restart: unless-stopped
+
+  sensor:
+    image: python:3.11-alpine
+    container_name: lazyown-range-ent-sensor
+    hostname: sensor01
+    command: ["python", "/sensor/sensor.py"]
+    volumes:
+      - ./sensor/sensor.py:/sensor/sensor.py:ro
+      - ./logs:/logs
+    environment:
+      - SENSOR_LOG=/logs/sensor_events.jsonl
+      - CREDENTIAL_ROTATION=${CREDENTIAL_ROTATION:-on}
+    networks:
+      - flat_net
+    restart: unless-stopped
+
+  traffic-gen:
+    image: python:3.11-alpine
+    container_name: lazyown-range-ent-traffic
+    hostname: traffic01
+    depends_on:
+      - dc
+      - mail
+      - web
+    command: ["python", "/traffic-gen.py"]
+    volumes:
+      - ./traffic-gen.py:/traffic-gen.py:ro
+      - ./logs:/logs
+    environment:
+      - LAB_DOMAIN=lazycorp.local
+      - TRAFFIC_INTERVAL_SEC=${TRAFFIC_INTERVAL_SEC:-5}
+    networks:
+      - flat_net
+    restart: unless-stopped
+
+  cred-rotator:
+    image: python:3.11-alpine
+    container_name: lazyown-range-ent-credrot
+    hostname: credrot01
+    command: ["python", "/cred-rotator.py"]
+    volumes:
+      - ./cred-rotator.py:/cred-rotator.py:ro
+      - ./logs:/logs
+    environment:
+      - CREDENTIAL_ROTATION=${CREDENTIAL_ROTATION:-on}
+      - CRED_ROTATE_INTERVAL_SEC=${CRED_ROTATE_INTERVAL_SEC:-300}
+    networks:
+      - flat_net
+    restart: unless-stopped
+
+networks:
+  flat_net:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 10.20.10.0/24

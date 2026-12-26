@@ -22,6 +22,7 @@ from typing import Any
 
 from core.atomic_store import save_json
 from core.platforms import ALLOWED_OS_VALUES
+from modules.consequence import CLASSES as CONSEQUENCE_CLASSES
 
 SCHEMA_CAPABILITY = "capability-proof/v1"
 SCHEMA_MATRIX = "capability-matrix/v1"
@@ -108,6 +109,7 @@ class Capability:
         category: Addon palette category.
         module_type: Addon module type, empty when undeclared.
         description: One-line addon description.
+        consequence_class: Optional consequence taxonomy class.
     """
 
     addon: str
@@ -122,6 +124,7 @@ class Capability:
     category: str = ""
     module_type: str = ""
     description: str = ""
+    consequence_class: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         """Return a JSON-serialisable view."""
@@ -139,6 +142,7 @@ class Capability:
             "category": self.category,
             "module_type": self.module_type,
             "description": self.description,
+            "consequence_class": self.consequence_class,
         }
 
 
@@ -262,6 +266,7 @@ def _coerce_capability(addon: str, data: Mapping[str, Any], source: str) -> Capa
         description=str(data.get("description", "") or "").strip().splitlines()[0][:_MAX_FIELD_CHARS]
         if str(data.get("description", "") or "").strip()
         else "",
+        consequence_class=str(raw.get("consequence_class", "") or "").strip().lower(),
     )
 
 
@@ -313,6 +318,11 @@ def validate_capability(capability: Capability) -> list[str]:
     unknown_evidence = sorted(set(capability.evidence) - _known_evidence())
     if unknown_evidence:
         errors.append(f"{label} unknown evidence kinds: {', '.join(unknown_evidence)}")
+    if capability.consequence_class and capability.consequence_class not in CONSEQUENCE_CLASSES:
+        errors.append(
+            f"{label} unknown consequence_class {capability.consequence_class!r}; "
+            f"expected one of {', '.join(CONSEQUENCE_CLASSES)}"
+        )
     unknown_scope = sorted(set(capability.scope) - SCOPE_KEYS)
     if unknown_scope:
         errors.append(f"{label} unknown scope keys: {', '.join(unknown_scope)}")
@@ -430,6 +440,7 @@ def discover(
     platform: str = "",
     evidence: str = "",
     scope: str = "",
+    consequence_class: str = "",
 ) -> list[dict[str, Any]]:
     """Return the capabilities matching every given constraint.
 
@@ -440,6 +451,7 @@ def discover(
         evidence: Required evidence kind.
         scope: Required scope flag that must be true (``destructive``,
             ``touches_network``, ...).
+        consequence_class: Required consequence taxonomy class.
 
     Returns:
         Matching capability mappings in declaration order.
@@ -453,6 +465,8 @@ def discover(
         if evidence and evidence not in (entry.get("evidence") or []):
             continue
         if scope and not (entry.get("scope") or {}).get(scope):
+            continue
+        if consequence_class and str(entry.get("consequence_class", "")) != str(consequence_class):
             continue
         out.append(dict(entry))
     return out
@@ -488,6 +502,7 @@ def render_matrix_line(entry: Mapping[str, Any]) -> str:
 
 __all__ = [
     "CAPABILITY_ID_RE",
+    "CONSEQUENCE_CLASSES",
     "DEPENDENCY_KINDS",
     "EVIDENCE_KINDS",
     "PERMISSIONS",

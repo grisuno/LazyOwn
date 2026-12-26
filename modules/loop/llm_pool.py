@@ -148,6 +148,24 @@ class LlmPool:
     ) -> None:
         """Persist one best-effort runtime metric row for a member call."""
         try:
+            from modules.loop import model_feedback
+
+            model_feedback.record_call(
+                task_id=task_id,
+                lane="planner",
+                member=name,
+                model=model_spec,
+                ok=ok,
+                prompt=prompt,
+                reply=reply,
+                attempts=attempts,
+                fallback=fallback,
+                error=error,
+                elapsed_ms=(time.monotonic() - started) * 1000,
+            )
+        except Exception:
+            pass
+        try:
             from modules.loop import llm_metrics, prompt_builder
 
             llm_metrics.record(
@@ -397,6 +415,14 @@ class LlmPool:
         chain = self._reorder_with_ai(chain, live_log) if honor_routing else list(chain)
         if self._local_only():
             chain = [member for member in chain if self._is_local_member(member)]
+        try:
+            from modules import model_trust
+
+            chain = model_trust.filter_members(chain)
+            if not chain:
+                return ""
+        except Exception:
+            pass
         attempted = ""
         first_member = str(chain[0].get("name", "")) if chain else ""
         profile = self._profile()

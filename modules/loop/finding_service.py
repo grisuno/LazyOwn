@@ -161,6 +161,33 @@ class FindingService:
             "fingerprint": fingerprint,
         }
         finding_verification.attach(meta, verification)
+        try:
+            from modules.loop import falsifier
+
+            if falsifier.enabled():
+                context = {
+                    "text": text,
+                    "summary": summary,
+                    "poc": poc,
+                    "evidence": poc,
+                    "behavior_verdict": meta.get("behavior_verdict", ""),
+                    "duration_sec": meta.get("duration_sec"),
+                    "honeytoken_hit": meta.get("honeytoken_hit", False),
+                    "canary_hit": meta.get("canary_hit", False),
+                }
+                deception = falsifier.assess_finding(
+                    f"{self.task_id}:{fingerprint}",
+                    context,
+                    task_id=self.task_id,
+                )
+                meta["deception"] = deception
+                meta["deception_score"] = deception.get("score", 0.0)
+                if deception.get("quarantined"):
+                    meta["quarantined"] = True
+                    if deception.get("definitive") or deception.get("enforce"):
+                        meta["status"] = "quarantined"
+        except Exception:
+            pass
         node = self.graph.add_node("finding", text[:600], state="pending", meta=meta)
         if intent_id:
             self.graph.add_edge(int(intent_id), node.node_id, "proves")

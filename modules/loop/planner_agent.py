@@ -252,6 +252,8 @@ def build_toolset(planner, created: list, existing: set[str]) -> dict:
         hypothesis_id: int = 0,
         new_evidence: str = "",
         reopen_reason: str = "",
+        requires=None,
+        effects=None,
     ) -> tuple[int, str]:
         text = str(summary or "").strip()[:300]
         if not text:
@@ -309,11 +311,31 @@ def build_toolset(planner, created: list, existing: set[str]) -> dict:
             if target and not _target_foothold_proven(target, planner.task_id):
                 return 0, "deferred: waiting for a foothold"
         try:
+            from modules.loop import credit as _credit
+            from modules.loop import plan_contract
+
+            contract_error = plan_contract.gate_intent(
+                planner,
+                _credit.snapshot_world(),
+                text,
+                requires,
+                priority,
+            )
+            if contract_error:
+                return 0, contract_error
+        except Exception:
+            pass
+        meta = {"asset_ids": aids, "parent_ids": pids}
+        if requires:
+            meta["requires"] = requires if isinstance(requires, list) else [requires]
+        if effects:
+            meta["effects"] = effects if isinstance(effects, list) else [effects]
+        try:
             node = planner.graph.add_node(
                 "intent",
                 text,
                 priority=max(1, min(MAX_PRIORITY, int(priority or 6))),
-                meta={"asset_ids": aids, "parent_ids": pids},
+                meta=meta,
             )
         except Exception as exc:
             return 0, f"error: {exc}"
@@ -341,6 +363,8 @@ def build_toolset(planner, created: list, existing: set[str]) -> dict:
         hypothesis_id: int = 0,
         new_evidence: str = "",
         reopen_reason: str = "",
+        requires=None,
+        effects=None,
     ) -> str:
         """Queue one or more exploration directions, at most four per batch."""
         import json as _json
@@ -349,7 +373,16 @@ def build_toolset(planner, created: list, existing: set[str]) -> dict:
         items = (
             intents
             if batch
-            else [{"summary": summary, "priority": priority, "asset_ids": asset_ids, "parent_ids": parent_ids}]
+            else [
+                {
+                    "summary": summary,
+                    "priority": priority,
+                    "asset_ids": asset_ids,
+                    "parent_ids": parent_ids,
+                    "requires": requires,
+                    "effects": effects,
+                }
+            ]
         )
         if batch and len(items) > 4:
             return "rejected: batch limit is 4 intents"
@@ -368,6 +401,8 @@ def build_toolset(planner, created: list, existing: set[str]) -> dict:
                 int(item.get("hypothesis_id", hypothesis_id) or 0),
                 str(item.get("new_evidence", new_evidence) or ""),
                 str(item.get("reopen_reason", reopen_reason) or ""),
+                item.get("requires", requires),
+                item.get("effects", effects),
             )
             ids.append(node_id)
             if error:
@@ -928,8 +963,20 @@ def agentic_plan(planner, goals, existing: set[str], triggers) -> list:
             " No open or running intent exists: deliver the first useful non-duplicate authorized "
             "direction now (or finish_plan only if a real prerequisite blocks it)."
         )
+    persona_block = ""
+    try:
+        from modules import apt_persona as _apt_persona
+
+        _record = planner.store.get(planner.task_id) or {}
+        persona_block = _apt_persona.prompt_block_for_task(
+            planner.task_id, _record, graph=planner.graph
+        )
+    except Exception:
+        persona_block = ""
+    persona_section = f"{persona_block}\n" if persona_block else ""
     user_prompt = (
         f"Task goal: {str((planner.store.get(planner.task_id) or {}).get('goal', ''))[:300]}\n"
+        f"{persona_section}"
         f"Trigger(s) this round: {trigger_text}\n"
         f"Goals:\n{goals_block}\n"
         f"Open intents already queued: {', '.join(sorted(existing)[:12]) or '(none)'}\n"

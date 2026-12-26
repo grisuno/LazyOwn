@@ -20,7 +20,7 @@ from modules.beacon_mutation.matrix import (
     normalize_surface,
 )
 from modules.beacon_mutation.oracle import LabOracle, OracleDecision
-from modules.beacon_mutation.priors import prompt_hint, recipe_knobs
+from modules.beacon_mutation.priors import best_recipes_hint, prompt_hint, recipe_knobs
 from modules.beacon_mutation.recipes import (
     LINUX_TARGET,
     SCHEMA_ID,
@@ -372,6 +372,9 @@ class MutationEngine:
             prior_rows = collect_matrix_rows(self.store.reports_dir)
             decision_matrix = dict(getattr(decision, "matrix", {}) or {})
             prior_hint = prompt_hint(prior_rows, sensor=sensor_signature(decision_matrix))
+            field_hint = best_recipes_hint(prior_rows, sensor=decision_matrix, min_cluster_observations=3)
+            if field_hint:
+                prior_hint = f"{prior_hint}\n{field_hint}".strip()
         except Exception:
             prior_hint = ""
         prior_block = f"{prior_hint}\n" if prior_hint else ""
@@ -522,6 +525,7 @@ def run_windows_mutation_fallback(
     builder: SandboxBuilder | None = None,
     llm_complete: Callable[[str, int], str] | None = None,
     code_log: Callable[[str, str, str], None] | None = None,
+    recipe_id: str = "",
 ) -> bool:
     """Last-resort Windows fallback: promote/build/deploy a mutated beacon.
 
@@ -536,6 +540,8 @@ def run_windows_mutation_fallback(
         llm_complete: Optional LLM callback for recipe mutation proposals.
         code_log: Optional ``(language, code, title)`` callback that
             renders the recipe with syntax highlighting.
+        recipe_id: Optional preferred recipe selected from field-gated lab
+            priors.
 
     Returns:
         True when a candidate was accepted (or an existing profile deployed).
@@ -580,7 +586,7 @@ def run_windows_mutation_fallback(
             target=target,
             payload=payload,
             sessions_dir=sessions_dir,
-            recipe_id="",
+            recipe_id=str(recipe_id or ""),
             target_platform="windows",
         )
         if not report.accepted or report.recipe is None or report.best_artifact is None:

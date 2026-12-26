@@ -226,6 +226,19 @@ def run_command(command: str, timeout: float | None = None) -> str:
         output = "".join(combined)
         _print_run_command_status(command, time.monotonic() - start_time, exit_code)
         _notify_command_observers(command, exit_code)
+        try:
+            from modules import execution_integrity
+
+            execution_integrity.record_execution(
+                command,
+                tool="shell",
+                source="process",
+                ok=exit_code == 0,
+                exit_code=exit_code,
+                output=output,
+            )
+        except Exception as exc:
+            logging.getLogger(__name__).debug("execution ledger skipped: %s", exc)
     return output
 
 

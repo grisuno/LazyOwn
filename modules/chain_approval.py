@@ -21,6 +21,8 @@ import time
 from pathlib import Path
 from typing import Any
 
+from modules.consequence import classify_command, normalize_consequence, requires_human_approval
+
 PENDING_FILENAME = "chain_pending.json"
 AUDIT_FILENAME = "chain_audit.jsonl"
 
@@ -158,6 +160,7 @@ class PendingStore:
         timeout: float | None = None,
         run_id: str = "",
         now_override: float | None = None,
+        consequence_class: str = "",
     ) -> dict:
         """Register one pending approval request.
 
@@ -168,6 +171,8 @@ class PendingStore:
             timeout: Optional approval window override in seconds.
             run_id: Optional chain run identifier.
             now_override: Optional creation timestamp (test clocks).
+            consequence_class: Optional declared class; derived from the
+                command when omitted.
 
         Returns:
             The created record mapping.
@@ -176,12 +181,17 @@ class PendingStore:
         window = _clamp_timeout(timeout if timeout is not None else os.environ.get(_ENV_TIMEOUT))
         now = _now() if now_override is None else float(now_override)
         request_id = secrets.token_hex(8)
+        resolved_class = (
+            normalize_consequence(consequence_class) if str(consequence_class or "").strip() else classify_command(command)
+        )
         record = {
             "id": request_id,
             "chain": str(chain or "")[:120],
             "step_id": str(step_id or "")[:80],
             "command": str(command or "")[:_MAX_COMMAND_CHARS],
             "command_sha256": command_fingerprint(command),
+            "consequence_class": resolved_class,
+            "approval_policy": "gate" if requires_human_approval(command, resolved_class) else "auto",
             "ts": now,
             "deadline": now + window,
             "timeout": window,
@@ -202,7 +212,14 @@ class PendingStore:
         self._save(payload)
         _audit(
             context,
-            {"event": "requested", "ts": now, **{k: record[k] for k in ("id", "chain", "step_id", "command_sha256")}},
+            {
+                "event": "requested",
+                "ts": now,
+                **{
+                    k: record[k]
+                    for k in ("id", "chain", "step_id", "command_sha256", "consequence_class", "approval_policy")
+                },
+            },
         )
         return dict(record)
 
@@ -279,6 +296,7 @@ class PendingStore:
                 "chain": record.get("chain", ""),
                 "step_id": record.get("step_id", ""),
                 "command_sha256": record.get("command_sha256", ""),
+                "consequence_class": record.get("consequence_class", ""),
                 "decided_by": record.get("decided_by", ""),
             },
         )

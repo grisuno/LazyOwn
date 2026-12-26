@@ -173,7 +173,21 @@ class McpBridgeCommandSet(LazyOwnCommandSet):
         services_found: list[str] = []
 
         xml_path = Path(SESSIONS_DIR) / SCAN_XML_TEMPLATE.format(target=target)
+        warnings: list[str] = []
         if xml_path.exists():
+            try:
+                from modules import execution_integrity
+
+                proof = execution_integrity.artifact_provenance(xml_path, sessions_dir=Path(SESSIONS_DIR))
+            except Exception as exc:
+                proof = None
+                warnings.append(f"provenance check failed: {exc}")
+            if proof is None:
+                print_error(
+                    "EXECUTION INTEGRITY: refusing to populate payload from unverified scan artifact "
+                    f"{xml_path}. No execution record matches its current SHA-256."
+                )
+                return
             try:
                 root = ET.parse(str(xml_path)).getroot()
                 for hostname in root.iter("hostname"):
@@ -210,7 +224,19 @@ class McpBridgeCommandSet(LazyOwnCommandSet):
 
         cred_file = Path(SESSIONS_DIR) / CREDENTIALS_FILE
         if cred_file.exists():
-            for raw_line in cred_file.read_text(errors="replace").splitlines():
+            cred_ok = False
+            try:
+                from modules import execution_integrity
+
+                cred_ok = (
+                    execution_integrity.artifact_provenance(cred_file, sessions_dir=Path(SESSIONS_DIR)) is not None
+                )
+            except Exception:
+                cred_ok = False
+            cred_lines = cred_file.read_text(errors="replace").splitlines() if cred_ok else []
+            if not cred_ok:
+                warnings.append(f"credentials.txt skipped: unverified provenance ({cred_file})")
+            for raw_line in cred_lines:
                 entry = raw_line.split("#")[0].strip()
                 if ":" in entry:
                     user, _, secret = entry.partition(":")
@@ -241,6 +267,8 @@ class McpBridgeCommandSet(LazyOwnCommandSet):
                 print_msg(f"  + {entry}")
         else:
             print_msg("No changes — payload already populated.")
+        for warning in warnings:
+            print_warn(f"WARNING: {warning}")
 
         try:
             from modules.intelligence_engine import get_intelligence_engine
@@ -256,7 +284,7 @@ class McpBridgeCommandSet(LazyOwnCommandSet):
         try:
             from modules.world_model import get_world_model
 
-            ingested = get_world_model().consume_policy_facts()
+            ingested = get_world_model().consume_policy_facts(require_provenance=True)
             if ingested:
                 print_msg(f"World model: ingested {ingested} facts from policy_facts.json")
         except Exception:

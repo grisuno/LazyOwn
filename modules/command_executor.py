@@ -161,8 +161,25 @@ class CommandExecutor:
 
         self._fire_hooks(result)
         self._publish_event(result)
+        self._record_execution(result)
 
         return result
+
+    def _record_execution(self, result: ExecutionResult) -> None:
+        """Append an execution-ledger row for one completed command."""
+        try:
+            from modules import execution_integrity
+
+            execution_integrity.record_execution(
+                result.command,
+                tool="command_executor",
+                source="executor",
+                ok=result.success,
+                exit_code=result.exit_code,
+                output=result.output,
+            )
+        except Exception:
+            pass
 
     def _needs_shell(self, command: str) -> bool:
         """Check if command needs bash -c due to shell operators.

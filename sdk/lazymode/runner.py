@@ -21,16 +21,28 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import resource
+import shlex
+import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
 from core.dependencies import optional_attr
-from core.scope_guard import ScopeGuard
+from core.egress_sandbox import (
+    BROKER_ENV,
+    SANDBOX_MODE_ENV,
+    argv_with_isolation,
+    detect_isolation,
+    isolation_env,
+)
+from core.process import run_command as _host_run_command
+from core.scope_guard import ScopeGuard, ScopeMode
 from sdk.errors import ScopeBlocked
 from sdk.lazymode._bootstrap import ENVELOPE_SENTINEL
 
@@ -46,6 +58,47 @@ _DEFAULT_MEMORY_BYTES = 2 * 1024 * 1024 * 1024
 _MAX_STDOUT_CHARS = 8000
 _LUA_LOG_GLOBAL = "log"
 _LUA_FACADE_GLOBAL = "lazy"
+_OPERATOR_KEYS = ("lhost", "c2_host", "callback_host")
+_NETWORK_TOOLS = frozenset(
+    {
+        "nmap",
+        "masscan",
+        "zmap",
+        "curl",
+        "wget",
+        "ssh",
+        "scp",
+        "nc",
+        "ncat",
+        "netcat",
+        "hydra",
+        "medusa",
+        "sqlmap",
+        "msfconsole",
+        "crackmapexec",
+        "nxc",
+        "smbclient",
+        "ldapsearch",
+        "rpcclient",
+        "enum4linux",
+        "gobuster",
+        "ffuf",
+        "nikto",
+        "nuclei",
+        "responder",
+        "evil-winrm",
+        "xfreerdp",
+        "rdesktop",
+        "telnet",
+        "dig",
+        "nslookup",
+        "ping",
+        "traceroute",
+        "socat",
+    }
+)
+_IPV4_RE = re.compile(r"(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w.])")
+_URL_HOST_RE = re.compile(r"[a-z][a-z0-9+.-]*://([^/\s'\"\)\]\}]+)", re.IGNORECASE)
 
 
 def _bounded(text: str) -> str:
@@ -91,20 +144,85 @@ class LazymodeResult:
         return asdict(self)
 
 
+def _normalise_host(raw: str) -> str:
+    """Return a lowercase bare host from a URL authority or IP literal."""
+    host = str(raw or "").strip().lower()
+    if host.startswith("["):
+        host = host.split("]")[0].lstrip("[")
+    elif ":" in host:
+        host = host.split(":")[0]
+    return host.rstrip(".")
+
+
+def _infer_command_hosts(command: str) -> list[str]:
+    """Extract candidate target hosts from a command string."""
+    text = str(command or "")[:20000]
+    candidates = [match.group(1) for match in _URL_HOST_RE.finditer(text)]
+    candidates.extend(match.group(0) for match in _IPV4_RE.finditer(text))
+    seen: set[str] = set()
+    hosts: list[str] = []
+    for raw in candidates:
+        host = _normalise_host(raw)
+        if not host or host in seen:
+            continue
+        seen.add(host)
+        hosts.append(host)
+    return hosts
+
+
+def _is_local_host(host: str) -> bool:
+    """Return whether a host is loopback/unspecified and never a target."""
+    if host in ("localhost", "localhost.localdomain"):
+        return True
+    try:
+        import ipaddress
+
+        address = ipaddress.ip_address(host)
+        return bool(address.is_loopback or address.is_unspecified)
+    except ValueError:
+        return False
+
+
+def _operator_hosts(payload: dict[str, Any]) -> set[str]:
+    """Return operator endpoint hosts exempt from target inference."""
+    hosts: set[str] = set()
+    for key in _OPERATOR_KEYS:
+        value = _normalise_host(str(payload.get(key, "") or ""))
+        if value:
+            hosts.add(value)
+    return hosts
+
+
+def _network_command(command: str) -> bool:
+    """Return whether a command line invokes a network-capable tool."""
+    text = str(command or "")
+    try:
+        tokens = shlex.split(text)
+    except ValueError:
+        tokens = text.split()
+    for token in tokens[:6]:
+        base = os.path.basename(token)
+        if base in _NETWORK_TOOLS:
+            return True
+    return any(part in _NETWORK_TOOLS for part in (os.path.basename(tok) for tok in tokens))
+
+
 def build_scope_check(payload: dict[str, Any]):
     """Return a scope check callback built from the operator payload.
 
     The callback reuses :class:`core.scope_guard.ScopeGuard` so lazymode
-    honours the exact same posture as the interactive shell. Every SDK
-    offensive helper is treated as offensive; the guard still allows a
-    command with no resolvable target, keeping the posture fail-open.
+    honours the exact same posture as the interactive shell. Whenever the
+    caller passes an empty target the callback extracts host literals and
+    URL authorities from the command; under ``enforce`` posture a
+    network-capable command with no resolvable target is refused instead
+    of being allowed by an empty-target fail-open.
 
     Args:
         payload: The loaded ``payload.json`` mapping.
 
     Returns:
         A ``callable(command, target)`` that raises
-        :class:`sdk.errors.ScopeBlocked` when the guard blocks the target.
+        :class:`sdk.errors.ScopeBlocked` when the guard blocks a target.
     """
     guard = ScopeGuard(
         scope_entries=payload.get("scope", []),
@@ -112,13 +230,35 @@ def build_scope_check(payload: dict[str, Any]):
         is_offensive=lambda command: True,
         deny_entries=payload.get("scope_deny"),
     )
+    operator = _operator_hosts(payload)
 
     def _check(command: str, target: str) -> None:
-        decision = guard.evaluate(command, target)
-        if not decision.allowed:
-            raise ScopeBlocked(decision.reason)
+        explicit = str(target or "").strip()
+        if explicit:
+            targets = [explicit]
+        else:
+            targets = [
+                host
+                for host in _infer_command_hosts(command)
+                if not _is_local_host(host) and host not in operator
+            ]
+        if not targets:
+            if guard.mode is ScopeMode.ENFORCE and _network_command(command):
+                raise ScopeBlocked("network command has no resolvable target within scope")
+            return
+        for candidate in targets:
+            decision = guard.evaluate(command, candidate)
+            if not decision.allowed:
+                raise ScopeBlocked(decision.reason)
 
     return _check
+
+
+def _resolve_egress_policy(explicit: str | None, payload: dict[str, Any]) -> str:
+    """Resolve the sandbox policy: explicit argument > payload > auto."""
+    raw = str(explicit if explicit is not None else (payload or {}).get("egress_policy", "auto") or "auto")
+    value = raw.strip().lower()
+    return value if value in ("auto", "enforce", "off") else "auto"
 
 
 def _cpu_seconds_for(timeout: float) -> int:
@@ -184,14 +324,25 @@ def run_python(
     payload_path: str | os.PathLike[str] | None = None,
     sessions_dir: str | os.PathLike[str] | None = None,
     timeout: float = _DEFAULT_WALL_TIMEOUT,
+    egress_policy: str | None = None,
 ) -> LazymodeResult:
-    """Run a lazymode Python script in a bounded subprocess.
+    """Run a lazymode Python script in a bounded, egress-isolated subprocess.
+
+    By default (``auto``/``enforce``) the child runs in a fresh network
+    namespace or under a seccomp filter that forbids non-AF_UNIX sockets,
+    and facade command execution is brokered back to this trusted parent
+    process over a private Unix socket. Direct network access from the
+    script is kernel-blocked; if neither isolation mechanism is available
+    the call fails closed. Only an explicit operator ``egress_policy:
+    off`` disables the sandbox.
 
     Args:
         script: The Python source to execute with ``lazy`` in scope.
         payload_path: Override for the payload path handed to the SDK.
         sessions_dir: Override for the sessions directory.
         timeout: Wall-clock timeout in seconds.
+        egress_policy: Optional explicit policy override (``auto``,
+            ``enforce`` or ``off``); ``enforce`` overrides payload config.
 
     Returns:
         The :class:`LazymodeResult` for the execution.
@@ -199,48 +350,93 @@ def run_python(
     payload_path = str(payload_path or _DEFAULT_PAYLOAD_PATH)
     sessions_dir = str(sessions_dir or _DEFAULT_SESSIONS_DIR)
     started = time.monotonic()
-    import tempfile
+    try:
+        from core.config import load_payload
+
+        payload = load_payload(payload_path) or {}
+    except Exception:
+        payload = {}
+    policy = _resolve_egress_policy(egress_policy, payload if isinstance(payload, dict) else {})
 
     with tempfile.NamedTemporaryFile("w", suffix=".py", delete=False, encoding="utf-8") as handle:
         handle.write(script)
         script_path = handle.name
     env = os.environ.copy()
     env["PYTHONPATH"] = os.pathsep.join([str(_REPO_ROOT), str(_REPO_ROOT / "modules"), env.get("PYTHONPATH", "")])
+    env["LAZYOWN_SANDBOX_CPU_SECONDS"] = str(_cpu_seconds_for(timeout))
+    env["LAZYOWN_SANDBOX_MEMORY_BYTES"] = str(_DEFAULT_MEMORY_BYTES)
+    broker = None
+    broker_dir = None
     try:
-        completed = subprocess.run(
-            [sys.executable, str(_BOOTSTRAP_PATH), script_path, payload_path, sessions_dir],
-            cwd=str(_REPO_ROOT),
-            env=env,
-            capture_output=True,
-            text=True,
-            timeout=timeout,
-            preexec_fn=lambda: _set_limits(_cpu_seconds_for(timeout)),
+        argv = [sys.executable, str(_BOOTSTRAP_PATH), script_path, payload_path, sessions_dir]
+        if policy != "off":
+            chosen = detect_isolation()
+            mode = str(chosen.get("mode", "none") or "none")
+            if mode == "none":
+                return LazymodeResult(
+                    "python",
+                    False,
+                    None,
+                    "",
+                    f"egress sandbox unavailable (fail-closed): {chosen.get('detail', 'no isolation')}",
+                    time.monotonic() - started,
+                )
+            from sdk.lazymode.broker import BrokerServer, make_broker_handler
+
+            broker_dir = tempfile.mkdtemp(prefix="lazymode-broker-")
+            try:
+                os.chmod(broker_dir, 0o700)
+            except OSError:
+                pass
+            socket_path = os.path.join(broker_dir, "broker.sock")
+            handler = make_broker_handler(build_scope_check(payload if isinstance(payload, dict) else {}), _host_run_command)
+            broker = BrokerServer(socket_path, handler)
+            broker.start()
+            env = isolation_env(env)
+            env[BROKER_ENV] = socket_path
+            env[SANDBOX_MODE_ENV] = mode
+            argv = argv_with_isolation(argv, mode)
+        try:
+            completed = subprocess.run(
+                argv,
+                cwd=str(_REPO_ROOT),
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+            )
+        except subprocess.TimeoutExpired:
+            return LazymodeResult("python", False, None, "", f"timeout after {timeout}s", time.monotonic() - started)
+        envelope = _parse_envelope(completed.stdout)
+        if envelope is None:
+            return LazymodeResult(
+                "python",
+                False,
+                None,
+                completed.stdout,
+                completed.stderr or "no result envelope emitted",
+                time.monotonic() - started,
+            )
+        return LazymodeResult(
+            "python",
+            bool(envelope.get("ok")),
+            envelope.get("result"),
+            envelope.get("stdout", ""),
+            envelope.get("error", ""),
+            time.monotonic() - started,
         )
-    except subprocess.TimeoutExpired:
-        return LazymodeResult("python", False, None, "", f"timeout after {timeout}s", time.monotonic() - started)
     finally:
+        if broker is not None:
+            broker.stop()
+        if broker_dir:
+            try:
+                shutil.rmtree(broker_dir, ignore_errors=True)
+            except Exception:
+                broker_dir = None
         try:
             os.unlink(script_path)
         except OSError:
             pass
-    envelope = _parse_envelope(completed.stdout)
-    if envelope is None:
-        return LazymodeResult(
-            "python",
-            False,
-            None,
-            completed.stdout,
-            completed.stderr or "no result envelope emitted",
-            time.monotonic() - started,
-        )
-    return LazymodeResult(
-        "python",
-        bool(envelope.get("ok")),
-        envelope.get("result"),
-        envelope.get("stdout", ""),
-        envelope.get("error", ""),
-        time.monotonic() - started,
-    )
 
 
 def run_lua(

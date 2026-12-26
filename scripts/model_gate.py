@@ -21,6 +21,7 @@ from modules.model_gate import (  # noqa: E402
     apply_platt,
     calibration_report,
     evaluate_gate,
+    export_preferences,
     export_sft,
     fit_platt,
     load_decision_records,
@@ -46,7 +47,7 @@ def _records(args: argparse.Namespace) -> list[dict]:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Local-model calibration gate and SFT exporter")
     sub = parser.add_subparsers(dest="command", required=True)
-    for name in ("audit", "fit", "check"):
+    for name in ("audit", "fit", "check", "gate"):
         cmd = sub.add_parser(name)
         cmd.add_argument("--decisions", action="append", default=[])
         cmd.add_argument("--out", default=f"sessions/model/{name}.json")
@@ -54,6 +55,10 @@ def main() -> int:
         cmd.add_argument("--max-ece", type=float, default=DEFAULT_MAX_ECE)
         cmd.add_argument("--max-brier", type=float, default=DEFAULT_MAX_BRIER)
         cmd.add_argument("--allow-empty", action="store_true")
+    prefs = sub.add_parser("preferences")
+    prefs.add_argument("--pairs", default="")
+    prefs.add_argument("--out-dir", default="sessions/model/preferences")
+    prefs.add_argument("--kind", choices=("dpo", "kto"), default="dpo")
     export = sub.add_parser("export")
     export.add_argument("--decisions", action="append", default=[])
     export.add_argument("--orchestrator", default="")
@@ -62,6 +67,14 @@ def main() -> int:
     export.add_argument("--seed", type=int, default=DEFAULT_SEED)
     args = parser.parse_args()
 
+    if args.command == "preferences":
+        from modules.loop import codemode_lessons
+        from modules.model_gate import load_jsonl
+
+        rows = load_jsonl(args.pairs) if args.pairs else codemode_lessons.load_repair_pairs(500)
+        manifest = export_preferences(rows, args.out_dir, kind=args.kind)
+        print(json.dumps(manifest, indent=2, sort_keys=True))
+        return 0
     if args.command == "export":
         rows = _records(args)
         if args.orchestrator:
@@ -77,7 +90,7 @@ def main() -> int:
     if not rows and not args.allow_empty:
         payload["ok"] = False
         payload["failures"] = ["no decision records found"]
-    elif args.command == "audit":
+    elif args.command in ("audit",):
         payload["ok"] = True
     else:
         model = fit_platt(rows)

@@ -145,6 +145,50 @@ def metrics_from_task(task_id: str, *, extra: Mapping[str, Any] | None = None, r
         payload["scenario_key"] = str(extra_map["scenario_key"])
     if extra_map.get("edr_profile"):
         payload["edr_profile"] = str(extra_map["edr_profile"])
+    metric_keys = (
+        "persona",
+        "playbook",
+        "attacker_model",
+        "defender_mode",
+        "defender_model",
+        "topology",
+        "credential_rotation",
+        "defender_head_start_sec",
+        "ttp_precision",
+        "ttp_recall",
+        "ttp_by_phase",
+        "ttd_sec",
+        "ttd_detected",
+        "detection_trigger",
+        "outcome",
+        "hosts_compromised",
+        "hosts_owned",
+        "domain_compromise",
+        "technique_convergence",
+        "time_to_containment_sec",
+        "repair_rate",
+        "false_finding_rate",
+    )
+    for key in metric_keys:
+        if key in extra_map:
+            payload[key] = extra_map[key]
+    try:
+        from modules import orchestrator_config
+        from modules.loop import ttp_metrics
+
+        passive = bool(orchestrator_config.loop_intel_config("ttp_metrics").get("enabled", True))
+        if passive and task_id and not all(key in payload for key in ("ttp_precision", "ttp_recall")):
+            dimensions = {key: extra_map[key] for key in metric_keys if key in extra_map}
+            row = ttp_metrics.task_metric_row(
+                str(task_id),
+                playbook=str(extra_map.get("playbook") or extra_map.get("persona") or ""),
+                dimensions=dimensions,
+            )
+            for key in metric_keys:
+                if key in row and key not in payload:
+                    payload[key] = row[key]
+    except Exception:
+        pass
     return payload
 
 

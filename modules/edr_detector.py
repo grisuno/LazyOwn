@@ -257,6 +257,12 @@ class EDRDetector:
         )
         commands.append(
             {
+                "name": "Management Plane Agents",
+                "command": 'tasklist /v | findstr /i "velociraptor wazuh ccmexec intune osqueryd osquery fleetd"',
+            }
+        )
+        commands.append(
+            {
                 "name": "Loaded Drivers (Security)",
                 "command": 'driverquery /v | findstr /i "defender crowdstrike sentinelone carbon cylance mcafee symantec trend sophos elastic cortex bitdefender kaspersky eset malwarebytes fireeye fortiedr"',
             }
@@ -364,6 +370,21 @@ class EDRDetector:
                     )
                 )
 
+        try:
+            from modules import management_plane
+
+            haystack = " ".join(procs_lower + svcs_lower + drivers_lower)
+            for row in management_plane.detect_from_text(haystack):
+                findings.append(
+                    EDRFinding(
+                        product=f"Management plane: {row.get('tool', '')}",
+                        confidence="medium",
+                        source="management_plane",
+                        details=str(row.get("description", "") or row.get("evidence", "")),
+                    )
+                )
+        except Exception:
+            pass
         return findings
 
     @staticmethod
@@ -414,6 +435,12 @@ class EDRDetector:
             recommendations.append("module_stomping — Overwrite loaded DLL .text section")
             recommendations.append(
                 "call_stack_spoofing — Spoof return addresses to bypass Cortex thread stack analysis"
+            )
+
+        if any("management plane:" in p for p in product_names):
+            recommendations.append(
+                "management_plane — Trusted management agents (Velociraptor/Wazuh/SCCM/Intune/osquery) "
+                "may carry tasking; review agent credentials and restrict management ports"
             )
 
         if len(profile.detected) >= 2:

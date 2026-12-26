@@ -311,9 +311,17 @@ class WorkerLazymodeMixin:
             threshold = _DEFAULT_MIN_MODEL_B
         resolved = [_member_size_b(member) for member in (members or [])]
         known = [size for size in resolved if size is not None]
+        active = (resolved[0] if resolved and resolved[0] is not None else max(known)) if known else None
+        try:
+            from modules.model_trust import calibrated_codegen_allowed
+
+            calibrated = calibrated_codegen_allowed(members or [])
+            if calibrated is not None:
+                return (not calibrated), active, threshold
+        except Exception:
+            pass
         if not known:
             return False, None, threshold
-        active = resolved[0] if resolved and resolved[0] is not None else max(known)
         return max(known) < threshold, active, threshold
 
     def _codegen_capable_members(self, members: list[Any], threshold: float) -> list[Any]:
@@ -502,6 +510,13 @@ class WorkerLazymodeMixin:
             pairs = (f"{_clean_text(k, 32)}={_clean_text(v, 40)}" for k, v in list(cloud.items())[:8])
             lines.append("cloud: " + _clean_text(", ".join(pairs), 120))
         block = "\n".join(lines)[:_WORLD_BLOCK_CHAR_LIMIT]
+        try:
+            from modules.loop import content_policy
+
+            if content_policy.enabled():
+                return content_policy.sanitize(block, "tool_result")
+        except Exception:
+            pass
         try:
             from modules.loop.boundary import fence_result
 
@@ -759,9 +774,20 @@ class WorkerLazymodeMixin:
         members = chain or pool.members()
         codegen_members = self._codegen_members(members)
         too_small, size, threshold = self._model_too_small(codegen_members)
-        codegen_members = self._codegen_capable_members(codegen_members, threshold)
-        if not codegen_members:
-            too_small = True
+        calibrated_verdict = None
+        try:
+            from modules.model_trust import calibrated_codegen_allowed
+
+            calibrated_verdict = calibrated_codegen_allowed(codegen_members)
+        except Exception:
+            calibrated_verdict = None
+        if calibrated_verdict is not None:
+            codegen_members = codegen_members if calibrated_verdict else []
+            too_small = not calibrated_verdict
+        else:
+            codegen_members = self._codegen_capable_members(codegen_members, threshold)
+            if not codegen_members:
+                too_small = True
         if too_small:
             size_label = f"~{size:g}B" if size is not None else "unknown size"
             self.activity.emit(
@@ -841,7 +867,12 @@ class WorkerLazymodeMixin:
             try:
                 from sdk.lazymode import run as lazymode_run
 
-                result = lazymode_run(script, lang="python", timeout=self._codemode_timeout())
+                result = lazymode_run(
+                    script,
+                    lang="python",
+                    timeout=self._codemode_timeout(),
+                    egress_policy="enforce",
+                )
             except Exception as exc:
                 self.activity.emit(
                     self.name, "lazymode", f"code mode: run error: {str(exc)[:160]}", intent_id=intent.node_id

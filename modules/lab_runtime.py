@@ -111,7 +111,39 @@ RANGE_PROFILES: dict[str, dict] = {
         "compose": "ad-mini/docker-compose.yml",
         "description": "Vulnerable mini Active Directory with fake users and background traffic",
         "topology": "dc (AD DS), ws01 (implant target), traffic-gen (fake logons); IPs assigned by Docker, resolved at start",
+        "topology_kind": "flat",
+        "ram_budget_mb": 4096,
+        "min_containers": 3,
+        "max_containers": 5,
+        "credential_rotation": False,
         "difficulty": "medium",
+    },
+    "enterprise-flat": {
+        "compose": "enterprise-flat/docker-compose.yml",
+        "full_compose": "enterprise-flat/docker-compose.full.yml",
+        "description": "Level 1 lightweight flat enterprise range (9 containers) with preconfigured lab credentials and rotation flag",
+        "topology": "dc, mail, lb/web, gateway, linux workstation, sensor, traffic-gen, cred-rotator on one bridge",
+        "topology_kind": "flat",
+        "ram_budget_mb": 8192,
+        "full_ram_budget_mb": 16384,
+        "full_opt_in": True,
+        "min_containers": 8,
+        "max_containers": 10,
+        "credential_rotation": True,
+        "difficulty": "medium",
+    },
+    "segmented-dual": {
+        "compose": "segmented-dual/docker-compose.yml",
+        "description": "Two isolated bridge segments with internal firewall and gateway (CAP_NET_ADMIN required), sensor, rotation and edge lb",
+        "topology": "seg_a (10.20.10.0/24) + seg_b (10.20.20.0/24) + edge, internal firewall and gateway",
+        "topology_kind": "segmented",
+        "ram_budget_mb": 10240,
+        "min_containers": 10,
+        "max_containers": 12,
+        "credential_rotation": True,
+        "requires_cap_net_admin": True,
+        "cap_net_admin_services": ["firewall", "gateway"],
+        "difficulty": "hard",
     },
 }
 
@@ -551,6 +583,122 @@ def range_compose(profile: str) -> Path | None:
     return compose if compose.exists() else None
 
 
+def range_full_compose(profile: str) -> Path | None:
+    """Return the optional level-2 compose path for a range profile."""
+    info = RANGE_PROFILES.get(profile)
+    if info is None or not info.get("full_compose"):
+        return None
+    compose = RANGE_DIR / info["full_compose"]
+    return compose if compose.exists() else None
+
+
+def _compose_data(compose: Path) -> tuple[dict, str]:
+    """Load one compose file as a mapping, returning ``(data, error)``."""
+    try:
+        import yaml
+
+        data = yaml.safe_load(compose.read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            return {}, "compose root is not a mapping"
+        return data, ""
+    except Exception as exc:
+        return {}, f"compose unreadable: {str(exc)[:160]}"
+
+
+def _range_cap_errors(profile: str, data: dict) -> list[str]:
+    """Return explicit errors when required capabilities are missing."""
+    info = RANGE_PROFILES.get(profile, {})
+    if not info.get("requires_cap_net_admin"):
+        return []
+    services = data.get("services") if isinstance(data.get("services"), dict) else {}
+    required = info.get("cap_net_admin_services") or ["firewall", "gateway"]
+    errors: list[str] = []
+    for name in required:
+        service = services.get(name)
+        if not isinstance(service, dict):
+            errors.append(f"{profile}: required service {name!r} missing (CAP_NET_ADMIN network boundary)")
+            continue
+        caps = {str(item).upper() for item in (service.get("cap_add") or [])}
+        if "NET_ADMIN" not in caps:
+            errors.append(
+                f"{profile}: service {name!r} requires cap_add NET_ADMIN; refusing silent flat degradation"
+            )
+    return errors
+
+
+def range_readiness(profile: str) -> dict:
+    """Validate one range profile's compose, memory budget and capabilities.
+
+    Args:
+        profile: Range profile key from :data:`RANGE_PROFILES`.
+
+    Returns:
+        Mapping with ``ready``, ``errors``, ``warnings``, ``containers``,
+        ``ram_budget_mb``, ``topology_kind`` and optional full-range metadata.
+    """
+    info = RANGE_PROFILES.get(profile)
+    result: dict = {
+        "profile": profile,
+        "ready": False,
+        "errors": [],
+        "warnings": [],
+        "containers": 0,
+        "ram_budget_mb": 0,
+        "topology_kind": "",
+        "full_compose": "",
+        "full_ram_budget_mb": 0,
+    }
+    if info is None:
+        result["errors"].append(f"unknown range profile: {profile}")
+        return result
+    result["ram_budget_mb"] = int(info.get("ram_budget_mb", 0) or 0)
+    result["topology_kind"] = str(info.get("topology_kind", "") or "")
+    result["full_ram_budget_mb"] = int(info.get("full_ram_budget_mb", 0) or 0)
+    if result["ram_budget_mb"] <= 0:
+        result["errors"].append(f"{profile}: ram_budget_mb must be declared")
+    compose = range_compose(profile)
+    if compose is None:
+        result["errors"].append(f"{profile}: compose file missing ({info.get('compose', '')})")
+        return result
+    data, error = _compose_data(compose)
+    if error:
+        result["errors"].append(f"{profile}: {error}")
+        return result
+    services = data.get("services") if isinstance(data.get("services"), dict) else {}
+    result["containers"] = len(services)
+    min_containers = int(info.get("min_containers", 1) or 1)
+    max_containers = int(info.get("max_containers", 0) or 0)
+    if len(services) < min_containers:
+        result["errors"].append(f"{profile}: compose has {len(services)} services, expected >= {min_containers}")
+    if max_containers and len(services) > max_containers:
+        result["errors"].append(f"{profile}: compose has {len(services)} services, expected <= {max_containers}")
+    networks = data.get("networks") if isinstance(data.get("networks"), dict) else {}
+    if "seg" in result["topology_kind"]:
+        segment_networks = [name for name in networks if name.startswith("seg")]
+        if len(segment_networks) < 2:
+            result["errors"].append(f"{profile}: segmented topology needs at least two segment networks")
+        result["errors"].extend(_range_cap_errors(profile, data))
+    if info.get("full_compose"):
+        full = range_full_compose(profile)
+        if full is None:
+            result["errors"].append(f"{profile}: optional full compose declared but missing ({info['full_compose']})")
+        else:
+            result["full_compose"] = str(full)
+            if info.get("full_opt_in"):
+                result["warnings"].append(
+                    f"{profile}: {info['full_compose']} is opt-in and needs >= {result['full_ram_budget_mb'] // 1024} GB RAM"
+                )
+    try:
+        import shutil as _shutil
+
+        if _shutil.which("docker") is None:
+            result["warnings"].append(f"{profile}: docker binary not found; static readiness only")
+    except Exception:
+        pass
+    result["ready"] = not result["errors"]
+    return result
+
+
 def start_range(profile: str) -> dict:
     """Start one cyber range profile via Docker Compose.
 
@@ -558,16 +706,35 @@ def start_range(profile: str) -> dict:
         profile: Range profile key from :data:`RANGE_PROFILES`.
 
     Returns:
-        Mapping with ``success``, ``compose`` and ``error`` keys.
+        Mapping with ``success``, ``compose``, ``error`` and ``readiness`` keys.
     """
     compose = range_compose(profile)
     if compose is None:
         return {"success": False, "error": f"unknown range profile or missing compose: {profile}", "compose": ""}
+    readiness = range_readiness(profile)
+    if not readiness.get("ready"):
+        return {
+            "success": False,
+            "error": "; ".join(readiness.get("errors") or ["range readiness failed"]),
+            "compose": str(compose),
+            "readiness": readiness,
+        }
     admin_password = ensure_range_secret(compose.parent)
     result = _docker_compose(["-f", str(compose), "up", "-d"])
     if result.returncode != 0:
-        return {"success": False, "error": (result.stderr or result.stdout or "")[-300:], "compose": str(compose)}
-    return {"success": True, "error": "", "compose": str(compose), "admin_password": admin_password}
+        return {
+            "success": False,
+            "error": (result.stderr or result.stdout or "")[-300:],
+            "compose": str(compose),
+            "readiness": readiness,
+        }
+    return {
+        "success": True,
+        "error": "",
+        "compose": str(compose),
+        "admin_password": admin_password,
+        "readiness": readiness,
+    }
 
 
 def stop_range(profile: str) -> dict:
@@ -666,6 +833,8 @@ __all__ = [
     "ensure_web",
     "existing_containers",
     "range_compose",
+    "range_full_compose",
+    "range_readiness",
     "running_containers",
     "running_range_containers",
     "start",

@@ -53,7 +53,22 @@ def handle(arguments: dict[str, Any], tool_name: str, ctx: MCPContext) -> list:
     # ── Parse nmap XML ─────────────────────────────────────────────────────
     xml_path = ctx.sessions_dir / f"scan_{ap_target}.nmap.xml"
     services_found: list = []
+    warnings: list[str] = []
     if xml_path.exists():
+        try:
+            from modules import execution_integrity
+
+            proof = execution_integrity.artifact_provenance(xml_path, sessions_dir=ctx.sessions_dir)
+        except Exception as exc:
+            proof = None
+            warnings.append(f"provenance check failed: {exc}")
+        if proof is None:
+            return ctx.text(
+                tool_name,
+                f"EXECUTION INTEGRITY: refusing to populate payload from unverified scan artifact "
+                f"{xml_path}. No execution record matches its current SHA-256; run the scan through "
+                f"lazynmap/run_command so the observation is bound to an executed tool call.",
+            )
         try:
             tree = _ET.parse(str(xml_path))
             root = tree.getroot()
@@ -96,7 +111,19 @@ def handle(arguments: dict[str, Any], tool_name: str, ctx: MCPContext) -> list:
     # ── Load credentials from credentials.txt ─────────────────────────────
     cred_file = ctx.sessions_dir / "credentials.txt"
     if cred_file.exists():
-        for line in cred_file.read_text(errors="replace").splitlines():
+        cred_ok = False
+        try:
+            from modules import execution_integrity
+
+            cred_ok = execution_integrity.artifact_provenance(cred_file, sessions_dir=ctx.sessions_dir) is not None
+        except Exception:
+            cred_ok = False
+        if not cred_ok:
+            warnings.append(f"credentials.txt skipped: unverified provenance ({cred_file})")
+            cred_lines: list[str] = []
+        else:
+            cred_lines = cred_file.read_text(errors="replace").splitlines()
+        for line in cred_lines:
             line = line.split("#")[0].strip()
             if ":" in line:
                 parts = line.split(":", 1)
@@ -121,4 +148,6 @@ def handle(arguments: dict[str, Any], tool_name: str, ctx: MCPContext) -> list:
             lines.append(f"  + {c}")
     else:
         lines.append("No changes — payload.json already populated.")
+    for warning in warnings:
+        lines.append(f"WARNING: {warning}")
     return ctx.text(tool_name, "\n".join(lines))

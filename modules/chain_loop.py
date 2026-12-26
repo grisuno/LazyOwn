@@ -173,6 +173,16 @@ def run_chain_stepwise(
         chain = None
     if chain is None:
         return None
+    try:
+        from modules import apt_persona as _apt_persona
+
+        _playbook = str((chain.defaults or {}).get("playbook", "") or "")
+        if not _playbook and str(chain.name).startswith("apt_"):
+            _playbook = str(chain.name)[4:]
+        if _playbook:
+            _apt_persona.activate_for_task(worker.task_id, _playbook)
+    except Exception:
+        pass
     if str(target or "").strip().lower() == str(chain.name).strip().lower():
         target = ""
     target = target or worker._target_for(intent)

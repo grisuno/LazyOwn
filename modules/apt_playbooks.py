@@ -183,7 +183,13 @@ class AptPlaybookEngine:
     def __init__(self, playbook_dir: str = "playbooks"):
         self.playbook_dir = playbook_dir
         self._playbooks: dict[str, AptPlaybook] = {}
+        self._aliases: dict[str, str] = {}
         self._load_all()
+
+    @staticmethod
+    def _norm_key(name: str) -> str:
+        """Normalize a playbook key, apt name or alias for lookup."""
+        return str(name or "").strip().lower().replace(" ", "_").replace("-", "_")
 
     def _load_all(self) -> None:
         integrity_ok = None
@@ -203,8 +209,13 @@ class AptPlaybookEngine:
                     with open(path, "r") as f:
                         data = yaml.safe_load(f)
                     pb = AptPlaybook.from_dict(data)
-                    key = pb.apt_name.lower().replace(" ", "_")
+                    key = self._norm_key(pb.apt_name)
                     self._playbooks.setdefault(key, pb)
+                    names = [key, self._norm_key(os.path.splitext(os.path.basename(path))[0])]
+                    names.extend(self._norm_key(alias) for alias in pb.aliases)
+                    for alias in names:
+                        if alias:
+                            self._aliases.setdefault(alias, key)
                 except Exception as e:
                     print_warn(f"[apt_playbook] Failed to load {path}: {e}")
 
@@ -212,8 +223,19 @@ class AptPlaybookEngine:
         return [pb.to_summary() for pb in self._playbooks.values()]
 
     def get(self, name: str) -> AptPlaybook | None:
-        key = name.lower().replace(" ", "_")
-        return self._playbooks.get(key)
+        """Return one playbook by key, apt name, file stem or alias."""
+        key = self._norm_key(name)
+        if key in self._playbooks:
+            return self._playbooks[key]
+        target = self._aliases.get(key)
+        return self._playbooks.get(target) if target else None
+
+    def resolve_key(self, name: str) -> str:
+        """Return the canonical playbook key for a name or alias."""
+        key = self._norm_key(name)
+        if key in self._playbooks:
+            return key
+        return self._aliases.get(key, "")
 
     def validate(self, pb: AptPlaybook, atomic_path: str | None = None) -> dict[str, Any]:
         """Validate that all referenced atomic tests exist locally.
@@ -242,6 +264,9 @@ class AptPlaybookEngine:
                 if is_guid(ref) and ref.lower() in {k.lower() for k in atomic_map}:
                     name = next(v for k, v in atomic_map.items() if k.lower() == ref.lower())
                     found_atomic.append({"phase": phase.name, "atomic_id": ref, "name": name})
+                elif is_guid(ref) and getattr(resolver, "get_by_guid", lambda _g: None)(ref) is not None:
+                    test = resolver.get_by_guid(ref)
+                    found_atomic.append({"phase": phase.name, "atomic_id": ref, "name": getattr(test, "name", "")})
                 elif is_mitre_id(ref):
                     candidates = resolver.list_for_technique(ref)
                     if candidates:

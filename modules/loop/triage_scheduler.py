@@ -16,6 +16,7 @@ an unannotated queue degrades to easy-first-by-arrival ordering:
 
 from __future__ import annotations
 
+import time
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
@@ -26,6 +27,7 @@ _PROGRESS_EPSILON = 1e-6
 _DIFFICULTY_PORT_FULL = 12.0
 _DIFFICULTY_SERVICE_FULL = 8.0
 _DIFFICULTY_NEUTRAL = 0.5
+_LOW_NOISE_TIERS = frozenset({"low", "stealthy", "quiet", "silent", "0", "1"})
 
 
 def _clamp01(value: float) -> float:
@@ -79,7 +81,26 @@ def _item(record: Mapping[str, Any]) -> dict[str, Any]:
         "progress": _clamp01(record.get("progress", 0.0) or 0.0),
         "partial": bool(record.get("partial", False)),
         "queued_at": float(record.get("queued_at", 0.0) or 0.0),
+        "noise": str(record.get("noise", record.get("tier", "")) or "").strip().lower(),
     }
+
+
+def _ready_at(record: Mapping[str, Any], cooldown_sec: float) -> float:
+    """Return the epoch when a record's cooldown expires (0 when none)."""
+    for key in ("cooldown_until", "not_before"):
+        raw = record.get(key)
+        if raw not in (None, ""):
+            try:
+                return float(raw)
+            except (TypeError, ValueError):
+                continue
+    last = record.get("last_attempt_at")
+    if last in (None, "") or cooldown_sec <= 0:
+        return 0.0
+    try:
+        return float(last) + float(cooldown_sec)
+    except (TypeError, ValueError):
+        return 0.0
 
 
 class TriageScheduler:
@@ -94,6 +115,8 @@ class TriageScheduler:
         stop_loss_attempts: int = _DEFAULT_STOP_LOSS_ATTEMPTS,
         salvage_progress: float = _DEFAULT_SALVAGE_PROGRESS,
         hard_threshold: float = _DEFAULT_HARD_THRESHOLD,
+        cooldown_sec: float = 0.0,
+        quiet_windows: Sequence[str] | None = None,
     ) -> None:
         """Initialize the scheduler with its policy thresholds.
 
@@ -102,10 +125,48 @@ class TriageScheduler:
             salvage_progress: Minimum progress for a partial to be salvaged.
             hard_threshold: Difficulty at or above which a target is routed to
                 a general (hard assault) rather than a soldier (mass run).
+            cooldown_sec: Per-target cooldown after an attempt, in seconds.
+            quiet_windows: ``HH:MM-HH:MM`` local quiet windows during which
+                low-noise records are preferred.
         """
         self.stop_loss_attempts = max(1, int(stop_loss_attempts))
         self.salvage_progress = _clamp01(salvage_progress)
         self.hard_threshold = _clamp01(hard_threshold)
+        self.cooldown_sec = max(0.0, float(cooldown_sec or 0.0))
+        self.quiet_windows = tuple(str(item) for item in (quiet_windows or ()) if str(item).strip())
+
+    def ready_at(self, record: Mapping[str, Any]) -> float:
+        """Return the epoch seconds when a record leaves cooldown."""
+        return _ready_at(record, self.cooldown_sec)
+
+    def is_ready(self, record: Mapping[str, Any], now: float | None = None) -> bool:
+        """Return whether a record is outside its cooldown window."""
+        moment = time.time() if now is None else float(now)
+        return self.ready_at(record) <= moment
+
+    def mark_attempt(self, record: Mapping[str, Any], now: float | None = None) -> dict[str, Any]:
+        """Return a copy of *record* stamped with a continuous cooldown."""
+        moment = time.time() if now is None else float(now)
+        updated = dict(record)
+        updated["last_attempt_at"] = moment
+        if self.cooldown_sec > 0:
+            updated["cooldown_until"] = moment + self.cooldown_sec
+        return updated
+
+    def quiet_active(self, now: float | None = None) -> bool:
+        """Return whether *now* falls inside a configured quiet window."""
+        if not self.quiet_windows:
+            return False
+        try:
+            from modules.loop_guardrails import EdrPacer
+
+            return EdrPacer.windows_delay(self.quiet_windows, now) > 0.0
+        except Exception:
+            return False
+
+    def _quiet_key(self, record: Mapping[str, Any]) -> int:
+        """Return 0 for low-noise records and 1 for noisier ones."""
+        return 0 if _item(record)["noise"] in _LOW_NOISE_TIERS else 1
 
     def should_stop(self, record: Mapping[str, Any]) -> bool:
         """Return True when a target has burned its attempt budget unproductively.
@@ -135,39 +196,52 @@ class TriageScheduler:
         records: Iterable[Mapping[str, Any]],
         *,
         deadline_near: bool = False,
+        now: float | None = None,
     ) -> list[Mapping[str, Any]]:
         """Return records ordered for draining.
 
         Normal order is easy-first (lowest difficulty), breaking ties toward
         more progress and earlier arrival. Near a deadline, salvageable
         partials are floated to the front so almost-won targets finish before
-        time runs out.
+        time runs out. Records still inside a cooldown or ``not_before`` gate
+        are deferred behind ready records, and inside configured quiet
+        windows low-noise records are preferred unless a deadline is near.
 
         Args:
             records: The queued task records.
             deadline_near: When True, prioritise salvageable partials.
+            now: Injectable epoch seconds for cooldown/window checks.
 
         Returns:
             A new list of the same records in drain order.
         """
         materialized = list(records)
+        moment = time.time() if now is None else float(now)
         views = {id(record): _item(record) for record in materialized}
 
         def normal_key(record: Mapping[str, Any]) -> tuple[float, float, float, str]:
             view = views[id(record)]
             return (view["difficulty"], -view["progress"], view["queued_at"], view["task_id"])
 
-        if not deadline_near:
-            return sorted(materialized, key=normal_key)
+        def sort_group(group: Sequence[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
+            if deadline_near:
 
-        def salvage_key(record: Mapping[str, Any]) -> tuple[int, float]:
-            view = views[id(record)]
-            salvageable = view["partial"] and view["progress"] >= self.salvage_progress
-            if not salvageable:
-                return (1, 0.0)
-            return (0, -view["progress"])
+                def salvage_key(record: Mapping[str, Any]) -> tuple[int, float]:
+                    view = views[id(record)]
+                    salvageable = view["partial"] and view["progress"] >= self.salvage_progress
+                    if not salvageable:
+                        return (1, 0.0)
+                    return (0, -view["progress"])
 
-        return sorted(materialized, key=lambda record: (salvage_key(record), normal_key(record)))
+                return sorted(group, key=lambda record: (salvage_key(record), normal_key(record)))
+            if self.quiet_active(moment):
+                return sorted(group, key=lambda record: (self._quiet_key(record), normal_key(record)))
+            return sorted(group, key=normal_key)
+
+        ready = [record for record in materialized if self.ready_at(record) <= moment]
+        cooling = [record for record in materialized if self.ready_at(record) > moment]
+        cooling.sort(key=lambda record: (self.ready_at(record),) + normal_key(record))
+        return sort_group(ready) + cooling
 
     def pick_next(
         self,

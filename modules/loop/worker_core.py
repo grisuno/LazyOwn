@@ -173,9 +173,17 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
             "state": "done",
         }
         self._jobs = {}
+        self._active_intent = intent
         self._execution_guards = None
         self._guard_fact_keys: set[str] = set()
         self._execution_trip = ""
+        self._credit_context = None
+        try:
+            from modules.loop import credit as _credit
+
+            self._credit_context = _credit.begin_intent(self.task_id, intent.node_id, str(intent.text or ""))
+        except Exception:
+            self._credit_context = None
         self.activity.emit(
             self.name,
             "start",
@@ -599,6 +607,7 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
             pass
         for asset_id in self.graph.anchors_for(intent.node_id):
             self.assets.mark_tested(asset_id)
+        self._active_intent = None
         self.activity.emit(
             self.name,
             "finish",
@@ -607,6 +616,31 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
             f"steps={len(transcripts)}",
             intent_id=intent.node_id,
         )
+        try:
+            _credit_ctx = getattr(self, "_credit_context", None)
+            if _credit_ctx:
+                from modules.loop import credit as _credit
+
+                _after_snapshot = _credit.snapshot_world()
+                try:
+                    from modules.loop import plan_contract as _plan_contract
+
+                    _effect_verdict = _plan_contract.verify_effects(
+                        self.task_id,
+                        intent,
+                        _credit_ctx.get("snapshot") or {},
+                        _after_snapshot,
+                    )
+                    _replan = _plan_contract.replan_hint(_effect_verdict)
+                    if _replan:
+                        self.graph.add_node("hint", _replan, state="pending", meta={"source": "plan_contract"})
+                        self.activity.emit(self.name, "replan", _replan[:200], intent_id=intent.node_id)
+                except Exception:
+                    pass
+                _credit.finish_intent(_credit_ctx, outcome=outcome, transcripts=transcripts)
+                self._credit_context = None
+        except Exception:
+            pass
         if self._ephemeral:
             _host().unregister_worker(self)
         return outcome

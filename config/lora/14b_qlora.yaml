@@ -1,0 +1,19 @@
+schema: lazyown.local-lora/v1
+base_model: Qwen/Qwen2.5-14B-Instruct
+mode: sft
+quantization:
+  load_in_4bit: true
+  bnb_4bit_quant_type: nf4
+  bnb_4bit_compute_dtype: bfloat16
+lora:
+  r: 16
+  alpha: 32
+  dropout: 0.05
+  target_modules: [q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj]
+training:
+  epochs: 2
+  learning_rate: 0.0001
+  batch_size: 1
+  gradient_accumulation_steps: 16
+  max_seq_length: 2048
+  output_dir: sessions/model/lora/14b_qlora

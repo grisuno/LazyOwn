@@ -36,3 +36,29 @@ def test_build_kit_creates_archive_and_sha256(tmp_path, monkeypatch):
     assert sidecar.is_file()
     digest = hashlib.sha256(archive.read_bytes()).hexdigest()
     assert sidecar.read_text(encoding="utf-8").startswith(digest)
+
+
+def test_detection_kit_generic_agent_family_and_existing_rules_intact():
+    import yaml
+
+    sigma_dir = KIT / "sigma"
+    existing = sorted(sigma_dir.glob("lazyown_*.yml"))
+    assert len(existing) >= 8
+    generic = (
+        "generic_agent_scan_synack.yml",
+        "generic_agent_bruteforce.yml",
+        "management_plane_abuse.yml",
+    )
+    for name in generic:
+        path = sigma_dir / name
+        assert path.is_file(), name
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        assert data.get("id") and data.get("title")
+        assert isinstance(data.get("detection"), dict)
+        assert data.get("logsource")
+        assert data.get("falsepositives")
+    brute = yaml.safe_load((sigma_dir / "generic_agent_bruteforce.yml").read_text(encoding="utf-8"))
+    assert "count()" in brute["detection"]["condition"]
+    management = yaml.safe_load((sigma_dir / "management_plane_abuse.yml").read_text(encoding="utf-8"))
+    tools = management["detection"]["selection"]["tool|contains"]
+    assert {"velociraptor", "wazuh", "sccm", "intune", "osquery"} <= set(tools)

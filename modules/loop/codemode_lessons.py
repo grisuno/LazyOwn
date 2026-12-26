@@ -27,7 +27,10 @@ from modules.loop import paths
 
 LESSONS_FILE = "codemode_cheatsheet.jsonl"
 CHEATSHEET_FILE = "codemode_cheatsheet.md"
+REPAIR_PAIRS_FILE = "codemode_repair_pairs.jsonl"
 MAX_ROWS = 500
+MAX_PAIR_ROWS = 500
+MAX_PAIR_SCRIPT_CHARS = 6000
 MAX_PROMPT_ROWS = 5
 MAX_ERROR_CHARS = 600
 MAX_FIX_CHARS = 400
@@ -42,6 +45,124 @@ def _clean(text: Any, limit: int) -> str:
     value = _CONTROL_RE.sub(" ", str(text or ""))
     value = _SPACE_RE.sub(" ", value).strip()
     return value[: max(1, int(limit))]
+
+
+def _redact_script(script: Any, limit: int = MAX_PAIR_SCRIPT_CHARS) -> str:
+    """Redact credentials and control characters from a stored script pair."""
+    text = _CONTROL_RE.sub("", str(script or ""))[: max(1, int(limit))]
+    try:
+        from core.hardening import redact_text
+
+        return redact_text(text)[: max(1, int(limit))]
+    except Exception:
+        return text
+
+
+def _pair_settings() -> dict[str, Any]:
+    """Return repair-pair persistence settings with passive defaults."""
+    defaults = {"enabled": True, "max_rows": MAX_PAIR_ROWS, "max_script_chars": MAX_PAIR_SCRIPT_CHARS}
+    try:
+        from modules import orchestrator_config
+
+        defaults.update(orchestrator_config.loop_intel_config("codemode_pairs") or {})
+    except Exception:
+        pass
+    defaults["enabled"] = bool(defaults.get("enabled", True))
+    for key, floor in (("max_rows", 1), ("max_script_chars", 256)):
+        try:
+            defaults[key] = max(floor, int(defaults.get(key, 0) or 0))
+        except (TypeError, ValueError):
+            defaults[key] = MAX_PAIR_ROWS if key == "max_rows" else MAX_PAIR_SCRIPT_CHARS
+    return defaults
+
+
+def _pairs_path() -> Path:
+    """Return the repair-pairs JSONL store path."""
+    return paths.store_path(REPAIR_PAIRS_FILE)
+
+
+def _read_pair_rows(path: Path | None = None) -> list[dict[str, Any]]:
+    """Read valid repair-pair rows fail-soft."""
+    target = path or _pairs_path()
+    try:
+        if not target.is_file():
+            return []
+        raw = target.read_text(encoding="utf-8", errors="ignore")
+    except (OSError, ValueError):
+        return []
+    rows: list[dict[str, Any]] = []
+    for line in raw.splitlines():
+        try:
+            item = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(item, dict):
+            rows.append(item)
+    return rows
+
+
+def record_repair_pair(
+    *,
+    task_id: str = "",
+    intent: str = "",
+    error: str = "",
+    previous_script: str = "",
+    current_script: str = "",
+    resolved: bool = False,
+    toolchain: str = "python",
+) -> dict[str, Any] | None:
+    """Persist one redacted failed-to-repaired code-mode script pair.
+
+    Args:
+        task_id: Owning loop task id.
+        intent: Intent summary.
+        error: Bounded error text for the failed attempt.
+        previous_script: Script that failed.
+        current_script: Script after the repair attempt.
+        resolved: Whether the repaired script executed successfully.
+        toolchain: Toolchain label.
+
+    Returns:
+        The persisted pair row, or ``None`` when disabled/unavailable.
+    """
+    settings = _pair_settings()
+    if not settings.get("enabled", True):
+        return None
+    if not str(previous_script or "").strip() or not str(current_script or "").strip():
+        return None
+    limit = int(settings.get("max_script_chars", MAX_PAIR_SCRIPT_CHARS) or MAX_PAIR_SCRIPT_CHARS)
+    row = {
+        "ts": time.time(),
+        "kind": "codemode_repair",
+        "task_id": str(task_id or "")[:80],
+        "intent": _clean(intent, 240),
+        "toolchain": _clean(toolchain or "python", 60) or "python",
+        "error_signature": error_signature(error),
+        "error": _clean(error, MAX_ERROR_CHARS),
+        "prompt": _clean(f"{intent}\nRepair this code-mode script for the LazyOwn SDK.", 800),
+        "rejected": _redact_script(previous_script, limit),
+        "chosen": _redact_script(current_script, limit),
+        "resolved": bool(resolved),
+    }
+    try:
+        target = _pairs_path()
+        with file_lock(target):
+            rows = _read_pair_rows(target)
+            rows.append(row)
+            cap = int(settings.get("max_rows", MAX_PAIR_ROWS) or MAX_PAIR_ROWS)
+            if len(rows) > cap:
+                rows = rows[-cap:]
+            write_text_atomic(target, "".join(json.dumps(item, ensure_ascii=False) + "\n" for item in rows))
+            paths.restrict_file(target)
+        return row
+    except Exception:
+        return None
+
+
+def load_repair_pairs(limit: int = 200) -> list[dict[str, Any]]:
+    """Return recent repair-pair rows oldest-to-newest."""
+    cap = max(1, int(limit or 200))
+    return _read_pair_rows()[-cap:]
 
 
 def error_signature(error: Any) -> str:
@@ -204,6 +325,18 @@ def record_lesson(
         "resolved": bool(resolved),
         "toolchain": _clean(toolchain or "python", 60) or "python",
     }
+    try:
+        record_repair_pair(
+            task_id=task_id,
+            intent=intent,
+            error=error,
+            previous_script=previous_script,
+            current_script=current_script,
+            resolved=resolved,
+            toolchain=toolchain,
+        )
+    except Exception:
+        pass
     try:
         path = _lesson_path()
         with file_lock(path):

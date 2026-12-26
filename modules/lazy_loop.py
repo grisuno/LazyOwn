@@ -42,7 +42,7 @@ from core.atomic_store import append_jsonl as atomic_store_append_jsonl
 from core.atomic_store import read_jsonl as atomic_store_read_jsonl
 from modules.lazy_blindspot import BlindspotFinding, BlindspotReview  # noqa: F401 (BlindspotFinding re-exported)
 from modules.lazy_deviations import DeviationLedger
-from modules.loop.boundary import code_tail, fence
+from modules.loop.boundary import code_tail, fence, fence_target as _cp_fence
 from modules.loop.channel_secrets import (  # noqa: F401 (channel sealing re-exported)
     CHANNEL_SECRET_PREFIX,
     _channel_encryption_key,
@@ -1537,7 +1537,9 @@ def token_guard(task_id: str, intent_id: int = 0) -> dict:
             _TOKEN_POLICY = TerminationPolicy.from_orchestrator()
         policy = _TOKEN_POLICY
     try:
-        return policy.guard(task_id, ledger, intent_id=intent_id)
+        from modules.model_trust import adjust_token_verdict
+
+        return adjust_token_verdict(policy.guard(task_id, ledger, intent_id=intent_id))
     except Exception:
         return {"ok": True, "reason": "", "action": "continue", "used": {}, "limits": {}}
 
@@ -2697,17 +2699,17 @@ def build_prompt_context(
     digests = [n for n in graph.nodes.values() if n.meta.get("cold_digest")]
     if digests:
         digest_text = "Digests: " + " | ".join(n.text[:140] for n in digests[-4:])
-        parts.append(fence("digests", digest_text) if boundary_on else digest_text)
+        parts.append(_cp_fence("digests", digest_text, boundary_on))
     findings = graph.list("finding")
     if findings:
         finding_text = "Findings: " + " | ".join(
             f"#{n.node_id}[{n.meta.get('severity', '')}] {n.text[:90]}" for n in findings[-4:]
         )
-        parts.append(fence("findings", finding_text) if boundary_on else finding_text)
+        parts.append(_cp_fence("findings", finding_text, boundary_on))
     facts = [n for n in graph.list("fact") if not n.meta.get("cold_digest")]
     if facts:
         fact_text = "Recent facts: " + " | ".join(n.text[:100] for n in facts[-max(1, top) :])
-        parts.append(fence("facts", fact_text) if boundary_on else fact_text)
+        parts.append(_cp_fence("facts", fact_text, boundary_on))
     hubs = []
     for node in sorted(
         graph.list(), key=lambda n: (-len(graph.children(n.node_id)) - len(graph.parents(n.node_id)), n.node_id)
@@ -2744,7 +2746,7 @@ def build_prompt_context(
             fleet_task = task_id if comms.get("cross_task_only", True) else ""
             fleet_text = fleet_prompt_context(task_id=fleet_task, limit=int(comms.get("max_messages", 6) or 6))
             if fleet_text:
-                parts.append(fence("fleet_intel", fleet_text) if boundary_on else fleet_text)
+                parts.append(_cp_fence("fleet_intel", fleet_text, boundary_on))
     except Exception:
         pass
     try:
@@ -2752,7 +2754,7 @@ def build_prompt_context(
 
         hebb_text = hebb_prompt_context(f"{record.get('goal', '')} {' '.join(n.text[:60] for n in facts[-top:])}")
         if hebb_text:
-            parts.append(fence("hebb_intel", hebb_text) if boundary_on else hebb_text)
+            parts.append(_cp_fence("hebb_intel", hebb_text, boundary_on))
     except Exception:
         pass
     if not worker_view:
@@ -2769,7 +2771,7 @@ def build_prompt_context(
                 else ""
             )
             if campaign_text:
-                parts.append(fence("campaign_memory", campaign_text) if boundary_on else campaign_text)
+                parts.append(_cp_fence("campaign_memory", campaign_text, boundary_on))
         except Exception:
             pass
     try:
@@ -2784,7 +2786,7 @@ def build_prompt_context(
 
             lesson_text = lessons_context(f"{record.get('goal', '')} {' '.join(n.text[:60] for n in facts[-top:])}")
             if lesson_text:
-                parts.append(fence("reference_lessons", lesson_text) if boundary_on else lesson_text)
+                parts.append(_cp_fence("reference_lessons", lesson_text, boundary_on))
         except Exception:
             pass
     if reference_settings.get("enabled", True):
@@ -2793,21 +2795,13 @@ def build_prompt_context(
 
             jewel_text = crown_jewels_context()
             if jewel_text:
-                parts.append(fence("crown_jewels", jewel_text) if boundary_on else jewel_text)
+                parts.append(_cp_fence("crown_jewels", jewel_text, boundary_on))
         except Exception:
             pass
     try:
-        from modules import orchestrator_config as _brief_config
-        from modules.loop import task_brief as _brief
+        from modules.loop.prompt_extensions import extra_prompt_blocks
 
-        settings = _brief_config.loop_intel_config("task_brief")
-        if settings.get("enabled", True):
-            block = _brief.render(
-                _brief.build(task_id, graph, assets, store),
-                max_chars=int(settings.get("max_chars", 2200) or 2200),
-            )
-            if block:
-                parts.append(block)
+        parts.extend(extra_prompt_blocks(task_id, graph, assets, store, record, worker_view))
     except Exception:
         pass
     from modules.loop.prompt_builder import fit_text

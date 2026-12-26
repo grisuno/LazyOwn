@@ -40,6 +40,7 @@ class Config:
     xml_glob: str
     txt_glob: str
     log_level: str
+    require_provenance: bool = False
 
     @classmethod
     def default(cls) -> Config:
@@ -52,6 +53,7 @@ class Config:
             xml_glob="scan_*.nmap.xml",
             txt_glob="*.txt",
             log_level="WARNING",
+            require_provenance=True,
         )
 
 
@@ -756,6 +758,8 @@ class FactStore:
             GenericOutputParser(),
         ]
         self._data: dict[str, HostFacts] = {}
+        self._provenance: dict[str, dict] = {}
+        self._rejected: list[str] = []
         self._load()
 
     # ── persistence ──────────────────────────────────────────────────────────
@@ -763,6 +767,20 @@ class FactStore:
     def _load(self) -> None:
         if not self._cfg.facts_file.exists():
             return
+        if self._cfg.require_provenance:
+            try:
+                from modules import execution_integrity
+
+                ok, reason = execution_integrity.verify_fact_store(
+                    self._cfg.facts_file,
+                    sessions_dir=self._cfg.sessions_dir,
+                )
+            except Exception as exc:
+                ok, reason = False, str(exc)
+            if not ok:
+                self._rejected.append(f"{self._cfg.facts_file}: {reason}")
+                self._log.warning("facts file rejected by provenance guard: %s", reason)
+                return
         try:
             raw = json.loads(self._cfg.facts_file.read_text())
         except (json.JSONDecodeError, OSError):
@@ -804,6 +822,52 @@ class FactStore:
         """
         return list(self._data)
 
+    def _admit_source(self, path: Path) -> bool:
+        """Admit one source artifact only when execution provenance verifies.
+
+        Args:
+            path: Source XML or tool-output artifact to ingest.
+
+        Returns:
+            True when the source may be parsed; with provenance enforcement
+            enabled, unrecorded or changed artifacts are rejected closed.
+        """
+        key = str(path.resolve())
+        if key in self._provenance:
+            return True
+        proof = None
+        try:
+            from modules import execution_integrity
+
+            record = execution_integrity.artifact_provenance(path, sessions_dir=self._cfg.sessions_dir)
+            if record is not None:
+                file_digest = ""
+                for artifact in record.get("artifacts") or []:
+                    if isinstance(artifact, dict) and str(artifact.get("path", "")) == key:
+                        file_digest = str(artifact.get("sha256", ""))
+                        break
+                proof = {
+                    "sha256": file_digest,
+                    "execution_id": str(record.get("id", "")),
+                    "tool": str(record.get("tool", "")),
+                    "source": str(record.get("source", "")),
+                }
+        except Exception as exc:
+            self._log.warning("provenance check failed for %s: %s", path, exc)
+        if proof is None:
+            if self._cfg.require_provenance:
+                self._rejected.append(str(path))
+                self._log.warning("unverified fact source rejected: %s", path)
+                return False
+            return True
+        if not proof.get("sha256"):
+            if self._cfg.require_provenance:
+                self._rejected.append(str(path))
+                return False
+            return True
+        self._provenance[key] = proof
+        return True
+
     def save(self) -> None:
         out: dict[str, dict] = {}
         for host, hf in self._data.items():
@@ -817,7 +881,16 @@ class FactStore:
                 "paths": [asdict(p) for p in hf.paths],
                 "os_hint": hf.os_hint,
             }
-        self._cfg.facts_file.write_text(json.dumps(out, indent=2))
+        from core.atomic_store import save_json
+
+        save_json(self._cfg.facts_file, out)
+        try:
+            from modules import execution_integrity
+
+            facts_bytes = json.dumps(out, indent=2, ensure_ascii=False).encode("utf-8")
+            execution_integrity.save_fact_provenance(self._cfg.facts_file, facts_bytes, self._provenance)
+        except Exception as exc:
+            self._log.warning("fact provenance sidecar not written: %s", exc)
 
     # ── update helpers ────────────────────────────────────────────────────────
 
@@ -870,6 +943,8 @@ class FactStore:
 
     def ingest_xml(self, xml_path: Path) -> int:
         """Parse one nmap XML file, merge results, return count of new facts."""
+        if not self._admit_source(xml_path):
+            return 0
         facts = self._xml_parser.parse(xml_path)
         count = 0
         for sf in facts:
@@ -882,6 +957,8 @@ class FactStore:
 
     def ingest_text(self, txt_path: Path, host_hint: str = "") -> int:
         """Parse one tool output file, merge credential/share/access facts."""
+        if not self._admit_source(txt_path):
+            return 0
         try:
             content = txt_path.read_text(errors="replace")
         except OSError:
@@ -1086,6 +1163,8 @@ class FactStore:
                 f"creds={cred_count}  shares={share_count}  "
                 f"vulns={vuln_count}  paths={path_count}  access={access}"
             )
+        if self._rejected:
+            lines.append(f"[integrity] rejected {len(self._rejected)} unverified source(s)")
         return "\n".join(lines)
 
 

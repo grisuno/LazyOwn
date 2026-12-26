@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import sys
 import traceback
 from contextlib import redirect_stderr, redirect_stdout
@@ -74,6 +75,36 @@ def _emit(envelope: dict[str, Any]) -> None:
     sys.__stdout__.flush()
 
 
+def _apply_limits() -> None:
+    """Apply CPU and address-space limits requested by the parent runner."""
+    cpu = int(os.environ.get("LAZYOWN_SANDBOX_CPU_SECONDS", "0") or 0)
+    memory = int(os.environ.get("LAZYOWN_SANDBOX_MEMORY_BYTES", "0") or 0)
+    if cpu <= 0 and memory <= 0:
+        return
+    try:
+        import resource
+    except ImportError:
+        return
+    for which, soft in ((resource.RLIMIT_CPU, cpu), (resource.RLIMIT_AS, memory)):
+        if soft <= 0:
+            continue
+        try:
+            _, hard = resource.getrlimit(which)
+            ceiling = soft if hard == resource.RLIM_INFINITY else min(soft, hard)
+            resource.setrlimit(which, (ceiling, hard))
+        except (ValueError, OSError):
+            continue
+
+
+def _install_egress_filter() -> None:
+    """Install the seccomp egress filter when the parent selected it."""
+    if os.environ.get("LAZYOWN_SANDBOX_MODE") != "seccomp":
+        return
+    from core.egress_sandbox import install_seccomp_egress_filter
+
+    install_seccomp_egress_filter()
+
+
 def main(argv: list[str]) -> int:
     """Run the lazymode script named in *argv* and emit its envelope.
 
@@ -84,6 +115,12 @@ def main(argv: list[str]) -> int:
         Process exit code: 0 on success, 1 on script error.
     """
     script_path, payload_path, sessions_dir = argv[0], argv[1], argv[2]
+    _apply_limits()
+    try:
+        _install_egress_filter()
+    except Exception as exc:
+        _emit({"ok": False, "stdout": "", "result": None, "error": f"egress sandbox failed: {exc}"})
+        return 1
     from core.config import load_payload
     from sdk.facade import Lazy
     from sdk.lazymode.runner import build_scope_check
@@ -92,10 +129,17 @@ def main(argv: list[str]) -> int:
         source = handle.read()
 
     payload = load_payload(payload_path)
+    command_runner = None
+    broker_socket = str(os.environ.get("LAZYOWN_BROKER_SOCKET", "") or "")
+    if broker_socket:
+        from sdk.lazymode.broker import make_broker_runner
+
+        command_runner = make_broker_runner(broker_socket)
     lazy = Lazy(
         payload_path=payload_path,
         sessions_dir=sessions_dir,
         scope_check=build_scope_check(payload),
+        command_runner=command_runner,
     )
     sys.modules["lazy"] = lazy
     namespace: dict[str, Any] = {"lazy": lazy, "__name__": "__lazymode__"}

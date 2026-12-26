@@ -3,6 +3,9 @@ aliases:
 - Voodoo Bear
 - Seashell Blizzard
 - APT44
+- Sandworm
+- sandworm_team
+- apt44
 source_urls:
 - https://attack.mitre.org/groups/G0034
 - https://www.mandiant.com/resources/blog/apt44-unearthing-sandworm
@@ -101,3 +104,99 @@ phases:
     manual: false
   detection_hints:
   - Beaconing embedded into mail bodies rather than URLs
+- name: credential_access
+  technique_id: T1003.006
+  technique_name: DCSync
+  description: Kerberos replication abuse to pull directory credential material
+    from a domain controller without touching LSASS.
+  atomic_tests:
+  - atomic_id: T1003.006
+    name: DCSync (Active Directory)
+    manual: true
+  detection_hints:
+  - DS-Replication-Get-Changes replication requests from a non-DC account
+  - Directory service access events 4662 from an unexpected workstation
+- name: credential_access
+  technique_id: T1003.003
+  technique_name: NTDS
+  description: Copy of ntds.dit extracted from a domain controller volume shadow
+    copy or backup media for offline credential extraction.
+  atomic_tests:
+  - atomic_id: T1003.003
+    name: NTDS.dit extraction via volume shadow copy
+    manual: true
+  detection_hints:
+  - vssadmin or shadow copy creation followed by ntds.dit reads
+  - Backup or disk image access on a domain controller outside backup windows
+- name: lateral_movement
+  technique_id: T1021.006
+  technique_name: Windows Remote Management
+  description: WinRM used for lateral execution and tasking across managed
+    Windows hosts with reused administrator credentials.
+  atomic_tests:
+  - atomic_id: T1021.006
+    name: Enable Windows Remote Management
+    manual: false
+  detection_hints:
+  - WinRM 5985/5986 sessions from non-management subnets
+  - PowerShell remoting sessions tied to unusual service accounts
+- name: lateral_movement
+  technique_id: T1021.004
+  technique_name: SSH
+  description: SSH lateral movement between Linux edge appliances and internal
+    servers using harvested keys or shared credentials.
+  atomic_tests:
+  - atomic_id: T1021.004
+    name: SSH session lateral movement
+    manual: false
+  detection_hints:
+  - New SSH authorized_keys entries or interactive logins from edge hosts
+  - SSH sessions from disabled service accounts outside maintenance windows
+- name: impact
+  technique_id: T1489
+  technique_name: Service Stop
+  description: Stopping security, backup and operational services before
+    destructive payload execution or wiper deployment.
+  atomic_tests:
+  - atomic_id: T1489
+    name: Windows - Stop service using Service Controller
+    manual: false
+  detection_hints:
+  - Service control manager stop requests for AV, EDR, backup or logging services
+  - Coordinated service stop across multiple hosts in a short window
+- name: impact
+  technique_id: T1490
+  technique_name: Inhibit System Recovery
+  description: Deleting volume shadow copies and recovery catalogs to prevent
+    restoration after a wipe.
+  atomic_tests:
+  - atomic_id: T1490
+    name: Windows - Delete Volume Shadow Copies
+    manual: false
+  detection_hints:
+  - vssadmin delete shadows, wbadmin delete catalog or bcdedit recovery tampering
+  - Recovery service disruption immediately before disk write bursts
+- name: exfiltration
+  technique_id: T1041
+  technique_name: Exfiltration Over C2 Channel
+  description: Exfiltration of collected documents and configuration over the
+    established command-and-control channel.
+  atomic_tests:
+  - atomic_id: T1041
+    name: C2 Data Exfiltration
+    manual: false
+  detection_hints:
+  - Outbound volume from internal file servers to rare external endpoints
+  - Long-lived sessions carrying archive traffic over the C2 channel
+- name: command_and_control
+  technique_id: T1071.001
+  technique_name: Web Protocols
+  description: HTTP and HTTPS web-protocol C2 blended with normal web traffic
+    and legitimate management endpoints.
+  atomic_tests:
+  - atomic_id: T1071.001
+    name: Malicious User Agents - Powershell
+    manual: false
+  detection_hints:
+  - Periodic HTTP beacons with fixed jitter to a single external host
+  - Unusual user-agent strings from domain controllers or edge appliances

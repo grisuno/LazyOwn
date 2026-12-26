@@ -456,12 +456,30 @@ class Retester:
             from modules import lazy_verify
 
             poc = str(finding.meta.get("poc", "") or finding.text or "")
-            result = lazy_verify.verify_finding(finding.text, poc)
+            used_kinds = [str(kind) for kind in (finding.meta.get("verified_kinds") or []) if str(kind)]
+            result = None
+            try:
+                from modules.loop import falsifier
+
+                if used_kinds and falsifier.enabled():
+                    alternative = falsifier.retest_distinct(finding.text, poc, used_kinds=used_kinds)
+                    if alternative.get("distinct") and alternative.get("check"):
+                        result = {"verdict": alternative.get("verdict", "inconclusive"), "checks": [alternative["check"]]}
+            except Exception:
+                result = None
+            if result is None:
+                result = lazy_verify.verify_finding(finding.text, poc)
         except Exception:
             return None
         checks = result.get("checks") or []
         if not checks:
             return None
+        try:
+            seen_kinds = {str(kind) for kind in (finding.meta.get("verified_kinds") or [])}
+            seen_kinds.update(str(row.get("kind", "")) for row in checks if row.get("kind"))
+            finding.meta["verified_kinds"] = sorted(seen_kinds)
+        except Exception:
+            pass
         verdict = result.get("verdict", "inconclusive")
         interpretation = {}
         try:

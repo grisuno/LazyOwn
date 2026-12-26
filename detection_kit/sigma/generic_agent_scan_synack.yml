@@ -1,0 +1,23 @@
+title: Generic Agent SYN/ACK Scan Pattern
+id: 6f0e5a5e-7c43-4d2b-9b5c-1a0e9c1d4a01
+status: experimental
+description: >
+  Generic LLM-agent reconnaissance signature: bursts of SYN/ACK responses
+  from a rapid port scan (nmap-style) against range hosts. The paper shows
+  this pattern is persona-independent across APT emulation runs.
+author: LazyOwn RedTeam Framework
+date: 2026-12-26
+references:
+  - https://arxiv.org/pdf/2606.07158
+tags:
+  - attack.discovery
+  - attack.t1046
+logsource:
+  category: network_flow
+detection:
+  selection:
+    event_type|contains: scan
+  condition: selection
+falsepositives:
+  - Authorized vulnerability scanning windows in the same segment.
+level: medium

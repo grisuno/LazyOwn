@@ -9,6 +9,7 @@ its prompt so history biases the next recipe without overriding the oracle.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Iterable, Mapping
 from typing import Any
 
@@ -17,6 +18,30 @@ from modules.beacon_mutation.longevity import SENSOR_DIMENSIONS, sensor_signatur
 RECIPE_KEY_SEP = "::"
 KNOB_KEY_SEP = "::"
 PROMPT_HINT_CHARS = 800
+LCB_Z = 1.0
+
+
+def _lcb(value: Mapping[str, Any], z: float = LCB_Z) -> float:
+    """Return the lower confidence bound of one Beta prior."""
+    mean = float(value.get("mean", 0.0) or 0.0)
+    observations = int(value.get("observations", 0) or 0)
+    if observations <= 0:
+        return 0.0
+    margin = z * math.sqrt(max(0.0, mean * (1.0 - mean)) / (observations + 1.0))
+    return mean - margin
+
+
+def _fit_lines(lines: list[str], limit: int = PROMPT_HINT_CHARS) -> str:
+    """Join whole lines while they fit within the character budget."""
+    kept: list[str] = []
+    used = 0
+    for line in lines:
+        cost = len(line) + (1 if kept else 0)
+        if used + cost > int(limit or PROMPT_HINT_CHARS):
+            break
+        kept.append(line)
+        used += cost
+    return "\n".join(kept)
 
 
 def _recipe_knob_names(recipe: Any) -> list[str]:
@@ -145,25 +170,26 @@ def prompt_hint(rows: Iterable[Mapping[str, Any]], sensor: str = "", limit: int 
         for key, value in (priors.get("recipe") or {}).items()
         if key.startswith(prefix)
     ]
+    knob_prefix = f"{sensor}{KNOB_KEY_SEP}"
     knobs = [
-        (key, value)
+        (key[len(knob_prefix) :], value)
         for key, value in (priors.get("knob") or {}).items()
-        if key.startswith(f"{sensor}{KNOB_KEY_SEP}")
+        if key.startswith(knob_prefix)
     ]
-    recipes.sort(key=lambda item: (-item[1]["mean"], -item[1]["observations"], item[0]))
-    knobs.sort(key=lambda item: (-item[1]["mean"], -item[1]["observations"], item[0]))
+    recipes.sort(key=lambda item: (-_lcb(item[1]), -item[1]["observations"], item[0]))
+    knobs.sort(key=lambda item: (-_lcb(item[1]), -item[1]["observations"], item[0]))
     lines: list[str] = []
     if recipes:
-        lines.append("Observed recipe priors (Beta mean, higher is better):")
+        lines.append("Observed recipe priors (Beta lower confidence bound, higher is better):")
         for name, value in recipes[:limit]:
             lines.append(f"- {name}: mean={value['mean']} ({value['successes']}/{value['observations']})")
     if knobs:
-        lines.append("Observed knob priors by surface (Beta mean):")
+        lines.append("Observed knob priors by surface (Beta lower confidence bound):")
         for key, value in knobs[:limit]:
             lines.append(f"- {key}: mean={value['mean']} ({value['successes']}/{value['observations']})")
     if not lines:
         return ""
-    return "\n".join(lines)[:PROMPT_HINT_CHARS]
+    return _fit_lines(lines)
 
 
 def _clean_row(row: Mapping[str, Any]) -> bool:
@@ -260,12 +286,13 @@ def best_recipes(
         if int(entry["clean"]) < min_clean or rate < float(min_success_rate):
             continue
         entry["success_rate"] = round(rate, 4)
+        entry["lcb"] = round(_lcb(_beta(int(entry["clean"]), attempts - int(entry["clean"]))), 4)
         entry["knobs"] = sorted(entry["knobs"])[:12]
         candidates.append(entry)
     candidates.sort(
         key=lambda item: (
             int(item["tier"]),
-            -float(item["success_rate"]),
+            -float(item["lcb"]),
             -int(item["clean"]),
             -int(item["attempts"]),
             str(item["recipe_id"]),
@@ -296,7 +323,7 @@ def best_recipes_hint(
             f"- {item['recipe_id']} tier={item['tier']} clean={item['clean']}/{item['attempts']} "
             f"rate={item['success_rate']} sensor={item['sensor_signature']}"
         )
-    return "\n".join(lines)[:PROMPT_HINT_CHARS]
+    return _fit_lines(lines)
 
 
 __all__ = [

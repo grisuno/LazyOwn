@@ -131,6 +131,16 @@ class MutationEngine:
         self.max_seconds = float(max_seconds or MAX_SECONDS)
         self.llm_retries = min(3, max(0, int(llm_retries)))
         self.log = log
+        self._prior_rows_cache: list[dict[str, Any]] | None = None
+
+    def _prior_rows(self) -> list[dict[str, Any]]:
+        """Return stored matrix rows once per run for prior hints."""
+        if self._prior_rows_cache is None:
+            try:
+                self._prior_rows_cache = list(collect_matrix_rows(self.store.reports_dir))
+            except Exception:
+                self._prior_rows_cache = []
+        return list(self._prior_rows_cache)
 
     def _detection_surface(self, edr_name: str, payload: dict[str, Any]) -> str:
         """Resolve the configured EDR detection surface when declared."""
@@ -205,6 +215,7 @@ class MutationEngine:
     ) -> MutationReport:
         """Run a bounded mutation search and promote the first accepted recipe."""
         run_id = f"mut_{datetime.now(UTC).strftime('%Y%m%d_%H%M%S')}_{secrets.token_hex(3)}"
+        self._prior_rows_cache = None
         started = time.monotonic()
         report = MutationReport(
             run_id=run_id,
@@ -369,7 +380,7 @@ class MutationEngine:
         )
         prior_hint = ""
         try:
-            prior_rows = collect_matrix_rows(self.store.reports_dir)
+            prior_rows = self._prior_rows()
             decision_matrix = dict(getattr(decision, "matrix", {}) or {})
             sensor = sensor_signature(decision_matrix)
             prior_hint = prompt_hint(prior_rows, sensor=sensor) if sensor else ""

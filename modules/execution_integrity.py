@@ -283,6 +283,66 @@ def record_execution(
         return None
 
 
+def record_manual_execution(
+    artifacts: Sequence[str | Path] | None,
+    *,
+    command: str = "manual operator execution",
+    tool: str = "manual_scan",
+    target: str = "",
+    note: str = "",
+    attested_by: str = "operator",
+    sessions_dir: str | Path | None = None,
+) -> dict[str, Any] | None:
+    """Record an operator-attested manual execution for fact provenance.
+
+    This is the explicit audited path for commands the operator ran by hand
+    outside the loop/CLI ledger: it appends a ledger row (``source=manual``,
+    ``metadata.manual=true``, attestation note) binding the current artifact
+    digests. Later tampering still fails provenance verification because the
+    stored SHA-256 must match the file bytes.
+
+    Args:
+        artifacts: One or more artifact paths inside ``sessions_dir``.
+        command: Command line or description of what the operator ran.
+        tool: Tool label (for example ``nmap``).
+        target: Target address when known.
+        note: Short operator attestation note.
+        attested_by: Attesting operator identity label.
+        sessions_dir: Sessions root; defaults to ``<repo>/sessions``.
+
+    Returns:
+        The persisted ledger record, or ``None`` when no valid contained
+        artifact was supplied or persistence failed.
+    """
+    try:
+        sessions = _sessions_root(sessions_dir)
+        selected = []
+        for item in artifacts or ():
+            resolved = _resolve_artifact(item)
+            if resolved is not None and resolved.is_file() and _contained(resolved, sessions):
+                selected.append(resolved)
+        if not selected:
+            return None
+        return record_execution(
+            str(command or "manual operator execution"),
+            tool=str(tool or "manual_scan"),
+            source="manual",
+            ok=True,
+            exit_code=0,
+            artifacts=selected,
+            sessions_dir=sessions,
+            target=str(target or ""),
+            metadata={
+                "manual": True,
+                "attested": True,
+                "attested_by": str(attested_by or "operator")[:80],
+                "note": str(note or "")[:240],
+            },
+        )
+    except Exception:
+        return None
+
+
 def recent_executions(
     *,
     limit: int = 50,
@@ -437,6 +497,7 @@ __all__ = [
     "provenance_summary",
     "recent_executions",
     "record_execution",
+    "record_manual_execution",
     "save_fact_provenance",
     "verify_fact_store",
 ]

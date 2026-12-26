@@ -924,10 +924,24 @@ class ScanMigratedCommandSet(LazyOwnCommandSet):
                     sub = f" -gc '{dc}.{self.params['domain']}' "
                 else:
                     sub = " "
+                from modules.bloodhound_command import build_command
+
+                canonical = build_command(
+                    self.params["rhost"],
+                    payload=self.params,
+                    username=user,
+                    password=passwd,
+                    dc=dc,
+                )
+                if not canonical:
+                    canonical = (
+                        f"bloodhound-python -u '{user}' -p '{passwd}' -d '{self.params['domain']}' "
+                        f"{sub} -ns {self.params['rhost']} -c all --zip"
+                    )
                 print_msg(
                     f"    {GREEN}[*] Try... bloodhound-python -u '{user}' -p '***' -d '{self.params['domain']}' {sub} -ns {self.params['rhost']} -c all --zip"
                 )
-                command = f"cd sessions && bloodhound-python -u '{user}' -p '{passwd}' -d '{self.params['domain']}' {sub} -ns {self.params['rhost']} -c all --zip"
+                command = f"cd sessions && {canonical}"
                 zip_state = snapshot_zip_state("sessions")
                 self.cmd(command)
                 for fusion in ingest_changed_bloodhound_zips(zip_state, "sessions", target=rhost):

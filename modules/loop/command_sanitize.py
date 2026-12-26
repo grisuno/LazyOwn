@@ -365,6 +365,14 @@ def repair_worker_command(command: str, target: str) -> tuple[str, str]:
     """
     if not (command or "").strip() or not target:
         return command, ""
+    try:
+        from modules.bloodhound_command import repair_command as _repair_bloodhound
+
+        repaired, bloodhound_reason = _repair_bloodhound(command, target=target)
+    except Exception:
+        repaired, bloodhound_reason = command, ""
+    if bloodhound_reason:
+        return repaired, bloodhound_reason
     command, reason = _netcat_idle_timeout(command)
     original = command
     try:

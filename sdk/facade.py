@@ -24,6 +24,7 @@ without touching the network.
 
 from __future__ import annotations
 
+import logging
 import os
 import shlex
 from collections.abc import Callable, Iterable
@@ -38,6 +39,7 @@ from sdk.errors import ConfigValidationError, SessionPathError
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 _DEFAULT_PAYLOAD_PATH = _REPO_ROOT / "payload.json"
 _DEFAULT_SESSIONS_DIR = _REPO_ROOT / "sessions"
+_LOG = logging.getLogger("sdk.facade")
 
 _DEFAULT_NMAP_FLAGS = "-sV -T4"
 _DEFAULT_SH_TIMEOUT = 300.0
@@ -279,6 +281,7 @@ class ReconApi:
         sessions_dir: Path,
         run: CommandRunner,
         scope_check: ScopeCheck,
+        payload_path: Path | None = None,
     ) -> None:
         """Bind the recon API to its directory, runner and scope check.
 
@@ -286,10 +289,12 @@ class ReconApi:
             sessions_dir: Directory scan artefacts are written to.
             run: Command runner returning combined captured output.
             scope_check: Callback raising when a target is out of scope.
+            payload_path: Optional payload override for canonical commands.
         """
         self._sessions_dir = sessions_dir
         self._run = run
         self._scope_check = scope_check
+        self._payload_path = payload_path
 
     def nmap(
         self,
@@ -324,6 +329,54 @@ class ReconApi:
         rows = self.ports(target)
         self._record_world_model(target, rows)
         return rows
+
+    def bloodhound(self, target: str, timeout: float = 600.0) -> str:
+        """Run canonical credentialed bloodhound-python and fuse new ZIPs.
+
+        Args:
+            target: In-scope Windows/AD target.
+            timeout: Maximum collection runtime in seconds.
+
+        Returns:
+            Combined collector output plus any fusion summary lines.
+
+        Raises:
+            ScopeBlocked: When *target* is outside the scope.
+            RuntimeError: When binary, domain or credentials are unavailable.
+        """
+        self._scope_check(f"bloodhound-python -ns {target}", target)
+        if not is_binary_present("bloodhound-python"):
+            raise RuntimeError("bloodhound-python binary not found")
+        payload = load_payload(self._payload_path) if self._payload_path else load_payload()
+        from modules.bloodhound_command import build_command
+
+        canonical = build_command(
+            target,
+            payload=payload or {},
+            sessions_dir=self._sessions_dir,
+        )
+        if not canonical:
+            raise RuntimeError("bloodhound-python needs target, AD domain and usable credentials")
+        from modules.bloodhound_ingest import ingest_changed_bloodhound_zips, snapshot_zip_state
+
+        state = snapshot_zip_state(str(self._sessions_dir))
+        output = self._run(
+            f"cd {shlex.quote(str(self._sessions_dir))} && {canonical}",
+            _cap_timeout(timeout),
+        )
+        notes = [output]
+        try:
+            for fusion in ingest_changed_bloodhound_zips(state, str(self._sessions_dir), target=target):
+                if fusion.get("ok"):
+                    notes.append(
+                        f"BloodHound {fusion.get('path', '')}: "
+                        f"{fusion.get('nodes', 0)} nodes, {fusion.get('edges', 0)} edges fused"
+                    )
+                else:
+                    notes.append(f"BloodHound ingestion failed: {fusion.get('error', 'unknown error')}")
+        except Exception as exc:
+            _LOG.debug("bloodhound fusion failed: %s", type(exc).__name__)
+        return "\n".join(part for part in notes if part)
 
     def _record_world_model(self, target: str, rows: list[dict[str, Any]]) -> None:
         """Persist parsed scan services into the engagement world model.
@@ -617,7 +670,7 @@ class Lazy:
         self._run: CommandRunner = command_runner or run_command
         self.config = ConfigApi(self._payload_path)
         self.sessions = SessionsApi(self._sessions_dir)
-        self.recon = ReconApi(self._sessions_dir, self._run, self._scope_check)
+        self.recon = ReconApi(self._sessions_dir, self._run, self._scope_check, self._payload_path)
         self.world = WorldApi(self._sessions_dir)
         self.creds = CredsApi(self._payload_path, self._sessions_dir, self._scope_check)
         self.bof = BofApi(self._sessions_dir, self._scope_check)
@@ -638,6 +691,18 @@ class Lazy:
         Returns:
             The combined stdout and stderr output.
         """
+        try:
+            from modules.bloodhound_command import repair_command
+
+            repaired = repair_command(
+                command,
+                payload=load_payload(self._payload_path),
+                sessions_dir=self._sessions_dir,
+            )
+            if repaired[0]:
+                command = repaired[0]
+        except Exception as exc:
+            _LOG.debug("bloodhound command repair skipped: %s", type(exc).__name__)
         self._scope_check(command, "")
         bounded = _cap_timeout(timeout) if timeout is not None else None
         return self._run(command, bounded)

@@ -528,7 +528,11 @@ def claim_eligible(
 
 
 def enabled(payload: Mapping[str, Any] | None = None) -> bool:
-    """Return whether swarm mode is enabled (default false)."""
+    """Return whether swarm mode is enabled (default false).
+
+    Precedence: payload ``orchestrator.swarm.enabled`` / legacy
+    ``loop_swarm_enabled`` < orchestrator YAML ``swarm.enabled``.
+    """
     if payload is None:
         try:
             from core.config import load_payload
@@ -536,9 +540,22 @@ def enabled(payload: Mapping[str, Any] | None = None) -> bool:
             payload = load_payload() or {}
         except Exception:
             payload = {}
-    section = (payload or {}).get("orchestrator", {}).get("swarm") if isinstance(payload, Mapping) else {}
-    value = section.get("enabled", False) if isinstance(section, Mapping) else (payload or {}).get("loop_swarm_enabled", False)
-    return bool(value)
+    data = payload if isinstance(payload, Mapping) else {}
+    section = data.get("orchestrator", {}).get("swarm") if isinstance(data.get("orchestrator"), Mapping) else None
+    if isinstance(section, Mapping) and "enabled" in section:
+        return bool(section.get("enabled"))
+    if "loop_swarm_enabled" in data:
+        return bool(data.get("loop_swarm_enabled"))
+    try:
+        from modules import orchestrator_config
+
+        document = orchestrator_config._read_yaml()
+        yaml_swarm = document.get("swarm") if isinstance(document, Mapping) else None
+        if isinstance(yaml_swarm, Mapping):
+            return bool(yaml_swarm.get("enabled", False))
+    except Exception:
+        pass
+    return False
 
 
 __all__ = [

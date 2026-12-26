@@ -754,3 +754,34 @@ profiles:
     progress:
       max_strikes: 5
       handoff_on_strikes: true
+
+swarm:
+  enabled: false
+  roles:
+    scout:
+      llm: false
+      min_model_b: 0
+    codegen:
+      min_model_b: 7
+    verifier:
+      min_model_b: 3
+    planner:
+      min_model_b: 7
+    mutator:
+      min_model_b: 3
+  backpressure:
+    enabled: true
+    deterministic_waiting: 2
+    pause_waiting: 6
+  serving:
+    main:
+      gpu: 0
+      port: 8080
+      model_class: main
+      flags: ["-np", "2", "-fa", "--cache-type-k", "q8_0", "--cache-type-v", "q8_0", "-c", "16384"]
+    small:
+      gpu: 1
+      port: 8081
+      model_class: small
+      max_params_b: 4
+      flags: ["-np", "4", "-c", "8192"]

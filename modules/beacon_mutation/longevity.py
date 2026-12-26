@@ -144,7 +144,7 @@ def lineage_clusters(rows: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
     buckets: dict[str, dict[str, Any]] = {}
     for row in rows:
         fields = {key: row.get(key) for key in LINEAGE_FIELDS if row.get(key) not in (None, "")}
-        if not fields:
+        if not fields.get("series_id"):
             fields = lineage_fields({"decision": {"matrix": dict(row)}, **dict(row)})
         key = str(fields.get("series_id", "") or "")
         bucket = buckets.setdefault(

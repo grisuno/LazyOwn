@@ -145,13 +145,21 @@ def record_call(
         return None
 
 
-def resolve_task(task_id: str, *, success: bool | None = None, score: float | None = None) -> dict[str, Any] | None:
+def resolve_task(
+    task_id: str,
+    *,
+    success: bool | None = None,
+    score: float | None = None,
+    abort_cause: str = "",
+) -> dict[str, Any] | None:
     """Append a terminal resolution row for one task's LLM calls.
 
     Args:
         task_id: Loop task id.
         success: Whether the task met its objective.
         score: Optional continuous outcome score in ``[0, 1]``.
+        abort_cause: Runtime abort cause; ``killed`` (operator stop) marks
+            the resolution excluded from calibration and SFT datasets.
 
     Returns:
         Persisted resolution row, or ``None`` on I/O failure.
@@ -165,12 +173,15 @@ def resolve_task(task_id: str, *, success: bool | None = None, score: float | No
     except (TypeError, ValueError):
         value = 0.0
     value = min(1.0, max(0.0, value))
+    cause = str(abort_cause or "")[:40]
     row = {
         "ts": time.time(),
         "kind": "resolve",
         "task_id": str(task_id)[:120],
         "success": bool(value >= 0.5 if success is None else success),
         "score": round(value, 4),
+        "abort_cause": cause,
+        "excluded": cause == "killed",
     }
     try:
         target = feedback_path()
@@ -216,6 +227,10 @@ def resolved_calls(rows: Iterable[Mapping[str, Any]] | None = None) -> list[dict
         if resolution is not None:
             enriched["success"] = bool(resolution.get("success"))
             enriched["score"] = float(resolution.get("score", 0.0) or 0.0)
+            enriched["abort_cause"] = str(resolution.get("abort_cause", "") or "")
+            enriched["excluded"] = bool(resolution.get("excluded")) or enriched["abort_cause"] == "killed"
+        else:
+            enriched["excluded"] = False
         joined.append(enriched)
     return joined
 
@@ -232,7 +247,7 @@ def decision_records(rows: Iterable[Mapping[str, Any]] | None = None) -> list[di
     """
     records: list[dict[str, Any]] = []
     for row in resolved_calls(rows):
-        if not row.get("resolved"):
+        if not row.get("resolved") or row.get("excluded"):
             continue
         records.append(
             {
@@ -257,7 +272,7 @@ def member_summary(limits: int = 500) -> dict[str, dict[str, Any]]:
     """
     out: dict[str, dict[str, Any]] = {}
     for row in resolved_calls(read_rows(limit=limits)):
-        if not row.get("resolved"):
+        if not row.get("resolved") or row.get("excluded"):
             continue
         name = str(row.get("member", "") or "unknown")
         entry = out.setdefault(name, {"calls": 0, "successes": 0, "resolved": 0, "success_rate": 0.0})

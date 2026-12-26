@@ -661,7 +661,9 @@ class LazyLoopEngine(
 
         Timeout and budget verdicts abort the runtime themselves; the
         paused verdict leaves aborting to the caller (run yields the loop,
-        run_round returns a paused summary without aborting).
+        run_round returns a paused summary without aborting). Any terminal
+        task status in :data:`modules.loop.vocabulary.TERMINAL_TASK_STATES`
+        (done, failed, timeout, exhausted, handoff) stops the round.
 
         Args:
             task_id: Task being evaluated.
@@ -670,9 +672,11 @@ class LazyLoopEngine(
             Empty string when the round may run, else ``"paused"``,
             ``"timeout"`` or ``"budget"``.
         """
+        from modules.loop.vocabulary import TERMINAL_TASK_STATES
+
         record = self.store.get(task_id) or {}
         status = str(record.get("status", "") or "")
-        if status in ("done", "failed", "timeout", "exhausted", "handoff"):
+        if status in TERMINAL_TASK_STATES:
             return status
         if status == "paused":
             return "paused"
@@ -1555,6 +1559,7 @@ class LazyLoopEngine(
             def _stage_enabled(_name: str) -> bool:
                 return True
 
+        abort_cause = str((record.get("runtime") or {}).get("abort_cause", "") or "")
         if record.get("status") in ("exhausted", "timeout", "handoff") and _stage_enabled("wrapup"):
             try:
                 _host().Planner(
@@ -1582,6 +1587,7 @@ class LazyLoopEngine(
                 _feedback.resolve_task(
                     task_id,
                     success=str(record.get("status", "")) == "done" or bool(self._goals_met(task_id)),
+                    abort_cause=abort_cause,
                 )
             except Exception:
                 pass
@@ -1603,7 +1609,7 @@ class LazyLoopEngine(
             try:
                 from modules.loop import model_feedback as _feedback
 
-                _feedback.resolve_task(task_id, success=False)
+                _feedback.resolve_task(task_id, success=False, abort_cause=abort_cause)
             except Exception:
                 pass
             try:

@@ -127,6 +127,15 @@ def load_decision_records(paths: str | Path | Sequence[str | Path] | None = None
     return records
 
 
+def _excluded_record(row: Mapping[str, Any]) -> bool:
+    """Return True for operator-killed or explicitly excluded records."""
+    if not isinstance(row, Mapping):
+        return True
+    if bool(row.get("excluded")):
+        return True
+    return str(row.get("abort_cause", "") or "").strip().lower() == "killed"
+
+
 def calibration_report(records: Iterable[Mapping[str, Any]], bins: int = DEFAULT_BINS) -> CalibrationReport:
     """Compute ECE, Brier score and reliability bins for decision records.
 
@@ -137,7 +146,7 @@ def calibration_report(records: Iterable[Mapping[str, Any]], bins: int = DEFAULT
     Returns:
         A :class:`CalibrationReport`; an empty record set yields zero metrics.
     """
-    rows = list(records)
+    rows = [row for row in records if not _excluded_record(row)]
     bucket_count = max(1, int(bins or DEFAULT_BINS))
     if not rows:
         return CalibrationReport(0, 0, 0.0, 0.0, 0.0, 0.0, ())
@@ -190,7 +199,7 @@ def fit_platt(records: Iterable[Mapping[str, Any]]) -> dict[str, Any]:
     Returns:
         A serialisable model mapping with ``a``, ``b``, ``samples`` and schema.
     """
-    pairs = [(_confidence(row), 1.0 if _success(row) else 0.0) for row in records]
+    pairs = [(_confidence(row), 1.0 if _success(row) else 0.0) for row in records if not _excluded_record(row)]
     a = 1.0
     b = 0.0
     if pairs:
@@ -286,6 +295,8 @@ def _orchestrator_messages(row: Mapping[str, Any]) -> dict[str, str] | None:
 
 
 def _to_messages(row: Mapping[str, Any]) -> dict[str, str] | None:
+    if _excluded_record(row):
+        return None
     messages = row.get("messages")
     if isinstance(messages, list) and messages:
         users = [

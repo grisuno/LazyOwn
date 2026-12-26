@@ -9,6 +9,7 @@ these names for backwards compatibility.
 from __future__ import annotations
 
 TASK_STATUSES = ("queued", "running", "paused", "done", "failed", "timeout", "exhausted", "handoff")
+TERMINAL_TASK_STATES = ("done", "failed", "timeout", "exhausted", "handoff")
 CONSTRAINT_TYPES = ("allow", "deny")
 CONSTRAINT_SCOPES = ("planner", "worker", "both")
 SEV_RANK = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4, "": 5}
@@ -52,6 +53,7 @@ __all__ = [
     "SEV_RANK",
     "LLM_EMPTY_RETRIES",
     "TASK_STATUSES",
+    "TERMINAL_TASK_STATES",
     "TRAFFIC_INLINE_CUTOFF",
     "TRAFFIC_KINDS",
     "TRAFFIC_PREVIEW",

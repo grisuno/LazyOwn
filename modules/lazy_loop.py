@@ -42,7 +42,8 @@ from core.atomic_store import append_jsonl as atomic_store_append_jsonl
 from core.atomic_store import read_jsonl as atomic_store_read_jsonl
 from modules.lazy_blindspot import BlindspotFinding, BlindspotReview  # noqa: F401 (BlindspotFinding re-exported)
 from modules.lazy_deviations import DeviationLedger
-from modules.loop.boundary import code_tail, fence, fence_target as _cp_fence
+from modules.loop.boundary import code_tail, fence
+from modules.loop.boundary import fence_target as _cp_fence
 from modules.loop.channel_secrets import (  # noqa: F401 (channel sealing re-exported)
     CHANNEL_SECRET_PREFIX,
     _channel_encryption_key,
@@ -185,6 +186,9 @@ from modules.loop.vocabulary import (
 )
 from modules.loop.vocabulary import (
     TASK_STATUSES as TASK_STATUSES,
+)
+from modules.loop.vocabulary import (
+    TERMINAL_TASK_STATES as TERMINAL_TASK_STATES,
 )
 from modules.loop.vocabulary import (
     TRAFFIC_INLINE_CUTOFF as TRAFFIC_INLINE_CUTOFF,

@@ -177,12 +177,13 @@ class EngineTaskMixin:
             KeyError: When the task does not exist.
         """
         from modules.lazy_loop import ActivityLog, RuntimeTracker
+        from modules.loop.vocabulary import TERMINAL_TASK_STATES
 
         record = self.store.get(task_id)
         if record is None:
             raise KeyError(f"unknown task: {task_id}")
         status = str(record.get("status", "") or "")
-        if status in ("done", "failed", "timeout", "exhausted", "handoff"):
+        if status in TERMINAL_TASK_STATES:
             return status == "failed"
         if not self.store.set_status(task_id, "failed"):
             return False

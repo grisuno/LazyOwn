@@ -402,8 +402,22 @@ class Frontier:
         self._lock = threading.Lock()
 
     def pending(self) -> list[_ctx().ExplorationNode]:
-        """Return pending intents ordered by priority then id."""
+        """Return pending intents ordered by priority then id.
+
+        In swarm mode, intents whose declared ``requires`` predicates are
+        not yet satisfied by graph facts are excluded here, so a scout fact
+        landing in the graph makes dependent intents claimable on the next
+        evaluation without a planner round-trip.
+        """
         items = [n for n in self.graph.list("intent") if n.state in INTENT_OPEN_STATES]
+        try:
+            from modules.loop import swarm
+
+            if swarm.enabled():
+                facts = swarm.graph_facts(self.graph)
+                items = [n for n in items if swarm.intent_eligibility(n, facts)[0]]
+        except Exception:
+            pass
         return sorted(items, key=lambda n: (-n.priority, n.node_id))
 
     def claim_next(self) -> _ctx().ExplorationNode | None:

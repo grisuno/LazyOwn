@@ -16,7 +16,7 @@ from __future__ import annotations
 import sqlite3
 import threading
 import time
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
 from modules.loop import state_db
@@ -365,6 +365,168 @@ class SwarmClaimStore:
         return {"task_id": scope, "claims": len(rows), "active": active, "expired": len(rows) - active}
 
 
+def graph_facts(graph: Any) -> list[str]:
+    """Return fact/finding texts known in one exploration graph."""
+    facts: list[str] = []
+    try:
+        for kind in ("fact", "finding"):
+            for node in graph.list(kind):
+                text = str(getattr(node, "text", "") or "").strip()
+                if text:
+                    facts.append(text)
+    except Exception:
+        return []
+    return facts
+
+
+def _requires(node: Any) -> list[str]:
+    """Return normalized prerequisite predicates declared on one intent node."""
+    meta = getattr(node, "meta", None) or {}
+    raw = meta.get("requires")
+    if raw in (None, ""):
+        raw = meta.get("requires_facts")
+    if raw in (None, ""):
+        raw = meta.get("requires_predicates")
+    if isinstance(raw, str):
+        parts = [part.strip() for part in raw.split(",")]
+    elif isinstance(raw, (list, tuple, set)):
+        parts = [str(item).strip() for item in raw]
+    else:
+        return []
+    return [part for part in parts if part]
+
+
+def intent_eligibility(node: Any, facts: Sequence[str] | None = None) -> tuple[bool, list[str]]:
+    """Return ``(eligible, missing)`` for one intent node against facts.
+
+    An intent is claim-eligible when every predicate in its ``requires``
+    metadata is satisfied by a known fact/finding text; intents without
+    requirements are always eligible.
+    """
+    requires = _requires(node)
+    if not requires:
+        return True, []
+    try:
+        from modules.fact_gated_todolist import unmet_requirements
+
+        missing = unmet_requirements(requires, facts or [])
+    except Exception:
+        missing = []
+    return (not missing), missing
+
+
+def eligible_intents(
+    graph: Any,
+    *,
+    role: str = "",
+    target: str = "",
+    facts: Sequence[str] | None = None,
+    include_blocked: bool = False,
+) -> list[dict[str, Any]]:
+    """Evaluate open intents against current graph facts.
+
+    This is the event-driven eligibility surface: a scout fact landing in
+    the graph makes the dependent intent eligible on the next evaluation,
+    without the planner writing a new intent. Only the planner creates
+    intents; workers claim what is already eligible.
+
+    Args:
+        graph: Task exploration graph.
+        role: Optional role filter against intent ``meta.role``.
+        target: Optional target filter against intent ``meta.target``.
+        facts: Optional explicit facts; derived from the graph when omitted.
+        include_blocked: Also return blocked intents with ``missing``.
+
+    Returns:
+        List of ``{intent_id, text, family, target, command, role,
+        missing}`` mappings in node-id order.
+    """
+    known = list(facts) if facts is not None else graph_facts(graph)
+    try:
+        nodes = list(graph.list("intent"))
+    except Exception:
+        return []
+    out: list[dict[str, Any]] = []
+    for node in nodes:
+        if str(getattr(node, "state", "") or "") not in ("pending", "open"):
+            continue
+        meta = getattr(node, "meta", None) or {}
+        node_role = str(meta.get("role", "") or "")
+        node_target = str(meta.get("target", "") or "")
+        if role and node_role and node_role.lower() != str(role).lower():
+            continue
+        if target and node_target and node_target.lower() != str(target).lower():
+            continue
+        ok, missing = intent_eligibility(node, known)
+        if not ok and not include_blocked:
+            continue
+        out.append(
+            {
+                "intent_id": str(getattr(node, "node_id", "")),
+                "text": str(getattr(node, "text", "") or "")[:240],
+                "family": str(meta.get("family", "") or ""),
+                "target": node_target or str(target or ""),
+                "command": str(meta.get("command", "") or ""),
+                "role": node_role or str(role or ""),
+                "eligible": ok,
+                "missing": missing,
+            }
+        )
+    return out
+
+
+def record_scout_fact(
+    graph: Any,
+    text: str,
+    *,
+    worker: str = "scout",
+    target: str = "",
+    role: str = "",
+) -> dict[str, Any]:
+    """Record one scout fact and return which intents just became eligible."""
+    body = _clean(text, 800)
+    node_id = 0
+    if body:
+        try:
+            existing = [n for n in graph.list("fact") if str(getattr(n, "text", "")) == body]
+            node = existing[-1] if existing else graph.add_node(
+                "fact", body, state="done", meta={"source": "swarm", "worker": worker, "target": target}
+            )
+            node_id = int(getattr(node, "node_id", 0) or 0)
+        except Exception:
+            node_id = 0
+    return {
+        "fact_id": node_id,
+        "eligible": eligible_intents(graph, role=role, target=target),
+    }
+
+
+def claim_eligible(
+    graph: Any,
+    store: SwarmClaimStore | None = None,
+    *,
+    worker: str,
+    role: str = "",
+    target: str = "",
+    ttl_sec: float = DEFAULT_LEASE_SEC,
+    task_id: str | None = None,
+    now: float | None = None,
+) -> dict[str, Any] | None:
+    """Claim the first fact-eligible intent for one swarm worker.
+
+    Eligibility is reevaluated from the graph's current facts every call, so
+    a scout fact emitted between rounds makes the exploit intent claimable
+    without any planner round-trip. Claims are still gated by the SQLite
+    claim store (family/target dedupe and leases).
+    """
+    scope = str(task_id if task_id is not None else getattr(store, "task_id", "") or "")
+    claims = store or SwarmClaimStore(scope)
+    candidates = eligible_intents(graph, role=role, target=target)
+    if not candidates:
+        return None
+    return claims.claim_next(candidates, worker=worker, role=role, ttl_sec=ttl_sec, task_id=scope, now=now)
+
+
 def enabled(payload: Mapping[str, Any] | None = None) -> bool:
     """Return whether swarm mode is enabled (default false)."""
     if payload is None:
@@ -383,6 +545,11 @@ __all__ = [
     "DEFAULT_LEASE_SEC",
     "SCHEMA_SQL",
     "SwarmClaimStore",
+    "claim_eligible",
+    "eligible_intents",
     "enabled",
     "family_for",
+    "graph_facts",
+    "intent_eligibility",
+    "record_scout_fact",
 ]

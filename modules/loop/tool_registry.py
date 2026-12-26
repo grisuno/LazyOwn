@@ -203,6 +203,15 @@ DEFAULT_SEEDS: tuple[ToolSeed, ...] = (
         limit={"type": "integer", "default": 5},
     ),
     _seed(
+        "world_model_query",
+        "Read-only navigation over the full world model and campaign SQLite stores.",
+        _PLANNER + _WORKER,
+        query={"type": "string", "default": ""},
+        source={"type": "string", "default": "all"},
+        target={"type": "string", "default": ""},
+        limit={"type": "integer", "default": 10},
+    ),
+    _seed(
         "diff_identity",
         "Compare two captured exchanges made with different sessions.",
         _WORKER,

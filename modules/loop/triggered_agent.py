@@ -192,6 +192,12 @@ def build_tools(task_id: str, graph, activity, store, only: list[str] | None = N
         """Search worker traces by keyword."""
         return _truncate(activity.search_all(str(query or ""), limit=max(1, min(30, int(limit or 8)))), 4000)
 
+    def world_model_query(query: str = "", source: str = "all", target: str = "", limit: int = 10) -> str:
+        """Search the world model, events, campaign timeline, cron, triggers and sessions."""
+        from modules.loop import campaign_query
+
+        return campaign_query.query(query, source=source, target=target, limit=limit)
+
     def add_hint(text: str = "") -> str:
         """Escalate one hint to the planner (the only write tool)."""
         body = str(text or "").strip()
@@ -245,6 +251,18 @@ def build_tools(task_id: str, graph, activity, store, only: list[str] | None = N
                 "limit": {"type": "integer", "description": "Max rows (default 8)."},
             },
             "required": ["query"],
+        },
+        {
+            "name": "world_model_query",
+            "description": "Read-only search over the full world model and campaign SQLite stores (world, events, campaign, cron, triggers, sessions).",
+            "func": world_model_query,
+            "parameters": {
+                "query": {"type": "string", "description": "Keyword filter; empty returns an overview."},
+                "source": {"type": "string", "description": "all|world|events|campaign|cron|triggers|sessions."},
+                "target": {"type": "string", "description": "Optional target host filter."},
+                "limit": {"type": "integer", "description": "Max lines, 1-40 (default 10)."},
+            },
+            "required": [],
         },
         {
             "name": "add_hint",

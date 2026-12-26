@@ -2676,6 +2676,7 @@ def build_prompt_context(
     if not worker_view:
         coverage = assets.coverage_for(graph, record.get("scope", []))
         parts.append(f"Coverage: {coverage.get('pct', 0)}% tested={coverage.get('tested', 0)}")
+    state_target = ""
     try:
         from modules.loop import campaign_state
 
@@ -2683,6 +2684,18 @@ def build_prompt_context(
         campaign_block = campaign_state.render_target_block(state_target)
     except Exception:
         campaign_block = ""
+    world_full_block = ""
+    try:
+        from modules import world_model_compact
+
+        cfg = world_model_compact.full_block_config()
+        limit = max(200, int(budget))
+        room = limit - len(campaign_block) - (1 if campaign_block else 0)
+        world_chars = min(int(cfg["chars"]), max(0, room // 2))
+        if cfg["enabled"] and world_chars >= 200:
+            world_full_block = world_model_compact.render_full_block(target=state_target, budget=world_chars)
+    except Exception:
+        world_full_block = ""
     try:
         from modules.loop.tokens import TerminationPolicy, shared_ledger
 
@@ -2815,11 +2828,12 @@ def build_prompt_context(
     from modules.loop.prompt_builder import fit_text
 
     limit = max(200, int(budget))
-    if campaign_block:
-        if len(campaign_block) + 1 >= limit:
-            return fit_text(campaign_block, limit)
-        base = _mask_prompt_context(fit_text("\n".join(parts), max(100, limit - len(campaign_block) - 1)))
-        return fit_text(base + "\n" + campaign_block, limit)
+    tail = "\n".join(part for part in (campaign_block, world_full_block) if part)
+    if tail:
+        if len(tail) + 1 >= limit:
+            return fit_text(tail, limit)
+        base = _mask_prompt_context(fit_text("\n".join(parts), max(100, limit - len(tail) - 1)))
+        return fit_text(base + "\n" + tail, limit)
     return _mask_prompt_context(fit_text("\n".join(parts), limit))
 
 

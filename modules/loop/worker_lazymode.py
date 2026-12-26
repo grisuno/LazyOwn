@@ -468,6 +468,22 @@ class WorkerLazymodeMixin:
         except Exception:
             return ""
 
+    def _world_full_block(self, target: str) -> str:
+        """Render the full compact campaign world-model block for the prompt.
+
+        Args:
+            target: Resolved target host (ordering/header hint).
+
+        Returns:
+            Fenced compact world-model block, or an empty string.
+        """
+        try:
+            from modules import world_model_compact
+
+            return world_model_compact.render_full_block(target=target)
+        except Exception:
+            return ""
+
     def _target_state_block(self, target: str) -> str:
         """Render world state, fresh scan reuse and credentials for *target*.
 
@@ -501,6 +517,7 @@ class WorkerLazymodeMixin:
         """
         facts = self._recent_facts()
         world = self._target_state_block(target)
+        world_full = self._world_full_block(target)
         cheat = self._codemode_cheatsheet_block(intent, target)
         return (
             "You are the LazyOwn code-mode worker. Instead of many tool calls, "
@@ -511,6 +528,7 @@ class WorkerLazymodeMixin:
             f"TARGET: {target or '(none; read from lazy.config)'}\n"
             f"{('RECENT FACTS:' + chr(10) + facts + chr(10)) if facts else ''}"
             f"{world + chr(10) + chr(10) if world else ''}"
+            f"{world_full + chr(10) + chr(10) if world_full else ''}"
             f"{cheat + chr(10) + chr(10) if cheat else ''}"
             "\nSDK surface (call paths):\n"
             f"{self._sdk_surface()}\n\n"

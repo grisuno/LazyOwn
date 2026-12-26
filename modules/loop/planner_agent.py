@@ -663,6 +663,12 @@ def build_toolset(planner, created: list, existing: set[str]) -> dict:
         except ValueError as exc:
             return f"rejected: {exc}"
 
+    def world_model_query(query: str = "", source: str = "all", target: str = "", limit: int = 10) -> str:
+        """Search the world model, SQLite engine events, campaign timeline, cron, triggers and sessions."""
+        from modules.loop import campaign_query
+
+        return campaign_query.query(query, source=source, target=target, limit=limit)
+
     def record_discovery_coverage(
         host: str = "",
         wordlist: str = "",
@@ -823,6 +829,7 @@ def build_toolset(planner, created: list, existing: set[str]) -> dict:
         "lease_status": lease_status,
         "list_planning_continuations": list_planning_continuations,
         "knowledge_lookup": knowledge_lookup,
+        "world_model_query": world_model_query,
         "record_discovery_coverage": record_discovery_coverage,
         "discovery_coverage": discovery_coverage,
         "report_finding": report_finding,

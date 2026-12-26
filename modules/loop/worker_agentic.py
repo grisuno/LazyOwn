@@ -1245,6 +1245,12 @@ class WorkerAgenticMixin:
             except ValueError as exc:
                 return f"rejected: {exc}"
 
+        def world_model_query(query: str = "", source: str = "all", target: str = "", limit: int = 10) -> str:
+            """Search the world model, SQLite engine events, campaign timeline, cron, triggers and sessions."""
+            from modules.loop import campaign_query
+
+            return campaign_query.query(query, source=source, target=target, limit=limit)
+
         def skill(name: str = "", args: str = "") -> str:
             """Load one named skill document and meter the request."""
             from modules.lazy_skills import get_skill, list_skills
@@ -1678,6 +1684,18 @@ class WorkerAgenticMixin:
                     "limit": {"type": "integer", "description": "Max entries, 1-20 (default 5)"},
                 },
                 "required": ["source", "query"],
+            },
+            {
+                "name": "world_model_query",
+                "func": world_model_query,
+                "description": "Read-only navigation over the full world model and campaign SQLite stores (world, hosts, services, vulns, creds, events, campaign, cron, triggers, sessions).",
+                "parameters": {
+                    "query": {"type": "string", "description": "Keyword filter; empty returns an overview"},
+                    "source": {"type": "string", "description": "all|world|hosts|services|vulns|creds|events|campaign|cron|triggers|sessions"},
+                    "target": {"type": "string", "description": "Optional target host filter"},
+                    "limit": {"type": "integer", "description": "Max lines, 1-40 (default 10)"},
+                },
+                "required": [],
             },
             {
                 "name": "skill",

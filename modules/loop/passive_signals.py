@@ -646,6 +646,35 @@ def planner_block(task_id: str, signals: list[PassiveSignal] | None = None, mark
     return block
 
 
+def scenario_prior_block(task_id: str, limit: int = 4) -> str:
+    """Return the fenced scenario-experience prior block for the planner.
+
+    Bridges :mod:`modules.apt_distil` scenario priors back into the planner
+    prompt after the old ``apt_distil.planner_block`` was removed.
+
+    Args:
+        task_id: Owning task id.
+        limit: Maximum proven/avoided actions.
+
+    Returns:
+        Fenced block, or an empty string when no scenario history exists.
+    """
+    try:
+        from modules.apt_distil import prompt as apt_prompt
+
+        text = apt_prompt.scenario_block(task_id, limit=max(1, int(limit or 4)))
+    except Exception:
+        return ""
+    if not text:
+        return ""
+    try:
+        from modules.loop.boundary import fence
+
+        return fence("apt_distil_scenario_priors", text)
+    except Exception:
+        return text
+
+
 def query_task(task_id: str, host: str = "", limit: int = 30) -> dict[str, Any]:
     """Return the operator-facing passive signal projection for one task."""
     signals = collect(task_id, host=host, limit=limit)
@@ -672,6 +701,7 @@ __all__ = [
     "query_task",
     "redact_text",
     "render_block",
+    "scenario_prior_block",
     "render_lines",
     "signals_from_exchange",
 ]

@@ -403,6 +403,9 @@ class Planner(PlannerAccessMixin):
             from modules.loop import passive_signals
 
             self._passive_block = passive_signals.planner_block(self.task_id)
+            scenario_priors = passive_signals.scenario_prior_block(self.task_id)
+            if scenario_priors:
+                self._passive_block = "\n".join(part for part in (self._passive_block, scenario_priors) if part)
         except Exception:
             self._passive_block = ""
         try:

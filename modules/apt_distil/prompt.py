@@ -89,6 +89,27 @@ def worker_block(task_id: str, *, limit: int = DEFAULT_LIMIT, phase: str = "") -
     )
 
 
+def scenario_block(task_id: str, *, limit: int = DEFAULT_LIMIT, phase: str = "") -> str:
+    """Render the scenario prior block for the planner prompt.
+
+    Args:
+        task_id: Owning loop task id.
+        limit: Maximum proven/avoided rows.
+        phase: Optional phase filter.
+
+    Returns:
+        Bounded plain-text prior block, or empty when no scenario history.
+    """
+    fp, _record = _task_context(task_id)
+    return render_block(
+        fp["scenario_key"],
+        phase=phase,
+        action_kind="verb",
+        limit=limit,
+        header="Apt-distil scenario priors (local prior, not ground truth)",
+    )
+
+
 def summary(task_id: str = "", scenario_key: str = "") -> dict[str, Any]:
     """Return a JSON-ready experience summary for CLI/API surfaces."""
     if task_id and not scenario_key:
@@ -104,6 +125,7 @@ __all__ = [
     "MAX_BLOCK_CHARS",
     "rank_for_task",
     "render_block",
+    "scenario_block",
     "summary",
     "worker_block",
 ]

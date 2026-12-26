@@ -16,7 +16,7 @@ COST_TIER_SECONDS = 300.0
 COST_TIER_TOKENS = 2000
 TIERS = ("blocked", "noisy", "expensive", "safe")
 
-_HEADLESS_UNSAFE_VERBS: dict[str, str] = {
+HEADLESS_UNSAFE_VERBS: dict[str, str] = {
     "getadusers": "use LazyOwn verb 'getadusers_headless' (payload credentials) or surface='shell' with impacket-GetADUsers <domain>/<user> -dc-ip <target> -all",
     "evilwinrm": "use LazyOwn verb 'evilwinrm_headless' or surface='shell' with evil-winrm -i <target> -u <user> -p <password> -n (non-interactive flags)",
     "psexec_py": "use LazyOwn verb 'psexec_py_headless' or surface='shell' with impacket-psexec <target> <command>",
@@ -34,9 +34,17 @@ _HEADLESS_UNSAFE_VERBS: dict[str, str] = {
 }
 
 
+_HEADLESS_UNSAFE_VERBS = HEADLESS_UNSAFE_VERBS
+
+
 def headless_hint(verb: str) -> str:
     """Return the remediation hint for a headless-unsafe verb, or empty."""
-    return _HEADLESS_UNSAFE_VERBS.get(str(verb or "").strip().lower(), "")
+    return HEADLESS_UNSAFE_VERBS.get(str(verb or "").strip().lower(), "")
+
+
+def headless_unsafe_reason(verb: str) -> str:
+    """Public API: return the headless-unsafe refusal reason or empty."""
+    return HEADLESS_UNSAFE_VERBS.get(str(verb or "").strip().lower(), "")
 
 
 def is_headless_unsafe(verb: str) -> bool:
@@ -182,8 +190,10 @@ __all__ = [
     "COST_TIER_TOKENS",
     "NOISE_TIER_THRESHOLD",
     "TIERS",
+    "HEADLESS_UNSAFE_VERBS",
     "_HEADLESS_UNSAFE_VERBS",
     "headless_hint",
+    "headless_unsafe_reason",
     "is_headless_unsafe",
     "policy_table",
     "verb_tier",

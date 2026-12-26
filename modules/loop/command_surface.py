@@ -26,7 +26,7 @@ import shutil
 from dataclasses import dataclass
 from typing import Any
 
-from modules.verb_policy import _HEADLESS_UNSAFE_VERBS
+from modules.verb_policy import headless_unsafe_reason
 
 SURFACE_LAZYOWN = "lazyown"
 SURFACE_SHELL = "shell"
@@ -416,7 +416,7 @@ def _resolve_lazyown(command: str, head: str, requested: str) -> SurfaceDecision
                 "Use surface='shell' for an external program invocation."
             ),
         )
-    reason = _HEADLESS_UNSAFE_VERBS.get(head.lower(), "")
+    reason = headless_unsafe_reason(head.lower())
     if reason:
         return SurfaceDecision(
             requested,

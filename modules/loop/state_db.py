@@ -18,6 +18,8 @@ DB_DIRNAME = "sessions/db"
 DB_FILENAME = "loop_state.db"
 _BUSY_TIMEOUT_SEC = 10.0
 _local = threading.local()
+_schema_applied: set[tuple[str, str]] = set()
+_schema_lock = threading.Lock()
 
 
 ENV_LOOP_DB = "LAZYOWN_LOOP_DB"
@@ -66,3 +68,38 @@ def thread_connection(db_path: str | Path | None = None) -> sqlite3.Connection:
         conn = connect(target)
         cache[target] = conn
     return conn
+
+
+def ensure_schema(script: str, token: str, db_path: str | Path | None = None) -> sqlite3.Connection:
+    """Return the per-thread connection with one schema applied once per path.
+
+    The loop state database is the single SQLite source of truth for
+    runtime loop state: triggers, the event catalog and cron jobs share
+    it with ``engine_events``. Each owning module applies its own tables
+    through this helper, keyed by ``(db_path, token)`` so a per-test
+    temporary database never reuses another file's applied marker.
+
+    Args:
+        script: Idempotent DDL script (``CREATE TABLE IF NOT EXISTS``).
+        token: Stable owner name for the schema marker.
+        db_path: Optional database path override.
+
+    Returns:
+        The configured per-thread connection.
+    """
+    target = str(Path(db_path) if db_path else default_db_path())
+    conn = thread_connection(db_path)
+    key = (target, token)
+    with _schema_lock:
+        if key not in _schema_applied:
+            conn.executescript(script)
+            conn.commit()
+            _schema_applied.add(key)
+    return conn
+
+
+def reset_schema_cache() -> None:
+    """Forget applied-schema markers (tests that replace a database file)."""
+    with _schema_lock:
+        _schema_applied.clear()
+        _local.conns = {}

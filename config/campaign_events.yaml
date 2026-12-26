@@ -1,0 +1,121 @@
+version: 1
+events:
+  - id: chain.step_failed
+    kind: chain_step
+    description: A chain step failed, timed out, was blocked or denied.
+    severity: medium
+    match:
+      success: false
+      status: [failed, timeout, blocked, denied]
+    trigger:
+      agent: planner
+      message: >-
+        A chain step failed. Review the failed step evidence and the full world
+        model, then propose the single most promising validated next step.
+      action: hint
+      tools: [graph_overview, list_findings, list_facts, node_detail, search_traces, world_model_query, add_hint]
+      window_sec: 120
+
+  - id: chain.failed
+    kind: chain_failed
+    description: A chain failed, aborted or ended without proven evidence.
+    severity: high
+    match:
+      success: false
+    trigger:
+      agent: planner
+      message: >-
+        A chain failed. Review the failure events, the full world model and the
+        session artefact index, then propose one concrete validated next step.
+      action: hint
+      tools: [graph_overview, list_findings, list_facts, node_detail, search_traces, world_model_query, add_hint]
+      window_sec: 300
+
+  - id: chain.failed_after_fallback
+    kind: chain_failed
+    description: Primary chain and its fallback both failed; the LLM mutator must propose a novel untried approach.
+    severity: critical
+    match:
+      success: false
+      fallback_failed: true
+    trigger:
+      agent: mutator
+      message: >-
+        The primary chain failed and its fallback also failed. Inspect the failed
+        steps, the already tried alternatives, the full world model and the
+        session artefact index, then propose one novel technique that has not
+        been tried yet. Use only read tools and add_hint; never execute commands.
+      action: hint
+      tools: [graph_overview, list_findings, list_facts, node_detail, search_traces, world_model_query, add_hint]
+      window_sec: 300
+
+  - id: gym.metasploitable_full_chain.step_failed
+    kind: chain_step
+    description: A Metasploitable full-chain step failed, timed out, was blocked or denied.
+    severity: medium
+    match:
+      success: false
+      status: [failed, timeout, blocked, denied]
+      chain_prefix: gym_metasploitable
+    trigger:
+      agent: planner
+      message: >-
+        A Metasploitable full-chain step failed. Review the step evidence, the
+        findings and the full world model, then propose the best validated next
+        step toward root and /etc/shadow proof.
+      action: hint
+      tools: [graph_overview, list_findings, list_facts, node_detail, search_traces, world_model_query, add_hint]
+      window_sec: 180
+
+  - id: gym.metasploitable_full_chain.chain_failed
+    kind: chain_failed
+    description: The Metasploitable full chain failed, aborted or ended without proven evidence.
+    severity: high
+    match:
+      success: false
+      chain_prefix: gym_metasploitable
+    trigger:
+      agent: mutator
+      message: >-
+        The Metasploitable full chain failed. Inspect the failure events, tried
+        alternatives, the full world model and the session artefacts, then
+        propose one novel validated technique that has not been tried yet.
+      action: hint
+      tools: [graph_overview, list_findings, list_facts, node_detail, search_traces, world_model_query, add_hint]
+      window_sec: 300
+
+  - id: gym.winbox_first_shell.step_failed
+    kind: chain_step
+    description: A WinBox first-shell step failed, timed out, was blocked or denied.
+    severity: medium
+    match:
+      success: false
+      status: [failed, timeout, blocked, denied]
+      chain: gym_winbox_system_exec
+    trigger:
+      agent: planner
+      message: >-
+        A WinBox first-shell step failed. Review the step evidence, the guest
+        state in the world model and the session artefacts, then propose the best
+        validated next step to obtain SYSTEM command evidence.
+      action: hint
+      tools: [graph_overview, list_findings, list_facts, node_detail, search_traces, world_model_query, add_hint]
+      window_sec: 180
+
+  - id: gym.winbox_first_shell.chain_failed
+    kind: chain_failed
+    description: The WinBox first-shell chain failed, aborted or ended without proven SYSTEM evidence.
+    severity: high
+    match:
+      success: false
+      chain: gym_winbox_system_exec
+    trigger:
+      agent: mutator
+      message: >-
+        The WinBox first-shell chain failed. Inspect the failure events, tried
+        alternatives, the full world model and the session artefacts, then
+        propose one novel validated technique to obtain SYSTEM evidence that has
+        not been tried yet.
+      action: hint
+      tools: [graph_overview, list_findings, list_facts, node_detail, search_traces, world_model_query, add_hint]
+      window_sec: 300

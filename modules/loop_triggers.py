@@ -1,11 +1,11 @@
-"""TriggerStore: persistent loop triggers extracted from the loop core.
+"""TriggerStore: persistent loop triggers stored in loop SQLite state.
 
-Responsibility-only extraction (no behavior change): the trigger
-catalogue used to live inside the loop core module. It now owns its own
-file so the loop core shrinks and trigger semantics stay editable in
-one place. Path resolution and JSON helpers are resolved through the
-loop core at call time, so store redirections monkeypatched by tests
-keep applying to every user of this module.
+The trigger catalogue is a durable table (``loop_triggers``) in the shared
+loop-state database (``sessions/db/loop_state.db``), the same SQLite file
+that holds the engine event spine. Legacy JSON trigger files are imported
+once per scope and the SQLite table is the single source of truth
+afterwards. Path resolution and JSON helpers stay resolved through the
+loop core at call time, so legacy store redirections keep applying.
 
 Verification hints from the ``cve_hot`` trigger are fingerprinted by
 their evidence signature (``sha256`` of the normalized product and the
@@ -17,7 +17,12 @@ evidence and re-proposes immediately.
 from __future__ import annotations
 
 import hashlib
+import json
+import sqlite3
+import threading
 from collections.abc import Sequence
+
+from modules.loop import state_db
 
 TRIGGER_KINDS = (
     "interval",
@@ -30,6 +35,7 @@ TRIGGER_KINDS = (
     "task_create",
     "cve_hot",
     "ad_surface",
+    "event",
 )
 
 HINT_REPEAT_TTL_SEC = 86400.0
@@ -199,18 +205,177 @@ def _core():
     return core
 
 
+TRIGGER_SCHEMA_TOKEN = "loop_triggers"
+TRIGGER_SCHEMA_SQL = """
+CREATE TABLE IF NOT EXISTS loop_triggers (
+    id INTEGER PRIMARY KEY,
+    task_id TEXT NOT NULL DEFAULT '',
+    kind TEXT NOT NULL,
+    arg TEXT NOT NULL DEFAULT '',
+    agent TEXT NOT NULL DEFAULT '',
+    enabled INTEGER NOT NULL DEFAULT 1,
+    payload TEXT NOT NULL DEFAULT '{}'
+);
+CREATE INDEX IF NOT EXISTS idx_loop_triggers_scope ON loop_triggers(task_id, id);
+CREATE TABLE IF NOT EXISTS loop_store_meta (
+    name TEXT PRIMARY KEY,
+    value TEXT NOT NULL DEFAULT ''
+);
+"""
+_TRIGGER_WRITE_LOCK = threading.RLock()
+
+
 class TriggerStore:
-    """Persistent event/interval triggers like server/scheduler (P3)."""
+    """Persistent event/interval triggers backed by the shared loop SQLite DB."""
 
     def __init__(self, task_id: str = "") -> None:
-        """Bind trigger table (global when task_id empty)."""
-        core = _core()
-        name = f"triggers_{task_id}.json" if task_id else "triggers.json"
-        self._path = core._store_path(name)
+        """Bind trigger scope (global when task_id empty)."""
+        self._task_id = str(task_id or "")
+
+    def _conn(self) -> sqlite3.Connection:
+        """Return the shared loop database connection with the trigger schema."""
+        return state_db.ensure_schema(TRIGGER_SCHEMA_SQL, TRIGGER_SCHEMA_TOKEN)
+
+    @staticmethod
+    def _begin(conn: sqlite3.Connection) -> None:
+        """Start an immediate write transaction on the connection."""
+        if conn.in_transaction:
+            conn.commit()
+        conn.execute("BEGIN IMMEDIATE")
+
+    def _legacy_name(self) -> str:
+        """Return the legacy JSON trigger store filename for this scope."""
+        return f"triggers_{self._task_id}.json" if self._task_id else "triggers.json"
+
+    @staticmethod
+    def _encode(item: dict) -> str:
+        """Serialize one trigger item for the SQLite payload column."""
+        return json.dumps(item, ensure_ascii=False, default=str)
+
+    @staticmethod
+    def _decode_row(row: sqlite3.Row) -> dict | None:
+        """Decode one stored trigger row back into its item mapping."""
+        try:
+            item = json.loads(row["payload"] or "{}")
+        except Exception:
+            item = {}
+        if not isinstance(item, dict):
+            item = {}
+        item["id"] = int(row["id"])
+        item.setdefault("kind", str(row["kind"] or ""))
+        item.setdefault("arg", str(row["arg"] or ""))
+        item.setdefault("enabled", bool(row["enabled"]))
+        return item
+
+    def _insert(self, conn: sqlite3.Connection, item: dict) -> None:
+        """Insert one trigger item row."""
+        conn.execute(
+            "INSERT INTO loop_triggers (id, task_id, kind, arg, agent, enabled, payload) VALUES (?,?,?,?,?,?,?)",
+            (
+                int(item.get("id", 0) or 0),
+                self._task_id,
+                str(item.get("kind", "") or ""),
+                str(item.get("arg", "") or "")[:300],
+                str(item.get("agent", "") or "")[:80],
+                1 if item.get("enabled", True) else 0,
+                self._encode(item),
+            ),
+        )
+
+    def _update(self, conn: sqlite3.Connection, item: dict) -> None:
+        """Update one stored trigger row in place."""
+        conn.execute(
+            "UPDATE loop_triggers SET kind=?, arg=?, agent=?, enabled=?, payload=? WHERE id=? AND task_id=?",
+            (
+                str(item.get("kind", "") or ""),
+                str(item.get("arg", "") or "")[:300],
+                str(item.get("agent", "") or "")[:80],
+                1 if item.get("enabled", True) else 0,
+                self._encode(item),
+                int(item.get("id", 0) or 0),
+                self._task_id,
+            ),
+        )
+
+    def _ensure_legacy_import(self, conn: sqlite3.Connection) -> None:
+        """Import a legacy JSON trigger file once into the SQLite table."""
+        marker = f"legacy_triggers:{self._task_id}"
+        if conn.execute("SELECT 1 FROM loop_store_meta WHERE name = ?", (marker,)).fetchone():
+            return
+        items: list[dict] = []
+        try:
+            import time as _time
+
+            path = _core()._store_path(self._legacy_name())
+            payload = _core()._load_json(path, {"items": []})
+            raw = payload.get("items", []) if isinstance(payload, dict) else []
+            items = [dict(item) for item in raw if isinstance(item, dict)]
+        except Exception:
+            items = []
+        with _TRIGGER_WRITE_LOCK:
+            self._begin(conn)
+            try:
+                for item in items:
+                    item_id = int(item.get("id", 0) or 0)
+                    if item_id <= 0:
+                        continue
+                    item["id"] = item_id
+                    self._insert(conn, item)
+                conn.execute(
+                    "INSERT OR REPLACE INTO loop_store_meta (name, value) VALUES (?, ?)",
+                    (marker, str(int(_time.time()))),
+                )
+                conn.commit()
+            except Exception:
+                conn.rollback()
+                raise
 
     def _load(self) -> dict:
-        """Load trigger payload."""
-        return _core()._load_json(self._path, {"seq": 0, "items": []})
+        """Load the trigger items of this scope from SQLite."""
+        conn = self._conn()
+        self._ensure_legacy_import(conn)
+        rows = conn.execute(
+            "SELECT id, kind, arg, enabled, payload FROM loop_triggers WHERE task_id = ? ORDER BY id",
+            (self._task_id,),
+        ).fetchall()
+        items = [item for item in (self._decode_row(row) for row in rows) if item is not None]
+        seq = max((int(item.get("id", 0) or 0) for item in items), default=0)
+        return {"seq": seq, "items": items}
+
+    def _insert_item(self, build) -> dict:
+        """Allocate the next global trigger id and insert one built item."""
+        conn = self._conn()
+        with _TRIGGER_WRITE_LOCK:
+            self._begin(conn)
+            try:
+                row = conn.execute("SELECT COALESCE(MAX(id), 0) FROM loop_triggers").fetchone()
+                item = build(int(row[0] or 0) + 1)
+                self._insert(conn, item)
+                conn.commit()
+            except Exception:
+                conn.rollback()
+                raise
+        return item
+
+    def _update_changed(self, items: list[dict], before: dict[int, str]) -> None:
+        """Persist only trigger rows whose serialized payload changed."""
+        changed = [
+            item
+            for item in items
+            if self._encode(item) != before.get(int(item.get("id", 0) or 0))
+        ]
+        if not changed:
+            return
+        conn = self._conn()
+        with _TRIGGER_WRITE_LOCK:
+            self._begin(conn)
+            try:
+                for item in changed:
+                    self._update(conn, item)
+                conn.commit()
+            except Exception:
+                conn.rollback()
+                raise
 
     def add(
         self,
@@ -241,28 +406,29 @@ class TriggerStore:
 
         Returns:
             The stored trigger item.
+
+        Raises:
+            ValueError: When the kind is not one of ``TRIGGER_KINDS``.
         """
         from modules.trigger_policy import TRIGGER_POLICY
 
-        core = _core()
-        if kind not in core.TRIGGER_KINDS:
-            raise ValueError(f"kind must be one of {core.TRIGGER_KINDS}")
-        payload = self._load()
-        payload["seq"] = int(payload.get("seq", 0)) + 1
-        item = {
-            "id": payload["seq"],
-            "kind": kind,
-            "arg": (arg or "")[: TRIGGER_POLICY.arg_max_chars],
-            "every_sec": float(every_sec or 0.0),
-            "last_fire": 0.0,
-            "watermark": 0,
-            "enabled": True,
-        }
-        run_spec = _run_fields(agent, message, tools, action)
-        item.update(run_spec)
-        payload.setdefault("items", []).append(item)
-        core._save_json(self._path, payload)
-        return item
+        if kind not in TRIGGER_KINDS:
+            raise ValueError(f"kind must be one of {TRIGGER_KINDS}")
+
+        def _build(next_id: int) -> dict:
+            item = {
+                "id": next_id,
+                "kind": kind,
+                "arg": (arg or "")[: TRIGGER_POLICY.arg_max_chars],
+                "every_sec": float(every_sec or 0.0),
+                "last_fire": 0.0,
+                "watermark": 0,
+                "enabled": True,
+            }
+            item.update(_run_fields(agent, message, tools, action))
+            return item
+
+        return self._insert_item(_build)
 
     def upsert_defaults(self, seeds: list[dict]) -> list[dict]:
         """Merge declarative seeds without duplicating or re-enabling.
@@ -273,75 +439,102 @@ class TriggerStore:
         Returns:
             The trigger items added by this call.
         """
-        core = _core()
-        payload = self._load()
-        items = list(payload.get("items", []))
-        existing = {
-            (str(i.get("kind", "")), str(i.get("arg", "")), str(i.get("agent", "")), str(i.get("task_id", "")))
-            for i in items
-        }
-        added: list[dict] = []
-        for seed in seeds:
-            kind = str(seed.get("kind", "")).strip()
-            if kind not in core.TRIGGER_KINDS:
-                continue
-            arg = str(seed.get("arg", "") or "")[:300]
-            agent = str(seed.get("agent", "") or "")[:80]
-            signature = (kind, arg, agent, str(seed.get("task_id", "") or ""))
-            if signature in existing:
-                continue
-            payload["seq"] = int(payload.get("seq", 0)) + 1
-            item = {
-                "id": payload["seq"],
-                "kind": kind,
-                "arg": arg,
-                "every_sec": float(seed.get("every_sec", 0.0) or 0.0),
-                "last_fire": 0.0,
-                "watermark": 0,
-                "enabled": bool(seed.get("enabled", True)),
-            }
-            item.update(
-                _run_fields(
-                    seed.get("agent", ""),
-                    seed.get("message", ""),
-                    seed.get("tools"),
-                    seed.get("action", "fact"),
-                )
-            )
-            if signature[3]:
-                item["task_id"] = signature[3]
-            items.append(item)
-            existing.add(signature)
-            added.append(item)
-        if added:
-            payload["items"] = items
-            core._save_json(self._path, payload)
+        conn = self._conn()
+        with _TRIGGER_WRITE_LOCK:
+            self._begin(conn)
+            try:
+                rows = conn.execute(
+                    "SELECT id, kind, arg, enabled, payload FROM loop_triggers WHERE task_id = ? ORDER BY id",
+                    (self._task_id,),
+                ).fetchall()
+                items = [item for item in (self._decode_row(row) for row in rows) if item is not None]
+                existing = {
+                    (
+                        str(i.get("kind", "")),
+                        str(i.get("arg", "")),
+                        str(i.get("agent", "")),
+                        str(i.get("task_id", "")),
+                    )
+                    for i in items
+                }
+                cursor = conn.execute("SELECT COALESCE(MAX(id), 0) FROM loop_triggers")
+                next_id = int(cursor.fetchone()[0] or 0)
+                added: list[dict] = []
+                for seed in seeds:
+                    kind = str(seed.get("kind", "")).strip()
+                    if kind not in TRIGGER_KINDS:
+                        continue
+                    arg = str(seed.get("arg", "") or "")[:300]
+                    agent = str(seed.get("agent", "") or "")[:80]
+                    signature = (kind, arg, agent, str(seed.get("task_id", "") or ""))
+                    if signature in existing:
+                        continue
+                    next_id += 1
+                    item = {
+                        "id": next_id,
+                        "kind": kind,
+                        "arg": arg,
+                        "every_sec": float(seed.get("every_sec", 0.0) or 0.0),
+                        "last_fire": 0.0,
+                        "watermark": 0,
+                        "enabled": bool(seed.get("enabled", True)),
+                    }
+                    item.update(
+                        _run_fields(
+                            seed.get("agent", ""),
+                            seed.get("message", ""),
+                            seed.get("tools"),
+                            seed.get("action", "fact"),
+                        )
+                    )
+                    if signature[3]:
+                        item["task_id"] = signature[3]
+                    self._insert(conn, item)
+                    existing.add(signature)
+                    added.append(item)
+                conn.commit()
+            except Exception:
+                conn.rollback()
+                raise
         return added
 
     def remove(self, trigger_id: int) -> bool:
-        """Delete a trigger."""
-        core = _core()
-        payload = self._load()
-        before = len(payload.get("items", []))
-        payload["items"] = [i for i in payload["items"] if int(i.get("id", 0)) != int(trigger_id)]
-        if len(payload["items"]) != before:
-            core._save_json(self._path, payload)
-            return True
-        return False
+        """Delete a trigger from the scope table."""
+        conn = self._conn()
+        with _TRIGGER_WRITE_LOCK:
+            self._begin(conn)
+            try:
+                cursor = conn.execute(
+                    "DELETE FROM loop_triggers WHERE id = ? AND task_id = ?",
+                    (int(trigger_id), self._task_id),
+                )
+                conn.commit()
+            except Exception:
+                conn.rollback()
+                raise
+        return int(cursor.rowcount or 0) > 0
 
     def set_enabled(self, trigger_id: int, enabled: bool) -> bool:
         """Flip one trigger's enabled flag in place."""
-        core = _core()
-        payload = self._load()
-        touched = False
-        for item in payload.get("items", []):
-            if int(item.get("id", 0)) == int(trigger_id):
-                if bool(item.get("enabled")) != bool(enabled):
-                    item["enabled"] = bool(enabled)
-                    touched = True
-        if touched:
-            core._save_json(self._path, payload)
-        return touched
+        conn = self._conn()
+        with _TRIGGER_WRITE_LOCK:
+            self._begin(conn)
+            try:
+                row = conn.execute(
+                    "SELECT id, kind, arg, enabled, payload FROM loop_triggers WHERE id = ? AND task_id = ?",
+                    (int(trigger_id), self._task_id),
+                ).fetchone()
+                if row is None or bool(row["enabled"]) == bool(enabled):
+                    conn.commit()
+                    return False
+                item = self._decode_row(row) or {"id": int(trigger_id)}
+                item["enabled"] = bool(enabled)
+                self._update(conn, item)
+                conn.commit()
+                return True
+            except Exception:
+                conn.rollback()
+                raise
 
     def list(self) -> list[dict]:
         """Return all triggers."""
@@ -394,10 +587,11 @@ class TriggerStore:
         graph/activity driven.
         """
         core = _core()
-        payload = self._load()
+        items = self._load().get("items", [])
+        before = {int(item.get("id", 0) or 0): self._encode(item) for item in items}
         fired: list[dict] = []
         now = core._now()
-        for item in payload.get("items", []):
+        for item in items:
             if not item.get("enabled"):
                 continue
             kind = item.get("kind")
@@ -405,6 +599,54 @@ class TriggerStore:
                 if now - float(item.get("last_fire", 0.0)) >= max(5.0, float(item.get("every_sec", 60.0))):
                     item["last_fire"] = now
                     fired.append({"kind": "interval", "id": item["id"]})
+            elif kind == "event":
+                from modules import campaign_events
+
+                event_id = str(item.get("arg", "") or "")
+                result = campaign_events.read_matches(
+                    event_id,
+                    int(item.get("watermark", 0) or 0),
+                    window_sec=float(item.get("window_sec", 0.0) or 0.0),
+                    fired=item.get("fired_digests") or {},
+                    now=now,
+                )
+                if int(result.get("watermark", 0) or 0) != int(item.get("watermark", 0) or 0):
+                    item["watermark"] = int(result["watermark"])
+                if result.get("fired") != (item.get("fired_digests") or {}):
+                    item["fired_digests"] = result.get("fired") or {}
+                matches_rows = list(result.get("matches") or [])
+                if not matches_rows:
+                    continue
+                if not item.get("agent") and graph is not None:
+                    for match in matches_rows[:3]:
+                        text = (
+                            f"campaign event {event_id}: {match.get('title', '')} "
+                            f"{match.get('description', '')}"
+                        )[:300]
+                        try:
+                            graph.add_node(
+                                "hint",
+                                text,
+                                state="pending",
+                                meta={
+                                    "source": "campaign_event",
+                                    "event_id": event_id,
+                                    "event_row": int(match.get("id", 0) or 0),
+                                },
+                            )
+                        except Exception:
+                            pass
+                fired.append(
+                    {
+                        "kind": "event",
+                        "id": item["id"],
+                        "event_id": event_id,
+                        "count": len(matches_rows),
+                        "ids": [int(match.get("id", 0) or 0) for match in matches_rows],
+                        "events": matches_rows,
+                        "details": campaign_events.describe(matches_rows),
+                    }
+                )
             elif kind == "finding":
                 current = [n.node_id for n in graph.list("finding")]
                 new = [i for i in current if i > int(item.get("watermark", 0))]
@@ -667,7 +909,7 @@ class TriggerStore:
             elif kind == "timeout":
                 fired.append({"kind": "timeout", "id": item["id"]})
         if fired:
-            by_id = {int(item.get("id", 0)): item for item in payload.get("items", [])}
+            by_id = {int(item.get("id", 0)): item for item in items}
             for row in fired:
                 item = by_id.get(int(row.get("id", 0))) or {}
                 for key in ("agent", "message", "tools", "action", "arg", "task_id"):
@@ -675,7 +917,7 @@ class TriggerStore:
                         row[key] = item[key]
                 row["merge"] = merge_mode(item)
                 row["concurrency"] = concurrency_for(item)
-            core._save_json(self._path, payload)
+        self._update_changed(items, before)
         return fired
 
 

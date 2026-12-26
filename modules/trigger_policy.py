@@ -184,12 +184,20 @@ def seed_store(policy: list[dict] | None = None, store=None, task_id: str = "") 
     Returns:
         ``{added, total}`` statistics for the brief and the API.
     """
+    declarative = policy is None
     if policy is None:
         policy = read_policy().get("seeds") or []
     if store is None:
         from modules.loop_triggers import TriggerStore
 
         store = TriggerStore(task_id)
+    if declarative:
+        try:
+            from modules import campaign_events
+
+            campaign_events.seed_store(store=store)
+        except Exception as exc:
+            log.warning("campaign event seeds unavailable: %s", exc)
     added = store.upsert_defaults(list(policy or []))
     return {"added": len(added), "total": len(store.list())}
 

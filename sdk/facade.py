@@ -626,8 +626,10 @@ class Lazy:
         """Run one shell command and return its combined output.
 
         The escape hatch for operations without a dedicated namespace. The
-        command is passed through the scope check with an empty target, so
-        a scope posture that cannot resolve a target stays fail-open.
+        command is passed through the scope check with an empty target; under
+        ``enforce`` posture network tools and opaque interpreter wrappers with
+        no resolvable target are refused (deny-by-default) and a child-side
+        egress sandbox bounds direct sockets.
 
         Args:
             command: Shell command line to execute.

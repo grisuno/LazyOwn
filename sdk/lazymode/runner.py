@@ -201,11 +201,57 @@ def _network_command(command: str) -> bool:
         tokens = shlex.split(text)
     except ValueError:
         tokens = text.split()
-    for token in tokens[:6]:
-        base = os.path.basename(token)
-        if base in _NETWORK_TOOLS:
+    for token in tokens:
+        if os.path.basename(token) in _NETWORK_TOOLS:
             return True
-    return any(part in _NETWORK_TOOLS for part in (os.path.basename(tok) for tok in tokens))
+        try:
+            inner = shlex.split(token)
+        except ValueError:
+            inner = token.split()
+        if any(os.path.basename(part) in _NETWORK_TOOLS for part in inner if part):
+            return True
+    return False
+
+
+_OPAQUE_EXEC_TOOLS = frozenset(
+    {
+        "sh",
+        "bash",
+        "zsh",
+        "dash",
+        "ksh",
+        "python",
+        "python3",
+        "perl",
+        "ruby",
+        "node",
+        "php",
+        "powershell",
+        "pwsh",
+        "cmd",
+        "eval",
+        "xargs",
+    }
+)
+
+
+def _opaque_command(command: str) -> bool:
+    """Return whether a command line runs an opaque interpreter/shell wrapper."""
+    text = str(command or "")
+    try:
+        tokens = shlex.split(text)
+    except ValueError:
+        tokens = text.split()
+    for token in tokens:
+        if os.path.basename(token) in _OPAQUE_EXEC_TOOLS:
+            return True
+        try:
+            inner = shlex.split(token)
+        except ValueError:
+            inner = token.split()
+        if any(os.path.basename(part) in _OPAQUE_EXEC_TOOLS for part in inner if part):
+            return True
+    return False
 
 
 def build_scope_check(payload: dict[str, Any]):
@@ -244,8 +290,8 @@ def build_scope_check(payload: dict[str, Any]):
                 if not _is_local_host(host) and host not in operator
             ]
         if not targets:
-            if guard.mode is ScopeMode.ENFORCE and _network_command(command):
-                raise ScopeBlocked("network command has no resolvable target within scope")
+            if guard.mode is ScopeMode.ENFORCE and (_network_command(command) or _opaque_command(command)):
+                raise ScopeBlocked("command has no resolvable target within scope")
             return
         for candidate in targets:
             decision = guard.evaluate(command, candidate)

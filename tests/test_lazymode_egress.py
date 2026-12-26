@@ -123,3 +123,20 @@ def test_broker_enforces_scope_for_child_commands(tmp_path, monkeypatch):
     outcome = run_python(script, payload_path=payload, sessions_dir=sessions, egress_policy="enforce")
     assert outcome.ok is True, outcome.error
     assert outcome.result == {"blocked": True}
+
+
+def test_scope_check_blocks_opaque_wrappers_and_quoted_network_without_target():
+    payload = {"scope": ["10.0.0.0/24"], "scope_enforcement": "enforce", "lhost": "127.0.0.1"}
+    check = build_scope_check(payload)
+    with pytest.raises(ScopeBlocked):
+        check("bash -c 'echo hello'", "")
+    with pytest.raises(ScopeBlocked):
+        check("python3 -c 'print(1)'", "")
+    with pytest.raises(ScopeBlocked):
+        check("sh -c 'curl $TARGET'", "")
+    with pytest.raises(ScopeBlocked):
+        check("echo hi | bash", "")
+    assert check("echo hello", "") is None
+    assert check("id", "") is None
+    warn = build_scope_check({"scope": ["10.0.0.0/24"], "scope_enforcement": "warn"})
+    assert warn("bash -c 'echo hello'", "") is None

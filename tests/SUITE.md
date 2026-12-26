@@ -42,6 +42,14 @@ Every fixed defect ships with a regression test. High-value examples:
 - `test_payload_schema.py` pins hostname, IP, URL, and trailing-dot vectors.
 - `test_world_model_key_rotation.py` proves state survives key rotation and
   is never overwritten when undecryptable.
+- `test_campaign_events.py` / `test_chain_failure_events.py` pin SQLite trigger
+  storage, the `event` trigger kind, chain failure/fallback events and catalog
+  matching; `test_campaign_cron.py` pins persistent cron schedules, claims,
+  executors and the scheduler ticker.
+- `test_world_model_compact.py` pins the deterministic compact full world
+  model, prompt injection and the `world_model_query` navigation tool;
+  `test_loop_console_loop_surfaces.py` covers the `/loop` events, cron and
+  world pages plus CSRF-guarded APIs.
 - `test_c2_keyring_kdf.py` and `test_crypto_keyring_quiet.py` pin the
   at-rest key hierarchy and log behavior.
 

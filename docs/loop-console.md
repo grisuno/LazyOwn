@@ -19,6 +19,9 @@ existing engine and stores.
 | Intercept | `/loop/intercept` | Guard rules, judge config, pending asks, chain approvals and worker operator questions |
 | Chat | `/loop/chat` | Operator chat, hints/intents/goals steering, side questions, live task stream |
 | Catalog | `/loop/catalog` | Per-agent tool bindings and command catalogue size |
+| Events | `/loop/events` | Campaign event catalog (SQLite), recent engine events and event triggers; toggle catalog rows or re-seed from YAML |
+| Cron | `/loop/cron` | Persistent campaign cron jobs, scheduler status, recent runs and add/run-now/toggle/remove controls |
+| World | `/loop/world` | Deterministic compact full world-model projection plus read-only campaign query |
 | Configurator | `/loop/configurator` | Launch schema, skill packs, destructive gate, profiles, pacing, selectors and resolved config |
 | Skills | `/loop/skills` | Skill-pack catalogue with persistent enable/disable toggles |
 | Labs | `/loop/labs` | LazyBox lab scenarios and gym families with readiness state |
@@ -51,6 +54,9 @@ policy. The JSON routes reuse the loop engine and stores:
 - `GET|POST /api/loop/{templates,categories,companies,catalog}`
 - `GET|POST /api/loop/archives`, `POST /api/loop/archives/restore`
 - `GET|POST /api/loop/triggers`
+- `GET /api/loop/events`, `POST /api/loop/events/{seed,toggle}` — event catalog, recent engine events and event triggers
+- `GET /api/loop/cron`, `POST /api/loop/cron/{add,toggle,remove,run,scheduler}` — persistent campaign cron
+- `GET /api/loop/world`, `GET /api/loop/world/query` — compact full world model and read-only query
 
 ## Launching a loop from the web
 
@@ -241,10 +247,41 @@ artifact tail, disabled tools and turn budget still come from the harness, so
 an override can never silence a guardrail. `harness_prompts.effective` and
 `effective_wrapup` read the override at render time.
 
+## Campaign events, persistent cron and compact world model
+
+- **Events**: `modules/campaign_events.py` materializes `config/campaign_events.yaml`
+  into the SQLite `campaign_events` catalog (runtime truth) and matches recent
+  `engine_events` rows by watermark with digest-window dedupe. `ChainRunner`
+  publishes `chain_finished`/`chain_failed` with failed steps, failure classes,
+  fallback status and gym/scenario context; the `event` trigger kind dispatches
+  bounded `triggered_agent` specialists (including the `mutator` when a chain
+  and its fallback both fail) with the event evidence. Legacy `event_config.json`
+  C2 surfaces stay unchanged. CLI: `lazy_cron`/event console APIs.
+- **Cron**: `modules/campaign_cron.py` stores jobs and run history in
+  `loop_state.db` (`campaign_cron`, `campaign_cron_runs`) with `HH:MM`,
+  `every:<seconds>` and 5-field crontab schedules, atomic `next_run` claims,
+  misfire `skip`/`run_once`, and `command`/`chain`/`task` job kinds. Due jobs
+  fire from the engine round `cron` stage and the daemon `campaign_cron_loop`
+  role; apscheduler is used when installed with a stdlib thread fallback. The
+  CLI `cron` (legacy syntax) / `lazy_cron`, MCP `lazyown_cron_schedule` and the
+  lazy_orchestrator Cron tab all delegate to the same store.
+- **World**: `modules/world_model_compact.py` renders deterministic TSV/text
+  sections (`hosts`, `services`, `vulns`, `creds`, `notes`, `emails`, `domains`,
+  `pivots`, `graph`, `sections`, `artifacts`) with priority budgeting and
+  redacted credential availability. `render_full_block` is injected, fenced,
+  into planner/worker/triggered prompts and worker code-mode prompts; the
+  target-only `campaign_state` lines delegate to its `host_lines`. The
+  `world_model_query` tool (`modules/loop/campaign_query.py`) gives agents
+  read-only navigation over the world model, events, campaign timeline, cron,
+  triggers and session artefacts.
+
 ## Tests
 
 `tests/test_c2_loop_console.py` covers route mounting, archive path containment,
 prompt/wrap-up override round-trips and the engine-mode resolver.
+`tests/test_loop_console_loop_surfaces.py` covers the Events/Cron/World pages and
+their CSRF-guarded APIs; `tests/test_world_model_compact.py` covers the compact
+serializer, prompt wiring and query tool.
 `tests/test_loop_service.py` covers the service projections, SSE route and
 new pages; `tests/test_loop_action_tools.py`, `tests/test_loop_skill_registry.py`,
 `tests/test_loop_destructive.py`, `tests/test_loop_configurator.py` and

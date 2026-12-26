@@ -16,7 +16,7 @@
     "gym_bp": 4,
     "lazybox_bp": 7,
     "loop_api_bp": 12,
-    "loop_console_bp": 89,
+    "loop_console_bp": 103,
     "operations_bp": 13,
     "orchestrator_bp": 11,
     "promptpacks_bp": 4,
@@ -1904,6 +1904,87 @@
     {
       "blueprint": "loop_console_bp",
       "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "api_loop_cron",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/cron"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "api_loop_cron_add",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/cron/add"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "api_loop_cron_remove",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/cron/remove"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "api_loop_cron_run",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/cron/run"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "api_loop_cron_scheduler",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/cron/scheduler"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "api_loop_cron_toggle",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/cron/toggle"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "api_loop_events",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/events"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "api_loop_events_seed",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/events/seed"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "api_loop_events_toggle",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/events/toggle"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
       "handler": "api_loop_experiments",
       "methods": [
         "GET"
@@ -2327,6 +2408,24 @@
     {
       "blueprint": "loop_console_bp",
       "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "api_loop_world",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/world"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "api_loop_world_query",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/world/query"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
       "handler": "api_task_brief",
       "methods": [
         "GET"
@@ -2462,6 +2561,24 @@
     {
       "blueprint": "loop_console_bp",
       "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "loop_cron_page",
+      "methods": [
+        "GET"
+      ],
+      "path": "/loop/cron"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "loop_events_page",
+      "methods": [
+        "GET"
+      ],
+      "path": "/loop/events"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
       "handler": "loop_findings_page",
       "methods": [
         "GET"
@@ -2521,6 +2638,15 @@
         "GET"
       ],
       "path": "/loop/traffic"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "loop_world_page",
+      "methods": [
+        "GET"
+      ],
+      "path": "/loop/world"
     },
     {
       "blueprint": "operations_bp",
@@ -2900,5 +3026,5 @@
     }
   ],
   "schema": "lazyown.surface-parity/v1",
-  "total": 317
+  "total": 331
 }

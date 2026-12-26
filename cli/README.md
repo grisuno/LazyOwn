@@ -39,6 +39,7 @@ layer follows strict Dependency Inversion: each module depends on small
 | `palette_telemetry.py` | Records palette usage to improve future ranking. |
 | `banner_config.py` | Powerlevel10k-style prompt segment wizard. Manages the neon-box prompt configuration stored in `payload.json`. Prompt contract: `render_prompt(payload, config, readline_safe)` defaults to raw ANSI because the shell runs on cmd2/prompt_toolkit, which parses ANSI natively and paints SOH/STX bytes as visible `^A`/`^B`. `readline_safe=True` is opt-in for genuine GNU-readline consumers only; it fences ANSI escapes, never newlines. `strip_readline_markers()` restores display text; `strip_ansi()` strips ANSI plus markers. Tests: `tests/test_banner_config.py`, `tests/test_prompt_readline_markers.py`. |
 | `exploit_advisor.py` | Suggests exploits based on discovered service versions. Backed by the parquet knowledge bases. |
+| `orchestrator_assets_cron.py` | `CronTabMixin` for the lazy_orchestrator console: Cron tab table plus add/toggle/run-now/remove/scheduler actions backed by `modules.campaign_cron`. |
 | `engagement_hooks.py` | Pre/post-command hooks that update `sessions/world_model.json` after each command. |
 | `ops_commands.py` | Operational commands loaded as a cmd2 `CommandSet`. |
 | `protips.py` | Context-sensitive tips printed below the prompt. |

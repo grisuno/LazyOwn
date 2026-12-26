@@ -46,6 +46,9 @@ extension point for features that are too large or too specialised to live in
 | `obs_parser.py` | Observation parser. Converts raw tool output (nmap, gobuster, etc.) into typed `Finding` objects consumed by `world_model.py`. |
 | `playbook_engine.py` | YAML playbook executor. Derives playbooks from the current world model, executes steps, and records outcomes. |
 | `world_model.py` | Engagement world model: hosts, services, credentials, phase, objectives. Serialised to `sessions/world_model.json`. |
+| `world_model_compact.py` | Deterministic compact serializer for the full world model (`render_compact`, `render_full_block`, `host_lines`, `session_artifacts`): deterministic TSV sections with priority budgeting, stable ordering, fenced prompt output, redacted credential availability and the session artefact index. |
+| `campaign_events.py` | SQLite campaign event catalog (`campaign_events` table in `sessions/db/loop_state.db`) seeded from `config/campaign_events.yaml`, pure filter matcher over `engine_events`, trigger seeds, `publish_event` through OutcomeBus and `recent_events` compaction. |
+| `campaign_cron.py` | Persistent campaign cron (`campaign_cron`/`campaign_cron_runs` tables): `HH:MM`, `every:<seconds>` and 5-field crontab schedules, atomic due claims, misfire policy, command/chain/task jobs, apscheduler or stdlib ticker and one-time legacy MCP cron import. |
 | `exploitgym_gym.py` | Adaptive wrapper for the ExploitGym benchmark (userspace/V8/kernel exploit tasks). Readiness checks, task listing/pull/run, flag verification, and ELO scoring via `redteam_gym`. Containerised tasks only. |
 | `redteam_gym.py` | Gamified pentest training: challenge definitions, ELO/karma scoring, leaderboard. Shared scoring reused by ExploitGym via `record_external_attempt`. |
 | `amsi.c` | AMSI bypass research code (C, compiled for Windows testing). |

@@ -236,7 +236,7 @@ Tools are grouped by function. All names are prefixed `lazyown_`.
 
 | Tool | Description |
 |------|-------------|
-| `cron_schedule` | Schedule any LazyOwn command at HH:MM using the built-in cron system. Acts as a time-motor for autonomous activities (add/list/remove) |
+| `cron_schedule` | Schedule any persistent LazyOwn command at HH:MM (or `every:<seconds>`/crontab) in the campaign cron store; fires from the loop or daemon ticker (add/list/remove) |
 | `daemon` | Manage the unified background daemon: file watcher + event engine + heartbeat in a single process |
 
 ### AI Agents & Delegation

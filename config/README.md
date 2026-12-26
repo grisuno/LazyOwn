@@ -9,6 +9,7 @@ of literals scattered through commands.
 - `core/defaults.py` is the only reader. Commands must call its typed
   helpers (`default_lport()`, `rockyou_wordlist()`, ...) instead of
   hardcoding values.
+- `campaign_events.yaml` is the declarative campaign event catalog and event-trigger policy seed (`id`, engine `kind`, `match` filters, `trigger` agent/message/action/tools/window). It materializes into `campaign_events` in `sessions/db/loop_state.db`; operator toggles persist in SQLite and reseeding never re-enables a disabled event.
 - Live engagement values always win: commands read `payload.json`
   first (via `assign`) and fall back to these defaults only when the
   key is unset. The TOML file itself is never rewritten at runtime;

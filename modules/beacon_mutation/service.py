@@ -371,7 +371,8 @@ class MutationEngine:
         try:
             prior_rows = collect_matrix_rows(self.store.reports_dir)
             decision_matrix = dict(getattr(decision, "matrix", {}) or {})
-            prior_hint = prompt_hint(prior_rows, sensor=sensor_signature(decision_matrix))
+            sensor = sensor_signature(decision_matrix)
+            prior_hint = prompt_hint(prior_rows, sensor=sensor) if sensor else ""
             field_hint = best_recipes_hint(prior_rows, sensor=decision_matrix, min_cluster_observations=3)
             if field_hint:
                 prior_hint = f"{prior_hint}\n{field_hint}".strip()

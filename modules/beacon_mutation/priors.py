@@ -87,7 +87,7 @@ def build_priors(rows: Iterable[Mapping[str, Any]]) -> dict[str, dict[str, dict[
     recipe_counts: dict[str, list[int]] = {}
     knob_counts: dict[str, list[int]] = {}
     for row in rows:
-        sensor = str(row.get("sensor_signature", "") or "") or sensor_signature(row)
+        sensor = str(row.get("sensor_signature", "") or "") or sensor_signature(row) or "unknown"
         success = 1 if _row_success(row) else 0
         recipe_id = str(row.get("recipe_id", "") or "")
         if recipe_id:
@@ -122,27 +122,33 @@ def knob_prior(priors: Mapping[str, Any], sensor: str, surface: str, knob: str) 
 
 
 def prompt_hint(rows: Iterable[Mapping[str, Any]], sensor: str = "", limit: int = 4) -> str:
-    """Render a bounded prompt hint from Beta priors.
+    """Render a bounded prompt hint from Beta priors for one sensor only.
+
+    Rows without a sensor identity land in the excluded ``unknown`` bucket;
+    an empty sensor never mixes every lab sensor into one hint.
 
     Args:
         rows: Matrix rows.
-        sensor: Sensor signature to filter on; empty keeps every sensor.
+        sensor: Sensor signature to filter on; empty returns no hint.
         limit: Maximum recipe and knob rows included.
 
     Returns:
         Prompt text, or an empty string when no observations match.
     """
+    sensor = str(sensor or "").strip()
+    if not sensor or sensor.lower() == "unknown":
+        return ""
     priors = build_priors(rows)
-    prefix = f"{sensor}{RECIPE_KEY_SEP}" if sensor else ""
+    prefix = f"{sensor}{RECIPE_KEY_SEP}"
     recipes = [
-        (key[len(prefix) :] if prefix and key.startswith(prefix) else key, value)
+        (key[len(prefix) :], value)
         for key, value in (priors.get("recipe") or {}).items()
-        if not prefix or key.startswith(prefix)
+        if key.startswith(prefix)
     ]
     knobs = [
         (key, value)
         for key, value in (priors.get("knob") or {}).items()
-        if not sensor or key.startswith(f"{sensor}{KNOB_KEY_SEP}")
+        if key.startswith(f"{sensor}{KNOB_KEY_SEP}")
     ]
     recipes.sort(key=lambda item: (-item[1]["mean"], -item[1]["observations"], item[0]))
     knobs.sort(key=lambda item: (-item[1]["mean"], -item[1]["observations"], item[0]))

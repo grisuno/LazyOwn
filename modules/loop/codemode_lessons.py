@@ -361,12 +361,14 @@ def load_lessons(limit: int = 50) -> list[dict[str, Any]]:
     return _read_rows()[-cap:]
 
 
-def render_for_prompt(intent_text: str = "", limit: int = MAX_PROMPT_ROWS) -> str:
+def render_for_prompt(intent_text: str = "", limit: int = MAX_PROMPT_ROWS, toolchain: str = "") -> str:
     """Render recent unique code-mode repairs as a bounded prompt block.
 
     Args:
         intent_text: Current intent used to prefer lessons sharing tokens.
         limit: Maximum unique error signatures included.
+        toolchain: Optional toolchain filter (``python``/``lua``); empty
+            keeps every toolchain.
 
     Returns:
         Prompt-ready block, or an empty string when no lessons exist.
@@ -374,10 +376,15 @@ def render_for_prompt(intent_text: str = "", limit: int = MAX_PROMPT_ROWS) -> st
     rows = _read_rows()
     if not rows:
         return ""
+    wanted = _clean(toolchain, 60).lower() if toolchain else ""
     tokens = {token for token in re.findall(r"[a-z0-9_]{4,}", str(intent_text or "").lower()) if len(token) >= 4}
     latest: dict[tuple[str, str], tuple[int, dict[str, Any]]] = {}
     for index, row in enumerate(rows):
+        if wanted and lesson_key(row)[0].lower() != wanted:
+            continue
         latest[lesson_key(row)] = (index, row)
+    if not latest:
+        return ""
     scored: list[tuple[int, int, dict[str, Any]]] = []
     for index, row in latest.values():
         hay = f"{row.get('intent', '')} {row.get('error', '')} {row.get('solution', '')}".lower()

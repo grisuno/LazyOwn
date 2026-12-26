@@ -227,6 +227,15 @@ class WorkerLazymodeMixin:
             return _DEFAULT_REPAIR_ATTEMPTS
         return max(0, min(_MAX_REPAIR_ATTEMPTS, value))
 
+    def _codemode_toolchain(self) -> str:
+        """Return the configured code-mode script toolchain label."""
+        try:
+            payload = self._lazymode_payload() if hasattr(self, "_lazymode_payload") else {}
+            value = str(payload.get("loop_lazymode_lang", "python") or "python").strip().lower()[:32]
+            return value or "python"
+        except Exception:
+            return "python"
+
     def _codemode_cheatsheet_block(self, intent, target: str) -> str:
         """Return bounded persisted repair lessons for the code-mode prompt.
 
@@ -241,7 +250,9 @@ class WorkerLazymodeMixin:
             from modules.loop import codemode_lessons
 
             return codemode_lessons.render_for_prompt(
-                f"{getattr(intent, 'text', '')} {target}", limit=codemode_lessons.MAX_PROMPT_ROWS
+                f"{getattr(intent, 'text', '')} {target}",
+                limit=codemode_lessons.MAX_PROMPT_ROWS,
+                toolchain=self._codemode_toolchain(),
             )
         except Exception:
             return ""
@@ -958,7 +969,15 @@ class WorkerLazymodeMixin:
         if result is None:
             return False
         if errors:
-            self._record_codemode_lesson(intent, errors, notes, failed_scripts, script, result.ok)
+            self._record_codemode_lesson(
+                intent,
+                errors,
+                notes,
+                failed_scripts,
+                script,
+                result.ok,
+                toolchain=str(getattr(result, "backend", "python") or "python"),
+            )
         proof = self._result_text(result)
         command = f"lazymode:script#{intent.node_id}"
         transcripts.append((command, proof[:_TRANSCRIPT_CHAR_LIMIT]))
@@ -1018,6 +1037,7 @@ class WorkerLazymodeMixin:
         failed_scripts: list[str],
         final_script: str,
         resolved: bool,
+        toolchain: str = "python",
     ) -> None:
         """Persist the repair lesson and mirror the sessions cheat sheet.
 
@@ -1028,6 +1048,7 @@ class WorkerLazymodeMixin:
             failed_scripts: Scripts that failed during the repair loop.
             final_script: Last/fixed script source.
             resolved: Whether the final script ran successfully.
+            toolchain: Real runner backend label (python/lua).
         """
         if not errors:
             return
@@ -1046,7 +1067,7 @@ class WorkerLazymodeMixin:
                 attempts=len(errors),
                 previous_script=failed_scripts[-1] if failed_scripts else "",
                 current_script=final_script,
-                toolchain="python",
+                toolchain=toolchain or "python",
             )
         except Exception:
             pass

@@ -1,5 +1,5 @@
 schema: lazyown.local-lora/v1
-base_model: Qwen/Qwen2.5-7B-Instruct
+base_model: Qwen/Qwen3.8-7B-Instruct
 mode: sft
 quantization:
   load_in_4bit: true

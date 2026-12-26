@@ -19,6 +19,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any
@@ -95,6 +98,70 @@ def build_dataset(mode: str, rows: list[dict[str, Any]]):
     return Dataset.from_list([{"prompt": row["prompt"], "completion": row["completion"], "label": bool(row["label"])} for row in rows])
 
 
+def _locate_convert_script() -> str:
+    """Return the llama.cpp HF-to-GGUF converter path when available."""
+    env = str(os.environ.get("LLAMA_CPP_CONVERT", "") or "").strip()
+    candidates = [env] if env else []
+    candidates.extend(
+        [
+            str(ROOT / "external" / "llama.cpp" / "convert_hf_to_gguf.py"),
+            str(Path.home() / "llama.cpp" / "convert_hf_to_gguf.py"),
+            str(Path("/opt/llama.cpp/convert_hf_to_gguf.py")),
+            shutil.which("convert_hf_to_gguf.py") or "",
+        ]
+    )
+    for candidate in candidates:
+        if candidate and Path(candidate).is_file():
+            return str(Path(candidate))
+    return "convert_hf_to_gguf.py"
+
+
+def conversion_plan(out: str, *, gguf_out: str = "", outtype: str = "f16") -> dict[str, Any]:
+    """Return the post-training merge/convert/reload plan without executing it."""
+    out_dir = Path(out)
+    merged_dir = out_dir / "merged"
+    gguf_path = Path(gguf_out) if gguf_out else out_dir / f"{out_dir.name}.gguf"
+    converter = _locate_convert_script()
+    convert_cmd = [
+        sys.executable,
+        converter,
+        str(merged_dir),
+        "--outfile",
+        str(gguf_path),
+        "--outtype",
+        str(outtype or "f16"),
+    ]
+    reload_cmd = [
+        "llama-server",
+        "-m",
+        str(gguf_path),
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "8080",
+        "-np",
+        "2",
+        "-c",
+        "16384",
+        "-fa",
+        "--cache-type-k",
+        "q8_0",
+        "--cache-type-v",
+        "q8_0",
+    ]
+    return {
+        "steps": ["trainer.save_model(adapter)", "model.merge_and_unload()", "convert_hf_to_gguf.py", "reload llama-server"],
+        "adapter_dir": str(out_dir),
+        "merged_dir": str(merged_dir),
+        "gguf": str(gguf_path),
+        "outtype": str(outtype or "f16"),
+        "converter": converter,
+        "convert_available": Path(converter).is_file(),
+        "convert_cmd": convert_cmd,
+        "reload_cmd": reload_cmd,
+    }
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Manual LoRA/QLoRA trainer for LazyOwn exports")
     parser.add_argument("--preset", default="", help="YAML preset (config/lora/*.yaml)")
@@ -108,6 +175,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--lora-alpha", type=int, default=0)
     parser.add_argument("--max-seq-length", type=int, default=0)
     parser.add_argument("--qlora", action="store_true", help="Enable 4-bit QLoRA (requires bitsandbytes)")
+    parser.add_argument("--gguf-out", default="", help="Converted GGUF output path (default <out>/<name>.gguf)")
+    parser.add_argument("--outtype", default="f16", help="GGUF outtype for convert_hf_to_gguf.py (default f16)")
     parser.add_argument("--dry-run", action="store_true", help="Validate data/plan without importing training libraries")
     return parser
 
@@ -138,6 +207,7 @@ def main() -> int:
         "epochs": int(args.epochs or training.get("epochs", 2)),
         "learning_rate": float(args.lr or training.get("learning_rate", 2e-4)),
         "max_seq_length": int(args.max_seq_length or training.get("max_seq_length", 2048)),
+        "pipeline": conversion_plan(out, gguf_out=args.gguf_out, outtype=args.outtype),
     }
     if args.dry_run:
         print(json.dumps({"dry_run": True, "plan": plan}, indent=2, sort_keys=True))
@@ -151,7 +221,7 @@ def main() -> int:
     try:
         import torch
         from peft import LoraConfig, get_peft_model, prepare_model_for_kbit_training
-        from transformers import AutoModelForCausalLM, AutoTokenizer, TrainingArguments
+        from transformers import AutoModelForCausalLM, AutoTokenizer
     except ImportError as exc:
         print(
             f"error: missing optional training dependency ({exc.name}). "
@@ -209,7 +279,46 @@ def main() -> int:
     trainer.train()
     trainer.save_model(out)
     tokenizer.save_pretrained(out)
-    manifest = {"schema": "lazyown.local-lora/v1", "plan": plan, "saved": out}
+    pipeline = dict(plan.get("pipeline") or conversion_plan(out, gguf_out=args.gguf_out, outtype=args.outtype))
+    merge_ok = False
+    merge_error = ""
+    try:
+        merged_model = trainer.model.merge_and_unload()
+        merged_dir = Path(pipeline["merged_dir"])
+        merged_dir.mkdir(parents=True, exist_ok=True)
+        merged_model.save_pretrained(merged_dir)
+        tokenizer.save_pretrained(merged_dir)
+        merge_ok = True
+    except Exception as exc:
+        merge_error = str(exc)[:300]
+    convert_status: dict[str, Any] = {"ok": False, "cmd": list(pipeline["convert_cmd"]), "returncode": None, "error": ""}
+    if merge_ok:
+        converter = Path(str(pipeline["converter"]))
+        if converter.is_file():
+            try:
+                completed = subprocess.run(
+                    list(pipeline["convert_cmd"]),
+                    capture_output=True,
+                    text=True,
+                    cwd=str(ROOT),
+                    check=False,
+                )
+                convert_status["returncode"] = completed.returncode
+                convert_status["ok"] = completed.returncode == 0 and Path(pipeline["gguf"]).is_file()
+                if not convert_status["ok"]:
+                    convert_status["error"] = (completed.stderr or completed.stdout or "")[-400:]
+            except Exception as exc:
+                convert_status["error"] = str(exc)[:300]
+        else:
+            convert_status["error"] = f"converter not found: {converter} (set LLAMA_CPP_CONVERT or install llama.cpp)"
+    manifest = {
+        "schema": "lazyown.local-lora/v1",
+        "plan": plan,
+        "saved": out,
+        "merge": {"ok": merge_ok, "merged_dir": pipeline["merged_dir"], "error": merge_error},
+        "convert": convert_status,
+        "reload": " ".join(str(part) for part in pipeline["reload_cmd"]),
+    }
     Path(out).mkdir(parents=True, exist_ok=True)
     (Path(out) / "lazyown_lora_manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     print(json.dumps(manifest, indent=2, sort_keys=True))

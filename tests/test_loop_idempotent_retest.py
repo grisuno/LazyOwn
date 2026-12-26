@@ -4,8 +4,9 @@ Bug 2.2: ``Retester.retest`` took the first PoC line and re-executed it. For a
 shell finding the PoC head is ``auto_pwn``, so the retester re-exploited the
 target and opened a duplicate session. The retest now verifies access-class
 findings against a live session (idempotent ``id -u``) and never replays an
-exploitation verb; the terminal fallback reuses a live session and claims a
-``(target, vector)`` effect lock instead of double-exploiting.
+exploitation verb; the terminal fallback runs ``auto_pwn`` once (claiming a
+``(target, vector)`` effect lock) and only reuses a live session when that
+produced no shell.
 """
 
 from __future__ import annotations
@@ -122,12 +123,13 @@ def test_probe_live_shell_no_session_returns_none():
 
 
 def test_terminal_fallback_reuses_live_session(tmp_path, monkeypatch):
-    """A cached live shell is reused; auto_pwn is never re-run."""
+    """auto_pwn runs first; a cached live shell is reused only after it lands no shell."""
     _sandbox(tmp_path, monkeypatch)
     import modules.outcome_bus as ob
 
     events: list[dict] = []
     monkeypatch.setattr(ob, "record_event", lambda **kw: events.append(kw) or {"ok": True})
+    monkeypatch.setattr(loop, "_auto_pwn_cover_all", lambda: False)
     monkeypatch.setattr(
         bridge,
         "probe_live_shell",
@@ -138,9 +140,65 @@ def test_terminal_fallback_reuses_live_session(tmp_path, monkeypatch):
     calls: list[str] = []
     ok = engine._terminal_autopwn_fallback(task_id, lambda c: calls.append(c) or "x", loop.ActivityLog(task_id))
     assert ok is True
-    assert calls == []
+    assert calls == ["auto_pwn 172.17.0.2"]
     assert events and events[-1]["source"] == "lazy_loop_fallback_reuse"
     assert events[-1]["metadata"]["reused"] is True
+
+
+def test_terminal_fallback_runs_auto_pwn_before_winbox_guest_agent(tmp_path, monkeypatch):
+    """A live WinBox guest-agent shell never suppresses the deterministic auto_pwn fallback."""
+    _sandbox(tmp_path, monkeypatch)
+    import modules.atomic_exploit.session_manager as session_manager
+    import modules.outcome_bus as ob
+
+    events: list[dict] = []
+    monkeypatch.setattr(ob, "record_event", lambda **kw: events.append(kw) or {"ok": True})
+    monkeypatch.setattr(loop, "_auto_pwn_cover_all", lambda: False)
+    monkeypatch.setattr(bridge, "probe_live_shell", lambda target, command="id -u": None)
+
+    class _Agent:
+        def alive(self):
+            return True
+
+        def run(self, command, timeout=20):
+            return "nt authority\\system"
+
+    monkeypatch.setattr(session_manager, "_winbox_agent_session", lambda target: _Agent())
+    engine = loop.LazyLoopEngine()
+    task_id = engine.create_task("gain initial access on 192.168.122.127")["task_id"]
+    calls: list[str] = []
+    ok = engine._terminal_autopwn_fallback(task_id, lambda c: calls.append(c) or "", loop.ActivityLog(task_id))
+    assert ok is True
+    assert calls == ["auto_pwn 192.168.122.127"]
+    assert events and events[-1]["source"] == "lazy_loop_fallback_reuse"
+    assert events[-1]["command"] == "whoami via winbox_guest_agent"
+
+
+def test_terminal_fallback_auto_pwn_shell_skips_live_reuse(tmp_path, monkeypatch):
+    """When auto_pwn itself lands a shell, the fallback does not reuse a cached session."""
+    _sandbox(tmp_path, monkeypatch)
+    import modules.outcome_bus as ob
+
+    events: list[dict] = []
+    monkeypatch.setattr(ob, "record_event", lambda **kw: events.append(kw) or {"ok": True})
+    monkeypatch.setattr(loop, "_auto_pwn_cover_all", lambda: False)
+    monkeypatch.setattr(
+        bridge,
+        "probe_live_shell",
+        lambda target, command="id -u": {"output": "uid=0(root)", "owner": "ms2_ingreslock"},
+    )
+    engine = loop.LazyLoopEngine()
+    task_id = engine.create_task("gain initial access on 172.17.0.2")["task_id"]
+    calls: list[str] = []
+    ok = engine._terminal_autopwn_fallback(
+        task_id,
+        lambda c: calls.append(c) or "uid=0(root) gid=0(root) groups=0(root)",
+        loop.ActivityLog(task_id),
+    )
+    assert ok is True
+    assert calls == ["auto_pwn 172.17.0.2"]
+    assert events and events[-1]["source"] == "lazy_loop_fallback"
+    assert events[-1]["metadata"]["reused"] is False
 
 
 def test_terminal_fallback_skips_when_effect_locked(tmp_path, monkeypatch):

@@ -15,7 +15,7 @@ from typing import Any
 
 from sdk.facade import Lazy
 
-_NAMESPACE_ATTRS = ("config", "sessions", "recon", "bof")
+_NAMESPACE_ATTRS = ("config", "sessions", "recon", "world", "bof")
 
 
 def _entry(path: str, member: Any) -> dict[str, str]:

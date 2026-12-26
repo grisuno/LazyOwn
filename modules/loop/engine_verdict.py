@@ -529,7 +529,10 @@ class EngineVerdictMixin:
         goal text is secondary. When the round loop exhausts without a proven
         shell, this runs the deterministic ``auto_pwn <target>`` engine once,
         independent of the goal wording, and publishes a shell proof when the
-        output carries interactive-shell evidence. Never raises.
+        output carries interactive-shell evidence. Only after ``auto_pwn``
+        yields no shell does it fall back to reusing an already-live session
+        or the WinBox guest-agent shell, so a cached session never suppresses
+        the deterministic exploitation attempt. Never raises.
 
         Args:
             task_id: Engagement identifier.
@@ -546,6 +549,69 @@ class EngineVerdictMixin:
         target = (resolve_target(task_id, self.store, ExplorationGraph(task_id)) or "").strip()
         if not target or self._foothold_proven(target, task_id):
             return False
+        try:
+            from modules.auto_registry import verb_enabled, verb_gap
+
+            if verb_gap("auto_pwn") or not verb_enabled("auto_pwn"):
+                return self._reuse_live_shell_fallback(task_id, target, activity)
+        except Exception:
+            pass
+        vector = "auto_pwn"
+        claim_effect = release_effect = None
+        try:
+            from modules.atomic_exploit_bridge import claim_effect, release_effect
+        except Exception:
+            claim_effect = release_effect = None
+        if claim_effect is not None and not claim_effect(target, vector):
+            activity.emit(
+                "engine",
+                "fallback",
+                f"auto_pwn already in flight for {target}; skipping duplicate terminal fallback",
+            )
+            return False
+        cover = " --all" if _auto_pwn_cover_all() else ""
+        command = f"auto_pwn {target}{cover}".strip()
+        activity.emit(
+            "engine",
+            "fallback",
+            f"loop exhausted without a shell; terminal auto_pwn fallback: {command}",
+        )
+        try:
+            output = str(executor(command) or "")
+        except Exception as exc:
+            activity.emit("engine", "fallback", f"terminal auto_pwn fallback error: {str(exc)[:160]}")
+            return self._reuse_live_shell_fallback(task_id, target, activity)
+        finally:
+            if release_effect is not None:
+                try:
+                    release_effect(target, vector)
+                except Exception:
+                    pass
+        try:
+            from modules.atomic_exploit_bridge import shell_output_evidence
+
+            shelled = bool(shell_output_evidence((output or "")[:5000]))
+        except Exception:
+            shelled = False
+        if not shelled:
+            activity.emit("engine", "fallback", "terminal auto_pwn fallback produced no shell evidence")
+            return self._reuse_live_shell_fallback(task_id, target, activity)
+        return self._publish_fallback_shell(task_id, target, command, output, activity, reused=False)
+
+    def _reuse_live_shell_fallback(self, task_id: str, target: str, activity: ActivityLog) -> bool:
+        """Publish a foothold from a live session or WinBox guest agent.
+
+        Runs only after the deterministic ``auto_pwn`` fallback was unable to
+        produce a shell, so a cached session never bypasses the engine.
+
+        Args:
+            task_id: Engagement identifier.
+            target: Host the fallback targets.
+            activity: Activity log for operator-visible breadcrumbs.
+
+        Returns:
+            True when a live session or guest-agent shell was published.
+        """
         reuse = None
         try:
             from modules.atomic_exploit_bridge import probe_live_shell
@@ -576,69 +642,22 @@ class EngineVerdictMixin:
                         )
             except Exception:
                 pass
-        if reuse is not None:
-            owner = str(reuse.get("owner", ""))
-            activity.emit(
-                "engine",
-                "fallback",
-                f"live shell already on {target}; reusing session {owner} instead of re-running auto_pwn",
-            )
-            return self._publish_fallback_shell(
-                task_id,
-                target,
-                f"id -u via live shell {owner}",
-                str(reuse.get("output", "")),
-                activity,
-                reused=True,
-            )
-        try:
-            from modules.auto_registry import verb_enabled, verb_gap
-
-            if verb_gap("auto_pwn") or not verb_enabled("auto_pwn"):
-                return False
-        except Exception:
-            pass
-        vector = "auto_pwn"
-        claim_effect = release_effect = None
-        try:
-            from modules.atomic_exploit_bridge import claim_effect, release_effect
-        except Exception:
-            claim_effect = release_effect = None
-        if claim_effect is not None and not claim_effect(target, vector):
-            activity.emit(
-                "engine",
-                "fallback",
-                f"auto_pwn already in flight for {target}; skipping duplicate terminal fallback",
-            )
+        if reuse is None:
             return False
-        cover = " --all" if _auto_pwn_cover_all() else ""
-        command = f"auto_pwn {target}{cover}".strip()
+        owner = str(reuse.get("owner", ""))
         activity.emit(
             "engine",
             "fallback",
-            f"loop exhausted without a shell; terminal auto_pwn fallback: {command}",
+            f"live shell already on {target}; reusing session {owner} after auto_pwn fallback",
         )
-        try:
-            output = str(executor(command) or "")
-        except Exception as exc:
-            activity.emit("engine", "fallback", f"terminal auto_pwn fallback error: {str(exc)[:160]}")
-            return False
-        finally:
-            if release_effect is not None:
-                try:
-                    release_effect(target, vector)
-                except Exception:
-                    pass
-        try:
-            from modules.atomic_exploit_bridge import shell_output_evidence
-
-            shelled = bool(shell_output_evidence((output or "")[:5000]))
-        except Exception:
-            shelled = False
-        if not shelled:
-            activity.emit("engine", "fallback", "terminal auto_pwn fallback produced no shell evidence")
-            return False
-        return self._publish_fallback_shell(task_id, target, command, output, activity, reused=False)
+        return self._publish_fallback_shell(
+            task_id,
+            target,
+            f"id -u via live shell {owner}",
+            str(reuse.get("output", "")),
+            activity,
+            reused=True,
+        )
 
     def _publish_fallback_shell(
         self,

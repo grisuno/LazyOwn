@@ -9,6 +9,8 @@ composes the lower layers (``core`` config and process primitives,
     lazy.config   read and write payload.json with schema validation
     lazy.sessions read and list campaign artefacts, path-traversal safe
     lazy.recon    run and parse nmap against an in-scope target
+    lazy.world    read-only prior engagement state (services, no credentials)
+    lazy.bof      catalog, stage, run and collect Beacon Object Files
     lazy.sh       escape hatch: run one shell command, scope-checked
     lazy.search_exploits   searchsploit lookup
 
@@ -243,7 +245,36 @@ class ReconApi:
         xml_path = _safe_session_name(_SCAN_ARTIFACT_TEMPLATE.format(target=target), self._sessions_dir)
         command = f"nmap {flags} -oX {shlex.quote(str(xml_path))} {shlex.quote(target)}"
         self._run(command, timeout)
-        return self.ports(target)
+        rows = self.ports(target)
+        self._record_world_model(target, rows)
+        return rows
+
+    def _record_world_model(self, target: str, rows: list[dict[str, Any]]) -> None:
+        """Persist parsed scan services into the engagement world model.
+
+        Args:
+            target: Scanned host address.
+            rows: Parsed service mappings returned by :meth:`ports`.
+        """
+        if not rows:
+            return
+        try:
+            from modules.world_model import WorldModel
+
+            model = WorldModel(self._sessions_dir / "world_model.json")
+            for row in rows:
+                try:
+                    port = int(row.get("port", 0) or 0)
+                except (TypeError, ValueError):
+                    continue
+                if port <= 0:
+                    continue
+                name = str(row.get("service", "") or row.get("name", "") or "")
+                version = f"{row.get('product', '')} {row.get('version', '')}".strip()
+                protocol = str(row.get("protocol", "") or "tcp")
+                model.add_service(target, port=port, name=name, version=version, protocol=protocol)
+        except Exception:
+            return
 
     def ports(self, target: str) -> list[dict[str, Any]]:
         """Return parsed services from the freshest scan artefact.
@@ -370,6 +401,67 @@ class BofApi:
         return bof_results(client_id, limit=limit, config=BofDeliveryConfig(sessions_dir=self._sessions_dir))
 
 
+class WorldApi:
+    """Read-only access to the persisted engagement world model.
+
+    Exposes only per-host state and services; the model's separate
+    credential list is never returned to a script or a prompt.
+    """
+
+    def __init__(self, sessions_dir: Path) -> None:
+        """Bind the world API to the campaign-state directory.
+
+        Args:
+            sessions_dir: Directory holding ``world_model.json``.
+        """
+        self._sessions_dir = sessions_dir
+
+    def host(self, target: str) -> dict[str, Any]:
+        """Return the persisted world-model entry for *target*.
+
+        Args:
+            target: Host address to look up.
+
+        Returns:
+            The host mapping (state, os_hint, services, notes,
+            cloud_metadata, last_updated), or an empty mapping.
+        """
+        try:
+            from modules.world_model import read_state_dict
+
+            raw = read_state_dict(self._sessions_dir / "world_model.json")
+            hosts = raw.get("hosts", {}) or {}
+            entry = hosts.get(str(target), {}) if isinstance(hosts, dict) else {}
+            return dict(entry) if isinstance(entry, dict) else {}
+        except Exception:
+            return {}
+
+    def services(self, target: str) -> list[dict[str, Any]]:
+        """Return the known services for *target*, sorted by port.
+
+        Args:
+            target: Host address to look up.
+
+        Returns:
+            Service mappings ordered by ascending port.
+        """
+        raw = self.host(target).get("services") or {}
+        if isinstance(raw, dict):
+            rows = [row for row in raw.values() if isinstance(row, dict)]
+        elif isinstance(raw, (list, tuple)):
+            rows = [row for row in raw if isinstance(row, dict)]
+        else:
+            rows = []
+
+        def _port(row: dict[str, Any]) -> int:
+            try:
+                return int(row.get("port", 0) or 0)
+            except (TypeError, ValueError):
+                return 0
+
+        return sorted(rows, key=_port)
+
+
 class Lazy:
     """The LazyOwn programmatic facade.
 
@@ -403,6 +495,7 @@ class Lazy:
         self.config = ConfigApi(self._payload_path)
         self.sessions = SessionsApi(self._sessions_dir)
         self.recon = ReconApi(self._sessions_dir, self._run, self._scope_check)
+        self.world = WorldApi(self._sessions_dir)
         self.bof = BofApi(self._sessions_dir, self._scope_check)
 
     def sh(self, command: str, timeout: float | None = _DEFAULT_SH_TIMEOUT) -> str:

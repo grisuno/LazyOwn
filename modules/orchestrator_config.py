@@ -334,10 +334,11 @@ FALLBACK_PLANNER: dict[str, Any] = {
 
 FALLBACK_LAZYMODE: dict[str, Any] = {
     "enabled": True,
-    "max_tokens": 1200,
+    "max_tokens": 4096,
     "timeout_sec": 180.0,
     "min_model_b": 7.0,
     "repair_attempts": 3,
+    "world_ttl_sec": 3600.0,
     "backend": "",
 }
 
@@ -347,6 +348,7 @@ _LAZYMODE_LEGACY_KEYS: dict[str, str] = {
     "loop_lazymode_timeout": "timeout_sec",
     "loop_lazymode_min_model_b": "min_model_b",
     "loop_lazymode_repair_attempts": "repair_attempts",
+    "loop_lazymode_world_ttl": "world_ttl_sec",
     "llm_backend": "backend",
 }
 
@@ -1095,7 +1097,8 @@ def lazymode_config() -> dict[str, Any]:
 
     Returns:
         Mapping with ``enabled``, ``max_tokens``, ``timeout_sec``,
-        ``min_model_b``, ``repair_attempts`` and ``backend``.
+        ``min_model_b``, ``repair_attempts``, ``world_ttl_sec`` and
+        ``backend``.
     """
     merged = dict(FALLBACK_LAZYMODE)
     merged.update(profile_config().get("lazymode") or {})
@@ -1116,6 +1119,7 @@ def lazymode_config() -> dict[str, Any]:
         ("max_tokens", FALLBACK_LAZYMODE["max_tokens"], 1),
         ("timeout_sec", FALLBACK_LAZYMODE["timeout_sec"], 1.0),
         ("min_model_b", FALLBACK_LAZYMODE["min_model_b"], 0.1),
+        ("world_ttl_sec", FALLBACK_LAZYMODE["world_ttl_sec"], 1.0),
     ):
         try:
             value = float(merged.get(key, fallback))

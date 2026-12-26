@@ -2240,15 +2240,30 @@ def _current_bridge_phase() -> str:
 
 
 def _target_services(target: str) -> list[str]:
-    """Extract known service names for a target from the world file."""
+    """Extract known service names for a target from the world file.
+
+    Args:
+        target: Host whose known services are listed.
+
+    Returns:
+        Service names from ``hosts[target].services`` (mapping keyed by
+        port string in the current schema, or a legacy list).
+    """
     try:
         from modules.world_model import read_state_dict
 
         raw = read_state_dict(SESSIONS_DIR / "world_model.json")
         hosts = raw.get("hosts", {}) or {}
         entry = hosts.get(target, {}) or {}
+        services_raw = entry.get("services") or {}
+        if isinstance(services_raw, dict):
+            entries = services_raw.values()
+        elif isinstance(services_raw, (list, tuple)):
+            entries = services_raw
+        else:
+            entries = ()
         found: list[str] = []
-        for svc in entry.get("services", []) or []:
+        for svc in entries:
             if isinstance(svc, dict):
                 name = svc.get("name") or svc.get("service")
                 if name:

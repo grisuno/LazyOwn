@@ -634,14 +634,29 @@ class Planner(PlannerAccessMixin):
             return ""
 
     def _target_services(self, target: str) -> list[str]:
-        """Return discovered service names for the target from the world model."""
+        """Return discovered service names for the target from the world model.
+
+        Args:
+            target: Host whose known services are listed.
+
+        Returns:
+            Service names from ``hosts[target].services`` (mapping keyed by
+            port string in the current schema, or a legacy list).
+        """
         try:
             from modules.world_model import read_state_dict
 
             raw = read_state_dict(_host().SESSIONS_DIR / "world_model.json")
             entry = (raw.get("hosts", {}) or {}).get(target, {}) or {}
+            services_raw = entry.get("services") or {}
+            if isinstance(services_raw, dict):
+                entries = services_raw.values()
+            elif isinstance(services_raw, (list, tuple)):
+                entries = services_raw
+            else:
+                entries = ()
             services: list[str] = []
-            for svc in entry.get("services", []) or []:
+            for svc in entries:
                 if isinstance(svc, dict):
                     name = svc.get("name") or svc.get("service")
                     if name:

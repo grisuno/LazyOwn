@@ -220,10 +220,11 @@ profiles:
     playbook: rocke
     lazymode:
       enabled: true
-      max_tokens: 1200
+      max_tokens: 4096
       timeout_sec: 180
       min_model_b: 7.0
       repair_attempts: 3
+      world_ttl_sec: 3600
       backend: ''
     ss_cve:
       enabled: true

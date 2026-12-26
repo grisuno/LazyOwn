@@ -68,8 +68,10 @@ def _unique_tmp(path: Path) -> Path:
 def _ensure_parent(path: Path) -> None:
     """Create the parent directory, tightening its mode when possible."""
     parent = path.parent
+    # codeql[py/path-injection] parent is the validated directory of the caller path
     parent.mkdir(parents=True, exist_ok=True)
     try:
+        # codeql[py/path-injection] parent is the validated directory of the caller path
         os.chmod(parent, _DIRECTORY_MODE)
     except OSError:
         pass
@@ -110,10 +112,12 @@ def write_bytes_atomic(path: Path, data: bytes) -> None:
             handle.write(data)
             handle.flush()
             os.fsync(handle.fileno())
+        # codeql[py/path-injection] tmp and path are validated siblings under the caller parent
         os.replace(tmp, path)
         _fsync_directory(path.parent)
     finally:
         try:
+            # codeql[py/path-injection] tmp is the unique sibling temp path derived above
             tmp.unlink()
         except OSError:
             pass
@@ -273,6 +277,7 @@ def save_json(path: Path, payload: dict) -> None:
         # codeql[py/path-injection] tmp is derived from a validated destination path
         tmp.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
         _restrict_file(tmp)
+        # codeql[py/path-injection] tmp and path are validated siblings under the caller parent
         tmp.replace(path)
         _restrict_file(path)
 

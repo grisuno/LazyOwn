@@ -27,6 +27,7 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
+from typing import Any
 
 import defusedxml.ElementTree as ET
 from cmd2 import Cmd2ArgumentParser, with_argparser, with_category
@@ -171,6 +172,8 @@ class McpBridgeCommandSet(LazyOwnCommandSet):
         force = bool(args.force)
         changed: list[str] = []
         services_found: list[str] = []
+        discovered_services: list[dict[str, str | int]] = []
+        validated_messages: list[str] = []
 
         xml_path = Path(SESSIONS_DIR) / SCAN_XML_TEMPLATE.format(target=target)
         warnings: list[str] = []
@@ -203,7 +206,18 @@ class McpBridgeCommandSet(LazyOwnCommandSet):
                         svc_el = port_el.find("service")
                         svc_name = svc_el.get("name", "") if svc_el is not None else ""
                         if svc_name:
-                            services_found.append(f"{port_el.get('portid', '')}/{svc_name}")
+                            port_text = str(port_el.get("portid", "") or "")
+                            services_found.append(f"{port_text}/{svc_name}")
+                            try:
+                                discovered_services.append(
+                                    {
+                                        "port": int(port_text),
+                                        "name": svc_name,
+                                        "protocol": str(port_el.get("protocol", "tcp") or "tcp"),
+                                    }
+                                )
+                            except ValueError:
+                                pass
                 for osmatch in root.iter("osmatch"):
                     os_name = osmatch.get("name", "").lower()
                     if os_name:
@@ -223,6 +237,7 @@ class McpBridgeCommandSet(LazyOwnCommandSet):
             print_warn(f"No XML at {xml_path} — run lazynmap first")
 
         cred_file = Path(SESSIONS_DIR) / CREDENTIALS_FILE
+        cred_pairs: list[tuple[str, str]] = []
         if cred_file.exists():
             cred_ok = False
             try:
@@ -233,19 +248,67 @@ class McpBridgeCommandSet(LazyOwnCommandSet):
                 )
             except Exception:
                 cred_ok = False
-            cred_lines = cred_file.read_text(errors="replace").splitlines() if cred_ok else []
+            try:
+                from core.credential_vault import read_credentials_file
+
+                cred_pairs, dropped = read_credentials_file(cred_file)
+            except Exception as exc:
+                cred_pairs, dropped = [], []
+                warnings.append(f"credentials.txt unreadable ({type(exc).__name__})")
+            if dropped:
+                warnings.append(
+                    f"credentials.txt entries dropped for rotated key: {', '.join(dropped[:8])}"
+                )
             if not cred_ok:
-                warnings.append(f"credentials.txt skipped: unverified provenance ({cred_file})")
-            for raw_line in cred_lines:
-                entry = raw_line.split("#")[0].strip()
-                if ":" in entry:
-                    user, _, secret = entry.partition(":")
-                    if user and secret:
-                        if force or not params.get("start_user"):
-                            params["start_user"] = user.strip()
-                            params["start_pass"] = secret.strip()
-                            changed.append(f"start_user={user.strip()}")
-                        break
+                if cred_pairs:
+                    warnings.append(
+                        f"credentials.txt unverified provenance ({cred_file}); "
+                        f"testing {len(cred_pairs)} credential(s) against {target}"
+                    )
+                    accepted: list[Any] = []
+                    try:
+                        from modules import credential_probe
+
+                        verdicts = credential_probe.validate_credentials(
+                            target, cred_pairs, discovered_services
+                        )
+                        accepted = [verdict for verdict in verdicts if verdict.ok]
+                    except Exception as exc:
+                        warnings.append(f"credential validation failed ({type(exc).__name__}); credentials not trusted")
+                        accepted = []
+                    if accepted:
+                        cred_pairs = [(verdict.username, verdict.password) for verdict in accepted]
+                        for verdict in accepted:
+                            validated_messages.append(
+                                f"credential validated for user={verdict.username} via "
+                                f"{verdict.service} on {target}:{verdict.port}"
+                            )
+                            try:
+                                from modules.world_model import get_world_model
+
+                                value = f"{verdict.username}:{verdict.password}"
+                                model = get_world_model()
+                                model.add_credential(value, host=target, service=verdict.service)
+                                model.link_credential_to_success(value, target)
+                            except Exception:
+                                pass
+                    else:
+                        cred_pairs = []
+                        warnings.append(
+                            "credentials.txt unverified provenance; no credential accepted by the "
+                            "tested target services; start credentials left unchanged"
+                        )
+                else:
+                    warnings.append("credentials.txt unverified provenance; no usable credential to test")
+            for user, secret in cred_pairs:
+                user = user.strip()
+                secret = secret.strip()
+                if user and secret:
+                    if force or not params.get("start_user"):
+                        params["start_user"] = user
+                        params["start_pass"] = secret
+                        changed.append(f"start_user={user}")
+                    break
 
         if changed:
             if "rhost" not in params or "lhost" not in params:
@@ -267,6 +330,8 @@ class McpBridgeCommandSet(LazyOwnCommandSet):
                 print_msg(f"  + {entry}")
         else:
             print_msg("No changes — payload already populated.")
+        for message in validated_messages:
+            print_msg(message)
         for warning in warnings:
             print_warn(f"WARNING: {warning}")
 

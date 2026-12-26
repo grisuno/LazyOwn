@@ -110,3 +110,14 @@ def test_preferred_credential_reports_password_kind(tmp_path):
     assert record.kind == "password"
     assert record.password == "WorldPass1!"
     assert record.secret == "WorldPass1!"
+
+
+def test_payload_active_start_pair_wins_and_same_user_legacy_duplicate_is_dropped(tmp_path):
+    payload = {
+        "username": "Administrator",
+        "password": "OldDomainPass.",
+        "start_user": "Administrator",
+        "start_pass": "WinboxP@ss123",
+    }
+    rows = resolve_for_host("192.168.122.127", payload=payload, sessions_dir=tmp_path)
+    assert [(row.username, row.password) for row in rows] == [("Administrator", "WinboxP@ss123")]

@@ -182,20 +182,22 @@ def _payload_records(target: str, payload: dict[str, Any]) -> list[CredentialRec
     """Parse operator payload credentials into host-bound records."""
     rows: list[CredentialRecord] = []
     pairs = (
-        ("username", "password"),
         ("start_user", "start_pass"),
+        ("username", "password"),
         ("ruserlogin", "rpassword"),
     )
     seen: set[tuple[str, str]] = set()
+    seen_users: set[str] = set()
     for user_key, pass_key in pairs:
         user = _unseal(payload.get(user_key, "")) or str(payload.get(user_key, "") or "").strip()
         secret = _unseal(payload.get(pass_key, ""))
         if not user or not secret or _is_placeholder(user, secret, str(payload.get(pass_key, ""))):
             continue
         key = (user, secret)
-        if key in seen:
+        if key in seen or user.lower() in seen_users:
             continue
         seen.add(key)
+        seen_users.add(user.lower())
         rows.append(
             CredentialRecord(
                 host=target,

@@ -57,6 +57,13 @@ def _dispatch_triggered_agents(scheduler_hits: list[dict], **kwargs: Any) -> lis
     return dispatch_hits(scheduler_hits, **kwargs)
 
 
+def _run_campaign_cron(shell: Any = None) -> list[dict]:
+    """Run due persistent campaign cron jobs once for this round."""
+    from modules import campaign_cron
+
+    return campaign_cron.run_due(shell=shell)
+
+
 class LazyLoopEngine(
     EngineTaskMixin,
     EngineGoalsMixin,
@@ -749,6 +756,8 @@ class LazyLoopEngine(
         trigger_store = _host().TriggerStore(task_id)
         scheduler_hits: list[dict] = []
         self._run_stage("trigger_seed", lambda: _seed_trigger_store(trigger_store))
+        if stage_enabled("cron"):
+            self._run_stage("cron_tick", lambda: _run_campaign_cron(self.shell), [])
         if stage_enabled("scheduler"):
             self._run_stage("trigger_service", trigger_store.ensure_service_trigger)
             self._run_stage("trigger_cve_hot", trigger_store.ensure_cve_hot_trigger)

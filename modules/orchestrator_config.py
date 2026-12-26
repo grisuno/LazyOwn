@@ -36,6 +36,11 @@ _MAX_YAML_BYTES = 200_000
 STAGE_DEFS = (
     ("enrich", "Asset enrichment (DNS/HTTP)", "every round: first untested scoped assets, 300s cooldown per asset"),
     ("scheduler", "TriggerStore / scheduler due()", "every round: interval, service, task_create, timeout events"),
+    (
+        "cron",
+        "Campaign cron tick (SQLite scheduled commands, chains and tasks)",
+        "every round before the scheduler, due jobs claimed atomically",
+    ),
     ("planner", "Planner wake (heuristics + LLM)", "every round unless paused, expired or over budget"),
     ("workers", "Frontier claim + worker execution", "every round while open intents exist (up to --workers)"),
     ("traffic_ingest", "Recorder proxy ingest", "every round while proxy autostart is enabled"),

@@ -8,8 +8,6 @@ from __future__ import annotations
 
 import os
 import subprocess
-from datetime import date, datetime, timedelta
-from threading import Timer
 
 import cmd2
 
@@ -224,49 +222,53 @@ class ShellSysCommandSet(LazyOwnCommandSet):
         return
 
     @cmd2.with_category("12. Miscellaneous")
+    @cmd2.with_category("12. Miscellaneous")
     def do_cron(self, line):
-        """
-        Schedules a command to run at a specified time.
+        """Schedule a persistent LazyOwn command at a time or interval.
 
-        This function allows users to schedule a command to execute at a specific hour and minute.
-        If the specified time has already passed for the current day, the command will be scheduled
-        to run the following day.
+        Jobs live in the shared loop SQLite store and fire from the
+        autonomous loop round or the daemon ticker, surviving shell exits.
+        For full administration (list, remove, enable, run-now) use
+        ``lazy_cron``.
 
         Usage:
             cron HH:MM command [args]
+            cron every:<seconds> command [args]
+            cron "<5-field crontab>" command [args]
 
-        Parameters:
-        line (str): The input string containing the scheduled time in 'HH:MM' format followed by the command and arguments.
+        Args:
+            line: Schedule token followed by the LazyOwn command line.
 
         Returns:
-        None
+            None
         """
-        if not line:
-            print_error("Enter the hour and the command")
-            return
+        from modules import campaign_cron
 
+        if not line:
+            print_error("Enter the schedule and the command")
+            return
         parts = line.split(maxsplit=1)
         if len(parts) != 2:
             print_error("Format: cron HH:MM command [args]")
             return
-
-        time_str, command = parts
+        schedule, command = parts[0].strip(), parts[1].strip()
+        if not command:
+            print_error("Format: cron HH:MM command [args]")
+            return
+        slug = "".join(char if char.isalnum() else "_" for char in command.split()[0])[:24] or "cmd"
+        name = f"cli_{slug}_{int(datetime.now().timestamp())}"
         try:
-            schedule_time = datetime.strptime(time_str, "%H:%M").time()
-            now = datetime.now().time()
-
-            delta = datetime.combine(date.today(), schedule_time) - datetime.combine(date.today(), now)
-            if delta.total_seconds() < 0:
-                delta += timedelta(days=1)
-
-            def lazyrun_command():
-                self.onecmd(command)
-
-            Timer(delta.total_seconds(), lazyrun_command).start()
-            print_msg(f"Command scheduled for: {time_str}")
-
-        except ValueError:
-            print_error("Invalid format. Use cron HH:MM command [optional args]")
+            job = campaign_cron.add_job(
+                name,
+                schedule,
+                kind="command",
+                payload={"command": command},
+                created_by="cli",
+            )
+        except ValueError as exc:
+            print_error(f"Invalid schedule or command: {exc}")
+            return
+        print_msg(f"Command scheduled job={job['name']} next_run={job['next_run']:.0f} (manage with lazy_cron)")
         return
 
     @cmd2.with_category("12. Miscellaneous")

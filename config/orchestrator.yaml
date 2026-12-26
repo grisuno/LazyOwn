@@ -20,6 +20,10 @@ stages:
     enabled: true
     label: TriggerStore / scheduler due()
     fires_when: every round, interval, service, task_create and timeout events
+  cron:
+    enabled: true
+    label: Campaign cron tick (SQLite scheduled commands, chains and tasks)
+    fires_when: every round before the scheduler, due jobs claimed atomically
   planner:
     enabled: true
     label: Planner wake (heuristics + LLM)

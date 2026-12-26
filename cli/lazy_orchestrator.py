@@ -175,6 +175,7 @@ class LazyOrchestratorApp(OrchestratorAssetsMixin, App[None]):
         Binding("a", "add_item", "Add"),
         Binding("e", "edit_item", "Edit"),
         Binding("d", "delete_item", "Delete"),
+        Binding("x", "run_cron_item", "Run cron"),
     ]
 
     def __init__(
@@ -248,6 +249,13 @@ class LazyOrchestratorApp(OrchestratorAssetsMixin, App[None]):
                 with Vertical():
                     yield DataTable(id="triggers-table")
                     yield Static("seeded YAML triggers refresh the table", id="triggers-detail")
+            with TabPane("Cron", id="tab-cron"):
+                with Vertical():
+                    yield DataTable(id="cron-table")
+                    yield Static(
+                        "persistent campaign cron jobs (SQLite); space toggles, a adds, x runs, d removes",
+                        id="cron-detail",
+                    )
             with TabPane("Playbooks", id="tab-playbooks"):
                 with Vertical():
                     yield DataTable(id="playbooks-table")
@@ -312,6 +320,7 @@ class LazyOrchestratorApp(OrchestratorAssetsMixin, App[None]):
         self._refresh_stages()
         self._refresh_verbs()
         self._refresh_triggers()
+        self._refresh_cron()
         self._refresh_playbooks()
         self._refresh_gyms()
         self._refresh_chains()
@@ -587,6 +596,7 @@ class LazyOrchestratorApp(OrchestratorAssetsMixin, App[None]):
         self._refresh_stages()
         self._refresh_verbs()
         self._refresh_triggers()
+        self._refresh_cron()
         self._refresh_playbooks()
         self._refresh_gyms()
         self._refresh_chains()
@@ -758,6 +768,10 @@ class LazyOrchestratorApp(OrchestratorAssetsMixin, App[None]):
             except ValueError:
                 return
             self.toggle_trigger(trigger_id)
+        elif tab == "tab-cron":
+            name = self._selected_row("cron-table")
+            if name:
+                self.toggle_cron(name)
         elif tab == "tab-chains":
             name = self._selected_row("chains-table")
             if name:
@@ -827,6 +841,42 @@ class LazyOrchestratorApp(OrchestratorAssetsMixin, App[None]):
                     placeholder="search trigger kind",
                 ),
                 _picked_kind,
+            )
+        elif tab == "tab-cron":
+
+            def _done_cron(values: dict | None) -> None:
+                if not values:
+                    return
+                name = str(values.get("name", "") or "").strip()
+                schedule = str(values.get("schedule", "") or "").strip()
+                kind = str(values.get("kind", "command") or "command").strip().lower()
+                raw = str(values.get("payload", "") or "").strip()
+                if kind == "command":
+                    payload: dict = {"command": raw}
+                elif kind == "chain":
+                    bits = raw.split("|")
+                    payload = {"chain": bits[0].strip(), "target": (bits[1] if len(bits) > 1 else "").strip()}
+                else:
+                    payload = {"goal": raw}
+                try:
+                    job = self.add_cron(name, schedule, kind, payload, values.get("misfire", "skip") or "skip")
+                    self.notify(f"cron {job['name']} saved ({job['schedule']})")
+                except Exception as exc:
+                    self.notify(f"cron rejected: {exc}", severity="error")
+
+            self.push_screen(
+                FormModal(
+                    "Add cron job",
+                    [
+                        ("name", "Job name", "nightly-recon"),
+                        ("kind", "Kind (command|chain|task)", "command"),
+                        ("schedule", "Schedule (HH:MM, every:N, 5-field cron)", "every:3600"),
+                        ("payload", "Command, chain|target or goal", "lazynmap"),
+                        ("misfire", "Misfire (skip|run_once)", "skip"),
+                    ],
+                    defaults={"kind": "command", "misfire": "skip"},
+                ),
+                _done_cron,
             )
         elif tab == "tab-models":
 
@@ -1243,6 +1293,32 @@ class LazyOrchestratorApp(OrchestratorAssetsMixin, App[None]):
                 ConfirmModal(f"Delete trigger {trigger_id}?", "The store row (and any YAML seed) stays for next sync."),
                 _confirmed_trigger,
             )
+        elif tab == "tab-cron":
+            name = self._selected_row("cron-table")
+            if not name:
+                return
+
+            def _confirmed_cron(answer: bool | None) -> None:
+                if answer:
+                    self.remove_cron(name)
+
+            self.push_screen(
+                ConfirmModal(f"Delete cron job {name}?", "The persistent SQLite job is removed."),
+                _confirmed_cron,
+            )
+
+    def action_run_cron_item(self) -> None:
+        """Run the selected cron job now from the Cron tab."""
+        if self._active_tab() != "tab-cron":
+            return
+        name = self._selected_row("cron-table")
+        if not name:
+            return
+        try:
+            result = self.run_cron(name)
+            self.notify(f"cron {name}: {result.get('status', 'done')} {str(result.get('detail', ''))[:120]}")
+        except Exception as exc:
+            self.notify(f"cron run failed: {exc}", severity="error")
 
 
 def run_orchestrator_console(task_id: str = "", shell: object | None = None) -> None:

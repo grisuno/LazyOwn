@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any
 
 from mcp import types
@@ -11,8 +10,8 @@ from mcp_tools._context import MCPContext
 TOOL = types.Tool(
     name="lazyown_cron_schedule",
     description=(
-        "Schedule a LazyOwn command to run at a specific time using the built-in "
-        "cron system. LazyOwn's cron acts as a time-motor for autonomous activities: "
+        "Schedule a persistent LazyOwn command using the built-in campaign "
+        "cron store (SQLite, fires from the loop or the daemon ticker). LazyOwn's cron acts as a time-motor for autonomous activities: "
         "schedule recon at intervals, privesc attempts, lateral movement, or any "
         "command from the bridge catalog. Format: HH:MM. "
         "List scheduled crons or remove one by ID."
@@ -53,88 +52,65 @@ TOOL = types.Tool(
 
 
 def handle(arguments: dict[str, Any], tool_name: str, ctx: MCPContext) -> list:
-    """Handle the lazyown_cron_schedule MCP tool."""
+    """Handle the lazyown_cron_schedule MCP tool.
+
+    Delegates to the persistent campaign cron store (SQLite), so jobs
+    survive restarts and fire from the autonomous loop or the daemon
+    ticker. Legacy ``scheduled.json`` entries are imported once by the
+    store itself.
+    """
     action = arguments.get("action", "list")
-    cron_dir = ctx.sessions_dir / "crons"
-
-    def _load_crons() -> list[dict]:
-        path = cron_dir / "scheduled.json"
-        if not path.exists():
-            return []
-        try:
-            import json as _json
-
-            return _json.loads(path.read_text(encoding="utf-8"))
-        except Exception:
-            return []
-
-    def _save_crons(entries: list[dict]) -> None:
-        cron_dir.mkdir(parents=True, exist_ok=True)
-        path = cron_dir / "scheduled.json"
-        import json as _json
-
-        tmp = str(path) + ".tmp"
-        Path(tmp).write_text(_json.dumps(entries, indent=2), encoding="utf-8")
-        import os as _os
-
-        _os.replace(tmp, str(path))
+    from modules import campaign_cron
 
     if action == "list":
-        entries = _load_crons()
-        if not entries:
+        jobs = campaign_cron.list_jobs()
+        if not jobs:
             return ctx.text(
                 tool_name,
                 "No cron entries scheduled. Use action='add' time='HH:MM' command='...' "
                 "to schedule a command. LazyOwn cron: cron HH:MM <command> [args]",
             )
-        lines = [f"Scheduled crons ({len(entries)}):"]
-        for e in entries:
-            lines.append(f"  [{e.get('id', '?')}] {e.get('time', '?')} -> {e.get('command', '')} {e.get('args', '')}")
+        lines = [f"Scheduled crons ({len(jobs)}):"]
+        for job in jobs:
+            payload = job.get("payload") or {}
+            command = str(payload.get("command", "") or payload.get("chain", "") or payload.get("goal", ""))
+            state = "on" if job.get("enabled") else "off"
+            lines.append(
+                f"  [{job['name']}] {job['schedule']} ({job['kind']}, {state}) -> {command[:200]}"
+            )
         return ctx.text(tool_name, "\n".join(lines))
 
-    elif action == "add":
-        cron_time = arguments.get("time", "").strip()
-        command = arguments.get("command", "").strip()
+    if action == "add":
+        cron_time = str(arguments.get("time", "") or "").strip()
+        command = str(arguments.get("command", "") or "").strip()
         if not cron_time or not command:
-            return ctx.text(tool_name, "[cron_schedule] 'time' (HH:MM) and 'command' are required.")
-        import re as _re
-
-        if not _re.match(r"^\d{2}:\d{2}$", cron_time):
-            return ctx.text(tool_name, f"[cron_schedule] Invalid time format '{cron_time}'. Use HH:MM.")
-        cron_args = arguments.get("args", "").strip()
-        entries = _load_crons()
+            return ctx.text(tool_name, "[cron_schedule] 'time' and 'command' are required.")
+        cron_args = str(arguments.get("args", "") or "").strip()
+        full_command = f"{command} {cron_args}".strip()
         import uuid as _uuid
 
-        new_id = str(_uuid.uuid4())[:8]
-        entries.append(
-            {
-                "id": new_id,
-                "time": cron_time,
-                "command": command,
-                "args": cron_args,
-            }
-        )
-        _save_crons(entries)
-        # Also run via LazyOwn cron system
-        full_cron_cmd = f"cron {cron_time} {command}"
-        if cron_args:
-            full_cron_cmd += f" {cron_args}"
-        ctx.run_command(full_cron_cmd, timeout=10)
+        job_name = f"mcp-{str(_uuid.uuid4())[:8]}"
+        try:
+            job = campaign_cron.add_job(
+                job_name,
+                cron_time,
+                kind="command",
+                payload={"command": full_command},
+                created_by="mcp",
+            )
+        except ValueError as exc:
+            return ctx.text(tool_name, f"[cron_schedule] rejected: {exc}")
         return ctx.text(
             tool_name,
-            f"Cron #{new_id} added: {cron_time} -> {command} {cron_args}\nLazyOwn cron registered: {full_cron_cmd}",
+            f"Cron #{job['name']} added: {job['schedule']} -> {full_command}\n"
+            "Stored in the persistent campaign cron SQLite table.",
         )
 
-    elif action == "remove":
-        cron_id = arguments.get("cron_id", "").strip()
+    if action == "remove":
+        cron_id = str(arguments.get("cron_id", "") or "").strip()
         if not cron_id:
             return ctx.text(tool_name, "[cron_schedule] 'cron_id' is required for action='remove'.")
-        entries = _load_crons()
-        before = len(entries)
-        entries = [e for e in entries if e.get("id") != cron_id]
-        if len(entries) == before:
-            return ctx.text(tool_name, f"Cron ID '{cron_id}' not found.")
-        _save_crons(entries)
-        return ctx.text(tool_name, f"Cron #{cron_id} removed.")
-    else:
-        return ctx.text(tool_name, f"[cron_schedule] Unknown action '{action}'. Use: add, list, remove.")
+        if campaign_cron.remove_job(cron_id):
+            return ctx.text(tool_name, f"Cron #{cron_id} removed.")
+        return ctx.text(tool_name, f"Cron ID '{cron_id}' not found.")
+    return ctx.text(tool_name, f"[cron_schedule] Unknown action '{action}'. Use: add, list, remove.")

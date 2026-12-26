@@ -134,6 +134,7 @@ WATCHER_POLL_S = float(os.environ.get("DAEMON_WATCHER_POLL", "3"))
 HEARTBEAT_INTERVAL_S = float(os.environ.get("DAEMON_HEARTBEAT_INTERVAL", "30"))
 STATE_EVERY_N = int(os.environ.get("DAEMON_STATE_EVERY", "3"))  # engine cycles
 NARRATE_EVERY_N = int(os.environ.get("DAEMON_NARRATE_EVERY", "12"))  # engine cycles
+CRON_ENSURE_S = float(os.environ.get("DAEMON_CRON_ENSURE", "60"))
 
 # ── Shared stats (mutated by all coroutines) ──────────────────────────────────
 
@@ -384,6 +385,30 @@ async def toposwarm_keepalive_loop() -> None:
         backoff = min(backoff * 2, 120)
 
 
+async def campaign_cron_loop() -> None:
+    """Role 5 — persistent campaign cron ticker.
+
+    Ensures the SQLite-backed campaign cron scheduler is running so
+    scheduled commands, chains and loop tasks fire even when no
+    autonomous loop is active. The apscheduler ticker is used when
+    installed and the stdlib ticker otherwise; both call ``run_due``
+    with atomic SQLite claims.
+    """
+    def _ensure() -> dict:
+        from modules import campaign_cron
+
+        return campaign_cron.start_scheduler()
+
+    while True:
+        try:
+            _stats["campaign_cron"] = await asyncio.to_thread(_ensure)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            log.warning("campaign cron ticker unavailable: %s", exc)
+        await asyncio.sleep(CRON_ENSURE_S)
+
+
 # ── Main asyncio entrypoint ───────────────────────────────────────────────────
 
 
@@ -399,6 +424,7 @@ async def _main_async() -> None:
         asyncio.create_task(event_engine_loop(), name="event_engine"),
         asyncio.create_task(heartbeat_loop(), name="heartbeat"),
         asyncio.create_task(toposwarm_keepalive_loop(), name="toposwarm_keepalive"),
+        asyncio.create_task(campaign_cron_loop(), name="campaign_cron"),
     ]
 
     log.info(f"LazyOwn daemon started (pid={os.getpid()})")

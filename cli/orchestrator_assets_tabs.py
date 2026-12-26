@@ -25,6 +25,7 @@ from cli.orchestrator_assets_common import (
     parse_sleeper_windows,
 )
 from cli.orchestrator_assets_config import ConfigModelsGuardMixin
+from cli.orchestrator_assets_cron import CronTabMixin
 from cli.orchestrator_assets_playbooks import PlaybookGymProfileMixin
 
 __all__ = [
@@ -44,6 +45,7 @@ class OrchestratorAssetsMixin(
     PlaybookGymProfileMixin,
     ChainBofTriggerMixin,
     ConfigModelsGuardMixin,
+    CronTabMixin,
 ):
     """Every orchestrator tab controller behind one importable mixin."""
 

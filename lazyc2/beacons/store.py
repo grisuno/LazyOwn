@@ -242,10 +242,10 @@ class BeaconStore:
         text = str(command)
         try:
             with file_lock(path, timeout=QUEUE_LOCK_TIMEOUT_S):
+                from core.queue_ack import ack_index
+
                 queue = self.load_queue(client_id)
-                index = next((pos for pos, item in enumerate(queue) if item == text), -1)
-                if index < 0 and text:
-                    index = next((pos for pos, item in enumerate(queue) if item.startswith(f"{text} ")), -1)
+                index = ack_index(queue, text)
                 if index < 0:
                     return False
                 queue.pop(index)

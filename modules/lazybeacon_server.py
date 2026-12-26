@@ -181,10 +181,10 @@ def _ack_command(app_config: Any, client_id: str, command: str) -> bool:
 
         # codeql[py/path-injection] _queue_path resolves strictly inside sessions_dir
         with file_lock(path):
+            from core.queue_ack import ack_index
+
             queue = _read_queue(path)
-            index = next((pos for pos, item in enumerate(queue) if item == command), -1)
-            if index < 0 and command:
-                index = next((pos for pos, item in enumerate(queue) if item.startswith(f"{command} ")), -1)
+            index = ack_index(queue, command)
             if index < 0:
                 return False
             queue.pop(index)

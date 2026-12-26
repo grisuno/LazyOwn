@@ -429,6 +429,27 @@ class ActivityLog:
         self.task_id = task_id
         self._path = _store_path(f"activity_{task_id}.jsonl")
 
+    def _next_id(self) -> int:
+        """Return the next monotonic activity record id for this task.
+
+        The counter lives in a sidecar JSON document under the cross-process
+        file lock so concurrent workers never reuse or reorder record ids.
+
+        Returns:
+            Strictly increasing positive record id.
+        """
+        from core.atomic_store import update_json
+
+        holder = {"id": 0}
+
+        def _bump(document: dict) -> None:
+            value = int(document.get("next_id", 0) or 0) + 1
+            document["next_id"] = value
+            holder["id"] = value
+
+        update_json(self._path.with_suffix(".counter.json"), _bump, {"next_id": 0})
+        return int(holder["id"])
+
     def emit(
         self,
         worker: str,
@@ -454,6 +475,7 @@ class ActivityLog:
         """
         cleaned = scrub_secrets(text)
         record = {
+            "id": self._next_id(),
             "ts": _now(),
             "task": self.task_id,
             "worker": worker,

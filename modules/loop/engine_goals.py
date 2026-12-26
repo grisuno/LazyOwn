@@ -347,10 +347,14 @@ class EngineTriggersMixin:
             return []
         watermark = int(((self.store.get(task_id) or {}).get("sched", {}) or {}).get("last_trigger", 0))
         triggers: list[dict] = []
-        for idx, record in enumerate(records[-10:]):
+        consumed = watermark
+        for record in records:
+            trig_id = int(record.get("id", 0) or 0)
+            if trig_id <= watermark:
+                continue
+            consumed = max(consumed, trig_id)
             kind = str(record.get("kind", ""))
             worker = str(record.get("worker", ""))
-            trig_id = watermark + idx + 1
             if worker.startswith("worker-") and kind == "result":
                 triggers.append({"kind": "done", "intent": record.get("intent_id", 0), "id": trig_id})
             elif kind == "verdict":
@@ -386,8 +390,8 @@ class EngineTriggersMixin:
                 seen.add(key)
                 unique.append(item)
         out = unique[-5:]
-        if out:
-            self.runtime.note_trigger(task_id, max(int(t.get("id", watermark)) for t in out))
+        if consumed > watermark:
+            self.runtime.note_trigger(task_id, consumed)
         return out
 
     def _auto_enrich(

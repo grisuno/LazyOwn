@@ -2392,19 +2392,12 @@ class WorkerAgenticMixin:
         context_chars = self._payload_int("loop_text_tool_context_chars", _TEXT_TOOL_CONTEXT_CHARS, 500, 8000)
         cred_lines: list[str] = []
         try:
-            from core.config import load_payload
+            from modules.loop import campaign_state
 
-            payload = load_payload() or {}
-            for user_key, pass_key in (("username", "password"), ("start_user", "start_pass")):
-                user = str(payload.get(user_key, "") or "").strip()
-                password = str(payload.get(pass_key, "") or "").strip()
-                if user and password:
-                    pair = f"{user}:{password}"
-                    if pair not in cred_lines:
-                        cred_lines.append(pair)
+            cred_lines = campaign_state.render_credential_lines(target)
         except Exception:
             cred_lines = []
-        cred_block = f"Known credentials: {', '.join(cred_lines)}\n" if cred_lines else ""
+        cred_block = ("\n".join(cred_lines) + "\n") if cred_lines else ""
         return (
             "You are the LazyOwn worker agent driving ONE intent with tools.\n"  # nosec B608 - prompt template, not SQL
             "\n"

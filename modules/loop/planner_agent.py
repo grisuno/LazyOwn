@@ -876,11 +876,13 @@ def one_shot_plan(planner, pool, members, tools, coverage_block: str, todo_block
         overview = planner.graph.overview()
         record = planner.store.get(planner.task_id) or {}
         scoped = planner.assets.scoped(record.get("scope", []))
+        campaign = planner._campaign_block() if hasattr(planner, "_campaign_block") else ""
         situation = (
             f"Goals: {overview.get('goals', [])}\n"
             f"Assets: {[(asset.kind, asset.value) for asset in scoped][:20]}\n"
             f"Open/running intents: {overview.get('intents', [])}\n"
             f"Facts: {overview.get('facts', 0)} Findings: {overview.get('findings', 0)}\n"
+            f"{campaign + chr(10) if campaign else ''}"
             f"{getattr(planner, '_passive_block', '')}\n"
             f"{getattr(planner, '_chains_block', '')}\n"
         )
@@ -974,6 +976,7 @@ def agentic_plan(planner, goals, existing: set[str], triggers) -> list:
     except Exception:
         persona_block = ""
     persona_section = f"{persona_block}\n" if persona_block else ""
+    campaign_block = planner._campaign_block() if hasattr(planner, "_campaign_block") else ""
     user_prompt = (
         f"Task goal: {str((planner.store.get(planner.task_id) or {}).get('goal', ''))[:300]}\n"
         f"{persona_section}"
@@ -982,6 +985,7 @@ def agentic_plan(planner, goals, existing: set[str], triggers) -> list:
         f"Open intents already queued: {', '.join(sorted(existing)[:12]) or '(none)'}\n"
         f"Just-finished intents (read their facts before planning):\n{finished_block}\n"
         f"Shared todolist (persisted across wakes):\n{todo_block}\n"
+        f"{campaign_block + chr(10) if campaign_block else ''}"
         f"Situation:\n{context[:2800]}\n{getattr(planner, '_passive_block', '')}\n"
         f"{getattr(planner, '_chains_block', '')}\n{coverage_block}\n"
         "Plan the next step. Intents are exploration directions, never commands. Keep the serial "
@@ -1039,17 +1043,49 @@ class PlannerAccessMixin:
     """Credential, chain, lateral and initial-access candidate rules."""
 
     @staticmethod
-    def _has_creds() -> bool:
-        """Return True when usable credentials are configured in the payload."""
+    def _has_creds(target: str = "") -> bool:
+        """Return True when host-bound or payload credentials are available."""
+        try:
+            if target:
+                from core.credential_source import resolve_for_host
+
+                sessions_dir = None
+                try:
+                    from modules import lazy_loop
+
+                    sessions_dir = lazy_loop.SESSIONS_DIR
+                except Exception:
+                    sessions_dir = None
+                if resolve_for_host(target, sessions_dir=sessions_dir, limit=1):
+                    return True
+        except Exception:
+            pass
         try:
             from core.config import load_payload
 
             payload = load_payload() or {}
-            user = str(payload.get("start_user", "") or "").strip()
-            secret = str(payload.get("start_pass", "") or payload.get("hash", "") or "").strip()
-            return bool(user and secret)
+            for user_key, pass_key in (
+                ("start_user", "start_pass"),
+                ("username", "password"),
+                ("ruserlogin", "rpassword"),
+            ):
+                user = str(payload.get(user_key, "") or "").strip()
+                secret = str(payload.get(pass_key, "") or "").strip()
+                if user and secret:
+                    return True
+            return bool(str(payload.get("hash", "") or "").strip())
         except Exception:
             return False
+
+    def _campaign_block(self, target: str = "") -> str:
+        """Return the bounded campaign-state block for this task's target."""
+        try:
+            from modules.loop import campaign_state
+
+            host = target or str(_host().resolve_target(self.task_id, self.store, self.graph) or "").strip()
+            return campaign_state.render_target_block(host)
+        except Exception:
+            return ""
 
     def _pivot_prefix(self) -> str:
         """Return a proxychains prefix for the active pivot chain.
@@ -1229,11 +1265,12 @@ class PlannerAccessMixin:
         """Guarantee one exploitation-class intent while no foothold exists.
 
         Winning a foothold is the loop's purpose, so this never depends on the
-        operator goal wording. It emits one highest-priority ``gain initial
-        access`` intent for any goal whose target has no proven foothold yet, so
-        ``Worker._steps_for`` resolves ``auto_pwn <target>`` even when every
-        model is unavailable. Once the host reaches ``exploited``/``owned`` the
-        gate closes.
+        operator goal wording. It emits one highest-priority exploration intent
+        for any goal whose target has no proven foothold yet: ``gain initial
+        access`` for an unknown host, or ``verify existing foothold`` when the
+        world model already records the host as exploited, so ``Worker._steps_for``
+        verifies/reuses the foothold before replaying exploitation. Once this
+        engagement proves a foothold the gate closes.
 
         Args:
             existing: Intent summaries already in the graph.
@@ -1255,7 +1292,13 @@ class PlannerAccessMixin:
         target = (_host().resolve_target(self.task_id, self.store, self.graph) or "").strip()
         if not target or _host()._target_foothold_proven(target, self.task_id):
             return None
-        summary = f"gain initial access on {target}"
+        try:
+            from modules.loop import campaign_state
+
+            already_exploited = campaign_state.host_state(target) in ("exploited", "owned", "compromised")
+        except Exception:
+            already_exploited = False
+        summary = f"verify existing foothold on {target}" if already_exploited else f"gain initial access on {target}"
         if summary in existing:
             return None
         anchors = [a.asset_id for a in self.assets.list() if (a.value or "").strip() == target][:1]

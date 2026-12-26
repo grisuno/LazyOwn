@@ -10,6 +10,7 @@ composes the lower layers (``core`` config and process primitives,
     lazy.sessions read and list campaign artefacts, path-traversal safe
     lazy.recon    run and parse nmap against an in-scope target
     lazy.world    read-only prior engagement state (services, no credentials)
+    lazy.creds    host-bound credentials (explicit lazymode script helper)
     lazy.bof      catalog, stage, run and collect Beacon Object Files
     lazy.sh       escape hatch: run one shell command, scope-checked
     lazy.search_exploits   searchsploit lookup
@@ -45,6 +46,79 @@ _DEFAULT_SEARCH_TIMEOUT = 60.0
 _DEFAULT_READ_MAX_BYTES = 10 * 1024 * 1024
 _SCAN_ARTIFACT_TEMPLATE = "scan_{target}.nmap.xml"
 _SAFE_NAME_EXTRA = "-_."
+_LAZYMODE_DEADLINE_ENV = "LAZYOWN_LAZYMODE_DEADLINE_EPOCH"
+_DEADLINE_MARGIN_SEC = 2.0
+
+
+def _cap_timeout(timeout: float) -> float:
+    """Cap one SDK command timeout to the enclosing lazymode deadline.
+
+    Args:
+        timeout: Requested per-command timeout in seconds.
+
+    Returns:
+        The requested timeout, narrowed to the remaining lazymode
+        wall-clock budget.
+
+    Raises:
+        TimeoutError: When the enclosing lazymode deadline already passed.
+    """
+    try:
+        requested = float(timeout)
+    except (TypeError, ValueError):
+        requested = 0.0
+    raw_deadline = os.environ.get(_LAZYMODE_DEADLINE_ENV, "").strip()
+    if not raw_deadline:
+        return requested
+    try:
+        deadline = float(raw_deadline)
+    except ValueError:
+        return requested
+    import time
+
+    remaining = deadline - time.time() - _DEADLINE_MARGIN_SEC
+    if remaining <= 0:
+        raise TimeoutError("lazymode wall-clock deadline reached before command start")
+    return max(1.0, min(requested, remaining))
+
+
+def _known_ports(target: str, sessions_dir: Path) -> list[int]:
+    """Return known world-model ports for *target*, sorted ascending."""
+    try:
+        from modules.world_model import read_state_dict
+
+        raw = read_state_dict(sessions_dir / "world_model.json")
+        entry = (raw.get("hosts", {}) or {}).get(str(target), {}) or {}
+        services = entry.get("services") or {}
+        rows = services.values() if isinstance(services, dict) else services
+        ports: list[int] = []
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            try:
+                port = int(row.get("port", 0) or 0)
+            except (TypeError, ValueError):
+                port = 0
+            if 0 < port < 65536 and port not in ports:
+                ports.append(port)
+        return sorted(ports)
+    except Exception:
+        return []
+
+
+def _narrow_full_scan(target: str, flags: str, sessions_dir: Path) -> str:
+    """Replace a full-port scan flag with the known ports for *target*."""
+    known = _known_ports(target, sessions_dir)
+    if not known:
+        return flags
+    port_list = ",".join(str(port) for port in known)
+    value = str(flags or "")
+    for token in ("-p-", "-p 0-65535", "-p 1-65535"):
+        if token in value:
+            value = value.replace(token, f"-p {port_list}")
+            break
+    return value
+
 
 CommandRunner = Callable[[str, float | None], str]
 ScopeCheck = Callable[[str, str], None]
@@ -241,6 +315,8 @@ class ReconApi:
         self._scope_check(f"nmap {flags}", target)
         if not is_binary_present("nmap"):
             raise RuntimeError("nmap binary not found")
+        flags = _narrow_full_scan(target, flags, self._sessions_dir)
+        timeout = _cap_timeout(timeout)
         self._sessions_dir.mkdir(parents=True, exist_ok=True)
         xml_path = _safe_session_name(_SCAN_ARTIFACT_TEMPLATE.format(target=target), self._sessions_dir)
         command = f"nmap {flags} -oX {shlex.quote(str(xml_path))} {shlex.quote(target)}"
@@ -462,6 +538,53 @@ class WorldApi:
         return sorted(rows, key=_port)
 
 
+class CredsApi:
+    """Explicit host-bound credential helper for lazymode scripts.
+
+    Secrets are never exposed through ``lazy.world``; a script obtains the
+    same canonical resolver used by auto_pwn and the loop through
+    :meth:`for_host`, which is scope-checked and bound to one target.
+    """
+
+    def __init__(self, payload_path: Path, sessions_dir: Path, scope_check: ScopeCheck) -> None:
+        """Bind the credential helper to the payload, sessions and scope.
+
+        Args:
+            payload_path: Payload file to resolve operator credentials from.
+            sessions_dir: Sessions directory holding the world model.
+            scope_check: Callback refusing out-of-scope hostile targets.
+        """
+        self._payload_path = payload_path
+        self._sessions_dir = sessions_dir
+        self._scope_check = scope_check
+
+    def for_host(self, target: str, limit: int = 5) -> list[dict[str, Any]]:
+        """Return host-bound credentials for *target*.
+
+        Args:
+            target: Host IP or name; must be in engagement scope.
+            limit: Maximum credential rows returned.
+
+        Returns:
+            Mappings with ``username``, ``password``, ``hash``, ``source``,
+            ``service`` and ``confirmed`` for *target* only.
+        """
+        from core.credential_source import resolve_for_host
+
+        host = str(target or "").strip()
+        if not host:
+            return []
+        self._scope_check("credentials", host)
+        payload = load_payload(self._payload_path) or {}
+        rows = resolve_for_host(
+            host,
+            payload=payload,
+            sessions_dir=self._sessions_dir,
+            limit=max(1, min(20, int(limit or 5))),
+        )
+        return [row.as_dict() for row in rows]
+
+
 class Lazy:
     """The LazyOwn programmatic facade.
 
@@ -496,6 +619,7 @@ class Lazy:
         self.sessions = SessionsApi(self._sessions_dir)
         self.recon = ReconApi(self._sessions_dir, self._run, self._scope_check)
         self.world = WorldApi(self._sessions_dir)
+        self.creds = CredsApi(self._payload_path, self._sessions_dir, self._scope_check)
         self.bof = BofApi(self._sessions_dir, self._scope_check)
 
     def sh(self, command: str, timeout: float | None = _DEFAULT_SH_TIMEOUT) -> str:
@@ -513,7 +637,8 @@ class Lazy:
             The combined stdout and stderr output.
         """
         self._scope_check(command, "")
-        return self._run(command, timeout)
+        bounded = _cap_timeout(timeout) if timeout is not None else None
+        return self._run(command, bounded)
 
     def search_exploits(self, query: str, timeout: float = _DEFAULT_SEARCH_TIMEOUT) -> str:
         """Return searchsploit results for *query*.

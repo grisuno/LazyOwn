@@ -1727,6 +1727,22 @@ SCHEMA: dict[str, FieldSpec] = {
             min_value=0,
         ),
         _spec(
+            "loop_lazymode_creds_in_prompt",
+            FieldKind.BOOL,
+            False,
+            "Pass host-bound credentials in loop/lazymode prompts.",
+            long_help=(
+                "Off by default. When enabled, the loop, planner and code-mode "
+                "prompts receive the host-bound credentials resolved from the "
+                "operator payload and world model for the task target only "
+                "(fenced as untrusted data). When off, prompts show only "
+                "usernames and secret availability while lazymode scripts "
+                "obtain secrets through lazy.creds.for_host(target)."
+            ),
+            example="false",
+            category="ai",
+        ),
+        _spec(
             "loop_lazymode_max_vectors",
             FieldKind.INT,
             4,

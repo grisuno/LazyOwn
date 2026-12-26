@@ -2661,6 +2661,7 @@ def build_prompt_context(
     """
     record = (store.get(task_id) if store is not None else None) or {}
     parts: list[str] = []
+    campaign_block = ""
     boundary_on = _boundary_enabled()
     if worker_view:
         parts.append(
@@ -2675,6 +2676,13 @@ def build_prompt_context(
     if not worker_view:
         coverage = assets.coverage_for(graph, record.get("scope", []))
         parts.append(f"Coverage: {coverage.get('pct', 0)}% tested={coverage.get('tested', 0)}")
+    try:
+        from modules.loop import campaign_state
+
+        state_target = resolve_target(task_id, store, graph)
+        campaign_block = campaign_state.render_target_block(state_target)
+    except Exception:
+        campaign_block = ""
     try:
         from modules.loop.tokens import TerminationPolicy, shared_ledger
 
@@ -2806,7 +2814,13 @@ def build_prompt_context(
         pass
     from modules.loop.prompt_builder import fit_text
 
-    return _mask_prompt_context(fit_text("\n".join(parts), max(200, int(budget))))
+    limit = max(200, int(budget))
+    if campaign_block:
+        if len(campaign_block) + 1 >= limit:
+            return fit_text(campaign_block, limit)
+        base = _mask_prompt_context(fit_text("\n".join(parts), max(100, limit - len(campaign_block) - 1)))
+        return fit_text(base + "\n" + campaign_block, limit)
+    return _mask_prompt_context(fit_text("\n".join(parts), limit))
 
 
 def _boundary_enabled() -> bool:

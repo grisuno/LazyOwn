@@ -293,7 +293,12 @@ def test_prefer_text_tools_for_local_backend(monkeypatch):
 def test_text_tool_prompt_includes_known_credentials_and_guidance(monkeypatch):
     monkeypatch.setattr(
         "core.config.load_payload",
-        lambda: {"username": "Administrator", "password": "lab-pass", "domain": "redlab.local"},
+        lambda: {
+            "username": "Administrator",
+            "password": "lab-pass",
+            "domain": "redlab.local",
+            "loop_lazymode_creds_in_prompt": True,
+        },
     )
     worker = _Worker([])
     prompt = worker._text_tool_prompt(

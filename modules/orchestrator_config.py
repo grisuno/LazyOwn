@@ -339,6 +339,7 @@ FALLBACK_LAZYMODE: dict[str, Any] = {
     "min_model_b": 7.0,
     "repair_attempts": 3,
     "world_ttl_sec": 3600.0,
+    "creds_in_prompt": False,
     "backend": "",
 }
 
@@ -349,6 +350,7 @@ _LAZYMODE_LEGACY_KEYS: dict[str, str] = {
     "loop_lazymode_min_model_b": "min_model_b",
     "loop_lazymode_repair_attempts": "repair_attempts",
     "loop_lazymode_world_ttl": "world_ttl_sec",
+    "loop_lazymode_creds_in_prompt": "creds_in_prompt",
     "llm_backend": "backend",
 }
 
@@ -1146,8 +1148,8 @@ def lazymode_config() -> dict[str, Any]:
 
     Returns:
         Mapping with ``enabled``, ``max_tokens``, ``timeout_sec``,
-        ``min_model_b``, ``repair_attempts``, ``world_ttl_sec`` and
-        ``backend``.
+        ``min_model_b``, ``repair_attempts``, ``world_ttl_sec``,
+        ``creds_in_prompt`` and ``backend``.
     """
     merged = dict(FALLBACK_LAZYMODE)
     merged.update(profile_config().get("lazymode") or {})
@@ -1163,6 +1165,12 @@ def lazymode_config() -> dict[str, Any]:
         str(raw_enabled).strip().lower() not in ("0", "false", "no", "off", "")
         if isinstance(raw_enabled, str)
         else bool(raw_enabled)
+    )
+    raw_creds = merged.get("creds_in_prompt", False)
+    merged["creds_in_prompt"] = (
+        str(raw_creds).strip().lower() not in ("0", "false", "no", "off", "")
+        if isinstance(raw_creds, str)
+        else bool(raw_creds)
     )
     for key, fallback, minimum in (
         ("max_tokens", FALLBACK_LAZYMODE["max_tokens"], 1),
@@ -2427,6 +2435,13 @@ def validate_config(data: Any) -> list[str]:
         ):
             if key in profile and not isinstance(profile[key], dict):
                 errors.append(f"profile {name} {key} must be a mapping")
+        lazymode = profile.get("lazymode") or {}
+        if (
+            isinstance(lazymode, dict)
+            and "creds_in_prompt" in lazymode
+            and not isinstance(lazymode["creds_in_prompt"], bool)
+        ):
+            errors.append(f"profile {name} lazymode creds_in_prompt must be a boolean")
         planner = profile.get("planner") or {}
         if (
             isinstance(planner, dict)

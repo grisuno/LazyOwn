@@ -1409,6 +1409,8 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
         target = (target or "").strip()
         if not target:
             return [f"echo no-target: cannot probe without scope; register scope first: {intent.text[:120]}"]
+        if "verify existing foothold" in text:
+            return [f"atomic_shell {target} --verify".strip()]
         action_marker = "run action: "
         if intent.text.startswith(action_marker):
             command = intent.text[len(action_marker) :].strip()

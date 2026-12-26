@@ -52,6 +52,7 @@ _DEFAULT_PAYLOAD_PATH = _REPO_ROOT / "payload.json"
 _DEFAULT_SESSIONS_DIR = _REPO_ROOT / "sessions"
 
 _DEFAULT_WALL_TIMEOUT = 300.0
+_LAZYMODE_DEADLINE_ENV = "LAZYOWN_LAZYMODE_DEADLINE_EPOCH"
 _DEFAULT_CPU_SECONDS = 120
 _CPU_TIMEOUT_FACTOR = 2
 _DEFAULT_MEMORY_BYTES = 2 * 1024 * 1024 * 1024
@@ -365,6 +366,7 @@ def run_python(
     env["PYTHONPATH"] = os.pathsep.join([str(_REPO_ROOT), str(_REPO_ROOT / "modules"), env.get("PYTHONPATH", "")])
     env["LAZYOWN_SANDBOX_CPU_SECONDS"] = str(_cpu_seconds_for(timeout))
     env["LAZYOWN_SANDBOX_MEMORY_BYTES"] = str(_DEFAULT_MEMORY_BYTES)
+    env[_LAZYMODE_DEADLINE_ENV] = str(time.time() + max(1.0, float(timeout)) - 1.0)
     broker = None
     broker_dir = None
     try:

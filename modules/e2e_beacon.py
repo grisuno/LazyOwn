@@ -147,9 +147,9 @@ def _check_lab_store() -> tuple[bool, str, str]:
 
 def _winrm_tasklist(target: str, payload: dict[str, Any]) -> tuple[bool, str, str]:
     """Return the target's beacon task list through WinRM."""
-    from modules.lazy_handoff import _handoff_credentials, _winrm_exec
+    from modules.lazy_handoff import _resolve_handoff_credentials, _winrm_exec
 
-    user, password = _handoff_credentials(payload)
+    user, password = _resolve_handoff_credentials(payload, target)
     if not user or not password:
         return False, "no WinRM credentials in payload", ""
     ok, output = _winrm_exec(target, user, password, 'tasklist | findstr /i "beacon"', 45)

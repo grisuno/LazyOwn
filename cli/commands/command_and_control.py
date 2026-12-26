@@ -1641,12 +1641,13 @@ class CommandAndControlMigratedCommandSet(LazyOwnCommandSet):
         persisted resumable sessions (hash ids); ``--resume`` re-opens one
         through its recorded exploit primitive.
         """
+        from modules.atomic_exploit.repl import probe_foothold
         from modules.atomic_exploit_bridge import interactive_shell, record_shell_outcome
         from modules.shell_session_store import list_sessions, resume
 
         parts = (line or "").strip().split()
         interactive = "--interactive" in parts
-        allowed = {"--interactive", "--list", "--resume", "--target"}
+        allowed = {"--interactive", "--verify", "--list", "--resume", "--target"}
         unknown = [part for part in parts if part.startswith("-") and part not in allowed]
         if unknown:
             print_warn(
@@ -1695,9 +1696,21 @@ class CommandAndControlMigratedCommandSet(LazyOwnCommandSet):
         target = target or (self.params.get("rhost", "") or "")
         if not target:
             print_warn(
-                "Usage: atomic_shell [target] [--interactive] | --resume <id> | --list "
+                "Usage: atomic_shell [target] [--verify] [--interactive] | --resume <id> | --list "
                 "(credentials come from payload.json or createcredentials)"
             )
+            return
+        if "--verify" in parts:
+            probe = probe_foothold(target)
+            if not probe.get("live"):
+                interactive_shell(target, interactive=False)
+                probe = probe_foothold(target)
+            if probe.get("live"):
+                print_msg(f"[+] existing foothold verified on {target} via {probe.get('via', 'session')}")
+                print_msg(str(probe.get("output", "") or ""))
+                record_shell_outcome(target, via=str(probe.get("via", "") or "verify"))
+            else:
+                print_warn(f"No live foothold on {target}; verification failed")
             return
         result = interactive_shell(target, interactive=interactive)
         if result.get("live"):

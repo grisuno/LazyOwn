@@ -753,14 +753,29 @@ class LlmPool:
         """
         if not self.record_raw():
             return
+        try:
+            from core.credential_source import redact_known_text
+
+            sessions_dir = None
+            try:
+                from modules import lazy_loop
+
+                sessions_dir = lazy_loop.SESSIONS_DIR
+            except Exception:
+                sessions_dir = None
+            safe_prompt = redact_known_text(prompt, sessions_dir=sessions_dir)
+            safe_reply = redact_known_text(reply, sessions_dir=sessions_dir)
+        except Exception:
+            safe_prompt = prompt or ""
+            safe_reply = reply or ""
         entry = {
             "ts": _ctx()._now(),
             "member": member,
             "model": model_spec,
             "task_id": task_id,
             "ok": bool(ok),
-            "prompt": (prompt or "")[:8000],
-            "reply": (reply or "")[:8000],
+            "prompt": safe_prompt[:8000],
+            "reply": safe_reply[:8000],
         }
         _ctx()._append_jsonl(_ctx()._store_path("llm_raw.jsonl"), [entry])
 

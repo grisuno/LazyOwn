@@ -26,6 +26,12 @@ CONFIG_FIELDS = (
     ConfigField("agent_tool_calling", "Agentic tool calling", "true"),
     ConfigField("agent_max_iterations", "Agent max iterations", "6"),
     ConfigField("loop_lazymode_repair_attempts", "Code-mode script repair attempts", "3", kind="number"),
+    ConfigField(
+        "loop_lazymode_creds_in_prompt",
+        "Pass host-bound credentials in loop prompts (default off)",
+        "false",
+        kind="bool",
+    ),
     ConfigField("noa_compaction", "NOA raw archiving", "false"),
     ConfigField("max_concurrent", "Max concurrent tasks", "0"),
     ConfigField("proxy_autostart", "Recorder proxy autostart", "true"),

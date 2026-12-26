@@ -563,7 +563,7 @@ def guest_exec(
             return False, f"winbox exec failed: {exc}"
     from modules.lazy_handoff import _winrm_exec, _winrm_exec_ps
 
-    user, password = _winrm_credentials(payload)
+    user, password = _winrm_credentials(payload, machine.ip)
     if not user or not password:
         return False, "WinRM credentials unavailable (set start_user/start_pass)"
     stripped = command.strip()
@@ -619,9 +619,9 @@ def guest_upload(
             return bool(result.get("ok")), str(result.get("output", "") or "")
         except Exception as exc:
             return False, f"winbox upload failed: {exc}"
-    from modules.lazy_handoff import _handoff_credentials, _password_file
+    from modules.lazy_handoff import _password_file, _resolve_handoff_credentials
 
-    user, password = _handoff_credentials(payload or {})
+    user, password = _resolve_handoff_credentials(payload or {}, machine.ip)
     if not user or not password:
         return False, "WinRM credentials unavailable (set start_user/start_pass)"
     binary = ""
@@ -663,10 +663,10 @@ def guest_upload(
     return completed.returncode == 0, output[-600:]
 
 
-def _winrm_credentials(payload: dict[str, Any] | None) -> tuple[str, str]:
-    from modules.lazy_handoff import _handoff_credentials
+def _winrm_credentials(payload: dict[str, Any] | None, target: str = "") -> tuple[str, str]:
+    from modules.lazy_handoff import _resolve_handoff_credentials
 
-    return _handoff_credentials(payload or {})
+    return _resolve_handoff_credentials(payload or {}, str(target or ""))
 
 
 def _encode_powershell(script: str) -> str:
@@ -725,7 +725,7 @@ def guest_exec_powershell(
             return False, f"winbox exec failed: {exc}"
     from modules.lazy_handoff import _winrm_exec_ps
 
-    user, password = _winrm_credentials(payload)
+    user, password = _winrm_credentials(payload, machine.ip)
     if not user or not password:
         return False, "WinRM credentials unavailable (set start_user/start_pass)"
     return _winrm_exec_ps(machine.ip, user, password, script, timeout_s)

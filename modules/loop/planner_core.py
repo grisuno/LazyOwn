@@ -137,6 +137,48 @@ class Planner(PlannerAccessMixin):
         body = effective("planner", {"Goal": goal})
         return body + data_rules_tail(body) + artifact_tail(str(_host()._store_path(f"work/{self.task_id}")))
 
+    def _campaign_block(self, target: str = "") -> str:
+        """Return the bounded campaign-state block for this task target."""
+        try:
+            from modules.loop import campaign_state
+
+            host = target or str(_host().resolve_target(self.task_id, self.store, self.graph) or "").strip()
+            return campaign_state.render_target_block(host)
+        except Exception:
+            return ""
+
+    def _target_surface_known(self, target: str) -> bool:
+        """Return True when the target has known services or a fresh scan."""
+        host = str(target or "").strip()
+        if not host:
+            return False
+        if self._target_services(host):
+            return True
+        try:
+            from modules.loop import campaign_state
+
+            return bool(campaign_state.fresh_scan_path(host))
+        except Exception:
+            return False
+
+    def _host_already_exploited(self, target: str) -> bool:
+        """Return True when the world model records an exploited target."""
+        try:
+            from modules.loop import campaign_state
+
+            return campaign_state.host_state(target) in ("exploited", "owned", "compromised")
+        except Exception:
+            return False
+
+    @staticmethod
+    def _full_scan_intent(text: str) -> bool:
+        """Return True when an intent asks for a full-port nmap scan."""
+        lowered = str(text or "").lower()
+        if "nmap" not in lowered:
+            return False
+        marks = ("-p-", "-p 0-65535", "-p 1-65535", "full-port", "full port", "all ports")
+        return any(mark in lowered for mark in marks)
+
     def _attempted_family_map(self) -> dict[str, str]:
         """Map action family -> latest attempt description for this task.
 
@@ -372,15 +414,25 @@ class Planner(PlannerAccessMixin):
         except Exception:
             self._chains_block = ""
         pre_token = _host().token_guard(self.task_id)
+        target = str(_host().resolve_target(self.task_id, self.store, self.graph) or "").strip()
+        known_surface = self._target_surface_known(target)
         self._agentic_available = False
+        agentic_created = []
         if pre_token.get("action") != "deterministic_only" and self._agentic_enabled():
             agentic_ran = True
             agentic_created = self._agentic_plan(goals, existing, triggers)
             if agentic_created:
                 if all(g.state == "done" for g in self.graph.list("goal")):
                     return []
-                return agentic_created
-        if pre_token.get("action") != "deterministic_only" and agentic_ran and self._agentic_available:
+                if not known_surface:
+                    return agentic_created
+                existing = {n.text for n in self.graph.list("intent")}
+        if (
+            pre_token.get("action") != "deterministic_only"
+            and agentic_ran
+            and self._agentic_available
+            and not agentic_created
+        ):
             active = [n for n in self.graph.list("intent") if n.state in ("pending", "open", "running")]
             if self._planning_wait:
                 self.activity.emit("planner", "waiting", self._planning_wait[:300])
@@ -438,6 +490,15 @@ class Planner(PlannerAccessMixin):
             filtered_candidates.append(candidate)
         candidates = filtered_candidates
         for summary, asset_ids, parents, priority in candidates:
+            if self._host_already_exploited(target) and "gain initial access" in summary.lower():
+                summary = f"verify existing foothold on {target}"
+            if known_surface and self._full_scan_intent(summary):
+                self.activity.emit(
+                    "planner",
+                    "dedupe",
+                    f"skip redundant full-port scan on {target} (known surface/fresh scan): {summary[:100]}",
+                )
+                continue
             if summary in existing:
                 continue
             family = _host().action_family(summary)
@@ -709,6 +770,13 @@ class Planner(PlannerAccessMixin):
 
     _ACTION_MARKER = "run action: "
 
+    def _call_has_creds(self, target: str) -> bool:
+        """Call the credential predicate with target, tolerating old test seams."""
+        try:
+            return bool(self._has_creds(target))
+        except TypeError:
+            return bool(self._has_creds())
+
     def _selector_candidates(self) -> list[tuple[str, list[int], list[int], int]]:
         """Propose intents from the shared selector brain.
 
@@ -739,7 +807,7 @@ class Planner(PlannerAccessMixin):
             phase=self._current_phase(),
             os_hint=self._os_hint(target),
             services=tuple(self._target_services(target)),
-            has_creds=self._has_creds(),
+            has_creds=self._call_has_creds(target),
             exclude=frozenset(taken),
             extra={"goal": goal},
         )

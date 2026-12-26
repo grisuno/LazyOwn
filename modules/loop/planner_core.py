@@ -476,6 +476,19 @@ class Planner(PlannerAccessMixin):
             candidates.extend(self._llm_candidates(existing))
         if _host()._loop_fact_gate():
             candidates = self._fact_gate_candidates(candidates)
+        try:
+            from modules.loop import risk_budget
+
+            if risk_budget.blocks_dispatch(self.task_id):
+                state = risk_budget.current(self.task_id)
+                self.activity.emit(
+                    "planner",
+                    "budget",
+                    f"risk budget hard limit reached ({state.get('accumulated')}/{state.get('limit')}); dispatch paused",
+                )
+                return []
+        except Exception:
+            pass
         attempted_families = self._attempted_family_map()
         filtered_candidates = []
         for candidate in candidates:

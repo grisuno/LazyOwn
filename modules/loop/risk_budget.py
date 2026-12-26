@@ -68,6 +68,41 @@ _PHASE_KEYWORDS: tuple[tuple[str, tuple[str, ...]], ...] = (
 )
 _EDR_SENSORS = ("defender", "crowdstrike", "falcon", "sentinelone", "carbon", "cortex", "elastic")
 _SENSOR_FACTORS = {"no_edr": 0.7, "sensor_only": 0.8, "behavior-contradicted": 0.9}
+DEFAULT_PHASE_COOLDOWNS = {
+    "recon": 0.0,
+    "enum": 1.0,
+    "exploit": 5.0,
+    "credential": 8.0,
+    "lateral": 10.0,
+    "privesc": 8.0,
+    "exfiltration": 15.0,
+    "impact": 30.0,
+    "other": 2.0,
+}
+DEFAULT_PHASE_DWELL = {
+    "recon": 0.0,
+    "enum": 1.0,
+    "exploit": 3.0,
+    "credential": 4.0,
+    "lateral": 5.0,
+    "privesc": 4.0,
+    "exfiltration": 8.0,
+    "impact": 10.0,
+    "other": 1.0,
+}
+
+
+def _phase_map(config: Mapping[str, Any], key: str, default: Mapping[str, float]) -> dict[str, float]:
+    """Return a bounded phase -> seconds map merged over the defaults."""
+    out = {str(name): float(value) for name, value in default.items()}
+    raw = config.get(key) if isinstance(config, Mapping) else None
+    if isinstance(raw, Mapping):
+        for name, value in raw.items():
+            try:
+                out[str(name)] = max(0.0, float(value))
+            except (TypeError, ValueError):
+                continue
+    return out
 
 
 def _config() -> dict[str, Any]:
@@ -254,6 +289,11 @@ def charge(
             "updated_at": moment,
         }
     )
+    phase_last = entry.get("phase_last")
+    if not isinstance(phase_last, dict):
+        phase_last = {}
+        entry["phase_last"] = phase_last
+    phase_last[resolved_phase] = moment
     if persist:
         save_state(state)
     limit = float(config["limit"])
@@ -360,6 +400,97 @@ def assess_candidate(
     }
 
 
+def phase_cooldown_sec(phase: str, config: Mapping[str, Any] | None = None) -> float:
+    """Return the per-phase cooldown seconds."""
+    cfg = config or _config()
+    return float(_phase_map(cfg, "phase_cooldowns", DEFAULT_PHASE_COOLDOWNS).get(str(phase or "other"), 0.0))
+
+
+def phase_dwell_sec(phase: str, config: Mapping[str, Any] | None = None) -> float:
+    """Return the per-phase dwell seconds before the next risky action."""
+    cfg = config or _config()
+    return float(_phase_map(cfg, "phase_dwell", DEFAULT_PHASE_DWELL).get(str(phase or "other"), 0.0))
+
+
+def blocks_dispatch(task_id: str, *, now: float | None = None, config: Mapping[str, Any] | None = None) -> bool:
+    """Return True when the hard campaign detection budget blocks new work.
+
+    Unlike the advisory per-candidate demotion, an enforced risk budget is a
+    hard per-campaign cap: once accumulated risk reaches the limit under
+    ``mode=enforce``, dispatch pauses until decay/reset brings it below.
+    """
+    cfg = dict(config or _config())
+    if not cfg.get("enabled", True) or cfg.get("mode") != "enforce":
+        return False
+    moment = time.time() if now is None else float(now)
+    state = load_state()
+    entry = _task_entry(state, task_id)
+    accumulated = _decayed(entry, moment, float(cfg.get("decay_per_min", DEFAULT_DECAY_PER_MIN)))
+    limit = float(cfg.get("limit", DEFAULT_LIMIT) or 0.0)
+    return limit > 0 and accumulated >= limit
+
+
+def phase_pacing(
+    task_id: str,
+    text_or_phase: str = "",
+    *,
+    now: float | None = None,
+    config: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Return dwell/cooldown pacing and go-quiet state for one phase.
+
+    Args:
+        task_id: Campaign/task identifier.
+        text_or_phase: Phase name or intent/command text to infer it from.
+        now: Injectable epoch seconds.
+        config: Optional config override.
+
+    Returns:
+        ``{phase, action, dwell_sec, cooldown_sec, cooldown_remaining_sec,
+        wait_sec, over_limit, go_quiet}``.
+    """
+    cfg = dict(config or _config())
+    moment = time.time() if now is None else float(now)
+    raw = str(text_or_phase or "").strip().lower()
+    phase = raw if raw in PHASE_WEIGHTS else phase_for(raw)
+    state = load_state()
+    entry = _task_entry(state, task_id)
+    accumulated = _decayed(entry, moment, float(cfg.get("decay_per_min", DEFAULT_DECAY_PER_MIN)))
+    limit = float(cfg.get("limit", DEFAULT_LIMIT) or 0.0)
+    over = limit > 0 and accumulated >= limit
+    quiet = bool(cfg.get("go_quiet", False)) and cfg.get("mode") == "enforce" and over
+    cooldown = phase_cooldown_sec(phase, cfg)
+    phase_last = entry.get("phase_last") if isinstance(entry.get("phase_last"), Mapping) else {}
+    try:
+        last = float(phase_last.get(phase, 0.0) or 0.0)
+    except (TypeError, ValueError):
+        last = 0.0
+    remaining = max(0.0, cooldown - max(0.0, moment - last)) if last > 0 else 0.0
+    dwell = phase_dwell_sec(phase, cfg)
+    if over:
+        dwell = dwell * 2.0
+    wait = max(remaining, dwell if over else 0.0, 0.0)
+    if quiet:
+        action = "go_quiet"
+    elif cfg.get("mode") == "enforce" and over:
+        action = "paused"
+    elif remaining > 0.0:
+        action = "cooldown"
+    else:
+        action = "normal"
+    return {
+        "task_id": str(task_id or "campaign"),
+        "phase": phase,
+        "action": action,
+        "dwell_sec": round(dwell, 3),
+        "cooldown_sec": round(cooldown, 3),
+        "cooldown_remaining_sec": round(remaining, 3),
+        "wait_sec": round(wait, 3),
+        "over_limit": over,
+        "go_quiet": quiet,
+    }
+
+
 def should_go_quiet(task_id: str) -> bool:
     """Return whether quiet mode is enforced and the budget is exhausted."""
     config = _config()
@@ -443,6 +574,12 @@ def report(task_id: str = "") -> dict[str, Any]:
 __all__ = [
     "DEFAULT_COOLDOWN_SEC",
     "DEFAULT_LIMIT",
+    "DEFAULT_PHASE_COOLDOWNS",
+    "DEFAULT_PHASE_DWELL",
+    "blocks_dispatch",
+    "phase_cooldown_sec",
+    "phase_dwell_sec",
+    "phase_pacing",
     "ORACLE_CATEGORIES",
     "PHASE_WEIGHTS",
     "RISK_FILE",

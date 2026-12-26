@@ -424,6 +424,16 @@ class ChainRunner:
                 self._pacer.decay()
             except Exception:
                 pass
+        task_id = str(self.tokens.get("task_id", "") or "")
+        if task_id:
+            try:
+                from modules.loop import risk_budget
+
+                phase_text = step.phase if step is not None else ""
+                pacing = risk_budget.phase_pacing(task_id, phase_text)
+                delay = max(delay, float(pacing.get("wait_sec", 0.0) or 0.0))
+            except Exception:
+                pass
         if delay <= 0.0:
             return
         if self.total_timeout:

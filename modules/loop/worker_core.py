@@ -526,6 +526,13 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
                 outcome["state"] = "exhausted"
                 break
             delay = self._pacer.inter_step_delay()
+            try:
+                from modules.loop import risk_budget
+
+                pacing = risk_budget.phase_pacing(self.task_id, intent.text)
+                delay = max(delay, float(pacing.get("wait_sec", 0.0) or 0.0))
+            except Exception:
+                pass
             if delay > 0:
                 self.activity.emit(
                     self.name,

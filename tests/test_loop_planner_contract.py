@@ -120,3 +120,14 @@ def test_priority_order_preserved_when_budget_is_ample(tmp_path, monkeypatch):
         {"action": "continue", "used": {"total": 0}, "limits": {"max_tokens_per_task": 2_000_000, "wrapup_reserve": 0}},
     )
     assert [c[0] for c in ranked] == ["long exploit candidate", "short"]
+
+
+def test_risk_budget_hard_limit_blocks_new_intents(tmp_path, monkeypatch):
+    loop, _engine, task_id, _graph, planner = _planner(tmp_path, monkeypatch)
+    monkeypatch.setattr("modules.loop.risk_budget.blocks_dispatch", lambda *a, **k: True)
+    monkeypatch.setattr(
+        "modules.loop.risk_budget.current",
+        lambda *a, **k: {"accumulated": 9.0, "limit": 8.0},
+    )
+    assert planner.plan() == []
+    assert any("risk budget hard limit" in str(row) for row in planner.activity.read(20))

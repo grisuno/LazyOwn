@@ -965,16 +965,16 @@ def _handoff_credentials(payload: dict, target: str = "", sessions_dir: Path | N
     """
     host = str(target or payload.get("rhost", "") or payload.get("target", "") or "").strip()
     try:
-        from core.credential_source import preferred_pair
+        from core.credential_source import preferred_credential
 
-        user, password = preferred_pair(
+        record = preferred_credential(
             host,
             payload=payload,
             sessions_dir=sessions_dir,
             purpose="winrm",
         )
-        if user and password:
-            return user, password
+        if record is not None and record.username and record.password:
+            return record.username, record.password
     except Exception:
         pass
     user = str(payload.get("start_user", "") or "").strip()

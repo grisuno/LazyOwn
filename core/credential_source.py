@@ -74,6 +74,15 @@ class CredentialRecord:
         return self.password or self.secret_hash
 
     @property
+    def kind(self) -> str:
+        """Return ``password``, ``hash`` or empty for a secret-less record."""
+        if self.password:
+            return "password"
+        if self.secret_hash:
+            return "hash"
+        return ""
+
+    @property
     def usable(self) -> bool:
         """Return True when the record can authenticate (user + secret)."""
         return bool(self.username and self.secret)
@@ -317,7 +326,7 @@ def resolve_for_host(
     return ordered[: max(1, int(limit or DEFAULT_LIMIT))]
 
 
-def preferred_pair(
+def preferred_credential(
     target: str,
     *,
     payload: dict[str, Any] | None = None,
@@ -325,8 +334,8 @@ def preferred_pair(
     sessions_dir: str | Path | None = None,
     purpose: str = "",
     require_password: bool = True,
-) -> tuple[str, str]:
-    """Return the highest-priority ``(user, password)`` for *target*.
+) -> CredentialRecord | None:
+    """Return the highest-priority host-bound credential record for *target*.
 
     Args:
         target: Host IP or name.
@@ -337,7 +346,8 @@ def preferred_pair(
         require_password: Skip hash-only records when True.
 
     Returns:
-        ``(user, password)`` or ``("", "")`` when unavailable.
+        The :class:`CredentialRecord` (inspect ``kind`` for ``password`` vs
+        ``hash``), or ``None`` when unavailable.
     """
     for row in resolve_for_host(
         target,
@@ -348,9 +358,46 @@ def preferred_pair(
     ):
         if require_password and not row.password:
             continue
-        if row.username and row.secret:
-            return row.username, row.password
-    return "", ""
+        if row.usable:
+            return row
+    return None
+
+
+def preferred_pair(
+    target: str,
+    *,
+    payload: dict[str, Any] | None = None,
+    world_model: dict[str, Any] | None = None,
+    sessions_dir: str | Path | None = None,
+    purpose: str = "",
+    require_password: bool = True,
+) -> tuple[str, str]:
+    """Return the highest-priority ``(user, secret)`` for *target*.
+
+    Compatibility wrapper around :func:`preferred_credential`: when
+    ``require_password`` is False a hash-only record returns
+    ``(user, hash)`` instead of an ambiguous ``(user, "")``.
+
+    Args:
+        target: Host IP or name.
+        payload: Optional payload mapping.
+        world_model: Optional world-model mapping.
+        sessions_dir: Sessions directory when ``world_model`` is None.
+        purpose: Optional service hint.
+        require_password: Skip hash-only records when True.
+
+    Returns:
+        ``(user, secret)`` or ``("", "")`` when unavailable.
+    """
+    row = preferred_credential(
+        target,
+        payload=payload,
+        world_model=world_model,
+        sessions_dir=sessions_dir,
+        purpose=purpose,
+        require_password=require_password,
+    )
+    return (row.username, row.secret) if row is not None else ("", "")
 
 
 def summarize_for_prompt(
@@ -465,6 +512,7 @@ def redact_known_text(
 __all__ = [
     "CredentialRecord",
     "DEFAULT_LIMIT",
+    "preferred_credential",
     "preferred_pair",
     "redact_known_text",
     "redact_values",

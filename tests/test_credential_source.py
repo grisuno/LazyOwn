@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 
 from core.credential_source import (
+    preferred_credential,
     preferred_pair,
     redact_known_text,
     resolve_for_host,
@@ -86,3 +87,26 @@ def test_redact_known_text_masks_payload_and_world_secrets(tmp_path):
     assert "PayloadPass1!" not in masked
     assert "WorldSecret1!" not in masked
     assert "<redacted>" in masked
+
+
+def test_preferred_credential_exposes_hash_kind_and_secret(tmp_path):
+    hashed = "a" * 40
+    _write_state(tmp_path, [{"value": f"svc:{hashed}", "host": "10.0.0.5"}])
+    record = preferred_credential("10.0.0.5", require_password=False, sessions_dir=tmp_path)
+    assert record is not None
+    assert record.kind == "hash"
+    assert record.password == ""
+    assert record.secret_hash == hashed
+    assert record.secret == hashed
+    assert preferred_credential("10.0.0.5", require_password=True, sessions_dir=tmp_path) is None
+    assert preferred_pair("10.0.0.5", require_password=False, sessions_dir=tmp_path) == ("svc", hashed)
+    assert preferred_pair("10.0.0.5", require_password=True, sessions_dir=tmp_path) == ("", "")
+
+
+def test_preferred_credential_reports_password_kind(tmp_path):
+    _write_state(tmp_path, [{"value": "svc:WorldPass1!", "host": "10.0.0.5"}])
+    record = preferred_credential("10.0.0.5", sessions_dir=tmp_path)
+    assert record is not None
+    assert record.kind == "password"
+    assert record.password == "WorldPass1!"
+    assert record.secret == "WorldPass1!"

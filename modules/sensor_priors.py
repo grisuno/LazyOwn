@@ -149,6 +149,122 @@ def prompt_block(
         return text[:1600]
 
 
+def _field_oracle(
+    *,
+    payload: Mapping[str, Any] | None = None,
+    target: str = "",
+    sessions_dir: Path | str | None = None,
+    oracle: Any = None,
+) -> Any:
+    """Return the injected oracle or a LabOracle bound to the field target."""
+    if oracle is not None:
+        return oracle
+    from modules.beacon_mutation.oracle import LabOracle
+
+    root = Path(sessions_dir) if sessions_dir else Path("sessions")
+    return LabOracle(
+        target=str(target or ""),
+        sessions_dir=root,
+        payload=dict(payload or {}),
+        sleep=lambda _seconds: None,
+    )
+
+
+def field_snapshot(
+    *,
+    payload: Mapping[str, Any] | None = None,
+    target: str = "",
+    sessions_dir: Path | str | None = None,
+    oracle: Any = None,
+    log: Any = None,
+) -> dict[str, Any] | None:
+    """Capture one field EDR detection snapshot, fail-soft.
+
+    Args:
+        payload: Live payload mapping (EDR profile selection).
+        target: Victim address (machine resolution).
+        sessions_dir: Sessions directory override.
+        oracle: Injected oracle double (tests).
+        log: Optional log callback.
+
+    Returns:
+        Parsed detection mapping, or ``None`` when telemetry is unavailable.
+    """
+    try:
+        active = _field_oracle(payload=payload, target=target, sessions_dir=sessions_dir, oracle=oracle)
+        snapshot = active.field_snapshot(log)
+        return dict(snapshot) if isinstance(snapshot, Mapping) else None
+    except Exception:
+        return None
+
+
+def dwell_clean(
+    *,
+    baseline: Mapping[str, Any] | None = None,
+    payload: Mapping[str, Any] | None = None,
+    target: str = "",
+    sessions_dir: Path | str | None = None,
+    oracle: Any = None,
+    sleep: Any = None,
+    log: Any = None,
+) -> bool | None:
+    """Return whether the post-deploy dwell window stayed clean per EDR telemetry.
+
+    Args:
+        baseline: Pre-deployment detection snapshot. When omitted the active
+            oracle captures its own baseline before waiting.
+        payload: Live payload mapping (EDR profile / dwell seconds).
+        target: Victim address.
+        sessions_dir: Sessions directory override.
+        oracle: Injected oracle double (tests); must expose ``field_snapshot``,
+            ``wait_dwell`` and ``dwell_sec``.
+        sleep: Optional sleep override (tests).
+        log: Optional log callback.
+
+    Returns:
+        ``True`` when telemetry was verified and no alert/block/telemetry
+        event appeared, ``False`` on any new alert, block or telemetry
+        observation, and ``None`` when the sensor signal is unavailable.
+    """
+    try:
+        active = _field_oracle(payload=payload, target=target, sessions_dir=sessions_dir, oracle=oracle)
+        before = dict(baseline) if isinstance(baseline, Mapping) else None
+        if before is None:
+            raw_before = active.field_snapshot(log)
+            before = dict(raw_before) if isinstance(raw_before, Mapping) else None
+        if before is None:
+            return None
+        if sleep is not None:
+            sleep(float(getattr(active, "dwell_sec", 0.0) or 0.0))
+        else:
+            active.wait_dwell(log)
+        raw_after = active.field_snapshot(log)
+        after = dict(raw_after) if isinstance(raw_after, Mapping) else None
+        if after is None:
+            return None
+        from modules.beacon_mutation.detection import (
+            STATE_ABSENT,
+            STATE_ALERTED,
+            STATE_BLOCKED,
+            STATE_TELEMETRY_ONLY,
+            delta_detection,
+        )
+
+        delta = delta_detection(before, after)
+        state = str(delta.get("state", "") or "")
+        if state in (STATE_BLOCKED, STATE_ALERTED):
+            return False
+        if not delta.get("telemetry_verified"):
+            return None
+        if state == STATE_ABSENT:
+            return True
+        if state == STATE_TELEMETRY_ONLY:
+            return False
+        return None
+    except Exception:
+        return None
+
+
 def record_field_observation(
     *,
     recipe_id: str,
@@ -205,7 +321,9 @@ def export_json(rows: list[dict[str, Any]] | None = None) -> str:
 
 __all__ = [
     "FIELD_OBSERVATIONS_FILE",
+    "dwell_clean",
     "export_json",
+    "field_snapshot",
     "field_observations_path",
     "lab_rows",
     "preferred_recipes",

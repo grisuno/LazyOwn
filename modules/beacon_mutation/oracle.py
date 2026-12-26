@@ -588,6 +588,35 @@ class LabOracle:
         log(f"[mutation] dwell window {self.dwell_sec:g}s before verdict")
         self._sleep(self.dwell_sec)
 
+    def field_snapshot(self, log: Any = None, *, allow_empty: bool = True) -> dict[str, Any]:
+        """Capture one detection/telemetry snapshot for field dwell checks.
+
+        Args:
+            log: Optional log callback.
+            allow_empty: Permit empty output as verified telemetry.
+
+        Returns:
+            Parsed detection mapping from the active EDR profile and machine.
+
+        Raises:
+            RuntimeError: No active EDR profile or target machine resolved.
+        """
+        profile = self._edr_profile()
+        machine = self._resolve_machine()
+        if machine is None:
+            raise RuntimeError(self._machine_error or "target machine could not be resolved")
+        return self._collect_detection(
+            profile,
+            machine,
+            None,
+            log or (lambda _message: None),
+            allow_empty=allow_empty,
+        )
+
+    def wait_dwell(self, log: Any = None) -> None:
+        """Sleep the configured dwell period for a field dwell check."""
+        self._wait_dwell(log or (lambda _message: None))
+
     def _guest_exec(self, machine: Any, command: str, timeout_s: int = GUEST_TIMEOUT_S) -> tuple[bool, str]:
         if getattr(machine, "transport", "") == "winbox":
             from modules import edr_targets

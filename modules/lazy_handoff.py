@@ -2024,6 +2024,18 @@ def _deploy_windows_beacon_mutation(
                 tlog(f"[handoff] sensor priors select recipe {recipe_id} (tier={ranked[0].get('tier')})")
         except Exception:
             recipe_id = ""
+        baseline = None
+        try:
+            from modules import sensor_priors
+
+            baseline = sensor_priors.field_snapshot(
+                payload=payload,
+                target=target,
+                sessions_dir=sessions_dir,
+                log=tlog,
+            )
+        except Exception:
+            baseline = None
         deployed = bool(
             run_windows_mutation_fallback(
                 payload,
@@ -2039,7 +2051,26 @@ def _deploy_windows_beacon_mutation(
             try:
                 from modules import sensor_priors
 
-                sensor_priors.record_field_observation(recipe_id=recipe_id, profile=profile, success=True)
+                if baseline is None:
+                    tlog("[handoff] field dwell telemetry baseline unavailable; observation deferred")
+                else:
+                    clean = sensor_priors.dwell_clean(
+                        baseline=baseline,
+                        payload=payload,
+                        target=target,
+                        sessions_dir=sessions_dir,
+                        log=tlog,
+                    )
+                    if clean is True:
+                        sensor_priors.record_field_observation(
+                            recipe_id=recipe_id, profile=profile, success=True, note="dwell clean"
+                        )
+                    elif clean is False:
+                        sensor_priors.record_field_observation(
+                            recipe_id=recipe_id, profile=profile, success=False, note="early alert during dwell"
+                        )
+                    else:
+                        tlog("[handoff] field dwell telemetry inconclusive; observation deferred")
             except Exception:
                 pass
         return deployed

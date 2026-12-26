@@ -83,3 +83,35 @@ def test_codegen_capable_members_drops_subfloor_and_other_backends(monkeypatch):
     ]
     capable = worker._codegen_capable_members(worker._codegen_members(members), 7.0)
     assert [m["name"] for m in capable] == ["llamacpp"]
+
+
+def test_failed_calibration_cannot_veto_a_known_large_model(monkeypatch):
+    monkeypatch.setattr(lm, "_llamacpp_loaded_size_b", lambda: 56.4)
+    monkeypatch.setattr("modules.model_trust.calibrated_codegen_allowed", lambda members: False)
+    worker = _Worker()
+    too_small, active, threshold = worker._model_too_small(
+        [{"name": "llamacpp", "model": "llamacpp:local-model"}]
+    )
+    assert too_small is False
+    assert active == 56.4
+    assert threshold == 7.0
+
+
+def test_size_floor_still_blocks_tiny_model_when_calibration_passes(monkeypatch):
+    monkeypatch.setattr("modules.model_trust.calibrated_codegen_allowed", lambda members: True)
+    worker = _Worker()
+    too_small, active, threshold = worker._model_too_small(
+        [{"name": "ollama", "model": "ollama:deepseek-r1:1.5b"}]
+    )
+    assert too_small is True
+    assert active == 1.5
+    assert threshold == 7.0
+
+
+def test_unknown_size_never_blocks_even_when_calibration_fails(monkeypatch):
+    monkeypatch.setattr("modules.model_trust.calibrated_codegen_allowed", lambda members: False)
+    worker = _Worker()
+    too_small, active, threshold = worker._model_too_small([{"name": "custom", "model": "custom:model"}])
+    assert too_small is False
+    assert active is None
+    assert threshold == 7.0

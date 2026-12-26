@@ -335,17 +335,9 @@ class WorkerLazymodeMixin:
         resolved = [_member_size_b(member) for member in (members or [])]
         known = [size for size in resolved if size is not None]
         active = (resolved[0] if resolved and resolved[0] is not None else max(known)) if known else None
-        try:
-            from modules.model_trust import calibrated_codegen_allowed
-
-            calibrated = calibrated_codegen_allowed(members or [])
-            if calibrated is not None:
-                return (not calibrated), active, threshold
-        except Exception:
-            pass
-        if not known:
-            return False, None, threshold
-        return max(known) < threshold, active, threshold
+        if known:
+            return max(known) < threshold, active, threshold
+        return False, None, threshold
 
     def _codegen_capable_members(self, members: list[Any], threshold: float) -> list[Any]:
         """Keep only codegen-capable members of the configured backend.
@@ -777,29 +769,20 @@ class WorkerLazymodeMixin:
         if not pool.members() and not chain:
             return False
         members = chain or pool.members()
-        codegen_members = self._codegen_members(members)
-        too_small, size, threshold = self._model_too_small(codegen_members)
-        calibrated_verdict = None
-        try:
-            from modules.model_trust import calibrated_codegen_allowed
-
-            calibrated_verdict = calibrated_codegen_allowed(codegen_members)
-        except Exception:
-            calibrated_verdict = None
-        if calibrated_verdict is not None:
-            codegen_members = codegen_members if calibrated_verdict else []
-            too_small = not calibrated_verdict
-        else:
-            codegen_members = self._codegen_capable_members(codegen_members, threshold)
-            if not codegen_members:
-                too_small = True
+        ordered = self._codegen_members(members)
+        too_small, size, threshold = self._model_too_small(ordered)
+        codegen_members = self._codegen_capable_members(ordered, threshold)
+        if not codegen_members:
+            too_small = True
         if too_small:
-            size_label = f"~{size:g}B" if size is not None else "unknown size"
+            if size is not None and size < threshold:
+                reason = f"active model ~{size:g}B < codegen floor {threshold:g}B"
+            else:
+                reason = f"no codegen member clears configured backend/size floor {threshold:g}B"
             self.activity.emit(
                 self.name,
                 "lazymode",
-                f"code mode: active model {size_label} < codegen floor {threshold:g}B; "
-                "skipping codegen (agent and auto_pwn follow)",
+                f"code mode: {reason}; skipping codegen (agent and auto_pwn follow)",
                 intent_id=intent.node_id,
             )
             return False

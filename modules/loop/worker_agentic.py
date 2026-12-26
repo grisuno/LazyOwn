@@ -2596,6 +2596,7 @@ class WorkerAgenticMixin:
                         task_id=self.task_id,
                         honor_routing=False,
                         temperature=_planner_temperature(),
+                        role="codegen",
                     )
                     or ""
                 )
@@ -3156,7 +3157,7 @@ class WorkerAgenticMixin:
 
         try:
             pool = LlmPool()
-            chain = task_llm_chain(self.store, self.task_id)
+            chain = task_llm_chain(self.store, self.task_id, role="codegen")
             if not pool.members() and not chain:
                 return []
             target = self._target_for(intent)
@@ -3228,6 +3229,7 @@ class WorkerAgenticMixin:
                     task_id=self.task_id,
                     on_delta=self._delta_sink(intent.node_id),
                     temperature=temperature, intent_id=intent.node_id,
+                    role="codegen",
                 )
                 or ""
             )

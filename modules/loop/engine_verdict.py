@@ -241,7 +241,7 @@ class EngineVerdictMixin:
             note = ""
             try:
                 pool = LlmPool()
-                chain = task_llm_chain(self.store, task_id)
+                chain = task_llm_chain(self.store, task_id, role="verifier")
                 if pool.members() or chain:
                     from modules.lazy_roles import role_prompt as _role_prompt
 

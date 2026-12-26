@@ -1104,14 +1104,29 @@ def mark_intent_quota_blocked(store, graph, activity, task_id: str, intent_id: i
         pass
 
 
-def task_llm_chain(store: TaskStore | None, task_id: str) -> list[dict]:
-    """Return the per-task LLM chain members (empty when unbound)."""
+def task_llm_chain(store: TaskStore | None, task_id: str, role: str = "") -> list[dict]:
+    """Return the per-task LLM chain members (empty when unbound).
+
+    With ``role`` and swarm mode enabled, members are filtered by the role's
+    model floor and ordered by affinity (:mod:`modules.loop.swarm_roles`).
+    """
     if store is None:
         return []
     try:
-        return list(store.llm_state(task_id).get("members") or [])
+        members = list(store.llm_state(task_id).get("members") or [])
     except Exception:
         return []
+    if not members or not role:
+        return members
+    try:
+        from modules.loop import swarm, swarm_roles
+
+        if not swarm.enabled():
+            return members
+        ordered = swarm_roles.order_for_role(members, role, task_id=task_id)
+        return ordered if ordered else members
+    except Exception:
+        return members
 
 
 def parse_judge_output(raw: str) -> dict:

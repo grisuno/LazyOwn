@@ -269,7 +269,7 @@ class FindingService:
         """
         try:
             pool = _host().LlmPool()
-            chain = _host().task_llm_chain(self.store, self.task_id)
+            chain = _host().task_llm_chain(self.store, self.task_id, role="verifier")
             if not pool.members() and not chain:
                 return
             entry = {

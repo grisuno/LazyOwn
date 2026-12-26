@@ -405,7 +405,7 @@ class LazyLoopEngine(
         applied: list[_host().BlindspotFinding] = []
         try:
             pool = _host().LlmPool()
-            chain = _host().task_llm_chain(self.store, task_id)
+            chain = _host().task_llm_chain(self.store, task_id, role="planner")
             if pool.members() or chain:
                 record = self.store.get(task_id) or {}
                 context = _host().build_prompt_context(

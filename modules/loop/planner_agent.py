@@ -902,7 +902,7 @@ def one_shot_plan(planner, pool, members, tools, coverage_block: str, todo_block
             f"Shared todolist:\n{todo_block}"
         )
         prompt += data_rules_tail(prompt)
-        reply = pool.complete(prompt, max_tokens=2400, members=members, task_id=planner.task_id)
+        reply = pool.complete(prompt, max_tokens=2400, members=members, task_id=planner.task_id, role="planner")
         action = parse_tool_call(
             reply or "",
             allowed={"add_intent", "prove_goal", "todo_write", "finish_plan", "finish"},

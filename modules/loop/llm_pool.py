@@ -344,6 +344,7 @@ class LlmPool:
         honor_routing: bool = True,
         intent_id: int = 0,
         priority: int | str | None = None,
+        role: str = "",
     ) -> str:
         """Fail over across members; empty string when no backend answers.
 
@@ -397,7 +398,7 @@ class LlmPool:
                             break
                     else:
                         active = active % max(1, len(chain))
-                    if state.get("rotate"):
+                    if state.get("rotate") and not role:
                         offset = max(0, int(intent_id or 0))
                         pin = (active + offset) % max(1, len(chain))
                         chain = chain[pin:] + chain[:pin]
@@ -406,6 +407,18 @@ class LlmPool:
             except Exception:
                 pass
         chain = self._rotated_chain(chain) if honor_routing else list(chain)
+        if role and honor_routing:
+            try:
+                from modules.loop import swarm, swarm_roles
+
+                if swarm.enabled():
+                    ordered = swarm_roles.order_for_role(
+                        chain, role, intent_text=str(prompt or "")[:500], task_id=task_id
+                    )
+                    if ordered:
+                        chain = ordered
+            except Exception:
+                pass
         live_log = None
         if task_id:
             try:

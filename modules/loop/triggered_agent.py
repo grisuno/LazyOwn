@@ -436,6 +436,7 @@ def run_one(
                         prompt,
                         max_tokens=cfg["max_tokens"],
                         task_id=task_id,
+                        role=spec.get("agent", ""),
                     )
                     or ""
                 )

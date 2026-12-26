@@ -203,7 +203,7 @@ def decompose_with_agent(
         if store is not None and task_id:
             from modules.lazy_loop import task_llm_chain
 
-            members = task_llm_chain(store, task_id) or []
+            members = task_llm_chain(store, task_id, role="planner") or []
         members = members or pool.members()
     except Exception:
         members = []

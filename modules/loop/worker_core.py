@@ -157,7 +157,7 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
         try:
             from modules.loop.llm_pool import LlmPool
 
-            chain = _host().task_llm_chain(self.store, self.task_id)
+            chain = _host().task_llm_chain(self.store, self.task_id, role="mutator")
             return bool(chain or LlmPool().members())
         except Exception:
             return False
@@ -363,6 +363,7 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
                                 max_tokens=120,
                                 members=chain or None,
                                 task_id=self.task_id,
+                                role="mutator",
                             )
                             or ""
                         )
@@ -1291,7 +1292,7 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
                 "Reply with at most 5 short bullet lines: facts observed, "
                 "what remains untested, recommended next intent."
             )
-            reply = pool.complete(prompt, max_tokens=300, members=chain or None, task_id=self.task_id) or ""
+            reply = pool.complete(prompt, max_tokens=300, members=chain or None, task_id=self.task_id, role="verifier") or ""
             if not reply.strip():
                 return
             node = self.graph.add_node(

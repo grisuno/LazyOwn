@@ -771,7 +771,7 @@ class WorkerLazymodeMixin:
             return False
         try:
             pool = LlmPool()
-            chain = task_llm_chain(self.store, self.task_id)
+            chain = task_llm_chain(self.store, self.task_id, role="codegen")
         except Exception:
             return False
         if not pool.members() and not chain:
@@ -840,6 +840,7 @@ class WorkerLazymodeMixin:
                         members=codegen_members or None,
                         task_id=self.task_id,
                         honor_routing=False,
+                        role="codegen",
                     )
                     or ""
                 )

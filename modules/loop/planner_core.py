@@ -109,7 +109,7 @@ class Planner(PlannerAccessMixin):
         """Return ``(pool, members)`` ordered for the planner."""
 
         pool = _host().LlmPool()
-        chain = _host().task_llm_chain(self.store, self.task_id)
+        chain = _host().task_llm_chain(self.store, self.task_id, role="planner")
         members = chain or pool.members()
         if not members:
             return pool, []
@@ -1471,6 +1471,7 @@ class Planner(PlannerAccessMixin):
                         members=chain or None,
                         task_id=self.task_id,
                         on_delta=self._delta_sink(),
+                        role="planner",
                     )
                     or ""
                 )

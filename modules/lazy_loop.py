@@ -1537,11 +1537,15 @@ def token_guard(task_id: str, intent_id: int = 0) -> dict:
             _TOKEN_POLICY = TerminationPolicy.from_orchestrator()
         policy = _TOKEN_POLICY
     try:
-        from modules.model_trust import adjust_token_verdict
-
-        return adjust_token_verdict(policy.guard(task_id, ledger, intent_id=intent_id))
+        verdict = policy.guard(task_id, ledger, intent_id=intent_id)
     except Exception:
         return {"ok": True, "reason": "", "action": "continue", "used": {}, "limits": {}}
+    try:
+        from modules.model_trust import adjust_token_verdict
+
+        return adjust_token_verdict(verdict)
+    except Exception:
+        return verdict
 
 
 def citation_service_bound():

@@ -90,8 +90,18 @@ def fresh_scan_path(target: str, sessions_dir: str | Path | None = None) -> str:
     if max_age <= 0:
         return ""
     root = _sessions_dir(sessions_dir)
+    prefix, suffix = "scan_", ".nmap.xml"
+    matches: list[Path] = []
     try:
-        candidates = sorted(root.glob(f"scan_{host}*.nmap.xml"), key=lambda path: path.stat().st_mtime, reverse=True)
+        for path in root.glob("scan_*.nmap.xml"):
+            name = path.name
+            if not (name.startswith(prefix) and name.endswith(suffix)):
+                continue
+            stem = name[len(prefix) : -len(suffix)]
+            if stem.split("_", 1)[0] != host:
+                continue
+            matches.append(path)
+        candidates = sorted(matches, key=lambda path: path.stat().st_mtime, reverse=True)
     except OSError:
         return ""
     now = time.time()

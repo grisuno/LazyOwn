@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import ast
+import json
+from pathlib import Path
+
 from flask import Flask
 
 from lazyc2.blueprints.loop_api import control_task, loop_api_bp
@@ -122,3 +126,51 @@ def test_surface_parity_docs_are_fresh():
         check=False,
     )
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+def _decorator_names(node: ast.FunctionDef | ast.AsyncFunctionDef) -> list[str]:
+    names: list[str] = []
+    for decorator in node.decorator_list:
+        if isinstance(decorator, ast.Name):
+            names.append(decorator.id)
+        elif isinstance(decorator, ast.Attribute):
+            names.append(decorator.attr)
+        elif isinstance(decorator, ast.Call):
+            if isinstance(decorator.func, ast.Name):
+                names.append(decorator.func.id)
+            elif isinstance(decorator.func, ast.Attribute):
+                names.append(decorator.func.attr)
+    return names
+
+
+def test_every_post_route_on_loop_blueprints_uses_csrf_guard():
+    """Given the committed surface parity matrix, every POST on loop_console_bp
+    and loop_api_bp must carry the shared csrf_guard decorator."""
+    root = Path(__file__).resolve().parent.parent
+    matrix = json.loads((root / "docs" / "parity-matrix.json").read_text(encoding="utf-8"))
+    posts = [
+        route
+        for route in matrix["routes"]
+        if route.get("blueprint") in ("loop_console_bp", "loop_api_bp") and "POST" in (route.get("methods") or [])
+    ]
+    assert posts, "parity matrix lists no POST routes for loop blueprints"
+    trees: dict[str, ast.Module] = {}
+    failures: list[str] = []
+    for route in posts:
+        source = route["file"]
+        if source not in trees:
+            trees[source] = ast.parse((root / source).read_text(encoding="utf-8"))
+        fn = next(
+            (
+                node
+                for node in ast.walk(trees[source])
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == route["handler"]
+            ),
+            None,
+        )
+        if fn is None:
+            failures.append(f"{route['path']}: handler {route['handler']} not found")
+            continue
+        if "csrf_guard" not in _decorator_names(fn):
+            failures.append(f"{route['path']}: {route['handler']} lacks csrf_guard")
+    assert failures == []

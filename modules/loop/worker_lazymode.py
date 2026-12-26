@@ -508,6 +508,10 @@ class WorkerLazymodeMixin:
     def _codemode_prompt(self, intent, target: str) -> str:
         """Build the single-shot prompt that asks for one lazymode script.
 
+        The invariant contract (role, SDK surface, rules and example) comes
+        first so llama.cpp prefix caching reuses it across workers, intents
+        and targets; everything target/intent-specific lands in the tail.
+
         Args:
             intent: Intent the script must satisfy.
             target: Resolved target host, possibly empty.
@@ -519,18 +523,12 @@ class WorkerLazymodeMixin:
         world = self._target_state_block(target)
         world_full = self._world_full_block(target)
         cheat = self._codemode_cheatsheet_block(intent, target)
-        return (
+        stable = (
             "You are the LazyOwn code-mode worker. Instead of many tool calls, "
             "write ONE Python script that drives the framework through the `lazy` "
             "SDK object (already in scope) and does all the work for this intent "
             "in a single pass.\n\n"
-            f"INTENT: {intent.text}\n"
-            f"TARGET: {target or '(none; read from lazy.config)'}\n"
-            f"{('RECENT FACTS:' + chr(10) + facts + chr(10)) if facts else ''}"
-            f"{world + chr(10) + chr(10) if world else ''}"
-            f"{world_full + chr(10) + chr(10) if world_full else ''}"
-            f"{cheat + chr(10) + chr(10) if cheat else ''}"
-            "\nSDK surface (call paths):\n"
+            "SDK surface (call paths):\n"
             f"{self._sdk_surface()}\n\n"
             "Rules:\n"
             "- `lazy` is ALREADY a defined global. Do NOT write `import lazy` or "
@@ -562,6 +560,15 @@ class WorkerLazymodeMixin:
             "result = {'ports': ports, 'creds_available': len(creds)}\n"
             "```"
         )
+        tail = (
+            f"\n\nINTENT: {intent.text}\n"
+            f"TARGET: {target or '(none; read from lazy.config)'}\n"
+            f"{('RECENT FACTS:' + chr(10) + facts + chr(10)) if facts else ''}"
+            f"{world + chr(10) + chr(10) if world else ''}"
+            f"{world_full + chr(10) + chr(10) if world_full else ''}"
+            f"{cheat}"
+        )
+        return stable + tail
 
     def _codemode_repair_prompt(
         self,

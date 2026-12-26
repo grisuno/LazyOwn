@@ -113,6 +113,16 @@ class WinboxReadinessSpec(unittest.TestCase):
             self.assertTrue(result["ok"])
             self.assertEqual(result["code"], 0)
 
+    def test_run_cli_streams_with_reason(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fake = Path(tmp) / "winbox"
+            fake.write_text("#!/bin/sh\necho stream-ok\nexit 0\n")
+            fake.chmod(0o755)
+            with patch.object(winbox_gym.shutil, "which", return_value=str(fake)):
+                result = winbox_gym.run_cli(["iso", "download"], timeout=10, stream=True)
+        self.assertTrue(result["ok"], result)
+        self.assertIn("stream-ok", result["output"])
+
     def test_vm_status_missing_binary(self):
         with patch.object(winbox_gym.shutil, "which", return_value=None):
             self.assertEqual(winbox_gym.vm_status(), {})
@@ -241,6 +251,7 @@ class WinboxBootstrapSpec(unittest.TestCase):
                 patch.object(winbox_gym, "ensure_installed", return_value={"success": True, "path": str(fake)}),
                 patch.object(winbox_gym, "ensure_prereqs", return_value={"success": True, "missing": []}),
                 patch.object(winbox_gym, "_clean_snapshot_present", return_value=True),
+                patch.object(winbox_gym, "_lab_disk_missing", return_value=False),
             ):
                 result = winbox_gym.ensure_lab_ready({})
         self.assertTrue(result["success"])
@@ -250,6 +261,38 @@ class WinboxBootstrapSpec(unittest.TestCase):
         self.assertNotIn("iso", result["stages"])
         self.assertNotIn("build", result["stages"])
         self.assertTrue(result["stages"]["provision"]["ok"])
+
+    def test_ensure_lab_ready_rebuilds_when_disk_is_missing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fake = Path(tmp) / "winbox"
+            fake.write_text("#!/bin/sh\nexit 0\n")
+            fake.chmod(0o755)
+            calls = []
+
+            def fake_run_cli(args, timeout=0, **kwargs):
+                calls.append(args[0])
+                probe_output = "Z_OK" if args[0] == "exec" else "done"
+                return {"ok": True, "code": 0, "output": probe_output, "stderr": ""}
+
+            with (
+                patch.object(winbox_gym.shutil, "which", return_value=str(fake)),
+                patch.object(winbox_gym, "vm_status", return_value={"state": "shut off", "ip": ""}),
+                patch.object(winbox_gym, "run_cli", side_effect=fake_run_cli),
+                patch.object(
+                    winbox_gym, "ensure_vm_running", return_value={"success": True, "ip": "10.0.0.9", "message": "up"}
+                ),
+                patch.object(winbox_gym, "resolve_target", return_value="10.0.0.9"),
+                patch.object(winbox_gym, "ensure_installed", return_value={"success": True, "path": str(fake)}),
+                patch.object(winbox_gym, "ensure_prereqs", return_value={"success": True, "missing": []}),
+                patch.object(winbox_gym, "_clean_snapshot_present", return_value=True),
+                patch.object(winbox_gym, "_lab_disk_missing", return_value=True),
+            ):
+                result = winbox_gym.ensure_lab_ready({})
+        self.assertTrue(result["success"])
+        self.assertEqual(result["stage"], "ready")
+        self.assertEqual(calls[:3], ["destroy", "iso", "setup"])
+        self.assertTrue(result["stages"]["destroy"]["ok"])
+        self.assertTrue(result["stages"]["build"]["ok"])
 
     def test_ensure_lab_ready_runs_iso_and_build_when_unbuilt(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -352,6 +395,7 @@ class WinboxSelfHealSpec(unittest.TestCase):
             patch.object(winbox_gym, "ensure_installed", return_value={"success": True, "path": fake}),
             patch.object(winbox_gym, "ensure_prereqs", return_value={"success": True, "missing": []}),
             patch.object(winbox_gym, "resolve_target", return_value="10.0.0.9"),
+            patch.object(winbox_gym, "_lab_disk_missing", return_value=False),
             patch.object(
                 winbox_gym,
                 "ensure_vm_running",

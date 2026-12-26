@@ -587,8 +587,33 @@ def _winbox_disk_path() -> str | None:
 
         return str(Config.load().disk_path)
     except Exception as exc:
-        log.debug("winbox disk path unavailable: %s", exc)
+        log.debug("winbox config unavailable: %s", exc)
+    base = os.environ.get("WINBOX_DIR", "")
+    winbox_dir = Path(base) if base else Path.home() / ".winbox"
+    if not winbox_dir.exists():
         return None
+    return str(winbox_dir / "disk.qcow2")
+
+
+def _lab_disk_missing() -> bool:
+    """Return whether a defined WinBox domain has lost its guest disk.
+
+    A manually removed ``disk.qcow2`` leaves the libvirt domain and its
+    ``clean`` snapshot metadata behind, so ``winbox up`` fails on the
+    missing backing file. The bootstrap uses this probe to force a
+    destroy-and-rebuild instead of trusting the stale metadata.
+
+    Returns:
+        True when the disk path resolves but the file is absent or empty;
+        False when the disk exists or its path cannot be resolved.
+    """
+    disk = _winbox_disk_path()
+    if not disk:
+        return False
+    try:
+        return Path(disk).stat().st_size == 0
+    except OSError:
+        return True
 
 
 def _complete_partial_build(notify: Callable[[str], None] | None) -> dict[str, Any]:
@@ -815,6 +840,18 @@ def ensure_lab_ready(
         return {"success": False, "stage": "prereqs", "stages": stages, "message": prereqs.get("message", "")}
     status = vm_status()
     vm_built = _vm_built_from(status)
+    if vm_built and _lab_disk_missing():
+        _emit_notify(notify, "[!] Lab VM disk is missing; destroying stale domain and rebuilding")
+        destroy = run_cli(["destroy", "-y"], timeout=CLI_TIMEOUT_SEC)
+        stages["destroy"] = {"ok": destroy.get("ok"), "output": str(destroy.get("output", ""))[-400:]}
+        if not destroy.get("ok"):
+            return {
+                "success": False,
+                "stage": "destroy",
+                "stages": stages,
+                "message": f"winbox destroy -y failed: {destroy.get('output', '')[-300:]}",
+            }
+        vm_built = False
     if vm_built:
         snapshot = _clean_snapshot_present()
         stages["snapshot"] = {"ok": snapshot is not False, "present": snapshot}
@@ -919,6 +956,7 @@ def run_cli(
             return _stream_command(
                 [binary] + [str(arg) for arg in args],
                 timeout=timeout,
+                reason=f"winbox {action}",
                 artifact=action,
                 notify=notify,
             )

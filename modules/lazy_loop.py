@@ -1116,17 +1116,22 @@ def task_llm_chain(store: TaskStore | None, task_id: str, role: str = "") -> lis
         members = list(store.llm_state(task_id).get("members") or [])
     except Exception:
         return []
+    try:
+        from modules.loop.llm_pool import prefer_llamacpp
+    except Exception:
+        prefer_llamacpp = None
     if not members or not role:
-        return members
+        return prefer_llamacpp(members) if prefer_llamacpp else members
     try:
         from modules.loop import swarm, swarm_roles
 
         if not swarm.enabled():
-            return members
+            return prefer_llamacpp(members) if prefer_llamacpp else members
         ordered = swarm_roles.order_for_role(members, role, task_id=task_id)
-        return ordered if ordered else members
+        chosen = ordered if ordered else members
+        return prefer_llamacpp(chosen) if prefer_llamacpp else chosen
     except Exception:
-        return members
+        return prefer_llamacpp(members) if prefer_llamacpp else members
 
 
 def parse_judge_output(raw: str) -> dict:

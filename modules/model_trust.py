@@ -228,7 +228,14 @@ def filter_members(chain: list[dict[str, Any]], *, report: Mapping[str, Any] | N
     config = _config()
     if not config.get("enforce", False) or not data.get("enforce", False):
         return chain
-    allowed = [member for member in chain if member_allowed(str(member.get("name", "")), report=data)]
+    def _is_llamacpp(member: Mapping[str, Any]) -> bool:
+        return str(member.get("model", "") or "").partition(":")[0].strip().lower() == "llamacpp"
+
+    allowed = [
+        member
+        for member in chain
+        if _is_llamacpp(member) or member_allowed(str(member.get("name", "")), report=data)
+    ]
     return allowed or chain
 
 

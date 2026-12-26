@@ -119,13 +119,13 @@ class Planner(PlannerAccessMixin):
             preferred = str((load_payload() or {}).get("llm_backend", "") or "").strip().lower()
         except Exception:
             preferred = ""
-        ordered = sorted(
-            members,
-            key=lambda member: (
-                0 if preferred and str(member.get("model", "")).partition(":")[0].strip().lower() == preferred else 1,
-                -int(member.get("priority", 0) or 0),
-            ),
-        )
+        def _rank(member):
+            backend = str(member.get("model", "")).partition(":")[0].strip().lower()
+            if backend == "llamacpp":
+                return 0
+            return 1 if preferred and backend == preferred else 2
+
+        ordered = sorted(members, key=lambda member: (_rank(member), -int(member.get("priority", 0) or 0)))
         return pool, ordered
 
     def _planner_system_prompt(self) -> str:

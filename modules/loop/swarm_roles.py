@@ -272,6 +272,7 @@ def order_for_role(
 
     eligible.sort(
         key=lambda member: (
+            0 if str(member.get("model", "") or "").partition(":")[0].strip().lower() == "llamacpp" else 1,
             -affinity_score(member, name, intent_text=intent_text, conformance=conformance),
             -_priority(member),
             str(member.get("name", "")),

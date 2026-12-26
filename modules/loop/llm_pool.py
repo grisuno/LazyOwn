@@ -34,6 +34,29 @@ def reset_slot_semaphores() -> None:
         _SLOT_PROBE_CACHE.clear()
 
 
+def _member_backend(member: dict) -> str:
+    """Return the normalized backend name for one chain member."""
+    return str((member or {}).get("model", "") or "").partition(":")[0].strip().lower()
+
+
+def prefer_llamacpp(members: list[dict]) -> list[dict]:
+    """Stable-sort the local llama.cpp legs ahead of every other backend.
+
+    The operator's local llama.cpp model is the preferred engine whenever it
+    is present; health breakers still fail over when it cannot answer.
+
+    Args:
+        members: Ordered chain members.
+
+    Returns:
+        New list with llama.cpp members first, preserving relative order.
+    """
+    rows = list(members or [])
+    local = [member for member in rows if isinstance(member, dict) and _member_backend(member) == "llamacpp"]
+    rest = [member for member in rows if not (isinstance(member, dict) and _member_backend(member) == "llamacpp")]
+    return local + rest
+
+
 def _slot_base_url(member: dict) -> str:
     """Resolve the llama.cpp HTTP base URL for one member."""
     explicit = str(member.get("base_url", "") or "").strip().rstrip("/")
@@ -189,7 +212,7 @@ class LlmPool:
         rows = list(_ctx()._load_json(self._path, {"members": []}).get("members", []))
         if self._local_only():
             rows = [member for member in rows if LlmPool._is_local_member(member)]
-        return rows
+        return prefer_llamacpp(rows)
 
     _LOCAL_BACKENDS = frozenset({"llamacpp", "ollama", "pi"})
 
@@ -576,6 +599,7 @@ class LlmPool:
                 return ""
         except Exception:
             pass
+        chain = prefer_llamacpp(chain)
         attempted = ""
         first_member = str(chain[0].get("name", "")) if chain else ""
         profile = self._profile()

@@ -115,3 +115,17 @@ def test_unknown_size_never_blocks_even_when_calibration_fails(monkeypatch):
     assert too_small is False
     assert active is None
     assert threshold == 7.0
+
+
+def test_codegen_keeps_llama_even_when_groq_is_configured(monkeypatch):
+    monkeypatch.setattr(lm, "_llamacpp_loaded_size_b", lambda: 56.4)
+    worker = _Worker()
+    worker._lazymode_payload = lambda: {"llm_backend": "groq"}
+    members = [
+        {"name": "groq", "model": "groq:openai/gpt-oss-120b"},
+        {"name": "llamacpp", "model": "llamacpp:local-model"},
+    ]
+    ordered = worker._codegen_members(members)
+    assert ordered[0]["name"] == "llamacpp"
+    capable = worker._codegen_capable_members(ordered, 7.0)
+    assert [m["name"] for m in capable] == ["llamacpp"]

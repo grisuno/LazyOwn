@@ -357,6 +357,12 @@ class WorkerLazymodeMixin:
             Members eligible to author the code-mode script.
         """
         preferred = str(self._lazymode_payload().get("llm_backend", "") or "").strip().lower()
+        rows = [member for member in (members or []) if isinstance(member, dict)]
+        has_llamacpp = any(
+            str(member.get("model", "") or "").partition(":")[0].strip().lower() == "llamacpp" for member in rows
+        )
+        if has_llamacpp:
+            preferred = "llamacpp"
         scoped = []
         for member in members or []:
             if not isinstance(member, dict):
@@ -393,8 +399,13 @@ class WorkerLazymodeMixin:
             index, member = pair
             spec = str((member or {}).get("model", "") or "") if isinstance(member, dict) else ""
             backend = spec.partition(":")[0].strip().lower()
-            preferred_rank = 0 if preferred and backend == preferred else 1
-            return (preferred_rank, -(_member_size_b(member) or 0.0), index)
+            if backend == "llamacpp":
+                rank = 0
+            elif preferred and backend == preferred:
+                rank = 1
+            else:
+                rank = 2
+            return (rank, -(_member_size_b(member) or 0.0), index)
 
         indexed = list(enumerate(members or []))
         indexed.sort(key=_key)

@@ -2462,6 +2462,8 @@ class CommandAndControlMigratedCommandSet(LazyOwnCommandSet):
 
         tokens_map = {"target": target}
         tokens_map.setdefault("task_id", str(self.params.get("task_id", "") or ""))
+        if args.adaptive:
+            tokens_map["adaptive"] = "1"
         lhost = str(self.params.get("lhost", "") or "")
         lport = str(self.params.get("lport", "") or "")
         if lhost:

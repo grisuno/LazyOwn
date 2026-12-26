@@ -164,9 +164,18 @@ def run_matrix(
             "port": item["port"],
             "lhost": lhost,
             "lport": lport,
+            "adaptive": "1",
         }
         tokens = {key: value for key, value in tokens.items() if value}
         from core.command_scope import build_scope_authorizer
+
+        replanner = None
+        try:
+            from cli.apt_chain_support import build_adaptive_replanner
+
+            replanner = build_adaptive_replanner()
+        except Exception:
+            replanner = None
 
         params = getattr(shell, "params", None) if hasattr(shell, "params") else None
         runner = ChainRunner(
@@ -177,6 +186,7 @@ def run_matrix(
             dry_run=dry_run,
             approver=approver,
             on_step=on_step,
+            replanner=replanner,
             authorize=build_scope_authorizer(params if isinstance(params, dict) else None),
         )
         result = runner.run()

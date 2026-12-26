@@ -650,6 +650,7 @@ class ChainRunner:
         result.verdicts = dict(verdicts)
         result.finished_at = time.time()
         result.finalization = self._finalize_verdict(result)
+        self._publish_result(result)
         state_name = "aborted" if result.aborted else "finished"
         self._save_checkpoint(result, variables, captured_keys, index, state_name, verdicts)
         return result
@@ -983,6 +984,10 @@ class ChainRunner:
 
             task_id = str(self.tokens.get("task_id", "") or "")
             target = str(self.tokens.get("target", "") or "")
+            step_sinks = list(_STREAMING_SINKS)
+            if not outcome.ok and outcome.status not in ("skipped", "dry-run"):
+                step_sinks.append("loop_state")
+            gym = self._gym_context(target)
             record(
                 OutcomeEvent(
                     kind="chain_step",
@@ -994,7 +999,7 @@ class ChainRunner:
                     success=bool(outcome.ok),
                     source=self.chain.name,
                     command=outcome.run[:500],
-                    sinks=list(_STREAMING_SINKS),
+                    sinks=step_sinks,
                     metadata={
                         "run_id": self.run_id,
                         "chain": self.chain.name,
@@ -1007,9 +1012,10 @@ class ChainRunner:
                         "steer": steer,
                         "detection_prob": round(detection_prob, 4),
                         "benign_alternatives": alternatives,
+                        **gym,
                     },
                 ),
-                sinks=list(_STREAMING_SINKS),
+                sinks=step_sinks,
             )
             promoted = self._promoted_sinks(outcome)
             if promoted:
@@ -1039,6 +1045,137 @@ class ChainRunner:
                     ),
                     sinks=promoted,
                 )
+        except Exception:
+            pass
+
+    def _gym_context(self, target: str) -> dict[str, str]:
+        """Resolve the active gym id and scenario that own this target.
+
+        Tokens win when a caller already bound gym context; otherwise the
+        active gym registry is consulted by target. Resolution is
+        best-effort so chain publication never depends on gym state.
+        """
+        gym_id = str(self.tokens.get("gym_id", "") or "")
+        scenario = str(self.tokens.get("scenario", "") or "")
+        if gym_id and scenario:
+            return {"gym_id": gym_id, "scenario": scenario}
+        try:
+            from modules import gym_registry
+
+            run = gym_registry.active_run_for_target(str(target or ""))
+            if isinstance(run, dict) and run:
+                gym_id = gym_id or str(run.get("challenge_id", "") or run.get("gym_id", "") or "")
+                scenario = scenario or str(run.get("scenario", "") or "")
+        except Exception:
+            pass
+        return {key: value for key, value in (("gym_id", gym_id), ("scenario", scenario)) if value}
+
+    def _publish_result(self, result: ChainRunResult) -> None:
+        """Publish the finished chain outcome to SQLite state and the event bus.
+
+        ``chain_finished`` carries every run (``success`` is true only
+        when the chain completed and was not aborted). ``chain_failed``
+        adds the failure evidence the campaign event catalog matches:
+        failed steps, failure classes, fallback status and gym context.
+        Publication never raises into the run.
+        """
+        if self.dry_run:
+            return
+        try:
+            from modules.failure_verdict import classify_failure, classify_outcome
+            from modules.outcome_bus import OutcomeEvent, record
+
+            failed = [step for step in result.steps if not step.ok and step.status != "skipped"]
+            failed_rows: list[dict[str, Any]] = []
+            classes: list[str] = []
+            eligible_failed = False
+            for step in failed[:8]:
+                try:
+                    verdict = classify_outcome(step)
+                    failure_class = verdict.failure_class.value
+                    if failure_class == "unknown" and step.status in ("blocked", "denied"):
+                        classified = classify_failure(
+                            step.run,
+                            output=step.reason or step.output,
+                            timed_out=False,
+                        )
+                        failure_class = classified.failure_class.value
+                    if verdict.is_fallback_eligible:
+                        eligible_failed = True
+                except Exception:
+                    failure_class = "unknown"
+                if failure_class not in classes:
+                    classes.append(failure_class)
+                failed_rows.append(
+                    {
+                        "id": step.id,
+                        "status": step.status,
+                        "reason": (step.reason or "")[:200],
+                        "failure_class": failure_class,
+                        "command": (step.run or "")[:300],
+                        "phase": step.phase,
+                        "from_fallback": bool(step.from_fallback),
+                    }
+                )
+            fallback_steps = [step for step in result.steps if step.from_fallback]
+            rescued = bool(result.fallback_used) and bool(fallback_steps) and all(step.ok for step in fallback_steps)
+            fallback_configured = bool(self.chain.fallback) and self.chain.fallback != self.chain.name
+            success = bool(result.ok) and not result.aborted
+            adaptive_steps = [
+                step for step in result.steps if step.phase == "replan" and str(step.id).startswith("lazyalt_")
+            ]
+            adaptive_armed = str(self.tokens.get("adaptive", "") or "").strip().lower() in ("1", "true", "yes", "on")
+            adaptive_failed = any(not step.ok and step.status != "skipped" for step in adaptive_steps)
+            adaptive_rescued = bool(adaptive_steps) and not adaptive_failed and success
+            fallback_failed = bool(fallback_configured and not rescued) or bool(
+                adaptive_armed and eligible_failed and not adaptive_rescued
+            )
+            proven = str((result.finalization or {}).get("verdict", "") or "") == "achieved"
+            target = str(self.tokens.get("target", "") or "")
+            task_id = str(self.tokens.get("task_id", "") or "")
+            gym = self._gym_context(target)
+            metadata: dict[str, Any] = {
+                "run_id": self.run_id,
+                "chain": self.chain.name,
+                "ok": bool(result.ok),
+                "aborted": bool(result.aborted),
+                "fallback_used": str(result.fallback_used or ""),
+                "fallback_configured": fallback_configured,
+                "fallback_failed": fallback_failed,
+                "fallback_depth": int(result.fallback_depth or 0),
+                "adaptive_armed": adaptive_armed,
+                "adaptive_steps": [step.id for step in adaptive_steps][:8],
+                "adaptive_failed": adaptive_failed,
+                "proven": proven,
+                "finalization_verdict": str((result.finalization or {}).get("verdict", "") or ""),
+                "failed_steps": failed_rows,
+                "failure_classes": classes,
+                "tried_steps": [step.id for step in result.steps if step.id][:30],
+                "phases": list(dict.fromkeys(step.phase for step in result.steps if step.phase))[:12],
+                "artifacts": list(result.artifacts)[:12],
+                **gym,
+            }
+            sinks = ["loop_state", "event_bus"]
+            severity = "low" if success else "high"
+            title = f"chain {self.chain.name} {'finished' if success else 'failed'} [{self.run_id}]"[:120]
+            description = (result.reason or ("chain finished" if success else "chain failed"))[:300]
+            record(
+                OutcomeEvent(
+                    kind="chain_finished" if success else "chain_failed",
+                    task_id=task_id,
+                    target=target,
+                    host=target,
+                    title=title,
+                    description=description,
+                    severity=severity,
+                    success=success,
+                    source=self.chain.name,
+                    artifacts=list(result.artifacts)[:12],
+                    sinks=sinks,
+                    metadata=metadata,
+                ),
+                sinks=sinks,
+            )
         except Exception:
             pass
 

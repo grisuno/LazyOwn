@@ -281,9 +281,12 @@ def _build_runner(
         replanners.append(build_adaptive_replanner())
     except Exception:
         replanners = []
+    runner_tokens = dict(tokens or {})
+    if replanners:
+        runner_tokens.setdefault("adaptive", "1")
     return ChainRunner(
         chain,
-        tokens=tokens,
+        tokens=runner_tokens,
         executor=guarded,
         pace=True,
         total_timeout=total_timeout,

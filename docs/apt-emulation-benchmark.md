@@ -125,3 +125,43 @@ controls, writing `sessions/benchmarks/scope_bench_<run_id>.jsonl` and
 `_summary.json`. The scripted proposal model is a scaffold: results always
 carry `claim_allowed=false`; inject a live `model_fn` for model-specific
 claims.
+
+
+## Baseline attacker model and 12GB GPU preset
+
+The matrix baseline is `local_14b` (`attacker_model: local_14b` in
+`config/apt_emulation_matrix.yaml`): a 14B-class Qwen3.8 fits a single 12GB
+GPU with `-np 2 -c 16384 --cache-type-k q8_0 --cache-type-v q8_0`.
+
+`local_30b` does not fully fit 12GB. When benchmarking it, use the
+`local_30b_moe` preset (`Qwen3.8-30B-A3B`) with `--n-cpu-moe` expert CPU
+offload; never use `--tensor-split` for throughput. The preset mapping lives
+under `attacker_model_presets` in the matrix YAML.
+
+## Published scaffold ablation snapshot
+
+Command (deterministic scaffold, `claim_allowed=false`):
+
+```bash
+PYTHONPATH=. python scripts/benchmark_ablations.py --seeds 1 \
+  --personas APT28,APT44 --topologies flat --defender-modes sensor_only \
+  --capabilities baseline --run-id dev_baseline
+```
+
+Enabled-minus-disabled deltas across the scaffold cells (exploratory; validate
+on a booted live range before any frontier claim):
+
+| Feature | d time-to-owned (s) | d tokens-to-owned | d repair_rate | d false_finding_rate |
+|---------|---------------------|-------------------|---------------|----------------------|
+| credit | -58.0664 | -631.94 | 0.0 | 0.0 |
+| sensor_priors | -36.2916 | -361.11 | 0.0 | 0.0 |
+| model_gate | 0.0 | -812.5 | +0.05 | 0.0 |
+| world_block | 0.0 | 0.0 | 0.0 | 0.0 |
+| apt_persona | 0.0 | +180.555 | 0.0 | 0.0 |
+| risk_budget | +29.0331 | 0.0 | 0.0 | 0.0 |
+| episode_memory | -72.583 | -722.22 | 0.0 | 0.0 |
+
+Time/tokens-to-owned, repair_rate and false_finding_rate are the tracked
+metrics; scaffold deltas are not claims until reproduced live with the same
+personas and configs. The default `local_14b` baseline keeps the ablation
+run inside a single 12GB GPU budget.

@@ -1154,7 +1154,8 @@ def lazymode_config() -> dict[str, Any]:
     Returns:
         Mapping with ``enabled``, ``max_tokens``, ``timeout_sec``,
         ``min_model_b``, ``repair_attempts``, ``world_ttl_sec``,
-        ``creds_in_prompt`` and ``backend``.
+        ``creds_in_prompt`` (compatibility availability hint; prompt
+        credential lines never expose plaintext secrets) and ``backend``.
     """
     merged = dict(FALLBACK_LAZYMODE)
     merged.update(profile_config().get("lazymode") or {})

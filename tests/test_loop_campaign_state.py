@@ -88,17 +88,17 @@ def test_default_blocks_secrets_but_shows_usernames_and_helper(env):
     assert campaign_state.creds_in_prompt_enabled() is False
 
 
-def test_flag_on_includes_host_bound_secrets_only(env):
+def test_flag_on_still_withholds_secrets_in_prompt(env):
     sessions, store = env
     store["payload"]["loop_lazymode_creds_in_prompt"] = True
     from modules import orchestrator_config
 
     orchestrator_config.reload()
     block = campaign_state.render_target_block("10.0.0.5")
-    assert "PayloadSecret1!" in block
-    assert "TargetSecret1!" in block
+    assert "PayloadSecret1!" not in block
+    assert "TargetSecret1!" not in block
     assert "OtherSecret1!" not in block
-    assert "other" not in block
+    assert "secret_available=password" in block
 
 
 def test_codemode_prompt_uses_flag_and_avoids_full_scan(env, monkeypatch):
@@ -113,9 +113,10 @@ def test_codemode_prompt_uses_flag_and_avoids_full_scan(env, monkeypatch):
 
     orchestrator_config.reload()
     on_prompt = worker._codemode_prompt(SimpleNamespace(text="enumerate web"), "10.0.0.5")
-    assert "PayloadSecret1!" in on_prompt
-    assert "TargetSecret1!" in on_prompt
+    assert "PayloadSecret1!" not in on_prompt
+    assert "TargetSecret1!" not in on_prompt
     assert "OtherSecret1!" not in on_prompt
+    assert "secret_available=password" in on_prompt
 
 
 def test_raw_llm_ledger_redacts_prompt_credentials(env, tmp_path, monkeypatch):

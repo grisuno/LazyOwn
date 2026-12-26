@@ -310,7 +310,9 @@ def test_text_tool_prompt_includes_known_credentials_and_guidance(monkeypatch):
         context="Recent facts: credential Administrator:DomainAdminPassword.",
     )
     assert "Administrator:DomainAdminPassword" in prompt
-    assert "Known credentials: Administrator:lab-pass" in prompt
+    assert "Known credentials:" not in prompt
+    assert "Administrator:lab-pass" not in prompt
+    assert "secret_available=password" in prompt
     assert "one confirming scan is enough" in prompt
     assert "Do not repeat a full-port scan" in prompt
 

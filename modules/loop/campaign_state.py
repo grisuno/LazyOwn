@@ -251,12 +251,15 @@ def render_credential_lines(
     limit: int = 5,
     world_model: dict[str, Any] | None = None,
 ) -> list[str]:
-    """Render target-only credential lines for prompts.
+    """Render target-only credential availability lines for prompts.
+
+    Plaintext secrets are never rendered in prompts, regardless of the
+    legacy ``include_secrets``/``creds_in_prompt`` flag; the script helper
+    ``lazy.creds.for_host(target)`` is the scope-checked access path.
 
     Args:
         target: Host address.
-        include_secrets: Whether plaintext secrets are included; when None
-            follows ``orchestrator.lazymode.creds_in_prompt`` (default off).
+        include_secrets: Deprecated compatibility parameter (ignored).
         sessions_dir: Optional sessions directory override.
         purpose: Optional service hint.
         limit: Maximum credential lines.
@@ -267,8 +270,7 @@ def render_credential_lines(
     """
     from core.credential_source import resolve_for_host
 
-    if include_secrets is None:
-        include_secrets = creds_in_prompt_enabled()
+    del include_secrets
     root = _sessions_dir(sessions_dir)
     rows = resolve_for_host(
         target,
@@ -279,15 +281,6 @@ def render_credential_lines(
     )
     if not rows:
         return []
-    if include_secrets:
-        lines = ["Known credentials (host-bound; secrets included by operator flag):"]
-        for row in rows:
-            service = f" service={row.service}" if row.service and row.service != "payload" else ""
-            lines.append(
-                f"- Known credentials: {row.username}:{row.secret} source={row.source} "
-                f"confirmed={'yes' if row.confirmed else 'no'}{service}"
-            )
-        return lines
     lines = [
         "Credential availability (secrets withheld; helper lazy.creds.for_host(target) returns them to the script):"
     ]

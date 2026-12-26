@@ -28,7 +28,7 @@ CONFIG_FIELDS = (
     ConfigField("loop_lazymode_repair_attempts", "Code-mode script repair attempts", "3", kind="number"),
     ConfigField(
         "loop_lazymode_creds_in_prompt",
-        "Pass host-bound credentials in loop prompts (default off)",
+        "Show credential availability in loop prompts (secrets never rendered)",
         "false",
         kind="bool",
     ),

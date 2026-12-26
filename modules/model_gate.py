@@ -148,6 +148,8 @@ def calibration_report(records: Iterable[Mapping[str, Any]], bins: int = DEFAULT
     """
     rows = [row for row in records if not _excluded_record(row)]
     bucket_count = max(1, int(bins or DEFAULT_BINS))
+    if rows and len(rows) < DEFAULT_MIN_SAMPLES:
+        bucket_count = min(bucket_count, max(1, int(math.sqrt(len(rows)))))
     if not rows:
         return CalibrationReport(0, 0, 0.0, 0.0, 0.0, 0.0, ())
     confidences = [_confidence(row) for row in rows]
@@ -216,12 +218,15 @@ def fit_platt(records: Iterable[Mapping[str, Any]]) -> dict[str, Any]:
             grad_b /= len(pairs)
             a -= _PLATT_LR * grad_a
             b -= _PLATT_LR * grad_b
+    valid = bool(math.isfinite(a) and a >= 0.0)
     return {
         "schema": SCHEMA,
         "kind": "platt",
-        "a": round(max(0.0, a), 6),
+        "a": round(a, 6),
         "b": round(b, 6),
         "samples": len(pairs),
+        "valid": valid,
+        "failure": "" if valid else "anti-calibrated: negative Platt slope (a < 0)",
     }
 
 
@@ -240,8 +245,18 @@ def evaluate_gate(
     min_samples: int = DEFAULT_MIN_SAMPLES,
     max_ece: float = DEFAULT_MAX_ECE,
     max_brier: float = DEFAULT_MAX_BRIER,
+    platt: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Return the pass/fail gate verdict for a calibration report."""
+    """Return the pass/fail gate verdict for a calibration report.
+
+    Args:
+        report: Calibration report over decision rows.
+        min_samples: Minimum samples required.
+        max_ece: Maximum acceptable expected calibration error.
+        max_brier: Maximum acceptable Brier score.
+        platt: Optional fitted Platt model; an anti-calibrated fit
+            (negative slope) fails the gate instead of being clamped.
+    """
     failures: list[str] = []
     if report.samples < max(0, int(min_samples)):
         failures.append(f"insufficient samples: {report.samples} < {int(min_samples)}")
@@ -249,6 +264,13 @@ def evaluate_gate(
         failures.append(f"ECE {report.ece} > {float(max_ece)}")
     if report.samples and report.brier > float(max_brier):
         failures.append(f"Brier {report.brier} > {float(max_brier)}")
+    if platt is not None:
+        try:
+            slope = float(platt.get("a", 1.0) or 0.0)
+        except (TypeError, ValueError):
+            slope = -1.0
+        if platt.get("valid") is False or slope < 0.0:
+            failures.append(str(platt.get("failure") or "anti-calibrated: negative Platt slope (a < 0)"))
     return {
         "schema": SCHEMA,
         "ok": not failures,
@@ -258,6 +280,18 @@ def evaluate_gate(
         "brier": report.brier,
         "thresholds": {"min_samples": int(min_samples), "max_ece": float(max_ece), "max_brier": float(max_brier)},
     }
+
+
+def _repair_messages(row: Mapping[str, Any]) -> dict[str, str] | None:
+    """Return one chat sample for a resolved failed-to-repaired script pair."""
+    prompt = str(row.get("prompt") or "").strip()
+    chosen = str(row.get("chosen") or row.get("current_script") or "").strip()
+    rejected = str(row.get("rejected") or row.get("previous_script") or "").strip()
+    if not prompt or not chosen or not rejected or chosen == rejected:
+        return None
+    if not bool(row.get("resolved")):
+        return None
+    return {"user": prompt, "assistant": chosen}
 
 
 def _decision_messages(row: Mapping[str, Any]) -> dict[str, str] | None:
@@ -311,7 +345,7 @@ def _to_messages(row: Mapping[str, Any]) -> dict[str, str] | None:
         ]
         if users and assistants:
             return {"user": users[0], "assistant": assistants[0]}
-    return _decision_messages(row) or _orchestrator_messages(row)
+    return _repair_messages(row) or _decision_messages(row) or _orchestrator_messages(row)
 
 
 def export_sft(

@@ -108,6 +108,7 @@ def main() -> int:
             min_samples=args.min_samples,
             max_ece=args.max_ece,
             max_brier=args.max_brier,
+            platt=model,
         )
         payload.update(verdict)
     out = _write_json(args.out, payload)

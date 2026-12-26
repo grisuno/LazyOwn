@@ -14,7 +14,7 @@ that bind to the host object through `self` and carry no state of their own.
 |------|------|
 | `__init__.py` | Re-exports the mixins for `from modules.loop import ...`. |
 | `worker_gating.py` | `WorkerGatingMixin`: scope, operating-system and passwordless-sudo gates applied before a command reaches the shell. |
-| `command_sanitize.py` | Worker command sanitizer: plausible-flag validation, prose detection, netcat idle-timeout injection, `repair_worker_command` (path stripping, port specs, retarget). |
+| `command_sanitize.py` | Worker command sanitizer: plausible-flag validation, prose detection, netcat idle-timeout injection, `repair_worker_command` (path stripping, port specs, retarget, canonical BloodHound command repair). |
 | `command_surface.py` | Explicit model command surface: `lazyown` (one cmd2/auto verb, headless-interactive refusal) vs `shell` (one external argv program with no shell operators, substitutions, wrappers or interpreter shells; `shell=False`). Missing surface auto-infers only for legacy/model compatibility; invalid requests return model-facing guidance. Port of ARTEX simple-argv + always-allow denylist contracts. |
 | `executor_surface.py` | `ExecutorSurface`: dispatches a resolved surface in `lazy_runner.build_executor` — `shell` uses `execute_argv_streaming` (`shell=False`), `lazyown` uses cmd2/sandbox, auto keeps legacy deterministic dispatch. |
 | `codemode_lessons.py` | Persisted code-mode repair cheat sheet (`sessions/lazy/codemode_cheatsheet.jsonl` + `.md`): error signature, fix note/diff summary, repair count, resolved flag; newest unique lessons injected bounded and marked untrusted into future code-mode prompts. |

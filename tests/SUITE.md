@@ -56,6 +56,9 @@ Every fixed defect ships with a regression test. High-value examples:
   `test_benchmark_baseline_presets.py`, `test_queue_ack_shared.py`,
   `test_verb_policy_public.py`, `test_spawn_new_session.py`,
   `test_planner_scenario_priors.py` pin the Phase 6/7 hardening contracts.
+- `test_credential_probe.py` pins unverified `credentials.txt` validation in
+  `auto_populate` and secret-safe probes; `test_bloodhound_command.py` pins
+  canonical BloodHound command/repair and SDK wiring.
 - `test_llama_prefer.py` pins local llama.cpp priority over Groq across
   pool ordering, task chains, code-mode selection and trust filtering.
 - `test_world_model_compact.py` pins the deterministic compact full world

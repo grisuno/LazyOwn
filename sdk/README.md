@@ -29,7 +29,9 @@ operation is implemented once here instead of duplicated per surface.
 - `lazy.sessions` — list and read campaign artefacts. Every name goes
   through a whitelist filter plus an `os.path.realpath` prefix check, so
   a name cannot escape the sessions directory.
-- `lazy.recon` — run and parse nmap against a scope-checked target.
+- `lazy.recon` — run and parse nmap against a scope-checked target, or run
+  canonical credentialed BloodHound collection (`lazy.recon.bloodhound(target)`);
+  `lazy.creds.for_host(target)` returns authoritative host-bound rows first.
 - `lazy.bof` — search and inspect the BOF catalog, stage artifacts, run a
   scope-checked BOF on a beacon and read its results.
 - `lazy.sh(command)` — escape hatch for a single shell command.

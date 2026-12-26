@@ -881,3 +881,19 @@ The default single planner/worker loop is unchanged while off.
   removes a `llamacpp` member; only the health breaker fails over when
   the local server cannot answer. Codegen still enforces the `<7B` floor
   on known parameter sizes.
+
+
+## Untrusted credentials and BloodHound collection
+
+- `auto_populate` still refuses to trust an unverified `sessions/credentials.txt`
+  for provenance, but now tests each usable pair once against the discovered
+  open services (`modules/credential_probe.py`: SSH via `sshpass -e`, SMB via
+  owner-only auth file, WinRM via netexec, FTP via curl netrc). Only a pair
+  accepted by the target is adopted into `start_user`/`start_pass` and recorded
+  as a confirmed world-model credential; rejected pairs never touch payload.
+- Raw model-authored `bloodhound-python` commands are repaired by
+  `modules/bloodhound_command.py` into the canonical credentialed command
+  (`-u/-p/-d/-gc/-ns/-c all --zip` from payload + single credential source),
+  fixing empty-password substitutions (`-p $(cat ...)`) and wrong domains.
+  The SDK also exposes `lazy.recon.bloodhound(target)` and the code-mode prompt
+  directs BloodHound intents there instead of hand-built flags.

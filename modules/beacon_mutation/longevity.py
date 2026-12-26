@@ -20,6 +20,7 @@ LINEAGE_FIELDS = (
     "change_surfaces",
     "build_metadata",
     "recipe_fingerprint",
+    "recipe_mapping_digest",
     "series_id",
     "observation_id",
     "parent_observation_id",
@@ -56,10 +57,26 @@ def sensor_signature(row: Mapping[str, Any] | None) -> str:
     return _digest(dimensions)
 
 
+def recipe_mapping_digest(mapping: Mapping[str, Any]) -> str:
+    """Return the canonical SHA-256 digest of one recipe mapping.
+
+    Matches :meth:`modules.beacon_mutation.recipes.BeaconMutationRecipe.digest`
+    so lineage fingerprints and recipe digests are one identity.
+    """
+    body = json.dumps(dict(mapping), sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(body.encode("utf-8")).hexdigest()
+
+
 def recipe_fingerprint(recipe_id: str, seed: str = "", mapping: Mapping[str, Any] | None = None) -> str:
-    """Return a stable fingerprint for one recipe and seed identity."""
+    """Return a stable fingerprint for one recipe and seed identity.
+
+    With a recipe mapping the canonical digest is used (same value as
+    ``BeaconMutationRecipe.digest()``). Without one, the legacy 16-char
+    ``(recipe_id, seed)`` digest is kept as the documented v1 boundary;
+    :func:`lineage_clusters` backfills it when a mapping is observed.
+    """
     if mapping:
-        return _digest(dict(mapping), 16)
+        return recipe_mapping_digest(mapping)
     return _digest({"recipe_id": str(recipe_id or ""), "seed": str(seed or "")}, 16)
 
 
@@ -103,10 +120,24 @@ def lineage_fields(record: Mapping[str, Any]) -> dict[str, Any]:
     candidate_evidence = evidence.get("candidate") if isinstance(evidence.get("candidate"), Mapping) else {}
     recipe_id = str(record.get("recipe_id", "") or matrix.get("recipe_id", "") or "")
     seed = str(record.get("seed", "") or matrix.get("seed", "") or candidate_evidence.get("seed", "") or "")
+    mapping = None
+    for candidate in (
+        record.get("recipe"),
+        matrix.get("recipe"),
+        candidate_evidence.get("recipe"),
+        record.get("recipe_mapping"),
+        matrix.get("recipe_mapping"),
+    ):
+        if isinstance(candidate, Mapping) and candidate:
+            mapping = candidate
+            break
     fingerprint = str(
         record.get("recipe_fingerprint", "")
         or matrix.get("recipe_fingerprint", "")
-        or recipe_fingerprint(recipe_id, seed)
+        or record.get("recipe_digest", "")
+        or matrix.get("recipe_digest", "")
+        or candidate_evidence.get("recipe_digest", "")
+        or recipe_fingerprint(recipe_id, seed, mapping=mapping)
     )
     sensor = str(record.get("sensor_signature", "") or matrix.get("sensor_signature", "") or sensor_signature(matrix))
     run_id = str(record.get("run_id", "") or matrix.get("run_id", "") or "")
@@ -141,11 +172,41 @@ def lineage_clusters(rows: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
         Clusters sorted by series id with observation, clean and promotable
         counts plus first/last measurement timestamps.
     """
+    materialized = list(rows)
+    backfill: dict[str, str] = {}
+    for row in materialized:
+        record = {"decision": {"matrix": dict(row)}, **dict(row)}
+        derived = lineage_fields(record) if not row.get("recipe_fingerprint") else None
+        explicit = str(row.get("recipe_fingerprint", "") or row.get("recipe_digest", "") or "")
+        if not explicit and derived is not None:
+            explicit = str(derived.get("recipe_fingerprint", "") or "")
+        if not explicit:
+            continue
+        recipe_id = str(row.get("recipe_id", "") or "")
+        seed = str(row.get("seed", "") or "")
+        if recipe_id:
+            backfill[f"id:{recipe_id}|seed:{seed}"] = explicit
+            backfill[f"id:{recipe_id}|seed:"] = explicit
+        if len(explicit) == 64:
+            legacy_key = _digest({"recipe_id": recipe_id, "seed": seed}, 16) if recipe_id else ""
+            if legacy_key:
+                backfill[f"legacy:{legacy_key}"] = explicit
     buckets: dict[str, dict[str, Any]] = {}
-    for row in rows:
+    for row in materialized:
         fields = {key: row.get(key) for key in LINEAGE_FIELDS if row.get(key) not in (None, "")}
         if not fields.get("series_id"):
             fields = lineage_fields({"decision": {"matrix": dict(row)}, **dict(row)})
+        explicit_row = str(row.get("recipe_fingerprint", "") or row.get("recipe_digest", "") or "")
+        if not explicit_row:
+            recipe_id = str(row.get("recipe_id", "") or "")
+            seed = str(row.get("seed", "") or "")
+            mapped = backfill.get(f"id:{recipe_id}|seed:{seed}") or backfill.get(f"id:{recipe_id}|seed:")
+            if not mapped:
+                legacy_key = str(fields.get("recipe_fingerprint", "") or "")
+                mapped = backfill.get(f"legacy:{legacy_key}") or ""
+            if mapped:
+                fields["recipe_fingerprint"] = mapped
+                fields["series_id"] = series_id(mapped, str(fields.get("sensor_signature", "") or ""))
         key = str(fields.get("series_id", "") or "")
         bucket = buckets.setdefault(
             key,

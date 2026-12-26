@@ -143,10 +143,9 @@ class BeaconMutationRecipe:
 
     def digest(self) -> str:
         """Return a stable SHA-256 digest over the normalized recipe."""
-        import hashlib
+        from modules.beacon_mutation.longevity import recipe_mapping_digest
 
-        body = json.dumps(self.to_mapping(), sort_keys=True, separators=(",", ":"))
-        return hashlib.sha256(body.encode("utf-8")).hexdigest()
+        return recipe_mapping_digest(self.to_mapping())
 
 
 @dataclass(frozen=True)

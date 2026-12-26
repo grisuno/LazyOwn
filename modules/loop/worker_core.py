@@ -155,6 +155,13 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
         if not _host().live_llm_allowed():
             return False
         try:
+            from modules.loop import swarm, swarm_backpressure
+
+            if swarm.enabled() and not swarm_backpressure.llm_allowed():
+                return False
+        except Exception:
+            pass
+        try:
             from modules.loop.llm_pool import LlmPool
 
             chain = _host().task_llm_chain(self.store, self.task_id, role="mutator")

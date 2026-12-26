@@ -402,6 +402,28 @@ class EngineTaskMixin:
         active = self.store.active_count(exclude=task_id)
         decision = AdmissionController(cap=cap).decide(task_id, active)
         if decision["admitted"]:
+            try:
+                from modules.loop import swarm, swarm_backpressure
+
+                if swarm.enabled():
+                    verdict = swarm_backpressure.evaluate()
+                    if verdict.get("action") == "pause":
+                        decision = {
+                            "admitted": False,
+                            "reason": "backpressure",
+                            "detail": str(verdict.get("reason", "")),
+                            "active": active,
+                            "cap": cap,
+                        }
+                        self.store.enqueue(task_id)
+                        ActivityLog(task_id).emit(
+                            "engine",
+                            "admission",
+                            f"queued: backpressure {verdict.get('reason', '')}",
+                        )
+                        return decision
+            except Exception:
+                pass
             return decision
         self.store.enqueue(task_id)
         ActivityLog(task_id).emit("engine", "admission", f"queued: {active}/{cap} task(s) running")

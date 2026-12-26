@@ -977,6 +977,7 @@ class WorkerLazymodeMixin:
                 script,
                 result.ok,
                 toolchain=str(getattr(result, "backend", "python") or "python"),
+                base_prompt=base_prompt,
             )
         proof = self._result_text(result)
         command = f"lazymode:script#{intent.node_id}"
@@ -1038,6 +1039,7 @@ class WorkerLazymodeMixin:
         final_script: str,
         resolved: bool,
         toolchain: str = "python",
+        base_prompt: str = "",
     ) -> None:
         """Persist the repair lesson and mirror the sessions cheat sheet.
 
@@ -1049,6 +1051,7 @@ class WorkerLazymodeMixin:
             final_script: Last/fixed script source.
             resolved: Whether the final script ran successfully.
             toolchain: Real runner backend label (python/lua).
+            base_prompt: Real inference base prompt for the preference pair.
         """
         if not errors:
             return
@@ -1068,6 +1071,7 @@ class WorkerLazymodeMixin:
                 previous_script=failed_scripts[-1] if failed_scripts else "",
                 current_script=final_script,
                 toolchain=toolchain or "python",
+                prompt=base_prompt,
             )
         except Exception:
             pass

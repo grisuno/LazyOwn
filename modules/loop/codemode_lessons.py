@@ -35,6 +35,7 @@ MAX_PROMPT_ROWS = 5
 MAX_ERROR_CHARS = 600
 MAX_FIX_CHARS = 400
 MAX_PROMPT_CHARS = 1200
+MAX_PAIR_PROMPT_CHARS = 12000
 _CONTROL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 _SPACE_RE = re.compile(r"\s+")
 _FIX_LINE_RE = re.compile(r"^\s*#\s*FIX\s*:\s*(.+)$", re.IGNORECASE)
@@ -50,6 +51,17 @@ def _clean(text: Any, limit: int) -> str:
 def _redact_script(script: Any, limit: int = MAX_PAIR_SCRIPT_CHARS) -> str:
     """Redact credentials and control characters from a stored script pair."""
     text = _CONTROL_RE.sub("", str(script or ""))[: max(1, int(limit))]
+    try:
+        from core.hardening import redact_text
+
+        return redact_text(text)[: max(1, int(limit))]
+    except Exception:
+        return text
+
+
+def _bounded_prompt(prompt: Any, limit: int = MAX_PAIR_PROMPT_CHARS) -> str:
+    """Return the real inference prompt bounded without collapsing newlines."""
+    text = str(prompt or "").replace("\x00", "")[: max(1, int(limit))]
     try:
         from core.hardening import redact_text
 
@@ -110,6 +122,7 @@ def record_repair_pair(
     current_script: str = "",
     resolved: bool = False,
     toolchain: str = "python",
+    prompt: str = "",
 ) -> dict[str, Any] | None:
     """Persist one redacted failed-to-repaired code-mode script pair.
 
@@ -121,6 +134,8 @@ def record_repair_pair(
         current_script: Script after the repair attempt.
         resolved: Whether the repaired script executed successfully.
         toolchain: Toolchain label.
+        prompt: Real inference prompt used for the repair; when empty a
+            bounded synthetic fallback prompt is stored.
 
     Returns:
         The persisted pair row, or ``None`` when disabled/unavailable.
@@ -139,7 +154,9 @@ def record_repair_pair(
         "toolchain": _clean(toolchain or "python", 60) or "python",
         "error_signature": error_signature(error),
         "error": _clean(error, MAX_ERROR_CHARS),
-        "prompt": _clean(f"{intent}\nRepair this code-mode script for the LazyOwn SDK.", 800),
+        "prompt": _bounded_prompt(prompt)
+        if str(prompt or "").strip()
+        else _clean(f"{intent}\nRepair this code-mode script for the LazyOwn SDK.", 800),
         "rejected": _redact_script(previous_script, limit),
         "chosen": _redact_script(current_script, limit),
         "resolved": bool(resolved),
@@ -288,6 +305,7 @@ def record_lesson(
     previous_script: str = "",
     current_script: str = "",
     toolchain: str = "python",
+    prompt: str = "",
 ) -> dict[str, Any] | None:
     """Persist one code-mode error/fix lesson and refresh the markdown sheet.
 
@@ -303,6 +321,8 @@ def record_lesson(
         current_script: Final/current script (used for the diff summary).
         toolchain: Toolchain label (for example ``python`` or ``lua``) used
             together with the error signature as the lesson identity.
+        prompt: Real inference prompt of the repair attempt, forwarded to the
+            preference-pair ledger.
 
     Returns:
         The persisted row, or ``None`` when there is no error to record.
@@ -334,6 +354,7 @@ def record_lesson(
             current_script=current_script,
             resolved=resolved,
             toolchain=toolchain,
+            prompt=prompt,
         )
     except Exception:
         pass
@@ -409,6 +430,7 @@ def render_for_prompt(intent_text: str = "", limit: int = MAX_PROMPT_ROWS, toolc
 __all__ = [
     "CHEATSHEET_FILE",
     "LESSONS_FILE",
+    "MAX_PAIR_PROMPT_CHARS",
     "MAX_PROMPT_ROWS",
     "MAX_ROWS",
     "diff_summary",

@@ -39,9 +39,9 @@ def _sessions_dir(sessions_dir: str | Path | None = None) -> Path:
 
 def _clean(value: Any, limit: int) -> str:
     """Return one sanitized, bounded single-line value."""
-    text = _CONTROL_CHARS_RE.sub(" ", str(value or ""))
-    text = text.replace("`", "'")
-    return _SPACE_RE.sub(" ", text).strip()[: max(0, int(limit))]
+    from core.text import sanitize_untrusted_text
+
+    return sanitize_untrusted_text(value, limit)
 
 
 def _port_number(service: dict[str, Any]) -> int:

@@ -72,14 +72,9 @@ def _sessions_dir(sessions_dir: str | Path | None = None) -> Path:
 
 def _clean(value: Any, limit: int = _MAX_CELL_CHARS) -> str:
     """Return one single-line sanitized value bounded to ``limit`` chars."""
-    text = str(value if value is not None else "")
-    for char in ("\t", "\r", "\n"):
-        text = text.replace(char, " ")
-    text = "".join(ch if ch >= " " and ch != "\x7f" else " " for ch in text)
-    text = text.replace("`", "'")
-    while "  " in text:
-        text = text.replace("  ", " ")
-    return text.strip()[: max(0, int(limit))]
+    from core.text import sanitize_untrusted_text
+
+    return sanitize_untrusted_text(value, limit)
 
 
 def _cell(value: Any, limit: int = _MAX_CELL_CHARS) -> str:

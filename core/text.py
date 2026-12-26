@@ -53,6 +53,30 @@ _COMMAND_SECRET_PATTERNS: tuple[re.Pattern[str], ...] = (
 )
 
 _CREDENTIAL_BLOB_RE = re.compile(r"([A-Za-z0-9._-]{2,32}):([A-Za-z0-9+/=]{64,})(?=\s|'|$)")
+_UNTRUSTED_CONTROL_RE = re.compile(
+    r"[\x00-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\u2060-\u206f\U000e0000-\U000e007f]+"
+)
+_WHITESPACE_RE = re.compile(r"\s+")
+
+
+def sanitize_untrusted_text(value: object, limit: int = 240) -> str:
+    """Return one bounded single-line string safe for prompt context.
+
+    Strips C0/C1 controls, bidi overrides, zero-width characters and
+    Unicode tag characters, neutralises backticks, collapses whitespace and
+    truncates to ``limit`` characters while preserving ordinary Unicode.
+
+    Args:
+        value: Untrusted value (target banner, note, service name, ...).
+        limit: Maximum characters returned.
+
+    Returns:
+        Sanitized single-line text.
+    """
+    text = _UNTRUSTED_CONTROL_RE.sub(" ", str(value if value is not None else ""))
+    text = text.replace("`", "'")
+    text = _WHITESPACE_RE.sub(" ", text).strip()
+    return text[: max(0, int(limit))]
 
 
 def escape_html_content(value: str) -> str:
@@ -182,6 +206,7 @@ def redact_command_line(text: str) -> str:
 
 
 __all__ = [
+    "sanitize_untrusted_text",
     "contains_emoji",
     "escape_html_content",
     "escape_powershell_single_quoted",

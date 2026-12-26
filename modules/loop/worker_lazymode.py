@@ -87,9 +87,9 @@ def _clean_text(value: Any, limit: int) -> str:
         Control characters and backticks neutralised, whitespace collapsed
         and the result truncated to *limit*.
     """
-    text = _CONTROL_CHARS_RE.sub(" ", str(value or ""))
-    text = text.replace("`", "'")
-    return _SPACE_RE.sub(" ", text).strip()[: max(0, int(limit))]
+    from core.text import sanitize_untrusted_text
+
+    return sanitize_untrusted_text(value, limit)
 
 
 def _port_number(service: dict[str, Any]) -> int:

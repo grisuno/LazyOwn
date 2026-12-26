@@ -322,3 +322,38 @@ def test_codemode_lessons_key_by_toolchain_and_signature(worker_env):
     assert "[python]" in prompt and "[lua]" in prompt
     sheet = (codemode_lessons._cheatsheet_path()).read_text(encoding="utf-8")
     assert "| python |" in sheet and "| lua |" in sheet
+
+
+def test_budget_rechecked_each_repair_iteration(worker_env, monkeypatch):
+    """Given a budget that is exhausted mid-loop, When repairs would continue, Then the loop stops."""
+    import sdk.lazymode as lazymode
+
+    loop, worker, _graph, intent, _tmp_path = worker_env
+    calls = _patch_pool(
+        monkeypatch,
+        loop,
+        [
+            "```python\nresult = broken_one\n```",
+            "```python\nresult = broken_two\n```",
+            "```python\nresult = broken_three\n```",
+        ],
+    )
+    monkeypatch.setattr(
+        lazymode,
+        "run",
+        lambda script, **k: _result(ok=False, error="SyntaxError: invalid syntax"),
+    )
+
+    class _ExhaustingBudget:
+        def __init__(self) -> None:
+            self.checks = 0
+
+        def check(self, task_id):
+            self.checks += 1
+            return {"ok": self.checks <= 2, "reason": "budget exhausted" if self.checks > 2 else ""}
+
+    budget = _ExhaustingBudget()
+    outcome = {"facts": 0, "assets": 0, "findings": 0, "state": "done"}
+    assert worker._lazymode_try(intent, outcome, [], None, budget) is False
+    assert len(calls) == 1
+    assert budget.checks == 3

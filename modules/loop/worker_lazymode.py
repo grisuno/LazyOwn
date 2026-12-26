@@ -808,6 +808,11 @@ class WorkerLazymodeMixin:
         while attempts_run < max_runs:
             if deadline and time.time() >= deadline:
                 break
+            try:
+                if self.store.expired(self.task_id) or not budget.check(self.task_id)["ok"]:
+                    break
+            except Exception:
+                pass
             attempts_run += 1
             try:
                 reply = (

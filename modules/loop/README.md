@@ -27,8 +27,8 @@ that bind to the host object through `self` and carry no state of their own.
 | `engine_goals.py` | `EngineGoalsMixin`: CRUD over the objective tree — `add_intent`/`add_hint`, `set_goals`/`edit_goal`/`delete_goal`, and intent deletion (`preview_delete_intent`/`delete_intent`/`_intent_subtree`/`_split_exclusive`). |
 | `engine_verdict.py` | `EngineVerdictMixin`: goal evaluation and proof — `goal_met`/`record_fact`/`record_verdict`, `_evaluate_goal`/`_check_goals`/`_goals_met`, `prove_goal`/`_mark_goals_achieved`/`_foothold_proven`/`_foothold_evidence_id`, the terminal auto_pwn fallback and the engagement decision. |
 | `engine_tasks.py` | `EngineTaskMixin`: task lifecycle and the concurrency queue — `create_task`/`spawn_task`/`delete_task`, `list_tasks`/`task_graph`/`task_findings`/`task_traces`/`task_node_detail`, `pause_task`/`resume_task`, `set_concurrency`/`admission_check`/`drain_queue`, discard archival, finding-report writeback and the C2 board mirror. |
-| `swarm.py` | Flag-gated swarm substrate: SQLite `swarm_claims` table (intent PK + unique task/family/target), transactional claim/claim_next with `lazy_ledger.key_from_command` family dedupe, heartbeat, expired takeover/reap, plus fact-gated `eligible_intents`/`record_scout_fact`/`claim_eligible` (event eligibility without planner round-trips). `enabled()` defaults false (payload `orchestrator.swarm.enabled` or YAML `swarm.enabled`). |
-| `swarm_roles.py` | Heterogeneous roles (scout/codegen/verifier/planner/mutator): per-role `min_model_b` floors (verifier/mutator 3B vs codegen/planner 7B, scout no-LLM), conformance affinity + `verb_index` BM25 bidding, `order_for_role`. |
+| `swarm.py` | Flag-gated swarm substrate: SQLite `swarm_claims` table (intent PK + unique task/family/target), transactional claim/claim_next with `lazy_ledger.key_from_command` family dedupe, heartbeat, expired takeover/reap, plus fact-gated `eligible_intents`/`record_scout_fact`/`claim_eligible` (event eligibility without planner round-trips). `intent_eligibility` fails closed on matcher errors; scout facts carry optional TTL and `!`/`retract:`/`negate:` un-claim semantics. `enabled()` defaults false (payload `orchestrator.swarm.enabled` or YAML `swarm.enabled`). |
+| `swarm_roles.py` | Heterogeneous roles (scout/codegen/verifier/planner/mutator): per-role `min_model_b` floors, explicit `size_b`/`params_b`, configurable `unknown_size_policy` (`allow|infer|deny`), `high_risk` verifier floor (default 7B), conformance affinity + `verb_index` BM25 bidding, `order_for_role`. |
 | `swarm_backpressure.py` | Queue backpressure: cached llama.cpp `/slots` snapshot + scheduler stats; `deterministic` downgrades workers to `scout`, `pause` stops new task admission. Flag-gated and fail-soft. |
 | `triage_scheduler.py` | `TriageScheduler` + `estimate_difficulty`: difficulty-triage scheduling for the multi-target queue (easy-first ordering, deadline salvage of partials, stop-loss). Pure; `LazyLoopEngine.drain_queue` uses it when `loop_triage_enabled` is set. |
 | `state_db.py` | Shared SQLite WAL substrate (`sessions/db/loop_state.db`, gitignored) with `connect`/`thread_connection`/`ensure_schema`; one file backs claim leases, token usage, the engine event log, the worker message board, loop triggers (`loop_triggers`), the campaign event catalog (`campaign_events`) and campaign cron (`campaign_cron`). |
@@ -45,7 +45,8 @@ that bind to the host object through `self` and carry no state of their own.
 | `terminal_reason.py` | `TerminalReason`/`CancelCause` enums, total `reason_to_intent_state` (`done`/`exhausted`/`blocked`/`stopped`), `is_budget_reason`/`is_abort_reason`, and `fallback_summary` for a run that ended without text. |
 | `wrapup.py` | `Settlement` policy for the `per_run` and `task_timeout` families: prompt resolution, code-owned disabled tools (worker execution, planner new intents at task timeout) and a bounded settlement turn budget. |
 | `vocabulary.py` | Leaf vocabulary shared by the loop family: task statuses, exploration node kinds/states, edge kinds, priorities, evidence roles, traffic kinds and stream limits. It imports nothing from the loop package, so `modules.lazy_loop` and the loop helpers read the same tuples without a cycle. |
-| `graph.py` | Exploration graph base extracted from `modules/lazy_loop`: `ExplorationNode`, `ExplorationEdge` and `ExplorationGraph` (id allocation under a commit lock, flock persistence with disk merge, anchors, claim leases). Persistence shims resolve the leaf modules at call time, keeping the historical `store_path` and `_LEASE_STORE` test seams. |
+| `graph.py` | Exploration graph base extracted from `modules/lazy_loop`: `ExplorationNode`, `ExplorationEdge` and `ExplorationGraph` (id allocation under a commit lock, flock persistence with disk merge, anchors, claim leases), plus fact TTL/retraction (`fact_is_active`, `retract_fact`, `record_fact(ttl_sec=...)`). Persistence shims resolve the leaf modules at call time, keeping the historical `store_path` and `_LEASE_STORE` test seams. |
+| `pause_reason.py` | `current_pause` resolves the active loop brake to one reason/detail (operator pause, risk budget with decaying+cumulative counters, backpressure, fact gate) so the engine emits a single `engine/pause_reason` activity line when idle. |
 | `state.py` | Loop state stores extracted from `modules/lazy_loop`: `AssetNode`/`AssetGraph`/`AssetGate`, `ActivityLog`, `Frontier`, `Budget` and `RuntimeTracker`. Cross-class helpers still owned by the host (scope matching, gate rules, token guard, wake signalling, mediation telemetry) resolve through call-time lookups so their seams keep working. |
 | `traffic.py` | `TrafficMixin`: the append-only traffic ledger (command digest, preview/truncation, raw wire capture, template grouping, search) plus the evidence helpers that bind an exchange to a finding. `modules.lazy_loop.TrafficLog` composes it under the historical name. |
 | `model_stream.py` | `ModelDeltaSink` + `AgentEventRouter`: the shared throttled `on_delta` sinks. Model fragments become real `stream`/`think` activity records (not counters) so the C2 live console can render a typing model bubble; the router keeps tool/turn events on their own trace kinds and flushes the buffered tail when a call ends. |
@@ -102,6 +103,10 @@ that bind to the host object through `self` and carry no state of their own.
 | `triggered_agent.py` | Event-driven specialist agents: a trigger declaring `agent` + `message` runs a bounded worker/main-style turn with read-only graph tools (`graph_overview`, `task_goal`, `list_findings`, `list_facts`, `node_detail`, `search_traces`) plus the `add_hint` escalation, then writes the reply back as a fact/hint/intent (`action`). `dispatch_hits` runs it in the background; serial triggers share one ordered background thread, `parallel` triggers each get a thread, and in-flight keys stop duplicates. Config: payload `trigger_agents_enabled`, `trigger_agents_tool_calling`, `trigger_agents_max_tokens`, `trigger_agents_context_budget`. Tests: `tests/test_loop_triggered_agent.py`. |
 | `loop_triggers.py` SQLite store + `event` kind | `TriggerStore` persists items in `loop_triggers` (`loop_state.db`) with one-time legacy `triggers*.json` import; `TRIGGER_KINDS` adds `event` matching the campaign catalog id (`campaign_events.read_matches`, watermark + digest window) and fired rows carry bounded event evidence for triggered agents. `trigger_policy.seed_store` materializes `config/campaign_events.yaml` and event triggers when seeding defaults. Tests: `tests/test_campaign_events.py`, `tests/test_trigger_policy.py`. |
 | `loop_triggers.py` tool-call precision | `TriggerStore`'s `toolcall` branch filters by `tool_names`/`arg`/`tools`, pairs the following `result` row as output and advances a file-order watermark (`ActivityLog.since_marker`), so a trigger fires with tool name + bounded input/output instead of a raw counter. Fired rows carry `merge`/`concurrency`; `merge_hits` collapses duplicates per trigger policy before planner/dispatch. Tests: `tests/test_loop_toolcall_trigger.py`, `tests/test_loop_trigger_merge.py`. |
+| `host_triage.py` | Read-only host triage: `/proc/net/tcp` or listener listing, sessions artefacts, log markers (gzip included), proxy+CA process-env injection from `/proc` or dump; JSON findings with caveats/limitations; no sockets or subprocesses. |
+| `detection_pack.py` | Built-in project-owned Sigma/YARA/Suricata/indicator pack imported through the threat-intel hub quarantine -> approval flow. |
+| `chat_uploads.py` | Safe operator chat attachment storage under `sessions/lazy/uploads/<scope>/<owner>/uploads` (basename confinement, collision suffixes, atomic 0600 writes, 32 MiB per-file / 64 MiB total / 10-file caps, manifest helper). |
+| `skill_upload.py` | Hardened skill zip import: traversal/symlink/encryption/unsupported-compression/expansion refusal, `SKILL.md` requirement, staging + atomic rename. |
 
 ## How it works
 
@@ -172,3 +177,57 @@ below are the single homes for that contract:
 | `intercept_rules.py` | First-match priority rules, strict judge verdict parser and fail-closed decision; `Guard.check` evaluates rules through it. |
 | `llm_router.py` | Error classes (quota/transient/hard/empty), 1m/5m/30m breaker ladder, quota-only chain advance and stream failover guard. |
 | `../traffic/blob_store.py` | Content-addressed body store: inline small bodies, atomic spilled blobs, hash/length verification. |
+
+
+## Remaining ARTEX parity surfaces
+
+- `runtime_risk.py`: persisted runtime policy (`policy`, `set_policy`), `decisions`/`decision_summary`, TTL/cap taint (`tainted_tasks`), credential-path/process-tamper/exfil-chain/secret-env/anti-trap signals and `read_only_mode`.
+- `egress_guard.py`: persisted policy (`set_config`), port filtering, `enforcing`/`allows_all`, `uses_non_proxy_egress`.
+- `guard.py`: risk assessment always runs alongside intercept rules; egress bypass denial before execution.
+- `loop_audit.py`: re-chained trim, `events`, `verify_task`, `health`.
+- `threat_intel_hub.py`: rule status transitions/versions, feed enable, quarantine resolve, size caps.
+- `detection_validation.py` / `security_evolution.py`: validation run/report, findings-from-validation, proposal reject, policy snapshot, release package/key status.
+- `llm_pool.py` / `task_records.py`: raw record filter/delete, conversation pin/rename metadata.
+
+
+- `asset_dsl.py`: field/operator/boolean asset query DSL shared by `/api/loop/assets` and the Assets UI.
+- `log_tail.py`: bounded redacted root-log ring backing `/loop/logs` and `/api/loop/logs/{history,stream}`.
+- `state.py` AssetGate: enabled/expiry rule metadata and flat `list_rules` API.
+- `engine_goals.py`: enrich writes discovered IPs and HTTP attrs into the global asset graph.
+
+
+## Context, archives, MCP and evidence parity
+
+- `noa.py`: opt-in model-driven context takeover; archives raw messages/text under `noa_<task>/`, summarizes through the LLM pool or deterministic extractor, restores archives into `ConversationStore`, and exposes worker tools plus `/loop/context`.
+- `blackboard.py`: recursive live read-only inheritance view over `source_task_ids` (facts, findings, goals, scope); rendered into prompts and exposed at `/api/loop/task/<id>/blackboard`.
+- `task_archive_package.py`: self-contained `.tar.zst` task packages (task/graph/conversations/traffic+wire/evidence/NoA/LLM records) with SHA-256 manifests and persisted archive/restore/delete jobs (`/loop/archives`).
+- `mcp_registry.py`: upstream MCP server registry (stdio/http/sse), TTL tool-discovery cache, invocation and `mcp__<server>__<tool>` agent tool specs (`/loop/mcp`).
+- `evidence_blobs.py`: content-addressed raw evidence blob store with SHA-256 verification, ranged reads, finding links and task-archive export/import.
+- `report_bundles.py`: per-finding report bundle JSON (evidence/traffic/raw checksums/activity) and stale-report freshness warnings.
+- `deadline.py`: `clamp_run_budget`/`clamp_duration` fold task deadlines into worker/planner/tool-loop budgets.
+- `modules/custom_tools.py` + `modules/openai_responses_model.py`: custom tool CRUD/editor/test and OpenAI Responses API provider.
+
+
+## Operator administration parity (task/finding/intercept/agent/assets)
+
+- `task_admin.py`: task metadata/delete/batch control, goals/scope/constraints CRUD, attached assets, asset-refs/intent-assets/coverage-graph, intent control/message/rerun, task LLM resolution.
+- `finding_workflow.py`: cross-task finding catalogue/groups/stats/asset-tree/export (Markdown/JSON/ZIP), lineage, deepen follow-up intents, persisted `RetestStore` history, patch/delete.
+- `intercept_admin.py`: rich intercept rule CRUD with expiry/tool-name matching, tool-config allowlist, judge config/usage, approval history/detail/execution, global/task asset block-allow rules.
+- `conversation_admin.py`: conversations over `TaskChat` sessions (CRUD/messages/stop/batch delete) and persisted side-question request lifecycle with idempotent request ids and cancel/events.
+- `observability.py`: token usage/daily/conversation stats, command/tool stats, built-in/custom tool catalogue and overrides, skill inventory/missing/usage, LLM models/test/pool/retry-policy/profiles/records helpers.
+- `agent_admin.py`: built-in/custom agent CRUD, prompt overrides/versions/variables/preview, wrap-ups, agent→MCP/skill visibility, trigger editing.
+- `asset_admin.py`: global asset CRUD/counts/DSL, company CRUD/scopes/asset counts/reattribution, ScopeSentry status/datasource/projects/tasks.
+- Blueprints `lazyc2/blueprints/loop_admin.py` and `lazyc2/blueprints/loop_agents.py` expose the `/api/loop/*` and upstream-compatible `/api/tasks/*`, `/api/exploration/findings/*`, `/api/agents/*`, `/api/companies/*`, `/api/sync/scopesentry/*`, `/api/workspace/*` routes.
+
+
+## Legacy/v1 API compatibility layer
+
+- `settings.py`: persisted runtime settings (`loop_settings` table) with validation, secret presence flags, web-search probe and Python interpreter detection; `/api/settings*` and `/loop/settings`.
+- `skills_admin.py`: safe filesystem skill manager (create/list/meta/files/dirs/delete/upload with SKILL.md marker protection, traversal/symlink refusal and size caps); `/api/skills*`.
+- `lazyc2/blueprints/loop_compat.py`: upstream-compatible `/api/logs*`, `/api/traffic*`, `/api/exploration/*`, `/api/chat*`, `/api/mcp*`, `/api/notify*`, `/api/update/*`, `/api/settings*`, `/api/skills*`, finding traffic binding (`/api/exploration/findings/<id>/traffic*`) and intercept pending/decide/task aliases.
+- `lazyc2/blueprints/loop_security_v1.py`: complete `/api/v1/security/*` surface over `threat_intel_hub`, `rbac`, `runtime_risk`, `loop_audit`, `safety_lab`, `detection_validation` and `security_evolution`.
+- `safety_lab.py`: seeded/custom versioned scenarios and persisted runs (CRUD/enable/run/run-all/runs/summary).
+- `detection_validation.py`: plan cases, approve/run/import structured results or csv/jsonl/syslog exports, cancel with reason, run-scoped report.
+- `security_evolution.py`: finding severity/status/confidence/evidence metadata, proposal root-cause/change-summary/risk, last regression gate lookup, release ref resolution by id or version.
+- `threat_intel_hub.py`: feed source metadata, source document sync summaries, indicator JSON import, STIX object storage and import/listing.
+- `rbac.py`: optional password hashes (PBKDF2-SHA256), numeric ids, user CRUD helpers and account-first authorization.

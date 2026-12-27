@@ -14,6 +14,7 @@ classes.
 from __future__ import annotations
 
 import json
+import time
 from collections.abc import Callable, Iterable
 
 from modules.tool_runtime import (
@@ -59,6 +60,7 @@ def run_tool_loop(
     task_id: str = "",
     finish_tools: Iterable[str] = ("finish", "finish_plan", "done"),
     on_event: Callable[[str, str], None] | None = None,
+    deadline: float = 0.0,
 ) -> dict:
     """Drive a completion model through a bounded JSON tool loop.
 
@@ -73,6 +75,7 @@ def run_tool_loop(
         task_id: Task id for usage accounting and activity.
         finish_tools: Tool names that end the loop.
         on_event: Optional ``(kind, text)`` observer.
+        deadline: Optional absolute epoch deadline; checked before every turn.
 
     Returns:
         Dict with ``turns``, ``tool_calls`` (list of names), ``finished``
@@ -86,13 +89,31 @@ def run_tool_loop(
     seen: dict[str, int] = {}
     finish = {str(name).lower() for name in finish_tools}
     for turn in range(1, max(1, int(max_turns)) + 1):
-        prompt = (
-            f"{system_prompt}\n\n"
-            f"{user_prompt}\n\n"
-            "History of your tool calls and their real results:\n"
-            + ("\n\n".join(history[-8:]) if history else "(none yet)")
-            + f"\n\nTurn {turn}/{max_turns}. Reply with exactly one JSON tool call."
-        )
+        if deadline and time.time() >= deadline:
+            if on_event:
+                on_event("deadline", "tool loop stopped: task/run deadline reached")
+            break
+        try:
+            from modules.loop import loop_prompts
+
+            prompt = loop_prompts.effective(
+                "tool_protocol_turn",
+                {
+                    "SystemPrompt": system_prompt,
+                    "UserPrompt": user_prompt,
+                    "History": "\n\n".join(history[-8:]) if history else "(none yet)",
+                    "Turn": turn,
+                    "MaxTurns": max_turns,
+                },
+            )
+        except Exception:
+            prompt = (
+                f"{system_prompt}\n\n"
+                f"{user_prompt}\n\n"
+                "History of your tool calls and their real results:\n"
+                + ("\n\n".join(history[-8:]) if history else "(none yet)")
+                + f"\n\nTurn {turn}/{max_turns}. Reply with exactly one JSON tool call."
+            )
         try:
             from modules.loop import context_telemetry as _ctx
 
@@ -122,10 +143,16 @@ def run_tool_loop(
             if on_event:
                 on_event("unparseable", str(reply or "")[:300])
             if not any("unparseable reply" in item for item in history):
-                history.append(
-                    "SYSTEM: the previous reply was not a tool call. Reply with exactly one JSON "
-                    'object such as {"tool": "graph_overview", "args": {}} and no prose.'
-                )
+                try:
+                    from modules.loop import loop_prompts
+
+                    reminder = loop_prompts.effective("tool_protocol_unparseable")
+                except Exception:
+                    reminder = (
+                        "SYSTEM: the previous reply was not a tool call. Reply with exactly one JSON "
+                        'object such as {"tool": "graph_overview", "args": {}} and no prose.'
+                    )
+                history.append(reminder)
                 continue
             break
         name = call.name
@@ -156,7 +183,13 @@ def run_tool_loop(
             )
         if on_event:
             on_event("tool", f"{name}: {text[:300]}")
-    return {"turns": len(calls), "tool_calls": calls, "finished": finished, "history": history}
+    return {
+        "turns": len(calls),
+        "tool_calls": calls,
+        "finished": finished,
+        "history": history,
+        "deadline": bool(deadline and time.time() >= deadline),
+    }
 
 
 __all__ = ["parse_tool_call", "run_tool_loop"]

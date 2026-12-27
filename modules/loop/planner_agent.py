@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import re
+import time
 from collections.abc import Iterable
 
 from modules.loop.vocabulary import MAX_PRIORITY
@@ -877,7 +878,7 @@ def one_shot_plan(planner, pool, members, tools, coverage_block: str, todo_block
     finish_plan. Returns the executed tool name, or an empty string.
     """
     try:
-        from modules.loop import harness_prompts as _prompts
+        from modules.loop import loop_prompts as _prompts
         from modules.loop.tool_protocol import parse_tool_call
 
         overview = planner.graph.overview()
@@ -895,11 +896,14 @@ def one_shot_plan(planner, pool, members, tools, coverage_block: str, todo_block
         )
         from modules.loop.boundary import data_rules_tail
 
-        prompt = (
-            f"{_prompts.PLANNER_ONESHOT}\n\n"
-            f"Task goal: {str(record.get('goal', ''))[:300]}\n"
-            f"{situation}\n{coverage_block}\n"
-            f"Shared todolist:\n{todo_block}"
+        prompt = _prompts.effective(
+            "planner_oneshot",
+            {
+                "Goal": str(record.get("goal", ""))[:300],
+                "Situation": situation,
+                "CoverageBlock": coverage_block,
+                "TodoBlock": todo_block,
+            },
         )
         prompt += data_rules_tail(prompt)
         reply = pool.complete(prompt, max_tokens=2400, members=members, task_id=planner.task_id, role="planner")
@@ -949,14 +953,18 @@ def agentic_plan(planner, goals, existing: set[str], triggers) -> list:
     trigger_text = ", ".join(str(item.get("kind", "")) for item in (triggers or [])) or "heartbeat"
     goals_block = "\n".join(f"#{g.node_id} [{g.state}] {g.text[:160]}" for g in (goals or [])[:8]) or "(none)"
     try:
-        from modules.loop import coverage_frontier, coverage_ledger
+        from modules.loop import coverage_frontier, coverage_ledger, problem_domains
 
-        coverage_block = coverage_ledger.render(planner.task_id) + coverage_frontier.render(
-            planner.task_id,
-            planner.graph,
-            planner.assets,
-            planner.store,
-            top_n=int(coverage_frontier.DEFAULT_TOP_N),
+        coverage_block = (
+            coverage_ledger.render(planner.task_id)
+            + coverage_frontier.render(
+                planner.task_id,
+                planner.graph,
+                planner.assets,
+                planner.store,
+                top_n=int(coverage_frontier.DEFAULT_TOP_N),
+            )
+            + problem_domains.render(planner.task_id, planner.graph, planner.assets, planner.store)
         )
     except Exception:
         coverage_block = ""
@@ -982,22 +990,27 @@ def agentic_plan(planner, goals, existing: set[str], triggers) -> list:
         )
     except Exception:
         persona_block = ""
+    from modules.loop import loop_prompts
+
     persona_section = f"{persona_block}\n" if persona_block else ""
     campaign_block = planner._campaign_block() if hasattr(planner, "_campaign_block") else ""
-    user_prompt = (
-        f"Task goal: {str((planner.store.get(planner.task_id) or {}).get('goal', ''))[:300]}\n"
-        f"{persona_section}"
-        f"Trigger(s) this round: {trigger_text}\n"
-        f"Goals:\n{goals_block}\n"
-        f"Open intents already queued: {', '.join(sorted(existing)[:12]) or '(none)'}\n"
-        f"Just-finished intents (read their facts before planning):\n{finished_block}\n"
-        f"Shared todolist (persisted across wakes):\n{todo_block}\n"
-        f"{campaign_block + chr(10) if campaign_block else ''}"
-        f"Situation:\n{context[:2800]}\n{getattr(planner, '_passive_block', '')}\n"
-        f"{getattr(planner, '_chains_block', '')}\n{coverage_block}\n"
-        "Plan the next step. Intents are exploration directions, never commands. Keep the serial "
-        "attack chain in todo_write and dispatch only the next step whose prerequisite facts exist. "
-        "Most wakes dispatch zero. If all goals are proven, prove_goal and finish_plan." + stalled_lead
+    user_prompt = loop_prompts.effective(
+        "planner_user",
+        {
+            "Goal": str((planner.store.get(planner.task_id) or {}).get("goal", ""))[:300],
+            "PersonaSection": persona_section,
+            "TriggerText": trigger_text,
+            "GoalsBlock": goals_block,
+            "OpenIntents": ", ".join(sorted(existing)[:12]) or "(none)",
+            "FinishedBlock": finished_block,
+            "TodoBlock": todo_block,
+            "CampaignBlock": campaign_block + chr(10) if campaign_block else "",
+            "Situation": context[:2800],
+            "PassiveBlock": getattr(planner, "_passive_block", ""),
+            "ChainsBlock": getattr(planner, "_chains_block", ""),
+            "CoverageBlock": coverage_block,
+            "StalledLead": stalled_lead,
+        },
     )
     plan_action = planner._one_shot_plan(pool, members, tools, coverage_block, todo_block)
     if plan_action:
@@ -1008,6 +1021,30 @@ def agentic_plan(planner, goals, existing: set[str], triggers) -> list:
         if plan_action.lower() in ("finish_plan", "finish"):
             return []
     max_turns, max_tokens = 4, 800
+    run_deadline = 0.0
+    try:
+        from modules.loop.deadline import clamp_run_budget
+
+        own_budget = 0.0
+        try:
+            from core.config import load_payload
+
+            own_budget = float((load_payload() or {}).get("loop_planner_run_seconds", 0.0) or 0.0)
+        except Exception:
+            own_budget = 0.0
+        budget = clamp_run_budget(planner.store, planner.task_id, own_budget)
+        if budget.get("timed"):
+            run_deadline = float(budget.get("deadline_epoch", 0.0) or 0.0)
+            planner.activity.emit(
+                "planner",
+                "deadline",
+                f"task deadline clamp active: run budget {budget.get('effective_sec', 0):.0f}s "
+                f"(remaining {budget.get('remaining_sec', 0):.0f}s, final={budget.get('final')})",
+            )
+    except Exception:
+        run_deadline = 0.0
+    if run_deadline and run_deadline <= time.time():
+        return created
     try:
         result = run_tool_loop(
             pool=pool,
@@ -1020,6 +1057,7 @@ def agentic_plan(planner, goals, existing: set[str], triggers) -> list:
             task_id=planner.task_id,
             finish_tools=("finish_plan", "finish"),
             on_event=lambda kind, text: planner.activity.emit("planner", f"agentic-{kind}", text[:300]),
+            deadline=run_deadline,
         )
     except Exception:
         return created

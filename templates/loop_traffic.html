@@ -35,7 +35,7 @@
     LZ.get(url).then(function (d) {
       var rows = (d.traffic || []).slice().reverse().map(function (r) {
         return "<tr><td>" + LZ.fmtTs(r.ts) + "</td><td>" + LZ.esc(r.kind) + "</td><td>" + LZ.esc(r.command) +
-          "</td><td class='muted'>" + LZ.esc(r.digest) + "</td><td><button data-digest='" + LZ.esc(r.digest) + "'>open</button></td></tr>";
+          "</td><td class='muted'>" + LZ.esc(r.digest) + "</td><td><button data-digest='" + LZ.esc(r.digest) + "'>open</button>" + (r.truncated ? "<button data-wire='" + LZ.esc(r.digest) + "'>wire</button>" : "") + "</td></tr>";
       }).join("");
       LZ.show("lz-rows", rows || "<tr><td colspan='5' class='muted'>No traffic.</td></tr>");
     }).catch(function (e) { LZ.show("lz-rows", "<tr><td colspan='5' class='text-danger'>" + LZ.esc(e.message) + "</td></tr>"); });
@@ -64,7 +64,13 @@
   });
   document.addEventListener("click", function (ev) {
     var b = ev.target.closest("button[data-digest]");
-    if (b) { detail(b.getAttribute("data-digest")); }
+    if (b) { detail(b.getAttribute("data-digest")); return; }
+    var w = ev.target.closest("button[data-wire]");
+    if (w) {
+      LZ.get("/api/loop/task/" + encodeURIComponent(task) + "/wire/" + encodeURIComponent(w.getAttribute("data-wire"))).then(function (d) {
+        LZ.show("lz-detail", "<div class='lz-panel'><h2>Raw wire " + LZ.esc(d.digest) + "</h2><div class='muted'>" + LZ.esc(d.bytes) + " bytes sha256=" + LZ.esc(d.sha256) + "</div><div class='lz-pre'>" + LZ.esc(d.wire || "") + "</div><a href='/api/loop/task/" + encodeURIComponent(task) + "/wire/" + encodeURIComponent(d.digest) + "?download=1'>download</a></div>");
+      }).catch(function (e) { LZ.show("lz-detail", "<div class='text-danger'>" + LZ.esc(e.message) + "</div>"); });
+    }
   });
   if (task) { load(); }
 })();

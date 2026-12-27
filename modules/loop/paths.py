@@ -61,7 +61,7 @@ def store_path(name: str) -> Path:
     if not candidate.startswith(base_real + os.sep):
         raise ValueError(f"store path escapes the store directory: {name!r}")
     path = Path(candidate)
-    if path.exists():
+    if path.exists() and not path.is_dir():
         restrict_file(path)
     return path
 

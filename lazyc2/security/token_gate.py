@@ -87,6 +87,7 @@ class SessionTokenGate:
     ticket_ttl_seconds: int = TICKET_TTL_SECONDS
     _operator_tokens: dict[str, _IssuedToken] = field(default_factory=dict)
     _tickets: dict[str, float] = field(default_factory=dict)
+    _epoch: int = 0
 
     @property
     def enabled(self) -> bool:
@@ -108,6 +109,15 @@ class SessionTokenGate:
             return True
         return (time.monotonic() - self.issued_at) >= self.ttl_seconds
 
+    def _sync_epoch(self) -> None:
+        """Remember the revocation epoch of newly minted credentials."""
+        try:
+            from modules.loop import runtime_risk
+
+            self._epoch = runtime_risk.session_epoch()
+        except Exception as exc:
+            log.debug("session epoch unavailable: %s", exc)
+
     def check(self, presented: str | None) -> bool:
         """Compare a presented token in constant time.
 
@@ -124,6 +134,13 @@ class SessionTokenGate:
             return False
         if not self.enabled or self.expired:
             return False
+        try:
+            from modules.loop import runtime_risk
+
+            if runtime_risk.session_epoch() != self._epoch:
+                return False
+        except Exception as exc:
+            log.debug("session epoch check skipped: %s", exc)
         if hmac.compare_digest(presented, self.token or ""):
             return True
         if self._check_operator_token(presented):
@@ -162,6 +179,7 @@ class SessionTokenGate:
             raise ValueError("operator name is required")
         issued = _IssuedToken(token=_token_bytes())
         self._operator_tokens[name] = issued
+        self._sync_epoch()
         return issued.token
 
     def revoke_operator(self, operator: str) -> int:
@@ -223,6 +241,7 @@ class SessionTokenGate:
         self.issued_at = time.monotonic()
         self._operator_tokens.clear()
         self._tickets.clear()
+        self._sync_epoch()
         return self.token
 
     def expires_at_epoch(self) -> float:

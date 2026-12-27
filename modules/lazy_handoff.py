@@ -603,16 +603,17 @@ def maybe_beacon_handoff(
 
         cfg = orchestrator_config.handoff_config()
     except Exception:
-        cfg = {"on_live_beacon": "new_id", "rounds": DEFAULT_ROUNDS}
-    policy = str(cfg.get("on_live_beacon", "new_id") or "new_id").strip().lower()
+        cfg = {"on_live_beacon": "reuse", "rounds": DEFAULT_ROUNDS}
+    policy = str(cfg.get("on_live_beacon", "reuse") or "reuse").strip().lower()
     if policy not in ("new_id", "reuse", "skip"):
-        policy = "new_id"
+        policy = "reuse"
     resolved_rounds = max(1, min(100, int(cfg.get("rounds", DEFAULT_ROUNDS) or DEFAULT_ROUNDS))) if rounds is None else rounds
     sessions_dir.mkdir(parents=True, exist_ok=True)
     marker = _marker_path(host, sessions_dir)
     resolved_task = _resolve_task_id(task_id)
     resume_client = ""
     live_client = ""
+    effective_policy = policy
     with _marker_lock:
         state = {}
         if marker.is_file():
@@ -632,7 +633,10 @@ def maybe_beacon_handoff(
                 if policy == "skip":
                     log(f"[handoff] skipped for {host}: policy on_live_beacon=skip ({live_client} live)")
                     return False
-                if policy == "reuse":
+                marker_task = str(state.get("task_id", "") or "")
+                same_campaign = not marker_task or not resolved_task or marker_task == resolved_task
+                effective_policy = policy if (policy != "reuse" or same_campaign) else "new_id"
+                if effective_policy == "reuse":
                     resume_client = live_client
                     state.update(
                         {
@@ -650,7 +654,7 @@ def maybe_beacon_handoff(
                     except OSError:
                         return False
         if not resume_client:
-            if not (live_client and policy == "new_id"):
+            if not (live_client and effective_policy == "new_id"):
                 if already_handed_off(host, sessions_dir):
                     _log_skip_reason(host, sessions_dir, log)
                     return False
@@ -666,6 +670,19 @@ def maybe_beacon_handoff(
                 marker.write_text(json.dumps(pending, indent=2), encoding="utf-8")
             except OSError:
                 return False
+            if live_client:
+                try:
+                    from modules.loop import risk_budget
+
+                    risk_budget.charge(
+                        resolved_task or host,
+                        float(cfg.get("extra_deploy_probability", 0.5) or 0.5),
+                        phase="c2",
+                        text="extra beacon deployment on live host",
+                        persist=True,
+                    )
+                except Exception:
+                    pass
     worker_args = [
         sys.executable,
         "-u",

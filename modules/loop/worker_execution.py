@@ -342,6 +342,19 @@ class WorkerExecutionMixin:
         """
         output = self._dispatch(command, executor, surface=surface)
         try:
+            from modules import lazy_taint
+
+            signals = lazy_taint.scan_and_taint(str(getattr(self, "task_id", "") or ""), str(output or ""), "worker_output")
+            if signals:
+                self.activity.emit(
+                    self.name,
+                    "taint",
+                    f"target output carries agent-directed text ({', '.join(s.signal_id for s in signals)}); next call escalated",
+                    intent_id=getattr(getattr(self, "_active_intent", None), "node_id", 0),
+                )
+        except Exception:
+            pass
+        try:
             from modules import execution_integrity
 
             target = ""

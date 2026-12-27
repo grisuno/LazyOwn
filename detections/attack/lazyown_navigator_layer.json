@@ -1,0 +1,13 @@
+{
+  "name": "LazyOwn autonomous loop",
+  "versions": {"attack": "14", "navigator": "4.9.1", "layer": "4.5"},
+  "domain": "enterprise-attack",
+  "description": "Detection coverage for LazyOwn autonomous-loop behaviour.",
+  "techniques": [
+    {"techniqueID": "T1046", "tactic": "discovery", "score": 60, "comment": "loop port and service discovery"},
+    {"techniqueID": "T1557", "tactic": "credential-access", "score": 80, "comment": "recorder proxy CA trust injection"},
+    {"techniqueID": "T1071", "tactic": "command-and-control", "score": 70, "comment": "C2 check-in and beacon staging"},
+    {"techniqueID": "T1059", "tactic": "execution", "score": 60, "comment": "guard-audited command execution"},
+    {"techniqueID": "T1562", "tactic": "defense-evasion", "score": 80, "comment": "prompt-fence and taint markers"}
+  ]
+}

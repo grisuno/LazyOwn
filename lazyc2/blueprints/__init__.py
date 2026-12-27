@@ -29,8 +29,13 @@ from lazyc2.blueprints.emulation import emulation_bp
 from lazyc2.blueprints.graphs import graphs_bp
 from lazyc2.blueprints.gym import gym_bp
 from lazyc2.blueprints.lazybox import lazybox_bp
+from lazyc2.blueprints.loop_admin import loop_admin_bp
+from lazyc2.blueprints.loop_agents import loop_agents_bp
 from lazyc2.blueprints.loop_api import loop_api_bp
+from lazyc2.blueprints.loop_compat import loop_compat_bp
 from lazyc2.blueprints.loop_console import loop_console_bp
+from lazyc2.blueprints.loop_security import loop_security_bp
+from lazyc2.blueprints.loop_security_v1 import loop_security_v1_bp
 from lazyc2.blueprints.loops import init_loops_bp, loops_bp
 from lazyc2.blueprints.operations import operations_bp
 from lazyc2.blueprints.phishing import redirect_bp
@@ -53,6 +58,11 @@ _BLUEPRINTS = (
     loops_bp,
     loop_api_bp,
     loop_console_bp,
+    loop_admin_bp,
+    loop_agents_bp,
+    loop_compat_bp,
+    loop_security_bp,
+    loop_security_v1_bp,
     configurator_bp,
     emulation_bp,
     graphs_bp,
@@ -152,6 +162,11 @@ __all__ = [
     "lazybox_bp",
     "loop_api_bp",
     "loop_console_bp",
+    "loop_compat_bp",
+    "loop_admin_bp",
+    "loop_agents_bp",
+    "loop_security_bp",
+    "loop_security_v1_bp",
     "loops_bp",
     "operations_bp",
     "redirect_bp",

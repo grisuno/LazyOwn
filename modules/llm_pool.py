@@ -341,7 +341,25 @@ class LLMPool:
     def complete(self, prompt: str, max_tokens: int = 0, session_key: str = "", overflow_dir: str = "") -> str:
         """Complete a prompt with pre-token failover across members."""
         errors: list[str] = []
-        for member in self._ordered():
+        members = self._ordered()
+        try:
+            from modules.llm_failover_policy import filter_chain
+            from modules.llm_failover_policy import mode as failover_mode
+
+            policy = failover_mode()
+            allowed = {
+                str(row.get("name", "") or "")
+                for row in filter_chain(
+                    [{"name": m.name, "model": m.model} for m in members], override=policy
+                )
+            }
+            if policy != "cloud":
+                members = [m for m in members if m.name in allowed]
+            if policy == "none":
+                members = members[:1]
+        except Exception:
+            pass
+        for member in members:
             if member.window_tokens and max_tokens and member.window_tokens < max_tokens:
                 continue
             if not self._health.healthy(member.member_id):

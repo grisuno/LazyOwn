@@ -1398,6 +1398,11 @@ class ChainRunner:
             outcome.status = "blocked"
             outcome.reason = refusal
             return outcome
+        refusal = self._security_gate(step, rendered)
+        if refusal:
+            outcome.status = "blocked"
+            outcome.reason = refusal
+            return outcome
         if step.pre_check:
             pre_command = self._render_command(step.pre_check, variables, captured_keys)
             refusal = self._authorize(pre_command)
@@ -1450,6 +1455,8 @@ class ChainRunner:
             if ok and step.verify:
                 verify_command = self._render_command(step.verify, variables, captured_keys)
                 refusal = self._authorize(verify_command)
+                if not refusal:
+                    refusal = self._security_gate(step, verify_command)
                 if refusal:
                     ok = False
                     outcome.reason = f"verify blocked: {refusal}"
@@ -1581,6 +1588,60 @@ class ChainRunner:
             return bool(self.approver(step_id, command))
         except Exception:
             return False
+
+    def _security_gate(self, step: ChainStep, command: str) -> str:
+        """Run the unified runtime guard before a chain step executes.
+
+        Args:
+            step: Step being checked (``confirm`` defers its own approval).
+            command: Rendered command about to run.
+
+        Returns:
+            Empty string to proceed, else the refusal/block reason.
+        """
+        try:
+            from modules import orchestrator_config
+
+            cfg = orchestrator_config.loop_intel_config("runtime_guard") or {}
+            if not bool(cfg.get("enabled", True)) or not bool(cfg.get("chain_enabled", True)):
+                return ""
+        except Exception:
+            pass
+        task_id = str(self.tokens.get("task_id", "") or "")
+        try:
+            from modules.lazy_loop import Guard
+
+            decision = Guard(task_id).check("ChainStep", command, source="chain")
+        except Exception as exc:
+            return f"chain runtime guard unavailable: {str(exc)[:160]}"
+        action = str(decision.get("action", "allow") or "allow")
+        if action == "allow":
+            return ""
+        reason = str(decision.get("reason", "") or action)
+        if action == "ask":
+            if step.confirm:
+                return ""
+            if self._ask_approval(step.identifier, command):
+                return ""
+            action, reason = "denied", f"ask not approved: {reason}"
+        self._notify_guard_block(task_id, step.identifier, action, reason, command)
+        return f"security guard {action}: {reason}"
+
+    @staticmethod
+    def _notify_guard_block(task_id: str, step_id: str, action: str, reason: str, command: str) -> None:
+        """Emit one risk_block notification for a chain step refused by the guard."""
+        try:
+            from modules import notification_hub
+
+            notification_hub.dispatch_event(
+                "risk_block",
+                f"chain step {step_id} {action}",
+                f"command={str(command)[:240]} reason={str(reason)[:200]}",
+                severity="critical" if action in ("deny", "blocked", "denied") else "high",
+                task_id=str(task_id or ""),
+            )
+        except Exception:
+            pass
 
     def _downgrade_privileged(self, command: str) -> tuple[str, str]:
         """Rewrite a root/tty-only step to its unprivileged fallback in unattended runs.

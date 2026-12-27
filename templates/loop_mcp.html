@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% block content %}
+<link rel="stylesheet" href="/static/css/loop_console.css">
+<div class="lz">
+{% include "_loop_nav.html" %}
+<h1>Upstream MCP registry</h1>
+<div class="lz-row"><button class="primary" id="lz-mcp-refresh">Refresh</button><button id="lz-mcp-discover-all">Discover all</button><span class="muted" id="lz-mcp-msg"></span></div>
+<div class="lz-panel"><h2>Servers</h2><div class="lz-table-wrap"><table>
+  <thead><tr><th>id</th><th>transport</th><th>target</th><th>enabled</th><th>status</th><th>tools</th><th>cache</th><th></th></tr></thead>
+  <tbody id="lz-mcp-servers"><tr><td colspan="8" class="muted">Loading...</td></tr></tbody>
+</table></div></div>
+<div class="lz-panel"><h2>Add / update server</h2>
+  <div class="lz-field-grid">
+    <label class="lz-field">id <input id="mcp-id" placeholder="filesystem"></label>
+    <label class="lz-field">name <input id="mcp-name" placeholder="Filesystem"></label>
+    <label class="lz-field">transport <select id="mcp-transport"><option>stdio</option><option>http</option><option>sse</option></select></label>
+    <label class="lz-field">command <input id="mcp-command" placeholder="npx"></label>
+    <label class="lz-field">args (shell-quoted) <input id="mcp-args" placeholder="-y @modelcontextprotocol/server-filesystem /tmp"></label>
+    <label class="lz-field">url <input id="mcp-url" placeholder="http://127.0.0.1:9000/mcp"></label>
+    <label class="lz-field">timeout s <input id="mcp-timeout" type="number" step="0.5" value="20"></label>
+    <label class="lz-field">cache ttl s <input id="mcp-cache-ttl" type="number" value="300"></label>
+    <label class="lz-field">env JSON <input id="mcp-env" placeholder='{"KEY":"value"}'></label>
+    <label class="lz-field">headers JSON <input id="mcp-headers" placeholder='{"Authorization":"Bearer ..."}'></label>
+  </div>
+  <div class="lz-row"><label><input type="checkbox" id="mcp-enabled" checked> enabled</label><label><input type="checkbox" id="mcp-discover"> discover on save</label><button class="primary" id="lz-mcp-save">Save server</button><button id="lz-mcp-clear">Clear</button></div>
+</div>
+<div class="lz-panel"><h2>Cached tools</h2><div class="lz-table-wrap"><table>
+  <thead><tr><th>agent tool</th><th>server</th><th>name</th><th>description</th></tr></thead>
+  <tbody id="lz-mcp-tools"><tr><td colspan="4" class="muted">Loading...</td></tr></tbody>
+</table></div></div>
+<div class="lz-panel"><h2>Invoke tool</h2>
+  <div class="lz-row"><input id="mcp-call-server" placeholder="server id"><input id="mcp-call-tool" placeholder="tool name"><input id="mcp-call-args" class="lz-fill" placeholder='{"key":"value"}'><button class="primary" id="lz-mcp-call">Call</button></div>
+  <div id="mcp-call-out" class="lz-pre">No call yet.</div>
+</div>
+</div>
+<script src="/static/js/loop_console/common.js"></script>
+<script>
+(function () {
+  "use strict";
+  var servers = [];
+  function load() {
+    LZ.get("/api/loop/mcp").then(function (d) {
+      servers = d.servers || [];
+      LZ.show("lz-mcp-servers", servers.map(function (s) {
+        var target = s.transport === "stdio" ? ([s.command].concat(s.args || []).join(" ")) : s.url;
+        return "<tr><td><code>" + LZ.esc(s.id) + "</code></td><td>" + LZ.esc(s.transport) + "</td><td>" + LZ.esc(target) +
+          "</td><td>" + (s.enabled ? "yes" : "no") + "</td><td>" + LZ.esc(s.status || "unknown") +
+          (s.last_error ? "<div class='muted'>" + LZ.esc(s.last_error) + "</div>" : "") +
+          "</td><td>" + LZ.esc(s.tools_count || 0) + "</td><td>" + LZ.esc(LZ.fmtTs(s.last_discovery_at)) +
+          "</td><td><button data-mcp-discover='" + LZ.esc(s.id) + "'>discover</button>" +
+          "<button data-mcp-toggle='" + LZ.esc(s.id) + "' data-enabled='" + (s.enabled ? "0" : "1") + "'>" + (s.enabled ? "disable" : "enable") + "</button>" +
+          "<button class='danger' data-mcp-delete='" + LZ.esc(s.id) + "'>delete</button></td></tr>";
+      }).join("") || "<tr><td colspan='8' class='muted'>No MCP servers registered.</td></tr>");
+      var tools = d.tools || [];
+      LZ.show("lz-mcp-tools", tools.map(function (t) {
+        return "<tr><td><code>" + LZ.esc(t.agent_name) + "</code></td><td>" + LZ.esc(t.server) + "</td><td>" + LZ.esc(t.name) +
+          "</td><td>" + LZ.esc(t.description) + "</td></tr>";
+      }).join("") || "<tr><td colspan='4' class='muted'>No cached tools. Run discover on a server.</td></tr>");
+      LZ.setText("lz-mcp-msg", (d.stats && d.stats.servers || 0) + " servers, " + (d.stats && d.stats.tools || 0) + " tools");
+    }).catch(function (e) { LZ.setText("lz-mcp-msg", e.message); });
+  }
+  document.getElementById("lz-mcp-refresh").addEventListener("click", load);
+  document.getElementById("lz-mcp-discover-all").addEventListener("click", function () {
+    LZ.post("/api/loop/mcp/discover", { force: false }).then(function () { load(); }).catch(function (e) { LZ.setText("lz-mcp-msg", e.message); });
+  });
+  document.getElementById("lz-mcp-save").addEventListener("click", function () {
+    var env = {}, headers = {};
+    try { env = JSON.parse(document.getElementById("mcp-env").value.trim() || "{}"); } catch (e) { LZ.setText("lz-mcp-msg", "bad env JSON"); return; }
+    try { headers = JSON.parse(document.getElementById("mcp-headers").value.trim() || "{}"); } catch (e) { LZ.setText("lz-mcp-msg", "bad headers JSON"); return; }
+    var body = {
+      id: document.getElementById("mcp-id").value.trim(), name: document.getElementById("mcp-name").value.trim(),
+      transport: document.getElementById("mcp-transport").value, command: document.getElementById("mcp-command").value.trim(),
+      args: document.getElementById("mcp-args").value.trim(), url: document.getElementById("mcp-url").value.trim(),
+      timeout_sec: Number(document.getElementById("mcp-timeout").value || 20), cache_ttl_sec: Number(document.getElementById("mcp-cache-ttl").value || 300),
+      env: env, headers: headers, enabled: document.getElementById("mcp-enabled").checked,
+      discover: document.getElementById("mcp-discover").checked
+    };
+    LZ.post("/api/loop/mcp/servers", body).then(function () { LZ.setText("lz-mcp-msg", "saved"); load(); })
+      .catch(function (e) { LZ.setText("lz-mcp-msg", e.message); });
+  });
+  document.getElementById("lz-mcp-clear").addEventListener("click", function () {
+    ["mcp-id","mcp-name","mcp-command","mcp-args","mcp-url","mcp-env","mcp-headers"].forEach(function (id) { document.getElementById(id).value = ""; });
+  });
+  document.getElementById("lz-mcp-call").addEventListener("click", function () {
+    var args = {};
+    try { args = JSON.parse(document.getElementById("mcp-call-args").value.trim() || "{}"); } catch (e) { LZ.setText("mcp-call-out", "bad args JSON"); return; }
+    LZ.post("/api/loop/mcp/call", { server: document.getElementById("mcp-call-server").value.trim(), tool: document.getElementById("mcp-call-tool").value.trim(), arguments: args })
+      .then(function (d) { LZ.setText("mcp-call-out", d.text || JSON.stringify(d)); })
+      .catch(function (e) { LZ.setText("mcp-call-out", "Error: " + e.message); });
+  });
+  document.addEventListener("click", function (ev) {
+    var d = ev.target.closest("button[data-mcp-discover]");
+    if (d) { LZ.setText("lz-mcp-msg", "discovering..."); LZ.post("/api/loop/mcp/servers/" + encodeURIComponent(d.getAttribute("data-mcp-discover")) + "/discover", { force: true }).then(function (r) { LZ.setText("lz-mcp-msg", (r.tools || []).length + " tools"); load(); }).catch(function (e) { LZ.setText("lz-mcp-msg", e.message); }); return; }
+    var t = ev.target.closest("button[data-mcp-toggle]");
+    if (t) { LZ.post("/api/loop/mcp/servers/" + encodeURIComponent(t.getAttribute("data-mcp-toggle")) + "/toggle", { enabled: t.getAttribute("data-enabled") === "1" }).then(load).catch(function (e) { LZ.setText("lz-mcp-msg", e.message); }); return; }
+    var x = ev.target.closest("button[data-mcp-delete]");
+    if (x) { LZ.post("/api/loop/mcp/delete", { id: x.getAttribute("data-mcp-delete") }).then(load).catch(function (e) { LZ.setText("lz-mcp-msg", e.message); }); }
+  });
+  load();
+})();
+</script>
+{% endblock %}

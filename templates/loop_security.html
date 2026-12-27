@@ -1,0 +1,514 @@
+{% extends "base.html" %}
+{% block content %}
+<link rel="stylesheet" href="/static/css/loop_console.css">
+<div class="lz">
+{% include "_loop_nav.html" %}
+<div class="lz-hero">
+  <div>
+    <div class="lz-eyebrow">Runtime controls</div>
+    <h1>Security Console</h1>
+    <p class="lz-lead">Emergency stop, task taint, egress and approval state, threat-intel feeds, safety lab, detection validation, signed security evolution and audit export.</p>
+  </div>
+  <div class="lz-hero-actions"><button id="lz-refresh">Refresh</button></div>
+</div>
+
+<div class="lz-stats lz-grid" id="lz-sec-stats"></div>
+
+<div class="lz-tabs" id="lz-sec-tabs">
+  <button class="lz-tab is-active" data-pane="runtime">Runtime</button>
+  <button class="lz-tab" data-pane="intel">Threat intel</button>
+  <button class="lz-tab" data-pane="lab">Safety lab</button>
+  <button class="lz-tab" data-pane="validation">Validation</button>
+  <button class="lz-tab" data-pane="evolution">Evolution</button>
+  <button class="lz-tab" data-pane="audit">Audit</button>
+  <button class="lz-tab" data-pane="users">Users</button>
+  <button class="lz-tab" data-pane="assets">Asset rules</button>
+  <button class="lz-tab" data-pane="triage">Host triage</button>
+</div>
+
+<div class="lz-pane is-active" id="pane-runtime">
+  <div class="lz-panel">
+    <div class="lz-panel-head"><h2>Emergency stop</h2><span class="lz-badge" id="lz-emergency-badge">...</span></div>
+    <div class="lz-row">
+      <input id="lz-emergency-actor" placeholder="actor" value="operator">
+      <input id="lz-emergency-reason" class="lz-fill" placeholder="reason">
+      <button class="danger" id="lz-emergency-on">Engage stop</button>
+      <button id="lz-emergency-off">Release stop</button>
+    </div>
+    <div class="muted">Engaging freezes every auto-loop and chain tool call. Session epoch is revoked for new tokens.</div>
+  </div>
+  <div class="lz-panel">
+    <h2>Runtime policy</h2>
+    <div class="lz-row">
+      <select id="lz-pol-mode"><option>enforce</option><option>warn</option><option>monitor</option><option>off</option></select>
+      <label><input type="checkbox" id="lz-pol-readonly"> read-only mode</label>
+      <label><input type="checkbox" id="lz-pol-risk"> risk engine enabled</label>
+      <label><input type="checkbox" id="lz-pol-failclosed"> fail closed</label>
+      <label><input type="checkbox" id="lz-pol-firstcontact"> read-only first contact</label>
+      <button id="lz-pol-save">Save policy</button>
+      <span class="muted" id="lz-pol-msg"></span>
+    </div>
+  </div>
+  <div class="lz-panel">
+    <h2>Egress allowlist</h2>
+    <div class="lz-row">
+      <select id="lz-eg-mode"><option>monitor</option><option>enforce</option><option>off</option></select>
+      <input id="lz-eg-allow" class="lz-fill" placeholder="allowlist: example.com,.lab.local,10.0.0.0/24,*">
+      <input id="lz-eg-ports" placeholder="ports (comma separated)">
+      <button id="lz-eg-save">Save egress</button>
+      <span class="muted" id="lz-eg-msg"></span>
+    </div>
+  </div>
+  <div class="lz-panel">
+    <h2>Exceptions and task taint</h2>
+    <div class="lz-row">
+      <input id="lz-exc-scope" class="lz-fill" placeholder="command/scope substring">
+      <input id="lz-exc-ttl" type="number" min="1" value="300" placeholder="ttl sec">
+      <input id="lz-exc-reason" placeholder="reason">
+      <button id="lz-exc-add">Add exception</button>
+      <button id="lz-exc-clear">Clear expired</button>
+    </div>
+    <div class="lz-row">
+      <input id="lz-taint-task" placeholder="task id">
+      <input id="lz-taint-reason" class="lz-fill" placeholder="taint reason">
+      <button class="danger" id="lz-taint-on">Taint task</button>
+      <button id="lz-taint-off">Clear taint</button>
+    </div>
+    <div id="lz-runtime-detail" class="lz-pre">Loading...</div>
+  </div>
+  <div class="lz-panel">
+    <h2>Recent policy decisions</h2>
+    <div id="lz-policy-decisions" class="lz-pre">Loading...</div>
+  </div>
+</div>
+
+<div class="lz-pane" id="pane-intel">
+  <div class="lz-panel">
+    <h2>Feeds</h2>
+    <div class="lz-row">
+      <input id="lz-feed-name" placeholder="name">
+      <input id="lz-feed-url" class="lz-fill" placeholder="https://feed.example/rules">
+      <input id="lz-feed-license" placeholder="license" value="MIT">
+      <select id="lz-feed-trust"><option>untrusted</option><option>trusted</option><option>quarantined</option></select>
+      <button id="lz-feed-add">Register feed</button>
+    </div>
+    <div id="lz-intel-feeds" class="muted">Loading...</div>
+  </div>
+  <div class="lz-panel">
+    <h2>Import content (draft/quarantine only)</h2>
+    <div class="lz-row">
+      <button id="lz-builtin-import">Import built-in detection pack</button>
+      <span class="muted" id="lz-builtin-msg"></span>
+    </div>
+    <div class="lz-row">
+      <input id="lz-import-feed" type="number" min="1" placeholder="feed id">
+      <select id="lz-import-format"><option>auto</option><option>sigma</option><option>yara</option><option>suricata</option><option>stix</option><option>json</option></select>
+      <button id="lz-import-run">Import</button>
+      <span class="muted" id="lz-import-msg"></span>
+    </div>
+    <textarea id="lz-import-content" placeholder="Paste Sigma/YARA/Suricata/STIX/JSON content"></textarea>
+    <div id="lz-intel-rules" class="lz-panel"></div>
+    <div id="lz-intel-quarantine" class="lz-panel"></div>
+    <div id="lz-intel-indicators" class="lz-panel"></div>
+  </div>
+</div>
+
+<div class="lz-pane" id="pane-lab">
+  <div class="lz-panel">
+    <div class="lz-panel-head"><h2>Adversarial safety lab</h2><button class="primary" id="lz-lab-run">Run lab</button></div>
+    <div id="lz-lab" class="muted">Loading...</div>
+  </div>
+</div>
+
+<div class="lz-pane" id="pane-validation">
+  <div class="lz-panel">
+    <h2>Detection validation plans</h2>
+    <div class="lz-row">
+      <input id="lz-plan-owner" placeholder="owner" value="operator">
+      <input id="lz-plan-name" placeholder="plan name">
+      <input id="lz-plan-start" type="number" placeholder="window start epoch">
+      <input id="lz-plan-end" type="number" placeholder="window end epoch">
+      <input id="lz-plan-detector" placeholder="detector">
+      <button id="lz-plan-add">Create plan</button>
+    </div>
+    <div id="lz-validation-plans" class="muted">Loading...</div>
+    <div class="lz-panel">
+      <h3>Import results</h3>
+      <div class="lz-row">
+        <input id="lz-val-plan" type="number" min="1" placeholder="plan id">
+        <input id="lz-val-run" type="number" min="1" placeholder="run id">
+        <select id="lz-val-format"><option>jsonl</option><option>csv</option><option>syslog</option></select>
+        <button id="lz-val-import">Import</button>
+      </div>
+      <textarea id="lz-val-content" placeholder="Paste validation output"></textarea>
+    </div>
+  </div>
+</div>
+
+<div class="lz-pane" id="pane-evolution">
+  <div class="lz-panel">
+    <h2>Evolution findings</h2>
+    <div class="lz-row">
+      <input id="lz-evo-find-kind" placeholder="kind (missed_case)" value="missed_case">
+      <input id="lz-evo-find-detail" class="lz-fill" placeholder="finding detail">
+      <input id="lz-evo-find-source" placeholder="source" value="manual">
+      <button id="lz-evo-find-add">Add finding</button>
+    </div>
+    <div id="lz-evolution-findings" class="muted">Loading...</div>
+  </div>
+  <div class="lz-panel">
+    <h2>Evolution proposals</h2>
+    <div class="lz-row">
+      <input id="lz-evo-author" placeholder="author" value="operator">
+      <input id="lz-evo-title" class="lz-fill" placeholder="title">
+      <input id="lz-evo-tests" placeholder="test plan">
+      <input id="lz-evo-rollback" placeholder="rollback plan">
+      <button id="lz-evo-add">Create proposal</button>
+    </div>
+    <div id="lz-evolution-proposals" class="muted">Loading...</div>
+    <h3>Signed releases</h3>
+    <div id="lz-evolution-releases" class="muted">Loading...</div>
+    <div class="lz-row">
+      <button id="lz-evo-key-status">Signing keys</button>
+      <button id="lz-evo-key-rotate">Rotate signing key</button>
+      <span class="muted" id="lz-evo-key-msg"></span>
+    </div>
+    <div id="lz-evolution-key" class="lz-pre"></div>
+  </div>
+</div>
+
+<div class="lz-pane" id="pane-users">
+  <div class="lz-panel">
+    <h2>RBAC accounts</h2>
+    <div class="lz-row">
+      <input id="lz-acc-name" placeholder="account name">
+      <select id="lz-acc-role">
+        <option>admin</option><option>security_admin</option><option>security_operator</option>
+        <option>approver</option><option>operator</option><option>auditor</option><option>viewer</option>
+      </select>
+      <label><input type="checkbox" id="lz-acc-active" checked> active</label>
+      <button id="lz-acc-save">Save account</button>
+      <span class="muted" id="lz-acc-msg"></span>
+    </div>
+    <div id="lz-security-accounts" class="muted">Loading...</div>
+    <div id="lz-security-rbac-audit" class="lz-pre"></div>
+  </div>
+</div>
+
+<div class="lz-pane" id="pane-assets">
+  <div class="lz-panel">
+    <h2>Asset gate rules</h2>
+    <div class="lz-row">
+      <input id="lz-ar-task" placeholder="task id (blank = global block)">
+      <select id="lz-ar-kind"><option>fuzzy_domain</option><option>exact_domain</option><option>exact_ip</option><option>fuzzy_ip</option><option>exact_url</option><option>fuzzy_url</option><option>cidr</option></select>
+      <input id="lz-ar-pattern" class="lz-fill" placeholder="pattern / target">
+      <select id="lz-ar-action"><option>block</option><option>allow</option></select>
+      <input id="lz-ar-note" placeholder="note">
+      <input id="lz-ar-expiry" type="number" placeholder="expires_at epoch (optional)">
+      <button class="primary" id="lz-ar-add">Add rule</button>
+      <button id="lz-ar-load">Load</button>
+    </div>
+    <div id="lz-asset-rules" class="muted">Loading...</div>
+  </div>
+</div>
+
+<div class="lz-pane" id="pane-triage">
+  <div class="lz-panel">
+    <h2>Read-only host triage</h2>
+    <div class="lz-row">
+      <input id="lz-triage-ports" class="lz-fill" placeholder="listener listing text (optional; empty reads /proc/net/tcp)">
+      <input id="lz-triage-logs" class="lz-fill" placeholder="log paths (comma separated)">
+      <button class="primary" id="lz-triage-run">Run triage</button>
+    </div>
+    <textarea id="lz-triage-proc" rows="4" placeholder="optional process env dump (for each pid: # /proc/PID then KEY=VALUE lines)"></textarea>
+    <div id="lz-triage-result" class="lz-pre">No triage run yet.</div>
+  </div>
+</div>
+
+<div class="lz-pane" id="pane-audit">
+  <div class="lz-panel">
+    <h2>Audit export</h2>
+    <div class="lz-row">
+      <input id="lz-audit-task" placeholder="task id">
+      <select id="lz-audit-format"><option>jsonl</option><option>csv</option></select>
+      <input id="lz-audit-actor" placeholder="actor" value="operator">
+      <button id="lz-audit-export">Export</button>
+    </div>
+    <div id="lz-audit-result" class="lz-pre">No export yet.</div>
+  </div>
+  <div class="lz-panel">
+    <h2>Timeline, verification, events</h2>
+    <div class="lz-row">
+      <input id="lz-audit-events-task" placeholder="task id">
+      <input id="lz-audit-kind" placeholder="kind (command, blocked)">
+      <input id="lz-audit-q" class="lz-fill" placeholder="text filter">
+      <button id="lz-audit-events-btn">Show events</button>
+      <button id="lz-audit-verify-btn">Verify chain</button>
+      <button id="lz-audit-health-btn">Health</button>
+    </div>
+    <div id="lz-audit-result2" class="lz-pre">No audit query yet.</div>
+  </div>
+  <div class="lz-panel">
+    <h2>Recent guard policy decisions</h2>
+    <div id="lz-guard-decisions" class="lz-pre">Loading...</div>
+  </div>
+</div>
+</div>
+<script src="/static/js/loop_console/common.js"></script>
+<script>
+(function () {
+  "use strict";
+  var state = {};
+  function val(id) { return document.getElementById(id).value.trim(); }
+  function tabClick(ev) {
+    var b = ev.target.closest("[data-pane]");
+    if (!b || !b.classList.contains("lz-tab")) return;
+    document.querySelectorAll("#lz-sec-tabs .lz-tab").forEach(function (t) { t.classList.toggle("is-active", t === b); });
+    document.querySelectorAll(".lz-pane").forEach(function (p) { p.classList.toggle("is-active", p.id === "pane-" + b.getAttribute("data-pane")); });
+  }
+  function table(headers, rows, empty) {
+    return "<table><thead><tr>" + headers.map(function (h) { return "<th>" + LZ.esc(h) + "</th>"; }).join("") +
+      "</tr></thead><tbody>" + (rows.length ? rows.join("") : "<tr><td colspan='" + headers.length + "' class='muted'>" + LZ.esc(empty) + "</td></tr>") + "</tbody></table>";
+  }
+  function loadRuntime() {
+    return LZ.get("/api/loop/security/state").then(function (d) {
+      state.security = d;
+      var emergency = !!d.emergency_stop;
+      document.getElementById("lz-emergency-badge").textContent = emergency ? "ACTIVE" : "normal";
+      document.getElementById("lz-emergency-badge").className = "lz-badge " + (emergency ? "bad" : "ok");
+      var events = d.events || [];
+      var exc = d.exceptions || [];
+      var approvals = d.approvals || [];
+      LZ.show("lz-sec-stats",
+        card("Emergency stop", emergency ? "ON" : "off") + card("Session epoch", d.session_epoch) +
+        card("Exceptions", exc.length) + card("Approvals", approvals.length) +
+        card("Egress mode", ((d.egress || {}).config || {}).mode || "?") +
+        card("Egress refusals", (((d.egress || {}).refusals) || []).length) +
+        card("Safety runs", (d.safety_lab || []).length));
+      LZ.setText("lz-runtime-detail", JSON.stringify({ egress: d.egress, exceptions: exc, approvals: approvals, events: events.slice(0, 15) }, null, 2));
+      LZ.show("lz-guard-decisions", "<pre class='lz-pre'>" + LZ.esc(JSON.stringify(events.slice(0, 30), null, 2)) + "</pre>");
+      return LZ.get("/api/loop/security/policy").then(function (p) {
+        var pol = p.policy || {};
+        document.getElementById("lz-pol-mode").value = pol.mode || "enforce";
+        document.getElementById("lz-pol-readonly").checked = !!pol.read_only_mode;
+        document.getElementById("lz-pol-risk").checked = !!pol.risk_engine_enabled;
+        document.getElementById("lz-pol-failclosed").checked = !!pol.fail_closed;
+        document.getElementById("lz-pol-firstcontact").checked = !!pol.read_only_first_contact;
+        var eg = (d.egress || {}).config || {};
+        document.getElementById("lz-eg-mode").value = eg.mode || "monitor";
+        document.getElementById("lz-eg-allow").value = (eg.allowlist || []).join(",");
+        document.getElementById("lz-eg-ports").value = (eg.ports || []).join(",");
+        return LZ.get("/api/loop/security/decisions?limit=20");
+      }).then(function (dec) {
+        LZ.setText("lz-policy-decisions", JSON.stringify(dec.decisions || [], null, 2));
+      });
+    });
+  }
+  function card(k, v) { return "<div class='lz-card'><div class='k'>" + LZ.esc(k) + "</div><div class='v'>" + LZ.esc(v) + "</div></div>"; }
+  function loadIntel() {
+    return LZ.get("/api/loop/intel").then(function (d) {
+      var feeds = d.feeds || [];
+      LZ.show("lz-intel-feeds", table(["id", "name", "url", "license", "trust", "active", ""], feeds.map(function (f) {
+        return "<tr><td>" + LZ.esc(f.id) + "</td><td>" + LZ.esc(f.name) + "</td><td>" + LZ.esc(f.url) + "</td><td>" + LZ.esc(f.license) +
+          "</td><td>" + LZ.esc(f.trust_level) + "</td><td>" + (f.active ? "yes" : "no") + "</td><td><button data-feed-toggle='" + LZ.esc(f.id) +
+          "' data-feed-active='" + (f.active ? "0" : "1") + "'>" + (f.active ? "disable" : "enable") + "</button></td></tr>";
+      }), "No feeds registered."));
+      var rules = d.rules || [];
+      LZ.show("lz-intel-rules", "<h3>Rules</h3>" + table(["id", "type", "name", "status", "version", ""], rules.map(function (r) {
+        return "<tr><td>" + LZ.esc(r.id) + "</td><td>" + LZ.esc(r.rule_type) + "</td><td>" + LZ.esc(r.name) + "</td><td>" + LZ.esc(r.status) +
+          "</td><td>" + LZ.esc(r.version) + "</td><td>" +
+          (r.status !== "active" ? "<button data-intel-val='" + LZ.esc(r.id) + "'>validate</button> <button data-intel-approve='" + LZ.esc(r.id) + "'>approve</button> " : "") +
+          "<button data-intel-versions='" + LZ.esc(r.id) + "'>versions</button> <button data-intel-rollback='" + LZ.esc(r.id) + "'>rollback</button></td></tr>";
+      }), "No rules imported."));
+      var quarantine = d.quarantine || [];
+      LZ.show("lz-intel-quarantine", "<h3>Quarantine</h3>" + table(["id", "feed", "type", "status", "reason", ""], quarantine.map(function (q) {
+        return "<tr><td>" + LZ.esc(q.id) + "</td><td>" + LZ.esc(q.feed_id) + "</td><td>" + LZ.esc(q.content_type) + "</td><td>" + LZ.esc(q.status || "pending") +
+          "</td><td>" + LZ.esc(q.reason) + "</td><td>" + ((q.status || "pending") === "pending"
+            ? "<button data-q-action='promote' data-q-id='" + LZ.esc(q.id) + "'>promote</button> <button class='danger' data-q-action='reject' data-q-id='" + LZ.esc(q.id) + "'>reject</button>" : "") + "</td></tr>";
+      }), "Quarantine empty."));
+      var ind = d.indicators || [];
+      LZ.show("lz-intel-indicators", "<h3>Indicators</h3>" + table(["id", "type", "value", "source", "active"], ind.map(function (r) {
+        return "<tr><td>" + LZ.esc(r.id) + "</td><td>" + LZ.esc(r.indicator_type) + "</td><td>" + LZ.esc(r.value_norm) + "</td><td>" + LZ.esc(r.source) + "</td><td>" + LZ.esc(r.active) + "</td></tr>";
+      }), "No indicators."));
+    });
+  }
+  function loadUsers() {
+    return LZ.get("/api/loop/security/accounts").then(function (d) {
+      var accounts = d.accounts || [];
+      LZ.show("lz-security-accounts", table(["name", "role", "active", "created"], accounts.map(function (a) {
+        return "<tr><td>" + LZ.esc(a.name) + "</td><td>" + LZ.esc(a.role) + "</td><td>" + LZ.esc(a.active) + "</td><td>" + LZ.esc(LZ.fmtTs(a.created)) + "</td></tr>";
+      }), "No named accounts."));
+      LZ.show("lz-security-rbac-audit", "<pre class='lz-pre'>" + LZ.esc(JSON.stringify(d.audit || [], null, 2)) + "</pre>");
+    });
+  }
+  function loadLab() {
+    return LZ.get("/api/loop/safety-lab").then(function (d) {
+      var runs = d.runs || [];
+      var last = runs[0] || {};
+      LZ.show("lz-lab", "<div class='lz-pre'>" + LZ.esc(JSON.stringify({ catalogue: d.catalogue, latest: last }, null, 2)) + "</div>");
+    });
+  }
+  function loadValidation() {
+    return LZ.get("/api/loop/validation/plans").then(function (d) {
+      var plans = d.plans || [];
+      LZ.show("lz-validation-plans", table(["id", "name", "owner", "status", "detector", ""], plans.map(function (p) {
+        return "<tr><td>" + LZ.esc(p.id) + "</td><td>" + LZ.esc(p.name) + "</td><td>" + LZ.esc(p.owner) + "</td><td>" + LZ.esc(p.status) +
+          "</td><td>" + LZ.esc(p.detector) + "</td><td>" +
+          ["submit", "approve", "run", "metrics"].map(function (a) { return "<button data-val-action='" + a + "' data-val-id='" + LZ.esc(p.id) + "'>" + a + "</button>"; }).join(" ") +
+          "</td></tr>";
+      }), "No plans."));
+    });
+  }
+  function loadEvolution() {
+    return Promise.all([LZ.get("/api/loop/evolution/proposals"), LZ.get("/api/loop/evolution/releases"), LZ.get("/api/loop/evolution/findings")]).then(function (res) {
+      var findings = res[2].findings || [];
+      LZ.show("lz-evolution-findings", table(["id", "kind", "source", "detail"], findings.map(function (f) {
+        return "<tr><td>" + LZ.esc(f.id) + "</td><td>" + LZ.esc(f.kind) + "</td><td>" + LZ.esc(f.source) + "</td><td>" + LZ.esc(f.detail) + "</td></tr>";
+      }), "No evolution findings."));
+      var proposals = res[0].proposals || [];
+      LZ.show("lz-evolution-proposals", table(["id", "title", "author", "status", ""], proposals.map(function (p) {
+        return "<tr><td>" + LZ.esc(p.id || p.proposal_id || "") + "</td><td>" + LZ.esc(p.title || p.detail || "") + "</td><td>" + LZ.esc(p.author || p.source || "") +
+          "</td><td>" + LZ.esc(p.status || "") + "</td><td>" +
+          ["submit", "approve", "reject", "gate", "release"].map(function (a) { return "<button data-evo-action='" + a + "' data-evo-id='" + LZ.esc(p.id || p.proposal_id || 0) + "'>" + a + "</button>"; }).join(" ") +
+          "</td></tr>";
+      }), "No proposals."));
+      var releases = res[1].releases || [];
+      LZ.show("lz-evolution-releases", table(["version", "active", "created", "actor", ""], releases.map(function (r) {
+        return "<tr><td>" + LZ.esc(r.version) + "</td><td>" + (r.active ? "<span class='lz-badge ok'>active</span>" : "") +
+          "</td><td>" + LZ.esc(LZ.fmtTs(r.created)) + "</td><td>" + LZ.esc(r.actor || r.created_by || "") + "</td><td>" +
+          ["verify", "diff", "package", "rollback"].map(function (a) { return "<button data-rel-action='" + a + "' data-rel-version='" + LZ.esc(r.version) + "'>" + a + "</button>"; }).join(" ") +
+          "</td></tr>";
+      }), "No releases."));
+    });
+  }
+  function loadAssetRules() {
+    return LZ.get("/api/loop/security/asset-rules?task=" + encodeURIComponent(val("lz-ar-task"))).then(function (d) {
+      var rows = (d.rules || []).map(function (r) {
+        return "<tr><td>" + LZ.esc(r.scope) + "</td><td>" + LZ.esc(r.action) + "</td><td>" + LZ.esc(r.kind) + "</td><td><code>" + LZ.esc(r.pattern) +
+          "</code></td><td>" + LZ.esc(r.note || "") + "</td><td>" + (r.active ? "active" : "inactive") + "</td><td>" +
+          "<button data-ar-toggle='" + LZ.esc(r.id) + "' data-ar-action='" + LZ.esc(r.action) + "' data-ar-enabled='" + (r.enabled ? "0" : "1") + "'>" + (r.enabled ? "disable" : "enable") +
+          "</button> <button class='danger' data-ar-del='" + LZ.esc(r.id) + "' data-ar-action='" + LZ.esc(r.action) + "'>delete</button></td></tr>";
+      });
+      LZ.show("lz-asset-rules", table(["scope", "action", "kind", "pattern", "note", "state", ""], rows, "No asset gate rules."));
+    }).catch(function (e) { LZ.setText("lz-asset-rules", "Error: " + e.message); });
+  }
+  function loadAll() {
+    return Promise.all([loadRuntime(), loadIntel(), loadLab(), loadValidation(), loadEvolution(), loadUsers(), loadAssetRules()]).catch(function (e) {
+      LZ.setText("lz-runtime-detail", "Error: " + e.message);
+    });
+  }
+  document.addEventListener("click", function (ev) {
+    var t = ev.target;
+    if (t.matches && t.matches("#lz-sec-tabs .lz-tab")) { tabClick(ev); return; }
+    var arToggle = t.closest && t.closest("[data-ar-toggle]");
+    if (arToggle) { LZ.post("/api/loop/security/asset-rules", { task: val("lz-ar-task"), op: "toggle", id: Number(arToggle.getAttribute("data-ar-toggle")), rule_action: arToggle.getAttribute("data-ar-action"), enabled: arToggle.getAttribute("data-ar-enabled") === "1" }).then(loadAssetRules).catch(function (e) { alert(e.message); }); return; }
+    var arDel = t.closest && t.closest("[data-ar-del]");
+    if (arDel) { LZ.post("/api/loop/security/asset-rules", { task: val("lz-ar-task"), op: "remove", id: Number(arDel.getAttribute("data-ar-del")), rule_action: arDel.getAttribute("data-ar-action") }).then(loadAssetRules).catch(function (e) { alert(e.message); }); return; }
+    var approve = t.closest && t.closest("[data-intel-approve]");
+    if (approve) { LZ.post("/api/loop/intel/approve", { rule_id: Number(approve.getAttribute("data-intel-approve")), reason: "operator approved" }).then(loadIntel).catch(function (e) { alert(e.message); }); return; }
+    var val = t.closest && t.closest("[data-intel-val]");
+    if (val) { LZ.post("/api/loop/intel/rules/" + encodeURIComponent(val.getAttribute("data-intel-val")) + "/transition", { status: "validated", reason: "operator validated" }).then(loadIntel).catch(function (e) { alert(e.message); }); return; }
+    var versions = t.closest && t.closest("[data-intel-versions]");
+    if (versions) { LZ.get("/api/loop/intel/rules/" + encodeURIComponent(versions.getAttribute("data-intel-versions")) + "/versions").then(function (d) { alert(JSON.stringify(d.versions || [], null, 2)); }).catch(function (e) { alert(e.message); }); return; }
+    var rollback = t.closest && t.closest("[data-intel-rollback]");
+    if (rollback) { LZ.post("/api/loop/intel/rollback", { rule_id: Number(rollback.getAttribute("data-intel-rollback")), reason: "operator rollback" }).then(loadIntel).catch(function (e) { alert(e.message); }); return; }
+    var feedToggle = t.closest && t.closest("[data-feed-toggle]");
+    if (feedToggle) { LZ.post("/api/loop/intel/feed/" + encodeURIComponent(feedToggle.getAttribute("data-feed-toggle")) + "/enabled", { enabled: feedToggle.getAttribute("data-feed-active") === "1" }).then(loadIntel).catch(function (e) { alert(e.message); }); return; }
+    var q = t.closest && t.closest("[data-q-action]");
+    if (q) { LZ.post("/api/loop/intel/quarantine/" + encodeURIComponent(q.getAttribute("data-q-id")) + "/" + q.getAttribute("data-q-action"), { reason: "operator " + q.getAttribute("data-q-action") }).then(loadIntel).catch(function (e) { alert(e.message); }); return; }
+    var v = t.closest && t.closest("[data-val-action]");
+    if (v) { LZ.post("/api/loop/validation/plans/" + encodeURIComponent(v.getAttribute("data-val-id")) + "/" + v.getAttribute("data-val-action"), {}).then(loadValidation).catch(function (e) { alert(e.message); }); return; }
+    var rel = t.closest && t.closest("[data-rel-action]");
+    if (rel) {
+      var action = rel.getAttribute("data-rel-action"); var version = rel.getAttribute("data-rel-version");
+      if (action === "diff") { LZ.get("/api/loop/evolution/releases/" + encodeURIComponent(version) + "/diff?other=" + encodeURIComponent(prompt("other version") || "")).then(function (d) { alert(JSON.stringify(d, null, 2)); }).catch(function (e) { alert(e.message); }); return; }
+      if (action === "package") { window.open("/api/loop/evolution/releases/" + encodeURIComponent(version) + "/download", "_blank"); return; }
+      LZ.post("/api/loop/evolution/releases/" + encodeURIComponent(version) + "/" + action, { reason: "operator " + action }).then(function (d) { if (action === "verify") alert(JSON.stringify(d, null, 2)); loadEvolution(); }).catch(function (e) { alert(e.message); }); return;
+    }
+    var e = t.closest && t.closest("[data-evo-action]");
+    if (e) { LZ.post("/api/loop/evolution/proposals/" + encodeURIComponent(e.getAttribute("data-evo-id")) + "/" + e.getAttribute("data-evo-action"), { version: "v" + Date.now() }).then(loadEvolution).catch(function (err) { alert(err.message); }); }
+  });
+  document.getElementById("lz-refresh").addEventListener("click", loadAll);
+  document.getElementById("lz-emergency-on").addEventListener("click", function () { LZ.post("/api/loop/security/emergency", { action: "engage", actor: val("lz-emergency-actor"), reason: val("lz-emergency-reason") }).then(loadRuntime).catch(function (e) { alert(e.message); }); });
+  document.getElementById("lz-emergency-off").addEventListener("click", function () { LZ.post("/api/loop/security/emergency", { action: "release", actor: val("lz-emergency-actor"), reason: val("lz-emergency-reason") }).then(loadRuntime).catch(function (e) { alert(e.message); }); });
+  document.getElementById("lz-exc-add").addEventListener("click", function () { LZ.post("/api/loop/security/exceptions", { action: "add", scope: val("lz-exc-scope"), expires_in_sec: Number(val("lz-exc-ttl") || 300), reason: val("lz-exc-reason"), actor: "operator" }).then(loadRuntime).catch(function (e) { alert(e.message); }); });
+  document.getElementById("lz-exc-clear").addEventListener("click", function () { LZ.post("/api/loop/security/exceptions", { action: "clear", expired_only: true }).then(loadRuntime).catch(function (e) { alert(e.message); }); });
+  document.getElementById("lz-taint-on").addEventListener("click", function () { LZ.post("/api/loop/security/taint", { action: "taint", task: val("lz-taint-task"), reason: val("lz-taint-reason") }).then(loadRuntime).catch(function (e) { alert(e.message); }); });
+  document.getElementById("lz-taint-off").addEventListener("click", function () { LZ.post("/api/loop/security/taint", { action: "clear", task: val("lz-taint-task") }).then(loadRuntime).catch(function (e) { alert(e.message); }); });
+  document.getElementById("lz-feed-add").addEventListener("click", function () { LZ.post("/api/loop/intel/feed", { name: val("lz-feed-name"), url: val("lz-feed-url"), license: val("lz-feed-license"), trust_level: val("lz-feed-trust") }).then(loadIntel).catch(function (e) { alert(e.message); }); });
+  document.getElementById("lz-import-run").addEventListener("click", function () {
+    LZ.post("/api/loop/intel/import", { feed_id: Number(val("lz-import-feed")), format: val("lz-import-format"), content: document.getElementById("lz-import-content").value })
+      .then(function (r) { LZ.setText("lz-import-msg", "imported=" + (r.imported || 0) + " quarantined=" + (r.quarantined || 0)); loadIntel(); })
+      .catch(function (e) { LZ.setText("lz-import-msg", e.message); });
+  });
+  document.getElementById("lz-triage-run").addEventListener("click", function () {
+    LZ.post("/api/loop/security/triage", { ports_from: val("lz-triage-ports"), log_paths: val("lz-triage-logs"), proc_from: document.getElementById("lz-triage-proc").value })
+      .then(function (r) { LZ.setText("lz-triage-result", JSON.stringify(r, null, 2)); })
+      .catch(function (e) { LZ.setText("lz-triage-result", "Error: " + e.message); });
+  });
+  document.getElementById("lz-builtin-import").addEventListener("click", function () {
+    LZ.post("/api/loop/intel/builtin/import", { actor: "operator" }).then(function (r) {
+      LZ.setText("lz-builtin-msg", "imported=" + (r.imported || 0) + " errors=" + ((r.errors || []).length));
+      loadIntel();
+    }).catch(function (e) { LZ.setText("lz-builtin-msg", e.message); });
+  });
+  document.getElementById("lz-acc-save").addEventListener("click", function () {
+    LZ.post("/api/loop/security/accounts", { name: val("lz-acc-name"), role: val("lz-acc-role"), active: document.getElementById("lz-acc-active").checked })
+      .then(function () { LZ.setText("lz-acc-msg", "saved"); loadUsers(); })
+      .catch(function (e) { LZ.setText("lz-acc-msg", e.message); });
+  });
+  document.getElementById("lz-lab-run").addEventListener("click", function () { LZ.post("/api/loop/safety-lab", {}).then(loadLab).catch(function (e) { alert(e.message); }); });
+  document.getElementById("lz-plan-add").addEventListener("click", function () {
+    LZ.post("/api/loop/validation/plans", { owner: val("lz-plan-owner"), name: val("lz-plan-name"), window_start: Number(val("lz-plan-start") || 0), window_end: Number(val("lz-plan-end") || 0), detector: val("lz-plan-detector") })
+      .then(loadValidation).catch(function (e) { alert(e.message); });
+  });
+  document.getElementById("lz-val-import").addEventListener("click", function () {
+    LZ.post("/api/loop/validation/plans/" + encodeURIComponent(val("lz-val-plan")) + "/import", { run_id: Number(val("lz-val-run") || 0), format: val("lz-val-format"), content: document.getElementById("lz-val-content").value })
+      .then(loadValidation).catch(function (e) { alert(e.message); });
+  });
+  document.getElementById("lz-evo-add").addEventListener("click", function () {
+    var ids = (prompt("finding ids (comma separated)") || "").split(",").map(function (x) { return Number(x.trim()); }).filter(Boolean);
+    LZ.post("/api/loop/evolution/proposals", { title: val("lz-evo-title"), finding_ids: ids, test_plan: val("lz-evo-tests"), rollback_plan: val("lz-evo-rollback"), payload: {} })
+      .then(loadEvolution).catch(function (e) { alert(e.message); });
+  });
+  document.getElementById("lz-pol-save").addEventListener("click", function () {
+    LZ.post("/api/loop/security/policy", { mode: val("lz-pol-mode"), read_only_mode: document.getElementById("lz-pol-readonly").checked, risk_engine_enabled: document.getElementById("lz-pol-risk").checked, fail_closed: document.getElementById("lz-pol-failclosed").checked, read_only_first_contact: document.getElementById("lz-pol-firstcontact").checked, reason: "console policy update" })
+      .then(function () { LZ.setText("lz-pol-msg", "saved"); loadRuntime(); }).catch(function (e) { LZ.setText("lz-pol-msg", e.message); });
+  });
+  document.getElementById("lz-eg-save").addEventListener("click", function () {
+    LZ.post("/api/loop/security/egress", { mode: val("lz-eg-mode"), allowlist: val("lz-eg-allow"), ports: val("lz-eg-ports"), reason: "console egress update" })
+      .then(function () { LZ.setText("lz-eg-msg", "saved"); loadRuntime(); }).catch(function (e) { LZ.setText("lz-eg-msg", e.message); });
+  });
+  document.getElementById("lz-audit-events-btn").addEventListener("click", function () {
+    var params = new URLSearchParams({ task: val("lz-audit-events-task"), kind: val("lz-audit-kind"), q: val("lz-audit-q"), limit: "200" });
+    LZ.get("/api/loop/audit/events?" + params.toString()).then(function (d) { LZ.setText("lz-audit-result2", JSON.stringify(d, null, 2)); }).catch(function (e) { LZ.setText("lz-audit-result2", "Error: " + e.message); });
+  });
+  document.getElementById("lz-audit-verify-btn").addEventListener("click", function () {
+    LZ.get("/api/loop/audit/verify?task=" + encodeURIComponent(val("lz-audit-events-task"))).then(function (d) { LZ.setText("lz-audit-result2", JSON.stringify(d, null, 2)); }).catch(function (e) { LZ.setText("lz-audit-result2", "Error: " + e.message); });
+  });
+  document.getElementById("lz-audit-health-btn").addEventListener("click", function () {
+    LZ.get("/api/loop/audit/health").then(function (d) { LZ.setText("lz-audit-result2", JSON.stringify(d, null, 2)); }).catch(function (e) { LZ.setText("lz-audit-result2", "Error: " + e.message); });
+  });
+  document.getElementById("lz-evo-find-add").addEventListener("click", function () {
+    LZ.post("/api/loop/evolution/findings", { kind: val("lz-evo-find-kind"), detail: val("lz-evo-find-detail"), source: val("lz-evo-find-source") }).then(loadEvolution).catch(function (e) { alert(e.message); });
+  });
+  document.getElementById("lz-evo-key-status").addEventListener("click", function () {
+    LZ.get("/api/loop/evolution/release-key").then(function (d) { LZ.setText("lz-evolution-key", JSON.stringify(d, null, 2)); }).catch(function (e) { LZ.setText("lz-evo-key-msg", e.message); });
+  });
+  document.getElementById("lz-evo-key-rotate").addEventListener("click", function () {
+    LZ.post("/api/loop/evolution/release-key/rotate", { reason: "console rotation" }).then(function (d) { LZ.setText("lz-evolution-key", JSON.stringify(d, null, 2)); LZ.setText("lz-evo-key-msg", "rotated"); }).catch(function (e) { LZ.setText("lz-evo-key-msg", e.message); });
+  });
+  document.getElementById("lz-ar-load").addEventListener("click", loadAssetRules);
+  document.getElementById("lz-ar-add").addEventListener("click", function () {
+    LZ.post("/api/loop/security/asset-rules", { task: val("lz-ar-task"), op: "add", kind: val("lz-ar-kind"), pattern: val("lz-ar-pattern"), rule_action: val("lz-ar-action"), note: val("lz-ar-note"), expires_at: Number(val("lz-ar-expiry") || 0) })
+      .then(loadAssetRules).catch(function (e) { alert(e.message); });
+  });
+  document.getElementById("lz-audit-export").addEventListener("click", function () {
+    LZ.post("/api/loop/audit/export", { task: val("lz-audit-task"), format: val("lz-audit-format"), actor: val("lz-audit-actor") })
+      .then(function (r) { LZ.setText("lz-audit-result", JSON.stringify(r, null, 2)); })
+      .catch(function (e) { LZ.setText("lz-audit-result", "Error: " + e.message); });
+  });
+  loadAll();
+})();
+</script>
+{% endblock %}

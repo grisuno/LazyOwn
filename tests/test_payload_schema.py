@@ -304,6 +304,7 @@ class TestLlmBackendSchema:
             "groq",
             "ollama",
             "openai",
+            "openai-responses",
             "anthropic",
             "deepseek",
             "opencode",

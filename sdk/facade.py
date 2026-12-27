@@ -31,7 +31,7 @@ from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any
 
-from core.config import load_payload, save_payload
+from core import config as _core_config
 from core.payload_schema import coerce_value, validate_value
 from core.process import is_binary_present, run_command
 from sdk.errors import ConfigValidationError, SessionPathError
@@ -182,7 +182,7 @@ class ConfigApi:
 
     def all(self) -> dict[str, Any]:
         """Return the entire current payload as a fresh dict."""
-        return load_payload(self._payload_path)
+        return _core_config.load_payload(self._payload_path)
 
     def get(self, key: str, default: Any = None) -> Any:
         """Return one payload value.
@@ -216,7 +216,7 @@ class ConfigApi:
             raise ConfigValidationError(f"{key}: {getattr(issue, 'message', issue)}")
         data = self.all()
         data[key] = coerced
-        save_payload(data, self._payload_path)
+        _core_config.save_payload(data, self._payload_path)
         return coerced
 
 
@@ -347,7 +347,7 @@ class ReconApi:
         self._scope_check(f"bloodhound-python -ns {target}", target)
         if not is_binary_present("bloodhound-python"):
             raise RuntimeError("bloodhound-python binary not found")
-        payload = load_payload(self._payload_path) if self._payload_path else load_payload()
+        payload = _core_config.load_payload(self._payload_path) if self._payload_path else _core_config.load_payload()
         from modules.bloodhound_command import build_command
 
         canonical = build_command(
@@ -628,7 +628,7 @@ class CredsApi:
         if not host:
             return []
         self._scope_check("credentials", host)
-        payload = load_payload(self._payload_path) or {}
+        payload = _core_config.load_payload(self._payload_path) or {}
         rows = resolve_for_host(
             host,
             payload=payload,
@@ -696,7 +696,7 @@ class Lazy:
 
             repaired = repair_command(
                 command,
-                payload=load_payload(self._payload_path),
+                payload=_core_config.load_payload(self._payload_path),
                 sessions_dir=self._sessions_dir,
             )
             if repaired[0]:

@@ -79,6 +79,7 @@ class EngineTaskMixin:
             record = self.store.get(source_id)
             if record is None:
                 continue
+            inherited["sources"].append(source_id)
             graph = ExplorationGraph(task_id)
             for item in record.get("scope", []) or []:
                 try:
@@ -103,8 +104,13 @@ class EngineTaskMixin:
                 )
                 inherited["facts"] += 1
                 _ = node
-            inherited["sources"].append(source_id)
         if inherited["sources"]:
+            try:
+                from modules.loop import blackboard
+
+                blackboard.set_sources(task_id, inherited["sources"], self.store)
+            except Exception:
+                pass
             ActivityLog(task_id).emit(
                 "engine",
                 "spawn",
@@ -134,8 +140,12 @@ class EngineTaskMixin:
             out.append(
                 {
                     "task_id": task_id,
+                    "name": str(record.get("name", "") or ""),
+                    "pinned": bool(record.get("pinned", False)),
                     "goal": str(record.get("goal", ""))[:200],
+                    "description": str(record.get("description", "") or "")[:400],
                     "status": str(record.get("status", "")),
+                    "created": float(record.get("created", 0.0) or 0.0),
                     "updated": float(record.get("updated", 0.0) or 0.0),
                     "intents_pending": len(pending),
                     "facts": int(overview.get("facts", 0) or 0),
@@ -255,8 +265,11 @@ class EngineTaskMixin:
         if self.store.get(task_id) is None:
             raise KeyError(f"unknown task: {task_id}")
         rows = []
+        from modules.loop import report_bundles
+
         for node in ExplorationGraph(task_id).list("finding"):
             meta = node.meta or {}
+            freshness = report_bundles.stale_report(meta)
             rows.append(
                 {
                     "id": node.node_id,
@@ -265,6 +278,8 @@ class EngineTaskMixin:
                     "status": str(meta.get("status", "")),
                     "evidence_version": int(meta.get("evidence_version", 0) or 0),
                     "report_chars": len(str(meta.get("report", "") or "")),
+                    "report_stale": bool(freshness.get("stale", False)),
+                    "stale_warning": str(freshness.get("warning", "")),
                     "poe_level": int(meta.get("poe_level", 0) or 0),
                     "verification": str(meta.get("verification", "")),
                     "evidence_quotes": list(meta.get("evidence_quotes", []) or [])[:10],

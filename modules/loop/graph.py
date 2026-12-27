@@ -510,19 +510,72 @@ class ExplorationGraph:
             "anchors": self.anchors_for(node.node_id),
         }
 
+    @staticmethod
+    def fact_is_active(node: ExplorationNode, *, now: float | None = None) -> bool:
+        """Return whether a fact is neither retracted nor past its TTL."""
+        if str(getattr(node, "state", "") or "").lower() in ("retracted", "expired", "invalidated"):
+            return False
+        meta = getattr(node, "meta", None) or {}
+        if meta.get("retracted") or meta.get("negated") or meta.get("valid") is False:
+            return False
+        expires = meta.get("expires_at")
+        if expires is not None:
+            try:
+                if now is not None and float(expires) <= float(now):
+                    return False
+            except (TypeError, ValueError):
+                pass
+        ttl_until = meta.get("ttl_until")
+        if ttl_until is not None and now is not None:
+            try:
+                if float(ttl_until) <= float(now):
+                    return False
+            except (TypeError, ValueError):
+                pass
+        return True
+
+    def retract_fact(self, text: str) -> int:
+        """Mark matching fact nodes retracted (un-claim semantics).
+
+        Args:
+            text: Fact text or substring to invalidate.
+
+        Returns:
+            Number of facts newly retracted.
+        """
+        needle = str(text or "").strip().lower()
+        if not needle:
+            return 0
+        retracted = 0
+        with self._lock:
+            for node in self.nodes.values():
+                if node.kind != "fact" or not self.fact_is_active(node):
+                    continue
+                if needle in str(node.text or "").lower():
+                    node.state = "retracted"
+                    node.meta = {**(node.meta or {}), "retracted": True, "retracted_at": _now()}
+                    node.updated = _now()
+                    retracted += 1
+            if retracted:
+                self._persist()
+        return retracted
+
     def list_facts(self, query: str = "", limit: int = 50, hot_full: bool = False) -> list[ExplorationNode]:
         """Keyword-filtered facts like list_facts.
 
         Hot facts are never truncated when ``hot_full`` is set: the full
         hot set returns regardless of ``limit`` (cold views stay capped).
+        Retracted and expired facts are excluded.
         """
-        items = self.list("fact")
+        items = [node for node in self.list("fact") if self.fact_is_active(node)]
         if query:
             needle = query.lower()
             items = [n for n in items if needle in n.text.lower()]
         if hot_full:
             return [
-                n for n in items if not n.meta.get("cold") and n.state != "exhausted" and not n.meta.get("cold_digest")
+                n
+                for n in items
+                if not n.meta.get("cold") and n.state != "exhausted" and not n.meta.get("cold_digest")
             ]
         return items[-max(1, limit) :]
 
@@ -533,13 +586,22 @@ class ExplorationGraph:
         confidence: str = "observed",
         intent_id: int = 0,
         asset_ids: list[int] | None = None,
+        ttl_sec: float = 0.0,
     ) -> ExplorationNode:
         """Worker fact write like recordFact: deduped, anchored, done."""
+        meta = {"evidence": (evidence or "")[:1500], "confidence": confidence, "intent": int(intent_id)}
+        try:
+            ttl = max(0.0, float(ttl_sec or 0.0))
+        except (TypeError, ValueError):
+            ttl = 0.0
+        if ttl > 0:
+            meta["ttl_sec"] = ttl
+            meta["expires_at"] = _now() + ttl
         node = self.add_node(
             "fact",
             text[:600],
             state="done",
-            meta={"evidence": (evidence or "")[:1500], "confidence": confidence, "intent": int(intent_id)},
+            meta=meta,
         )
         if intent_id:
             self.add_edge(int(intent_id), node.node_id, "yields")

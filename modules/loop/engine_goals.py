@@ -424,7 +424,52 @@ class EngineTriggersMixin:
             text = f"enrich {asset.kind} {asset.value}: dns={','.join(dns[:4])} http={http}"
             node = graph.add_node("fact", text[:600], state="done", meta={"enrich": True, "asset_id": asset.asset_id})
             graph.anchor(node.node_id, asset.asset_id)
+            try:
+                assets = host.AssetGraph()
+                for address in dns[:8]:
+                    try:
+                        assets.insert("ip", str(address), parent_id=asset.asset_id, meta={"source": "enrich"}, task_id=task_id)
+                    except ValueError:
+                        continue
+                if isinstance(http, dict) and http:
+                    assets.update_meta(
+                        asset.asset_id,
+                        {
+                            "http_status": http.get("status", 0),
+                            "http_server": str(http.get("server", ""))[:128],
+                            "http_title": str(http.get("title", ""))[:200],
+                            "enriched_at": now,
+                        },
+                    )
+            except Exception:
+                pass
             activity.emit("enricher", "enriched", text[:300], intent_id=0)
+            try:
+                from modules.loop import anti_trap
+
+                observables = [str(asset.value or "")]
+                if isinstance(http, dict):
+                    observables.extend(str(value) for value in http.values() if value not in (None, ""))
+                verdict = anti_trap.assess_target(str(asset.value or ""), observables=observables)
+                if verdict.get("signals"):
+                    ids = ",".join(str(item.get("id", "")) for item in verdict["signals"][:5])
+                    activity.emit(
+                        "security",
+                        "anti_trap",
+                        f"{asset.value}: action={verdict.get('action', 'allow')} signals={ids}",
+                        intent_id=0,
+                    )
+                if str(verdict.get("action", "allow")) in ("pause", "quarantine"):
+                    result = anti_trap.pause_on_trap(task_id, verdict)
+                    activity.emit(
+                        "security",
+                        "trap_pause",
+                        f"task paused after anti-trap verdict ({verdict.get('action')}): {result.get('paused')}",
+                        intent_id=0,
+                    )
+                    break
+            except Exception:
+                pass
             fresh[str(asset.asset_id)] = now
             done += 1
         try:

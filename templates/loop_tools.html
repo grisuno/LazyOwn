@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% block content %}
+<link rel="stylesheet" href="/static/css/loop_console.css">
+<div class="lz">
+{% include "_loop_nav.html" %}
+<h1>Custom tools CRUD/editor</h1>
+<div class="lz-row"><button class="primary" id="lz-tools-refresh">Refresh</button><button id="lz-tools-new">New tool</button><span class="muted" id="lz-tools-msg"></span></div>
+<div class="lz-panel"><h2>Registered custom tools</h2><div class="lz-table-wrap"><table>
+  <thead><tr><th>name</th><th>kind</th><th>enabled</th><th>target</th><th>trigger</th><th></th></tr></thead>
+  <tbody id="lz-tools-list"><tr><td colspan="6" class="muted">Loading...</td></tr></tbody>
+</table></div></div>
+<div class="lz-panel"><h2>Editor</h2>
+  <div class="lz-field-grid">
+    <label class="lz-field">name <input id="tool-name" placeholder="smb_probe"></label>
+    <label class="lz-field">kind <select id="tool-kind"><option>command</option><option>script</option><option>http</option><option>shell</option></select></label>
+    <label class="lz-field">target <input id="tool-target" placeholder="nmap -p445 {arg}"></label>
+    <label class="lz-field">description <input id="tool-description"></label>
+    <label class="lz-field">trigger <input id="tool-trigger" placeholder="smb,http"></label>
+    <label class="lz-field">timeout s <input id="tool-timeout" type="number" value="60"></label>
+  </div>
+  <label class="lz-field lz-field-wide">inline script code <textarea id="tool-code" rows="5"></textarea></label>
+  <div class="lz-row"><label><input type="checkbox" id="tool-enabled" checked> enabled</label><label><input type="checkbox" id="tool-deferred"> deferred</label><input id="tool-agents" placeholder="agents CSV"><input id="tool-method" placeholder="HTTP method"><input id="tool-headers" class="lz-fill" placeholder='headers JSON'></div>
+  <div class="lz-row"><input id="tool-body" class="lz-fill" placeholder="HTTP body template"><input id="tool-schema" class="lz-fill" placeholder='schema JSON'></div>
+  <div class="lz-row"><button class="primary" id="lz-tool-save">Save tool</button><input id="tool-test-arg" placeholder="test {arg}"><input id="tool-test-params" class="lz-fill" placeholder='test params JSON'><button id="lz-tool-test">Test run</button><button class="danger" id="lz-tool-delete">Delete</button></div>
+  <div id="tool-result" class="lz-pre">No result yet.</div>
+</div>
+</div>
+<script src="/static/js/loop_console/common.js"></script>
+<script>
+(function () {
+  "use strict";
+  var tools = [];
+  function val(id) { return document.getElementById(id).value.trim(); }
+  function parseJson(id, label) {
+    try { return JSON.parse(val(id) || "{}"); } catch (e) { throw new Error(label + " JSON invalid"); }
+  }
+  function fill(t) {
+    document.getElementById("tool-name").value = t.name || "";
+    document.getElementById("tool-kind").value = t.kind || "command";
+    document.getElementById("tool-target").value = t.target || "";
+    document.getElementById("tool-description").value = t.description || "";
+    document.getElementById("tool-trigger").value = (t.trigger || []).join(",");
+    document.getElementById("tool-timeout").value = t.timeout || 60;
+    document.getElementById("tool-code").value = t.code || "";
+    document.getElementById("tool-enabled").checked = t.enabled !== false;
+    document.getElementById("tool-deferred").checked = !!t.deferred;
+    document.getElementById("tool-agents").value = (t.agents || []).join(",");
+    document.getElementById("tool-method").value = t.method || "";
+    document.getElementById("tool-headers").value = JSON.stringify(t.headers || {});
+    document.getElementById("tool-body").value = t.body || "";
+    document.getElementById("tool-schema").value = JSON.stringify(t.schema || {});
+  }
+  function load() {
+    LZ.get("/api/loop/tool/custom").then(function (d) {
+      tools = d.tools || [];
+      LZ.show("lz-tools-list", tools.map(function (t, i) {
+        return "<tr><td><code>" + LZ.esc(t.name) + "</code></td><td>" + LZ.esc(t.kind) + "</td><td>" + (t.enabled !== false ? "yes" : "no") +
+          "</td><td>" + LZ.esc(t.target) + "</td><td>" + LZ.esc((t.trigger || []).join(",")) +
+          "</td><td><button data-tool-edit='" + i + "'>edit</button></td></tr>";
+      }).join("") || "<tr><td colspan='6' class='muted'>No custom tools.</td></tr>");
+      LZ.setText("lz-tools-msg", tools.length + " tools");
+    }).catch(function (e) { LZ.setText("lz-tools-msg", e.message); });
+  }
+  function payload() {
+    return {
+      name: val("tool-name"), kind: val("tool-kind"), target: val("tool-target"), description: val("tool-description"),
+      trigger: val("tool-trigger"), timeout: Number(val("tool-timeout") || 60), code: val("tool-code"),
+      enabled: document.getElementById("tool-enabled").checked, deferred: document.getElementById("tool-deferred").checked,
+      agents: val("tool-agents") ? val("tool-agents").split(",").map(function (s) { return s.trim(); }) : [],
+      method: val("tool-method") || "GET", headers: parseJson("tool-headers", "headers"), body: val("tool-body"),
+      schema: parseJson("tool-schema", "schema")
+    };
+  }
+  document.getElementById("lz-tools-refresh").addEventListener("click", load);
+  document.getElementById("lz-tools-new").addEventListener("click", function () { fill({ kind: "command", target: "", trigger: [], timeout: 60 }); });
+  document.getElementById("lz-tool-save").addEventListener("click", function () {
+    var body;
+    try { body = payload(); } catch (e) { LZ.setText("tool-result", e.message); return; }
+    LZ.post("/api/loop/tool/custom", body).then(function (d) { LZ.setText("lz-tools-msg", "saved " + (d.tool && d.tool.name)); load(); })
+      .catch(function (e) { LZ.setText("lz-tools-msg", e.message); });
+  });
+  document.getElementById("lz-tool-test").addEventListener("click", function () {
+    var body;
+    try { body = payload(); } catch (e) { LZ.setText("tool-result", e.message); return; }
+    body.arg = val("tool-test-arg");
+    try { body.params = JSON.parse(val("tool-test-params") || "{}"); } catch (e) { LZ.setText("tool-result", "params JSON invalid"); return; }
+    LZ.post("/api/loop/tool/custom/test", body).then(function (d) { LZ.setText("tool-result", (d.is_error ? "[ERROR]\n" : "") + (d.output || "")); })
+      .catch(function (e) { LZ.setText("tool-result", e.message); });
+  });
+  document.getElementById("lz-tool-delete").addEventListener("click", function () {
+    var name = val("tool-name"); if (!name) { return; }
+    fetch("/api/loop/tool/custom/" + encodeURIComponent(name), { method: "DELETE", credentials: "same-origin", headers: { "X-XSRF-TOKEN": LZ.token() } })
+      .then(function (r) { return r.json(); }).then(function () { LZ.setText("lz-tools-msg", "deleted " + name); load(); })
+      .catch(function (e) { LZ.setText("lz-tools-msg", e.message); });
+  });
+  document.addEventListener("click", function (ev) {
+    var b = ev.target.closest("button[data-tool-edit]");
+    if (b) { var t = tools[Number(b.getAttribute("data-tool-edit"))]; if (t) { fill(t); } }
+  });
+  load();
+})();
+</script>
+{% endblock %}

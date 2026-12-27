@@ -356,11 +356,17 @@
           "Status: " + (f.status || "") + "\nAssets: " + (f.assets || []).join(", ") + "\nEvidence:\n" + (f.evidence || "") + "\n";
       }).join("\n");
       LZ.show("pane-report", "<div class='lz-panel'><h2>Auto report draft</h2><div class='lz-pre'>" + LZ.esc(body || "No findings to report yet.") + "</div></div>" +
-        "<div class='lz-panel'><h2>Archive</h2><button id='lz-archive'>Snapshot task</button><div id='lz-archive-out'></div></div>");
+        "<div class='lz-panel'><h2>Archive</h2><button id='lz-archive'>Snapshot task</button> <button id='lz-archive-pkg'>Queue .tar.zst archive package</button><div id='lz-archive-out'></div></div>");
       var btn = document.getElementById("lz-archive");
       if (btn) { btn.addEventListener("click", function () {
         LZ.post("/api/loop/archives", { task: task }).then(function (r) {
           LZ.setText("lz-archive-out", "Saved: " + (r.archive && r.archive.path ? r.archive.path : "ok"));
+        }).catch(function (e) { LZ.setText("lz-archive-out", "Error: " + e.message); });
+      }); }
+      var pkgBtn = document.getElementById("lz-archive-pkg");
+      if (pkgBtn) { pkgBtn.addEventListener("click", function () {
+        LZ.post("/api/loop/task-archives/archive", { task: task }).then(function (r) {
+          LZ.setText("lz-archive-out", "Queued job: " + (r.job && r.job.id ? r.job.id : "ok"));
         }).catch(function (e) { LZ.setText("lz-archive-out", "Error: " + e.message); });
       }); }
     }).catch(function (e) { LZ.error("pane-report", e); });

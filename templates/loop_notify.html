@@ -1,0 +1,162 @@
+{% extends "base.html" %}
+{% block content %}
+<link rel="stylesheet" href="/static/css/loop_console.css">
+<div class="lz">
+{% include "_loop_nav.html" %}
+<div class="lz-hero">
+  <div>
+    <div class="lz-eyebrow">Operator notifications</div>
+    <h1>Notification Hub</h1>
+    <p class="lz-lead">Persistent channels with severity/keyword filters, digest or realtime delivery, masked secrets, SSRF-safe webhooks and a full delivery journal.</p>
+  </div>
+  <div class="lz-hero-actions"><button id="lz-notify-refresh">Refresh</button><button id="lz-notify-flush">Flush digest</button></div>
+</div>
+<div class="lz-stats lz-grid" id="lz-notify-stats"></div>
+<div class="lz-panel">
+  <h2>Add channel</h2>
+  <input type="hidden" id="lz-nc-id" value="">
+  <div class="lz-row">
+    <input id="lz-nc-name" placeholder="channel name">
+    <select id="lz-nc-kind">
+      <option>webhook</option><option>telegram</option><option>email</option><option>dingtalk</option>
+      <option>feishu</option><option>wecom</option><option>slack</option><option>discord</option>
+    </select>
+    <select id="lz-nc-mode"><option>realtime</option><option>digest</option></select>
+    <input id="lz-nc-minsev" placeholder="min severity" value="low">
+    <input id="lz-nc-rate" type="number" min="0" placeholder="rate/min" value="0">
+    <label><input type="checkbox" id="lz-nc-enabled" checked> enabled</label>
+  </div>
+  <div class="lz-row">
+    <input id="lz-nc-include" placeholder="include keywords (comma separated)">
+    <input id="lz-nc-exclude" placeholder="exclude keywords (comma separated)">
+    <input id="lz-nc-tasks" placeholder="task ids (comma separated)">
+    <input id="lz-nc-assets" placeholder="asset ids (comma separated)">
+  </div>
+  <textarea id="lz-nc-config" rows="5" placeholder='{"url":"https://hooks.example/endpoint","secret":"optional-hmac-secret"}'></textarea>
+  <div class="lz-row"><button class="primary" id="lz-nc-add">Save channel</button><button id="lz-nc-reset">New channel</button><span class="muted" id="lz-nc-msg"></span></div>
+</div>
+<div class="lz-panel">
+  <h2>Channels</h2>
+  <div class="lz-table-wrap"><table><thead><tr><th>id</th><th>name</th><th>kind</th><th>mode</th><th>enabled</th><th>min sev</th><th>rate/min</th><th>config</th><th></th></tr></thead><tbody id="lz-notify-channels"><tr><td colspan="9" class="muted">Loading...</td></tr></tbody></table></div>
+</div>
+<div class="lz-panel">
+  <h2>Global settings</h2>
+  <div class="lz-row">
+    <label><input type="checkbox" id="lz-notify-enabled"> notifications enabled</label>
+    <input id="lz-notify-digest" type="number" min="1" value="30" placeholder="digest minutes">
+    <button id="lz-notify-settings-save">Save settings</button>
+    <span class="muted" id="lz-notify-settings-msg"></span>
+  </div>
+</div>
+<div class="lz-panel">
+  <h2>Delivery journal</h2>
+  <div class="lz-row">
+    <select id="lz-del-state"><option value="">any state</option><option>sent</option><option>failed</option><option>digest_pending</option></select>
+    <input id="lz-del-event" placeholder="event kind">
+    <input id="lz-del-channel" type="number" min="1" placeholder="channel id">
+    <button id="lz-del-filter">Filter</button>
+  </div>
+  <div class="lz-table-wrap"><table><thead><tr><th>id</th><th>time</th><th>event</th><th>severity</th><th>channel</th><th>state</th><th>attempts</th><th>error</th><th></th></tr></thead><tbody id="lz-notify-deliveries"><tr><td colspan="8" class="muted">Loading...</td></tr></tbody></table></div>
+</div>
+</div>
+<script src="/static/js/loop_console/common.js"></script>
+<script>
+(function () {
+  "use strict";
+  var state = { channels: [] };
+  function val(id) { return document.getElementById(id).value.trim(); }
+  function deliveryRow(r) {
+    return "<tr><td>" + LZ.esc(r.id) + "</td><td>" + LZ.esc(LZ.fmtTs(r.created)) + "</td><td>" + LZ.esc(r.event_kind) +
+      "</td><td>" + LZ.esc(r.severity) + "</td><td>" + LZ.esc(r.channel_name) + " (" + LZ.esc(r.channel_kind) + ")</td><td>" +
+      LZ.esc(r.state) + "</td><td>" + LZ.esc(r.attempts) + "</td><td>" + LZ.esc(r.last_error) + "</td><td>" +
+      (r.state === "failed" ? "<button data-del-retry='" + LZ.esc(r.id) + "'>retry</button>" : "") + "</td></tr>";
+  }
+  function resetForm() {
+    ["lz-nc-id", "lz-nc-name", "lz-nc-config", "lz-nc-include", "lz-nc-exclude", "lz-nc-tasks", "lz-nc-assets", "lz-nc-rate"].forEach(function (id) { var el = document.getElementById(id); if (el) el.value = ""; });
+    document.getElementById("lz-nc-kind").value = "webhook";
+    document.getElementById("lz-nc-mode").value = "realtime";
+    document.getElementById("lz-nc-minsev").value = "low";
+    document.getElementById("lz-nc-enabled").checked = true;
+  }
+  function csv(id) { return val(id).split(",").map(function (v) { return v.trim(); }).filter(Boolean); }
+  function card(k, v) { return "<div class='lz-card'><div class='k'>" + LZ.esc(k) + "</div><div class='v'>" + LZ.esc(v) + "</div></div>"; }
+  function load() {
+    LZ.get("/api/loop/notify").then(function (d) {
+      var st = d.stats || {};
+      LZ.show("lz-notify-stats", card("Channels", st.channels || 0) + card("Enabled", st.enabled || 0) +
+        card("Deliveries", st.deliveries || 0) + card("Failed", (st.states || {}).failed || 0) +
+        card("Digest pending", st.digest_pending || 0));
+      var settings = d.settings || {};
+      document.getElementById("lz-notify-enabled").checked = !!settings.enabled;
+      document.getElementById("lz-notify-digest").value = settings.digest_minutes || 30;
+      var rows = (d.channels || []).map(function (c) {
+        return "<tr><td>" + LZ.esc(c.id) + "</td><td>" + LZ.esc(c.name) + "</td><td>" + LZ.esc(c.kind) +
+          "</td><td>" + LZ.esc(c.mode) + "</td><td>" + (c.enabled ? "yes" : "no") + "</td><td>" +
+          LZ.esc((c.filter || {}).min_severity || "") + "</td><td>" + LZ.esc(c.rate_per_min || 0) +
+          "</td><td><code>" + LZ.esc(JSON.stringify(c.config || {})) +
+          "</code></td><td><button data-nc-edit='" + LZ.esc(c.id) + "'>edit</button> <button data-nc-test='" + LZ.esc(c.id) + "'>test</button> <button data-nc-toggle='" + LZ.esc(c.id) + "' data-nc-enabled='" + (c.enabled ? "0" : "1") +
+          "'>" + (c.enabled ? "disable" : "enable") + "</button> <button class='danger' data-nc-del='" + LZ.esc(c.id) + "'>delete</button></td></tr>";
+      }).join("");
+      LZ.show("lz-notify-channels", rows || "<tr><td colspan='9' class='muted'>No channels configured.</td></tr>");
+      state.channels = d.channels || [];
+      var drows = (d.deliveries || []).map(deliveryRow).join("");
+      LZ.show("lz-notify-deliveries", drows || "<tr><td colspan='9' class='muted'>No deliveries yet.</td></tr>");
+    }).catch(function (e) { LZ.setText("lz-nc-msg", e.message); });
+  }
+  document.getElementById("lz-notify-refresh").addEventListener("click", load);
+  document.getElementById("lz-notify-flush").addEventListener("click", function () {
+    LZ.post("/api/loop/notify/flush", {}).then(load).catch(function (e) { LZ.setText("lz-nc-msg", e.message); });
+  });
+  document.getElementById("lz-nc-add").addEventListener("click", function () {
+    var cfg = {};
+    try { cfg = JSON.parse(val("lz-nc-config") || "{}"); } catch (err) { LZ.setText("lz-nc-msg", "config must be valid JSON"); return; }
+    var body = {
+      name: val("lz-nc-name"), kind: val("lz-nc-kind"), mode: val("lz-nc-mode"), enabled: document.getElementById("lz-nc-enabled").checked, config: cfg,
+      rate_per_min: Number(val("lz-nc-rate") || 0),
+      filter: { min_severity: val("lz-nc-minsev") || "low", include_keywords: csv("lz-nc-include"), exclude_keywords: csv("lz-nc-exclude"), task_ids: csv("lz-nc-tasks"), asset_ids: csv("lz-nc-assets") }
+    };
+    if (val("lz-nc-id")) { body.id = Number(val("lz-nc-id")); }
+    LZ.post("/api/loop/notify/channels", body).then(function () { LZ.setText("lz-nc-msg", "saved"); resetForm(); load(); }).catch(function (e) { LZ.setText("lz-nc-msg", e.message); });
+  });
+  document.addEventListener("click", function (ev) {
+    var edit = ev.target.closest && ev.target.closest("[data-nc-edit]");
+    if (edit) {
+      var id = Number(edit.getAttribute("data-nc-edit"));
+      var c = (state.channels || []).filter(function (x) { return Number(x.id) === id; })[0];
+      if (!c) { return; }
+      document.getElementById("lz-nc-id").value = c.id;
+      document.getElementById("lz-nc-name").value = c.name;
+      document.getElementById("lz-nc-kind").value = c.kind;
+      document.getElementById("lz-nc-mode").value = c.mode;
+      document.getElementById("lz-nc-enabled").checked = !!c.enabled;
+      document.getElementById("lz-nc-minsev").value = (c.filter || {}).min_severity || "low";
+      document.getElementById("lz-nc-rate").value = c.rate_per_min || 0;
+      document.getElementById("lz-nc-config").value = JSON.stringify(c.config || {});
+      LZ.setText("lz-nc-msg", "editing #" + c.id);
+      return;
+    }
+    var retry = ev.target.closest && ev.target.closest("[data-del-retry]");
+    if (retry) { LZ.post("/api/loop/notify/deliveries/" + retry.getAttribute("data-del-retry") + "/retry", {}).then(load).catch(function (e) { LZ.setText("lz-nc-msg", e.message); }); return; }
+    var t = ev.target.closest && ev.target.closest("[data-nc-test]");
+    if (t) { LZ.post("/api/loop/notify/channels/" + t.getAttribute("data-nc-test") + "/test", {}).then(load).catch(function (e) { LZ.setText("lz-nc-msg", e.message); }); return; }
+    var d = ev.target.closest && ev.target.closest("[data-nc-del]");
+    if (d) { LZ.post("/api/loop/notify/channels/" + d.getAttribute("data-nc-del") + "/delete", {}).then(load).catch(function (e) { LZ.setText("lz-nc-msg", e.message); }); return; }
+    var g = ev.target.closest && ev.target.closest("[data-nc-toggle]");
+    if (g) { LZ.post("/api/loop/notify/channels", { id: Number(g.getAttribute("data-nc-toggle")), enabled: g.getAttribute("data-nc-enabled") === "1" }).then(load).catch(function (e) { LZ.setText("lz-nc-msg", e.message); }); }
+  });
+  document.getElementById("lz-nc-reset").addEventListener("click", resetForm);
+  document.getElementById("lz-del-filter").addEventListener("click", function () {
+    var params = new URLSearchParams({ state: val("lz-del-state"), event_kind: val("lz-del-event"), channel_id: val("lz-del-channel"), limit: "100" });
+    LZ.get("/api/loop/notify/deliveries?" + params.toString()).then(function (d) {
+      var rows = (d.deliveries || []).map(deliveryRow).join("");
+      LZ.show("lz-notify-deliveries", rows || "<tr><td colspan='9' class='muted'>No deliveries match.</td></tr>");
+    }).catch(function (e) { LZ.setText("lz-nc-msg", e.message); });
+  });
+  document.getElementById("lz-notify-settings-save").addEventListener("click", function () {
+    LZ.post("/api/loop/notify/settings", { enabled: document.getElementById("lz-notify-enabled").checked, digest_minutes: Number(val("lz-notify-digest") || 30) })
+      .then(function () { LZ.setText("lz-notify-settings-msg", "saved"); load(); }).catch(function (e) { LZ.setText("lz-notify-settings-msg", e.message); });
+  });
+  load();
+})();
+</script>
+{% endblock %}

@@ -21,6 +21,7 @@ import ssl
 import threading
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
+from typing import Any
 
 from modules.loop.channel_secrets import _decrypt_channel_secret, _encrypt_channel_secret
 from modules.loop.vocabulary import CONSTRAINT_SCOPES, CONSTRAINT_TYPES, SEV_RANK, TASK_STATUSES
@@ -224,6 +225,8 @@ class TaskStore:
             task = LazyTask(task_id=task_id, goal=goal.strip(), description=description.strip())
             payload.setdefault("tasks", {})[task_id] = {
                 **asdict(task),
+                "name": "",
+                "pinned": False,
                 "constraints": [],
                 "scope": [],
                 "steer": {},
@@ -689,7 +692,9 @@ class TaskStore:
         deadline = float(record.get("deadline", 0.0) or 0.0)
         return bool(deadline) and _now() >= deadline
 
-    def add_constraint(self, task_id: str, ctype: str, text: str, scope: str = "both") -> dict:
+    def add_constraint(
+        self, task_id: str, ctype: str, text: str, scope: str = "both", origin: str = "planner"
+    ) -> dict:
         """Register allow/deny operation constraint like the planner set_constraints.
 
         Scope selects where the constraint injects: planner, worker or
@@ -699,31 +704,160 @@ class TaskStore:
             raise ValueError(f"type must be one of {CONSTRAINT_TYPES}")
         if scope not in CONSTRAINT_SCOPES:
             raise ValueError(f"scope must be one of {CONSTRAINT_SCOPES}")
-        item = {"type": ctype, "text": text.strip(), "scope": scope, "ts": _now()}
+        if not str(text or "").strip():
+            raise ValueError("constraint text is required")
+        item = {
+            "type": ctype,
+            "text": str(text).strip(),
+            "scope": scope,
+            "origin": str(origin or "planner")[:40],
+            "ts": _now(),
+        }
 
         def _constraint(payload: dict) -> dict:
             record = payload.get("tasks", {}).get(task_id)
             if record is None:
                 raise KeyError(f"unknown task: {task_id}")
-            record.setdefault("constraints", []).append(dict(item))
+            rows = record.setdefault("constraints", [])
+            next_id = max((int(row.get("id", 0) or 0) for row in rows), default=0) + 1
+            item["id"] = next_id
+            rows.append(dict(item))
             record["updated"] = _now()
             return dict(item)
 
         return self._mutate(_constraint)
 
+    def list_constraints(self, task_id: str) -> list[dict]:
+        """Return this task's constraints with stable ids, allow before deny."""
+        record = self.get(task_id) or {}
+        rows = []
+        for index, raw in enumerate(record.get("constraints", []) or [], start=1):
+            if not isinstance(raw, dict):
+                continue
+            row = dict(raw)
+            row.setdefault("id", index)
+            row.setdefault("type", "deny")
+            row.setdefault("text", "")
+            row.setdefault("scope", "both")
+            row.setdefault("origin", "planner")
+            rows.append(row)
+        return sorted(rows, key=lambda r: (0 if r.get("type") == "allow" else 1, int(r.get("id", 0) or 0)))
+
+    def update_constraint(self, task_id: str, constraint_id: int, ctype: str, text: str) -> dict:
+        """Edit one constraint in place; returns the updated row."""
+        if ctype not in CONSTRAINT_TYPES:
+            raise ValueError(f"type must be one of {CONSTRAINT_TYPES}")
+        if not str(text or "").strip():
+            raise ValueError("constraint text is required")
+        updated: dict = {}
+
+        def _edit(payload: dict) -> dict:
+            record = payload.get("tasks", {}).get(task_id)
+            if record is None:
+                raise KeyError(f"unknown task: {task_id}")
+            rows = record.setdefault("constraints", [])
+            for index, row in enumerate(rows, start=1):
+                if not isinstance(row, dict):
+                    continue
+                row_id = int(row.get("id", index) or index)
+                if row_id == int(constraint_id):
+                    row["id"] = row_id
+                    row["type"] = ctype
+                    row["text"] = str(text).strip()
+                    row.setdefault("scope", "both")
+                    row.setdefault("origin", "human")
+                    record["updated"] = _now()
+                    updated.update(row)
+                    return dict(row)
+            raise KeyError(f"unknown constraint: {constraint_id}")
+
+        self._mutate(_edit)
+        return updated
+
+    def delete_constraint(self, task_id: str, constraint_id: int) -> bool:
+        """Delete one task constraint by id."""
+        removed = {"ok": False}
+
+        def _delete(payload: dict) -> bool:
+            record = payload.get("tasks", {}).get(task_id)
+            if record is None:
+                raise KeyError(f"unknown task: {task_id}")
+            rows = record.setdefault("constraints", [])
+            kept = []
+            for index, row in enumerate(rows, start=1):
+                if not isinstance(row, dict):
+                    continue
+                row_id = int(row.get("id", index) or index)
+                if row_id == int(constraint_id):
+                    removed["ok"] = True
+                    continue
+                row["id"] = row_id
+                kept.append(row)
+            record["constraints"] = kept
+            if removed["ok"]:
+                record["updated"] = _now()
+            return bool(removed["ok"])
+
+        self._mutate(_delete)
+        return bool(removed["ok"])
+
     def add_scope(self, task_id: str, kind: str, value: str, reason: str = "") -> dict:
         """Register authorized asset scope like the planner add_task_scope."""
+        if not str(kind or "").strip() or not str(value or "").strip():
+            raise ValueError("scope kind and value are required")
         item = {"kind": kind.strip(), "value": value.strip(), "reason": reason.strip(), "ts": _now()}
 
         def _scope(payload: dict) -> dict:
             record = payload.get("tasks", {}).get(task_id)
             if record is None:
                 raise KeyError(f"unknown task: {task_id}")
-            record.setdefault("scope", []).append(dict(item))
+            rows = record.setdefault("scope", [])
+            next_id = max((int(row.get("id", 0) or 0) for row in rows), default=0) + 1
+            item["id"] = next_id
+            rows.append(dict(item))
             record["updated"] = _now()
             return dict(item)
 
         return self._mutate(_scope)
+
+    def list_scope(self, task_id: str) -> list[dict]:
+        """Return this task's authorized scope rows with stable ids."""
+        record = self.get(task_id) or {}
+        rows = []
+        for index, raw in enumerate(record.get("scope", []) or [], start=1):
+            if not isinstance(raw, dict):
+                continue
+            row = dict(raw)
+            row.setdefault("id", index)
+            rows.append(row)
+        return rows
+
+    def delete_scope(self, task_id: str, scope_id: int) -> bool:
+        """Delete one authorized scope row by id."""
+        removed = {"ok": False}
+
+        def _delete(payload: dict) -> bool:
+            record = payload.get("tasks", {}).get(task_id)
+            if record is None:
+                raise KeyError(f"unknown task: {task_id}")
+            rows = record.setdefault("scope", [])
+            kept = []
+            for index, row in enumerate(rows, start=1):
+                if not isinstance(row, dict):
+                    continue
+                row_id = int(row.get("id", index) or index)
+                if row_id == int(scope_id):
+                    removed["ok"] = True
+                    continue
+                row["id"] = row_id
+                kept.append(row)
+            record["scope"] = kept
+            if removed["ok"]:
+                record["updated"] = _now()
+            return bool(removed["ok"])
+
+        self._mutate(_delete)
+        return bool(removed["ok"])
 
     def steer(self, task_id: str, intent_id: int, message: str) -> bool:
         """Attach mid-run correction to a running intent like steer_work."""
@@ -789,34 +923,90 @@ class TaskTemplate:
         """Load template payload."""
         return _load_json(self._path, {"items": []})
 
-    def list(self) -> list[dict]:
-        """Return all templates."""
-        return list(self._load().get("items", []))
-
-    def add(self, name: str, goal: str) -> dict:
-        """Register a template; names are unique (overwrite on clash)."""
+    def _normalised(self) -> dict:
+        """Return template payload with stable numeric ids for every row."""
         payload = self._load()
-        items = [i for i in payload.get("items", []) if i.get("name") != name]
-        item = {"name": name[:120], "goal": goal[:500], "ts": _now()}
+        items = []
+        next_id = 1
+        for raw in payload.get("items", []) or []:
+            if not isinstance(raw, dict):
+                continue
+            item = dict(raw)
+            item["id"] = int(item.get("id", 0) or 0) or next_id
+            next_id = max(next_id, item["id"] + 1)
+            items.append(item)
+        return {"items": items}
+
+    def list(self) -> list[dict]:
+        """Return all templates with stable ids."""
+        return list(self._normalised().get("items", []))
+
+    def add(self, name: str, goal: str, description: str = "") -> dict:
+        """Register a template; names are unique (overwrite on clash)."""
+        payload = self._normalised()
+        clean_name = " ".join(str(name or "").split())[:120]
+        if not clean_name:
+            raise ValueError("name is required")
+        existing = next((i for i in payload["items"] if i.get("name") == clean_name), None)
+        item_id = int(existing.get("id", 0)) if existing else max(
+            (int(i.get("id", 0) or 0) for i in payload["items"]), default=0
+        ) + 1
+        items = [i for i in payload["items"] if i.get("name") != clean_name]
+        item = {
+            "id": item_id,
+            "name": clean_name,
+            "goal": str(goal or "")[:500],
+            "description": str(description or "")[:500],
+            "ts": _now(),
+        }
         items.append(item)
         payload["items"] = items
         _save_json(self._path, payload)
         return item
 
+    def update(self, template_id: int | str, values: dict) -> dict:
+        """Update one template by numeric id or legacy name."""
+        payload = self._normalised()
+        found: dict | None = None
+        for item in payload["items"]:
+            if str(item.get("id")) == str(template_id) or item.get("name") == str(template_id):
+                found = item
+                break
+        if found is None:
+            raise KeyError(f"unknown template: {template_id}")
+        if "name" in values:
+            name = " ".join(str(values.get("name") or "").split())[:120]
+            if not name:
+                raise ValueError("name is required")
+            if any(i is not found and i.get("name") == name for i in payload["items"]):
+                raise ValueError("template name already exists")
+            found["name"] = name
+        if "goal" in values:
+            found["goal"] = str(values.get("goal") or "")[:500]
+        if "description" in values:
+            found["description"] = str(values.get("description") or "")[:500]
+        found["ts"] = _now()
+        _save_json(self._path, payload)
+        return dict(found)
+
     def remove(self, name: str) -> bool:
-        """Delete a template by name."""
-        payload = self._load()
+        """Delete a template by name or numeric id."""
+        payload = self._normalised()
         before = len(payload.get("items", []))
-        payload["items"] = [i for i in payload["items"] if i.get("name") != name]
+        key = str(name)
+        payload["items"] = [
+            i for i in payload["items"] if i.get("name") != key and str(i.get("id")) != key
+        ]
         if len(payload["items"]) != before:
             _save_json(self._path, payload)
             return True
         return False
 
     def get(self, name: str) -> dict | None:
-        """Return one template by name or None."""
+        """Return one template by name/id or None."""
+        key = str(name)
         for item in self.list():
-            if item.get("name") == name:
+            if item.get("name") == key or str(item.get("id")) == key:
                 return item
         return None
 
@@ -829,12 +1019,103 @@ class TaskCategory:
         self._store = store
         self._path = _store_path("task_categories.json")
 
+    def _load_named(self) -> dict:
+        """Return payload with named categories normalised (ids + map)."""
+        payload = _load_json(self._path, {"map": {}, "items": []})
+        mapping = payload.get("map") if isinstance(payload.get("map"), dict) else {}
+        items = []
+        next_id = 1
+        for raw in payload.get("items", []) or []:
+            if not isinstance(raw, dict):
+                continue
+            item = dict(raw)
+            item["id"] = int(item.get("id", 0) or 0) or next_id
+            next_id = max(next_id, item["id"] + 1)
+            item["name"] = str(item.get("name", ""))[:80]
+            if item["name"]:
+                items.append(item)
+        by_name = {i["name"]: i for i in items}
+        for _task_id, label in list(mapping.items()):
+            name = str(label or "")[:80]
+            if name and name not in by_name:
+                items.append({"id": next_id, "name": name, "ts": _now()})
+                by_name[name] = items[-1]
+                next_id += 1
+        return {"map": dict(mapping), "items": items}
+
+    def named(self) -> list[dict]:
+        """Return named category rows with ids and task counts."""
+        payload = self._load_named()
+        counts = {}
+        for label in payload["map"].values():
+            counts[str(label)] = counts.get(str(label), 0) + 1
+        return [dict(item, task_count=counts.get(item["name"], 0)) for item in payload["items"]]
+
+    def create(self, name: str) -> dict:
+        """Create a named task category."""
+        clean = " ".join(str(name or "").split())[:80]
+        if not clean:
+            raise ValueError("category name is required")
+        payload = self._load_named()
+        if any(item.get("name") == clean for item in payload["items"]):
+            raise ValueError("category name already exists")
+        item = {"id": max((int(i.get("id", 0) or 0) for i in payload["items"]), default=0) + 1, "name": clean, "ts": _now()}
+        payload["items"].append(item)
+        _save_json(self._path, payload)
+        return dict(item, task_count=0)
+
+    def rename(self, category_id: int, name: str) -> dict:
+        """Rename a named category and relabel its tasks."""
+        clean = " ".join(str(name or "").split())[:80]
+        if not clean:
+            raise ValueError("category name is required")
+        payload = self._load_named()
+        target = next((i for i in payload["items"] if int(i.get("id", 0)) == int(category_id)), None)
+        if target is None:
+            raise KeyError(f"unknown category: {category_id}")
+        if any(i is not target and i.get("name") == clean for i in payload["items"]):
+            raise ValueError("category name already exists")
+        old = target["name"]
+        target["name"] = clean
+        payload["map"] = {k: (clean if str(v) == old else v) for k, v in payload["map"].items()}
+        _save_json(self._path, payload)
+        return dict(target)
+
+    def delete(self, category_id: int) -> bool:
+        """Delete a named category, clearing task labels that used it."""
+        payload = self._load_named()
+        target = next((i for i in payload["items"] if int(i.get("id", 0)) == int(category_id)), None)
+        if target is None:
+            return False
+        name = target["name"]
+        payload["items"] = [i for i in payload["items"] if i is not target]
+        payload["map"] = {k: v for k, v in payload["map"].items() if str(v) != name}
+        _save_json(self._path, payload)
+        return True
+
     def set(self, task_id: str, category: str) -> dict:
         """Label a task; returns the mapping."""
-        payload = _load_json(self._path, {"map": {}})
-        payload.setdefault("map", {})[task_id] = category[:80]
+        clean = str(category or "")[:80]
+        payload = self._load_named()
+        if clean:
+            existing = next((i for i in payload["items"] if i.get("name") == clean), None)
+            if existing is None:
+                item = {
+                    "id": max((int(i.get("id", 0) or 0) for i in payload["items"]), default=0) + 1,
+                    "name": clean,
+                    "ts": _now(),
+                }
+                payload["items"].append(item)
+            payload["map"][task_id] = clean
+        else:
+            payload["map"].pop(task_id, None)
         _save_json(self._path, payload)
-        return {"task_id": task_id, "category": category[:80]}
+        return {"task_id": task_id, "category": clean}
+
+    def batch(self, task_ids: list[str], category: str) -> list[dict]:
+        """Assign or clear one category for many tasks."""
+        clean = str(category or "")[:80]
+        return [self.set(str(task_id), clean) for task_id in task_ids if str(task_id or "").strip()]
 
     def get(self, task_id: str) -> str:
         """Return the category for a task or empty string."""
@@ -861,9 +1142,18 @@ class CompanyScope:
 
     def add(self, name: str, scope: str = "") -> dict:
         """Register a company with an optional scope pattern."""
+        clean = str(name or "").strip()[:200]
+        if not clean:
+            raise ValueError("company name is required")
         payload = self._load()
         payload["seq"] = int(payload.get("seq", 0)) + 1
-        item = {"id": payload["seq"], "name": name[:200], "scope": (scope or "")[:300], "ts": _now()}
+        item = {
+            "id": payload["seq"],
+            "name": clean,
+            "scope": (scope or "")[:300],
+            "scopes": [str(scope)[:300]] if str(scope or "").strip() else [],
+            "ts": _now(),
+        }
         payload.setdefault("items", []).append(item)
         _save_json(self._path, payload)
         return item
@@ -872,10 +1162,71 @@ class CompanyScope:
         """Return companies with asset counts."""
         return list(self._load().get("items", []))
 
+    def get(self, company_id: int) -> dict | None:
+        """Return one company by id or None."""
+        return next((c for c in self.list() if int(c.get("id", 0) or 0) == int(company_id)), None)
+
+    def update(self, company_id: int, values: dict) -> dict:
+        """Update one company's name and/or scope."""
+        payload = self._load()
+        for item in payload.get("items", []):
+            if int(item.get("id", 0) or 0) != int(company_id):
+                continue
+            if "name" in values:
+                name = str(values.get("name") or "").strip()[:200]
+                if not name:
+                    raise ValueError("company name is required")
+                item["name"] = name
+            if "scope" in values:
+                item["scope"] = str(values.get("scope") or "")[:300]
+                item["scopes"] = [item["scope"]] if item["scope"] else []
+            if "scopes" in values and isinstance(values.get("scopes"), list):
+                scopes = [str(s).strip()[:300] for s in values["scopes"] if str(s).strip()]
+                item["scopes"] = scopes
+                item["scope"] = scopes[0] if scopes else ""
+            item["updated"] = _now()
+            _save_json(self._path, payload)
+            return dict(item)
+        raise KeyError(f"unknown company: {company_id}")
+
+    def delete(self, company_id: int) -> bool:
+        """Delete one company by id."""
+        payload = self._load()
+        before = len(payload.get("items", []))
+        payload["items"] = [c for c in payload.get("items", []) if int(c.get("id", 0) or 0) != int(company_id)]
+        if len(payload["items"]) == before:
+            return False
+        _save_json(self._path, payload)
+        return True
+
+    def add_scope(self, company_id: int, value: str) -> dict:
+        """Append one scope pattern to a company."""
+        payload = self._load()
+        clean = str(value or "").strip()[:300]
+        if not clean:
+            raise ValueError("scope value is required")
+        for item in payload.get("items", []):
+            if int(item.get("id", 0) or 0) != int(company_id):
+                continue
+            scopes = list(item.get("scopes") or ([item.get("scope")] if item.get("scope") else []))
+            if clean not in scopes:
+                scopes.append(clean)
+            item["scopes"] = scopes
+            item["scope"] = scopes[0] if scopes else ""
+            item["updated"] = _now()
+            _save_json(self._path, payload)
+            return dict(item)
+        raise KeyError(f"unknown company: {company_id}")
+
     def match(self, value: str) -> list[dict]:
         """Return companies whose scope substring hits the value."""
         lowered = (value or "").lower()
-        return [c for c in self.list() if c.get("scope") and c["scope"].lower() in lowered]
+        out = []
+        for company in self.list():
+            patterns = list(company.get("scopes") or ([company.get("scope")] if company.get("scope") else []))
+            if any(str(p).lower() in lowered for p in patterns if str(p).strip()):
+                out.append(company)
+        return out
 
 
 class ToolCatalog:
@@ -1291,4 +1642,22 @@ class Notifier:
                 delivered += 1
             except Exception:
                 continue
+        try:
+            from modules import notification_hub
+
+            title = str(safe_data.get("name") or safe_data.get("title") or f"{event} {safe_data.get('status', '')}".strip())
+            body = json.dumps({"task": task_id, **safe_data}, ensure_ascii=False)
+            finding_id = str(safe_data.get("finding_id") or "")
+            asset_ids = [str(item) for item in (safe_data.get("asset_ids") or []) if str(item).strip()]
+            notification_hub.dispatch_event(
+                str(event),
+                title or str(event),
+                body,
+                severity=sev or "info",
+                finding_id=finding_id,
+                task_id=str(task_id or ""),
+                asset_ids=asset_ids,
+            )
+        except Exception:
+            pass
         return delivered

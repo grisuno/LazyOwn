@@ -230,6 +230,16 @@ def _validate_proxy_target(host: str, port: int, scheme: str) -> tuple[str, int]
             raddr.is_private or raddr.is_loopback or raddr.is_link_local or raddr.is_reserved
         ):
             raise ValueError("proxy target denied (private address)")
+    try:
+        from modules.loop import egress_guard
+
+        verdict = egress_guard.check_host(candidate, port=port_num, source="proxy")
+        if not verdict.get("allowed", True):
+            raise ValueError("proxy target denied (egress allowlist)")
+    except ValueError:
+        raise
+    except Exception:
+        pass
     return candidate, port_num
 
 

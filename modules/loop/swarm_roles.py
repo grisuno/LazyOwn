@@ -36,6 +36,7 @@ ROLE_PROFILES: dict[str, dict[str, Any]] = {
     "verifier": {
         "llm": True,
         "min_model_b": 3.0,
+        "high_risk_min_model_b": 7.0,
         "lazy_role": "mirror",
         "description": "Small verifier checks evidence, retest verdicts and retells.",
     },
@@ -109,11 +110,26 @@ def _payload(payload: Mapping[str, Any] | None = None) -> Mapping[str, Any]:
         return {}
 
 
-def min_model_b_for(role: str, payload: Mapping[str, Any] | None = None) -> float:
-    """Return the minimum model size (billions of params) for one role."""
+def min_model_b_for(role: str, payload: Mapping[str, Any] | None = None, *, high_risk: bool = False) -> float:
+    """Return the minimum model size (billions of params) for one role.
+
+    Args:
+        role: Swarm role name or alias.
+        payload: Optional payload mapping override.
+        high_risk: Apply the role's high-risk floor (for example the
+            verifier floor for destructive or credential-impact findings).
+    """
     name = role_for_agent(role)
     value = float(ROLE_PROFILES[name].get("min_model_b", 0.0) or 0.0)
     data = _payload(payload)
+    legacy_high = data.get("loop_swarm_role_high_risk_min_model_b")
+    if high_risk and isinstance(legacy_high, Mapping) and legacy_high.get(name) is not None:
+        try:
+            value = max(value, float(legacy_high[name]))
+        except (TypeError, ValueError):
+            pass
+    if high_risk:
+        value = max(value, float(ROLE_PROFILES[name].get("high_risk_min_model_b", 0.0) or 0.0))
     overrides = data.get("loop_swarm_role_min_model_b")
     if isinstance(overrides, Mapping) and overrides.get(name) is not None:
         try:
@@ -124,12 +140,75 @@ def min_model_b_for(role: str, payload: Mapping[str, Any] | None = None) -> floa
     if isinstance(swarm, Mapping):
         roles = swarm.get("roles") if isinstance(swarm.get("roles"), Mapping) else {}
         spec = roles.get(name) if isinstance(roles, Mapping) else None
-        if isinstance(spec, Mapping) and spec.get("min_model_b") is not None:
-            try:
-                value = max(0.0, float(spec["min_model_b"]))
-            except (TypeError, ValueError):
-                pass
+        if isinstance(spec, Mapping):
+            if spec.get("min_model_b") is not None:
+                try:
+                    value = max(0.0, float(spec["min_model_b"]))
+                except (TypeError, ValueError):
+                    pass
+            if high_risk and spec.get("high_risk_min_model_b") is not None:
+                try:
+                    value = max(value, float(spec["high_risk_min_model_b"]))
+                except (TypeError, ValueError):
+                    pass
     return round(value, 3)
+
+
+def require_declared_size(payload: Mapping[str, Any] | None = None) -> bool:
+    """Return whether unknown model sizes are rejected for strict swarm roles."""
+    data = _payload(payload)
+    section = data.get("orchestrator", {}).get("swarm") if isinstance(data.get("orchestrator"), Mapping) else None
+    if not isinstance(section, Mapping):
+        return False
+    raw = section.get("require_size_b")
+    if raw is None:
+        return bool(section.get("enabled", False))
+    return bool(raw)
+
+
+_UNKNOWN_SIZE_POLICIES = frozenset({"allow", "infer", "deny"})
+_UNKNOWN_SIZE_ALIASES = {"strict": "deny", "declared": "deny", "explicit": "deny"}
+
+
+def unknown_size_policy(payload: Mapping[str, Any] | None = None) -> str:
+    """Return how members with no explicit/parseable size are filtered.
+
+    ``allow`` accepts unknown sizes for backward compatibility, ``infer``
+    rejects unknown sizes but trusts a size token in the model name, and
+    ``deny`` accepts only an explicit ``size_b``/``params_b`` profile field.
+    Precedence mirrors the role floors: legacy flat key then
+    ``orchestrator.swarm.unknown_size_policy``.
+    """
+    data = _payload(payload)
+    section = data.get("orchestrator", {}).get("swarm") if isinstance(data.get("orchestrator"), Mapping) else None
+    raw = data.get("loop_swarm_unknown_size_policy")
+    if raw is None and isinstance(section, Mapping):
+        raw = section.get("unknown_size_policy") or section.get("size_policy")
+    if raw is not None:
+        key = str(raw or "").strip().lower()
+        key = _UNKNOWN_SIZE_ALIASES.get(key, key)
+        if key in _UNKNOWN_SIZE_POLICIES:
+            return key
+    if isinstance(section, Mapping) and "require_size_b" in section and bool(section.get("require_size_b")):
+        return "deny"
+    if isinstance(section, Mapping) and bool(section.get("enabled", False)):
+        return "infer"
+    return "allow"
+
+
+def member_size_source(member: Any) -> str:
+    """Return whether a member size is ``declared``, ``inferred`` or ``unknown``."""
+    if not isinstance(member, Mapping):
+        return "unknown"
+    for key in ("size_b", "params_b"):
+        raw = member.get(key)
+        if isinstance(raw, (int, float)) and not isinstance(raw, bool):
+            return "declared"
+    for key in ("model", "name", "hint"):
+        text = str(member.get(key, "") or "")
+        if text and _SIZE_RE.search(text):
+            return "inferred"
+    return "unknown"
 
 
 def member_size_b(member: Any) -> float | None:
@@ -236,6 +315,7 @@ def order_for_role(
     intent_text: str = "",
     task_id: str = "",
     payload: Mapping[str, Any] | None = None,
+    high_risk: bool = False,
 ) -> list[dict[str, Any]]:
     """Filter members by the role floor and order them by affinity.
 
@@ -245,6 +325,7 @@ def order_for_role(
         intent_text: Intent wording used for verb BM25 affinity.
         task_id: Owning task id (kept for session affinity parity).
         payload: Optional payload mapping override.
+        high_risk: Apply the role's high-risk floor for sensitive verdicts.
 
     Returns:
         New ordered list; empty for non-LLM roles or when no member clears
@@ -254,11 +335,21 @@ def order_for_role(
     name = role_for_agent(role)
     if not ROLE_PROFILES[name].get("llm", True):
         return []
-    floor = min_model_b_for(name, payload)
+    floor = min_model_b_for(name, payload, high_risk=high_risk)
+    strict_size = require_declared_size(payload)
+    policy = unknown_size_policy(payload)
     rows = [dict(member) for member in (members or []) if isinstance(member, Mapping)]
     eligible: list[dict[str, Any]] = []
     for member in rows:
         size = member_size_b(member)
+        source = member_size_source(member)
+        if floor > 0:
+            if policy == "deny" and source != "declared":
+                continue
+            if policy == "infer" and size is None:
+                continue
+            if size is None and strict_size and policy == "infer":
+                continue
         if size is not None and size < floor:
             continue
         eligible.append(member)
@@ -292,6 +383,9 @@ __all__ = [
     "affinity_score",
     "llm_role_roles",
     "member_size_b",
+    "member_size_source",
+    "require_declared_size",
+    "unknown_size_policy",
     "min_model_b_for",
     "order_for_role",
     "prompt_role",

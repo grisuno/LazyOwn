@@ -36,6 +36,7 @@ from core.payload_schema import (  # noqa: F401 (constants re-exported, canonica
     BACKEND_LLAMACPP,
     BACKEND_OLLAMA,
     BACKEND_OPENAI,
+    BACKEND_OPENAI_RESPONSES,
     BACKEND_OPENCODE,
     DEFAULT_ANTHROPIC_MODEL,
     DEFAULT_BACKEND,
@@ -83,6 +84,7 @@ _BACKEND_CLASSES = {
     "groq": GroqModel,
     "ollama": OllamaModel,
     "openai": OpenAIModel,
+    "openai-responses": "OpenAIResponsesModel",
     "anthropic": AnthropicModel,
     "deepseek": DeepSeekModel,
     "opencode": OpenCodeModel,
@@ -208,6 +210,7 @@ _MODEL_CONFIG_KEYS = {
     BACKEND_GROQ: CONFIG_KEY_MODEL_GROQ,
     BACKEND_OLLAMA: CONFIG_KEY_MODEL_OLLAMA,
     BACKEND_OPENAI: CONFIG_KEY_MODEL_OPENAI,
+    BACKEND_OPENAI_RESPONSES: "llm_model_openai_responses",
     BACKEND_ANTHROPIC: CONFIG_KEY_MODEL_ANTHROPIC,
     BACKEND_DEEPSEEK: CONFIG_KEY_MODEL_DEEPSEEK,
     BACKEND_OPENCODE: CONFIG_KEY_MODEL_OPENCODE,
@@ -218,6 +221,7 @@ _DEFAULT_MODELS = {
     BACKEND_GROQ: DEFAULT_GROQ_MODEL,
     BACKEND_OLLAMA: DEFAULT_OLLAMA_MODEL,
     BACKEND_OPENAI: DEFAULT_OPENAI_MODEL,
+    BACKEND_OPENAI_RESPONSES: "gpt-4.1",
     BACKEND_ANTHROPIC: DEFAULT_ANTHROPIC_MODEL,
     BACKEND_DEEPSEEK: DEFAULT_DEEPSEEK_MODEL,
     BACKEND_OPENCODE: DEFAULT_OPENCODE_MODEL,
@@ -227,6 +231,7 @@ _DEFAULT_MODELS = {
 _API_KEY_CONFIG_KEYS = {
     BACKEND_GROQ: CONFIG_KEY_API_KEY,
     BACKEND_OPENAI: CONFIG_KEY_OPENAI_API_KEY,
+    BACKEND_OPENAI_RESPONSES: CONFIG_KEY_OPENAI_API_KEY,
     BACKEND_ANTHROPIC: CONFIG_KEY_ANTHROPIC_API_KEY,
     BACKEND_DEEPSEEK: CONFIG_KEY_DEEPSEEK_API_KEY,
     BACKEND_OPENCODE: CONFIG_KEY_OPENCODE_API_KEY,
@@ -424,6 +429,7 @@ def _resolve_api_key_for_backend(
     key_map = {
         BACKEND_GROQ: (CONFIG_KEY_API_KEY, ENV_GROQ_API_KEY),
         BACKEND_OPENAI: (CONFIG_KEY_OPENAI_API_KEY, ENV_OPENAI_API_KEY),
+        BACKEND_OPENAI_RESPONSES: (CONFIG_KEY_OPENAI_API_KEY, ENV_OPENAI_API_KEY),
         BACKEND_ANTHROPIC: (CONFIG_KEY_ANTHROPIC_API_KEY, ENV_ANTHROPIC_API_KEY),
         BACKEND_DEEPSEEK: (CONFIG_KEY_DEEPSEEK_API_KEY, ENV_DEEPSEEK_API_KEY),
         BACKEND_OPENCODE: (CONFIG_KEY_OPENCODE_API_KEY, ENV_OPENCODE_API_KEY),
@@ -456,6 +462,8 @@ def _normalize_backend(backend: str | None) -> str:
     if backend is None or backend == "":
         return DEFAULT_BACKEND
     candidate = backend.strip().lower()
+    if candidate == "responses":
+        candidate = BACKEND_OPENAI_RESPONSES
     if candidate not in SUPPORTED_BACKENDS:
         raise LLMBackendNotSupportedError(
             f"Unsupported LLM backend '{backend}'. Supported: {', '.join(SUPPORTED_BACKENDS)}"
@@ -467,6 +475,7 @@ _CLOUD_BACKENDS: frozenset[str] = frozenset(
     {
         BACKEND_GROQ,
         BACKEND_OPENAI,
+        BACKEND_OPENAI_RESPONSES,
         BACKEND_ANTHROPIC,
         BACKEND_DEEPSEEK,
         BACKEND_OPENCODE,
@@ -576,6 +585,34 @@ def _build_openai(config: Mapping[str, Any]) -> AIModel:
         )
     model_name = config.get(CONFIG_KEY_MODEL_OPENAI) or DEFAULT_OPENAI_MODEL
     return OpenAIModel(api_key=api_key, model=model_name)
+
+
+def _build_openai_responses(config: Mapping[str, Any]) -> AIModel:
+    """Instantiate the OpenAI Responses backend or raise when keyless."""
+    from modules.openai_responses_model import OpenAIResponsesModel
+
+    api_key = _resolve_api_key_for_backend(BACKEND_OPENAI_RESPONSES, config)
+    if not api_key:
+        raise LLMBackendUnavailableError(
+            "OpenAI Responses backend selected but no API key is configured. "
+            f"Set '{CONFIG_KEY_OPENAI_API_KEY}' in payload.json or export {ENV_OPENAI_API_KEY}."
+        )
+    model_name = str(
+        config.get("llm_model_openai_responses")
+        or config.get(CONFIG_KEY_MODEL_OPENAI)
+        or "gpt-4.1"
+    )
+    base_url = str(
+        config.get("openai_responses_base_url")
+        or config.get("openai_base_url")
+        or "https://api.openai.com/v1"
+    )
+    headers = dict(config.get("openai_responses_headers") or {})
+    try:
+        timeout = float(config.get("openai_responses_timeout", 300.0) or 300.0)
+    except (TypeError, ValueError):
+        timeout = 300.0
+    return OpenAIResponsesModel(api_key=api_key, model=model_name, base_url=base_url, timeout=timeout, headers=headers)
 
 
 def _build_anthropic(config: Mapping[str, Any]) -> AIModel:
@@ -811,6 +848,9 @@ def _build_backend(
     if normalized == BACKEND_OPENAI:
         _require_cloud_allowed(normalized)
         return _build_openai(resolved_config)
+    if normalized == BACKEND_OPENAI_RESPONSES:
+        _require_cloud_allowed(normalized)
+        return _build_openai_responses(resolved_config)
     if normalized == BACKEND_ANTHROPIC:
         _require_cloud_allowed(normalized)
         return _build_anthropic(resolved_config)
@@ -966,16 +1006,14 @@ def stream_complete(
     name: str | None = None
     if ":" in spec:
         head, tail = spec.split(":", 1)
-        if head.strip().lower() in ("groq", "ollama", "auto", "toposwarm", "llamacpp", "pi"):
+        if head.strip().lower() in ("groq", "ollama", "auto", "toposwarm", "llamacpp", "pi", "openai-responses", "responses"):
             provider = head.strip().lower()
             name = tail.strip() or None
         else:
             name = spec
     else:
         name = spec if spec.lower() != "auto" else None
-    if provider == "toposwarm":
-        return complete(model, prompt, max_tokens=max_tokens)
-    if provider == "pi":
+    if provider in ("toposwarm", "pi", "openai-responses", "responses"):
         return complete(model, prompt, max_tokens=max_tokens)
     try:
         backend = get_llm_backend(backend=provider)
@@ -1042,7 +1080,7 @@ def complete(model: str, prompt: str, max_tokens: int = 800, temperature: float 
     name: str | None = None
     if ":" in spec:
         head, tail = spec.split(":", 1)
-        if head.strip().lower() in ("groq", "ollama", "auto", "toposwarm", "llamacpp", "pi"):
+        if head.strip().lower() in ("groq", "ollama", "auto", "toposwarm", "llamacpp", "pi", "openai-responses", "responses"):
             provider = head.strip().lower()
             name = tail.strip() or None
         else:
@@ -1051,6 +1089,32 @@ def complete(model: str, prompt: str, max_tokens: int = 800, temperature: float 
         name = spec if spec.lower() != "auto" else None
     if provider == "pi":
         return _pi_complete(name, prompt, max_tokens)
+    if provider in ("openai-responses", "responses"):
+        try:
+            from modules.openai_responses_model import OpenAIResponsesModel
+
+            config = load_payload()
+            api_key = _resolve_api_key_for_backend(BACKEND_OPENAI_RESPONSES, config)
+            if not api_key:
+                raise RuntimeError("openai-responses leg unavailable: no API key")
+            backend = OpenAIResponsesModel(
+                api_key=api_key,
+                model=name or str(config.get("llm_model_openai_responses") or config.get(CONFIG_KEY_MODEL_OPENAI) or "gpt-4.1"),
+                base_url=str(config.get("openai_responses_base_url") or config.get("openai_base_url") or "https://api.openai.com/v1"),
+                timeout=float(config.get("openai_responses_timeout", 300.0) or 300.0),
+                headers=dict(config.get("openai_responses_headers") or {}),
+            )
+            if temperature is not None:
+                text = backend.complete("You are a helpful penetration testing assistant.", prompt[:6000], max_tokens=max_tokens, temperature=float(temperature))
+            else:
+                text = backend.complete("You are a helpful penetration testing assistant.", prompt[:6000], max_tokens=max_tokens)
+            if not str(text or "").strip() or str(text).startswith("Error from OpenAI Responses:"):
+                raise RuntimeError(f"openai-responses leg unavailable: {str(text)[:160]}")
+            return str(text)
+        except RuntimeError:
+            raise
+        except Exception as exc:
+            raise RuntimeError(f"openai-responses leg failed: {exc}") from exc
     if provider == "toposwarm":
         try:
             import sys as _sys
@@ -1109,6 +1173,7 @@ __all__ = [
     "BACKEND_LLAMACPP",
     "BACKEND_OLLAMA",
     "BACKEND_OPENAI",
+    "BACKEND_OPENAI_RESPONSES",
     "BACKEND_OPENCODE",
     "CONFIG_KEY_ANTHROPIC_API_KEY",
     "CONFIG_KEY_API_KEY",

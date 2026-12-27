@@ -316,17 +316,31 @@ class FindingService:
     def _reporter_reply(self, pool: _host().LlmPool, chain: list[dict], entry: dict) -> str:
         """Run the bounded reporter completion and return the markdown."""
         refs = entry.get("traffic_refs", []) or []
-        prompt = (
-            "You are the finding reporter of an authorized pentest. "
-            "Write a concise markdown report for this finding with sections: "
-            "Summary, Evidence, Impact, Remediation. Use ONLY the data given; "
-            "do not invent CVEs or traffic.\n"
-            f"Name: {entry.get('name', '')}\n"
-            f"Severity: {entry.get('severity', '')}\n"
-            f"Summary: {entry.get('summary', '')[:800]}\n"
-            f"PoC/Evidence: {entry.get('poc', '')[:1200]}\n"
-            f"Traffic refs: {', '.join(str(ref) for ref in refs[:8])}"
-        )
+        try:
+            from modules.loop import loop_prompts
+
+            prompt = loop_prompts.effective(
+                "finding_reporter",
+                {
+                    "Name": entry.get("name", ""),
+                    "Severity": entry.get("severity", ""),
+                    "Summary": str(entry.get("summary", ""))[:800],
+                    "Poc": str(entry.get("poc", ""))[:1200],
+                    "TrafficRefs": ", ".join(str(ref) for ref in refs[:8]),
+                },
+            )
+        except Exception:
+            prompt = (
+                "You are the finding reporter of an authorized pentest. "
+                "Write a concise markdown report for this finding with sections: "
+                "Summary, Evidence, Impact, Remediation. Use ONLY the data given; "
+                "do not invent CVEs or traffic.\n"
+                f"Name: {entry.get('name', '')}\n"
+                f"Severity: {entry.get('severity', '')}\n"
+                f"Summary: {str(entry.get('summary', ''))[:800]}\n"
+                f"PoC/Evidence: {str(entry.get('poc', ''))[:1200]}\n"
+                f"Traffic refs: {', '.join(str(ref) for ref in refs[:8])}"
+            )
         return str(pool.complete(prompt, max_tokens=500, members=chain or None, task_id=self.task_id) or "").strip()
 
     def _write_draft(self, finding_id: int, report: str, evidence_version: int) -> None:
@@ -338,6 +352,7 @@ class FindingService:
             return
         node.meta["report"] = report[:4000]
         node.meta["report_evidence_version"] = int(evidence_version)
+        node.meta["report_generated_at"] = _host()._now()
         node.updated = _host()._now()
         self.graph._persist()
         self.activity.emit(
@@ -418,10 +433,18 @@ class FindingService:
         node.meta["report"] = text[:20000]
         version = int(node.meta.get("evidence_version", 1)) + 1
         node.meta["evidence_version"] = version
+        node.meta["report_evidence_version"] = version
+        node.meta["report_generated_at"] = _host()._now()
         node.updated = _host()._now()
         self.graph._persist()
         self.activity.emit("reporter", "report", f"finding #{finding_id} report v{version}")
         return version
+
+    def stale_reports(self) -> list[dict]:
+        """Return findings whose report trails the current evidence version."""
+        from modules.loop import report_bundles
+
+        return report_bundles.report_freshness_rows(self.graph)
 
     def ranked(self) -> list[_host().ExplorationNode]:
         """Findings ordered critical-first like the Markdown renderer."""

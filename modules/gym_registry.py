@@ -811,6 +811,9 @@ def active_run_for_target(target: str, *, operator: str = "", payload: Any = Non
         return {}
     matches: list[dict[str, Any]] = []
     for run in runs:
+        explicit = str(run.get("target", "") or "").strip().lower()
+        if explicit and explicit != needle:
+            continue
         targets = {value.lower() for value in run_targets(run, payload=payload)}
         if needle in targets:
             matches.append(run)

@@ -145,6 +145,7 @@ class EngineReportingMixin:
                             "status": n.meta.get("status"),
                             "text": n.text,
                             "retest": (n.meta.get("retest") or {}).get("verdict"),
+                            "report_stale": (n.meta.get("evidence_version", 1) > n.meta.get("report_evidence_version", 0)) if n.meta.get("report") else False,
                         }
                         for n in ranked
                     ],
@@ -194,6 +195,14 @@ class EngineReportingMixin:
                 if node.meta.get("poc"):
                     lines.append(f"PoC: {str(node.meta['poc'])[:500]}")
                 lines.append(f"status={node.meta.get('status', 'pending')} retest={verdict}")
+                try:
+                    from modules.loop import report_bundles
+
+                    warning = report_bundles.stale_warning(node.meta or {})
+                    if warning:
+                        lines.append(f"WARNING: {warning}")
+                except Exception:
+                    pass
                 lines.append("")
             cov = status.get("coverage", {})
             lines.append(f"coverage: {cov.get('tested', 0)}/{cov.get('total', 0)} ({cov.get('pct', 0)}%)")
@@ -309,6 +318,9 @@ class EngineReportingMixin:
             for asset_id in graph.anchors_for(node.node_id):
                 asset = self.assets.get(int(asset_id))
                 assets.append(asset.value[:200] if asset is not None else "")
+            from modules.loop import report_bundles
+
+            freshness = report_bundles.stale_report(node.meta or {})
             rows.append(
                 {
                     "id": node.node_id,
@@ -318,6 +330,8 @@ class EngineReportingMixin:
                     "evidence": str(node.meta.get("poc", ""))[:300],
                     "from_intent": from_intent,
                     "assets": [a for a in assets if a],
+                    "report_stale": freshness.get("stale", False),
+                    "stale_warning": freshness.get("warning", ""),
                 }
             )
         return rows

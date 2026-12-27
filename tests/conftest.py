@@ -139,6 +139,24 @@ def _isolated_loop_state_db(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _isolated_loop_audit(tmp_path, monkeypatch):
+    """Keep loop audit timelines inside the test temp tree.
+
+    Deterministic task ids (t0001...) otherwise append to the operator's real
+    ``sessions/lazy/audit_t*.jsonl``; once those files grow, every model call
+    reads the whole file during trim and the suite stalls for minutes.
+    """
+    try:
+        import modules.loop_audit as loop_audit
+    except Exception:
+        yield
+        return
+    monkeypatch.setattr(loop_audit, "SESSIONS_DIR", tmp_path)
+    monkeypatch.setattr(loop_audit, "AUDIT_DIR", tmp_path / "lazy")
+    yield
+
+
+@pytest.fixture(autouse=True)
 def _isolated_db_write_queue(tmp_path, monkeypatch):
     """Isolate the campaign database write queue per test.
 
@@ -349,11 +367,14 @@ def _release_temporary_sqlite_handles(temp_root: str = "") -> int:
     root = os.path.realpath(temp_root or tempfile.gettempdir())
     closed = 0
     for obj in gc.get_objects():
-        if not isinstance(obj, sqlite3.Connection):
+        try:
+            if not isinstance(obj, sqlite3.Connection):
+                continue
+        except ReferenceError:
             continue
         try:
             rows = obj.execute("PRAGMA database_list").fetchall()
-        except sqlite3.Error:
+        except (sqlite3.Error, ReferenceError):
             continue
         files = [os.path.realpath(str(row[2])) for row in rows if row[2]]
         if not files or not all(path.startswith(root + os.sep) for path in files):

@@ -47,6 +47,7 @@ CREATE INDEX IF NOT EXISTS idx_swarm_claims_task ON swarm_claims(task_id, lease_
 """
 
 _WRITE_LOCK = threading.RLock()
+_TX_LOCAL = threading.local()
 
 
 def _clean(value: Any, limit: int) -> str:
@@ -102,10 +103,29 @@ class SwarmClaimStore:
 
     @staticmethod
     def _begin(conn: sqlite3.Connection) -> None:
-        """Start an immediate write transaction."""
-        if conn.in_transaction:
+        """Start an immediate transaction or a savepoint on a shared connection."""
+        nested = bool(conn.in_transaction)
+        _TX_LOCAL.nested = nested
+        if nested:
+            conn.execute("SAVEPOINT swarm_claim")
+        else:
+            conn.execute("BEGIN IMMEDIATE")
+
+    @staticmethod
+    def _finish(conn: sqlite3.Connection, *, commit: bool) -> None:
+        """Commit or roll back only the transaction/savepoint this store owns."""
+        nested = bool(getattr(_TX_LOCAL, "nested", False))
+        if nested:
+            if commit:
+                conn.execute("RELEASE SAVEPOINT swarm_claim")
+            else:
+                conn.execute("ROLLBACK TO SAVEPOINT swarm_claim")
+                conn.execute("RELEASE SAVEPOINT swarm_claim")
+            return
+        if commit:
             conn.commit()
-        conn.execute("BEGIN IMMEDIATE")
+        else:
+            conn.rollback()
 
     @staticmethod
     def _row(row: sqlite3.Row) -> dict[str, Any]:
@@ -171,14 +191,14 @@ class SwarmClaimStore:
                 if existing is not None:
                     current = self._row(existing)
                     if current["task_id"] != scope or current["worker"] != who:
-                        conn.commit()
+                        self._finish(conn, commit=True)
                         return None
                     conn.execute(
                         "UPDATE swarm_claims SET role = ?, family = ?, target = ?, lease_until = ?, updated_at = ?"
                         " WHERE intent_id = ?",
                         (_clean(role, MAX_ROLE_CHARS), fam, tgt, lease_until, stamp, key),
                     )
-                    conn.commit()
+                    self._finish(conn, commit=True)
                     return {
                         **current,
                         "role": _clean(role, MAX_ROLE_CHARS),
@@ -193,14 +213,14 @@ class SwarmClaimStore:
                         (scope, fam, tgt),
                     ).fetchone()
                     if conflict is not None:
-                        conn.commit()
+                        self._finish(conn, commit=True)
                         return None
                 conn.execute(
                     "INSERT INTO swarm_claims (intent_id, task_id, worker, role, family, target, lease_until, updated_at)"
                     " VALUES (?,?,?,?,?,?,?,?)",
                     (key, scope, who, _clean(role, MAX_ROLE_CHARS), fam, tgt, lease_until, stamp),
                 )
-                conn.commit()
+                self._finish(conn, commit=True)
                 return {
                     "intent_id": key,
                     "task_id": scope,
@@ -212,10 +232,10 @@ class SwarmClaimStore:
                     "updated_at": stamp,
                 }
             except sqlite3.IntegrityError:
-                conn.rollback()
+                self._finish(conn, commit=False)
                 return None
             except Exception:
-                conn.rollback()
+                self._finish(conn, commit=False)
                 raise
 
     def claim_next(
@@ -279,19 +299,19 @@ class SwarmClaimStore:
                     (key, scope, stamp),
                 ).fetchone()
                 if row is None:
-                    conn.commit()
+                    self._finish(conn, commit=True)
                     return False
                 if who and str(row["worker"]) != who:
-                    conn.commit()
+                    self._finish(conn, commit=True)
                     return False
                 conn.execute(
                     "UPDATE swarm_claims SET lease_until = ?, updated_at = ? WHERE intent_id = ?",
                     (lease_until, stamp, key),
                 )
-                conn.commit()
+                self._finish(conn, commit=True)
                 return True
             except Exception:
-                conn.rollback()
+                self._finish(conn, commit=False)
                 raise
 
     def release(
@@ -319,9 +339,9 @@ class SwarmClaimStore:
                         "DELETE FROM swarm_claims WHERE intent_id = ? AND task_id = ?",
                         (key, scope),
                     )
-                conn.commit()
+                self._finish(conn, commit=True)
             except Exception:
-                conn.rollback()
+                self._finish(conn, commit=False)
                 raise
         return int(cursor.rowcount or 0) > 0
 
@@ -340,10 +360,10 @@ class SwarmClaimStore:
                 expired = [self._row(row) for row in rows]
                 if expired:
                     conn.execute("DELETE FROM swarm_claims WHERE task_id = ? AND lease_until <= ?", (scope, stamp))
-                conn.commit()
+                self._finish(conn, commit=True)
                 return expired
             except Exception:
-                conn.rollback()
+                self._finish(conn, commit=False)
                 raise
 
     def active(self, *, now: float | None = None, task_id: str | None = None) -> list[dict[str, Any]]:
@@ -365,12 +385,32 @@ class SwarmClaimStore:
         return {"task_id": scope, "claims": len(rows), "active": active, "expired": len(rows) - active}
 
 
-def graph_facts(graph: Any) -> list[str]:
-    """Return fact/finding texts known in one exploration graph."""
+def graph_facts(graph: Any, *, now: float | None = None) -> list[str]:
+    """Return active fact/finding texts known in one exploration graph.
+
+    Retracted and TTL-expired facts are excluded so a stale scout claim
+    cannot keep unlocking dependent intents.
+    """
+    import time as _time
+
+    stamp = _time.time() if now is None else float(now)
     facts: list[str] = []
     try:
         for kind in ("fact", "finding"):
             for node in graph.list(kind):
+                meta = getattr(node, "meta", None) or {}
+                state = str(getattr(node, "state", "") or "").lower()
+                if state in ("retracted", "expired", "invalidated"):
+                    continue
+                if meta.get("retracted") or meta.get("negated") or meta.get("valid") is False:
+                    continue
+                expires = meta.get("expires_at") or meta.get("ttl_until")
+                if expires is not None:
+                    try:
+                        if float(expires) <= stamp:
+                            continue
+                    except (TypeError, ValueError):
+                        pass
                 text = str(getattr(node, "text", "") or "").strip()
                 if text:
                     facts.append(text)
@@ -411,7 +451,7 @@ def intent_eligibility(node: Any, facts: Sequence[str] | None = None) -> tuple[b
 
         missing = unmet_requirements(requires, facts or [])
     except Exception:
-        missing = []
+        return False, list(requires)
     return (not missing), missing
 
 
@@ -422,6 +462,7 @@ def eligible_intents(
     target: str = "",
     facts: Sequence[str] | None = None,
     include_blocked: bool = False,
+    now: float | None = None,
 ) -> list[dict[str, Any]]:
     """Evaluate open intents against current graph facts.
 
@@ -436,12 +477,13 @@ def eligible_intents(
         target: Optional target filter against intent ``meta.target``.
         facts: Optional explicit facts; derived from the graph when omitted.
         include_blocked: Also return blocked intents with ``missing``.
+        now: Injectable epoch seconds for fact TTL evaluation.
 
     Returns:
         List of ``{intent_id, text, family, target, command, role,
         missing}`` mappings in node-id order.
     """
-    known = list(facts) if facts is not None else graph_facts(graph)
+    known = list(facts) if facts is not None else graph_facts(graph, now=now)
     try:
         nodes = list(graph.list("intent"))
     except Exception:
@@ -482,22 +524,50 @@ def record_scout_fact(
     worker: str = "scout",
     target: str = "",
     role: str = "",
+    ttl_sec: float = 0.0,
+    now: float | None = None,
 ) -> dict[str, Any]:
-    """Record one scout fact and return which intents just became eligible."""
+    """Record or retract one scout fact and report newly eligible intents.
+
+    A body prefixed with ``!``, ``-``, ``retract:`` or ``negate:`` marks
+    matching facts retracted (un-claim) instead of adding a fact. A
+    positive ``ttl_sec`` stores ``expires_at`` so stale service facts stop
+    unlocking intents after the TTL.
+    """
+    import time as _time
+
     body = _clean(text, 800)
     node_id = 0
+    retracted = 0
+    stamp = _time.time() if now is None else float(now)
+    lower = body.lower()
+    retract_prefix = lower.startswith(("!", "retract:", "negate:"))
     if body:
-        try:
-            existing = [n for n in graph.list("fact") if str(getattr(n, "text", "")) == body]
-            node = existing[-1] if existing else graph.add_node(
-                "fact", body, state="done", meta={"source": "swarm", "worker": worker, "target": target}
-            )
-            node_id = int(getattr(node, "node_id", 0) or 0)
-        except Exception:
-            node_id = 0
+        if retract_prefix:
+            needle = body[1:].strip() if body.startswith("!") else body.split(":", 1)[1].strip()
+            try:
+                retracted = int(graph.retract_fact(needle) or 0)
+            except Exception:
+                retracted = 0
+        else:
+            try:
+                existing = [n for n in graph.list("fact") if str(getattr(n, "text", "")) == body]
+                meta = {"source": "swarm", "worker": worker, "target": target}
+                try:
+                    ttl = max(0.0, float(ttl_sec or 0.0))
+                except (TypeError, ValueError):
+                    ttl = 0.0
+                if ttl > 0:
+                    meta["ttl_sec"] = ttl
+                    meta["expires_at"] = stamp + ttl
+                node = existing[-1] if existing else graph.add_node("fact", body, state="done", meta=meta)
+                node_id = int(getattr(node, "node_id", 0) or 0)
+            except Exception:
+                node_id = 0
     return {
         "fact_id": node_id,
-        "eligible": eligible_intents(graph, role=role, target=target),
+        "retracted": retracted,
+        "eligible": eligible_intents(graph, role=role, target=target, now=stamp),
     }
 
 
@@ -531,7 +601,8 @@ def enabled(payload: Mapping[str, Any] | None = None) -> bool:
     """Return whether swarm mode is enabled (default false).
 
     Precedence: payload ``orchestrator.swarm.enabled`` / legacy
-    ``loop_swarm_enabled`` < orchestrator YAML ``swarm.enabled``.
+    ``loop_swarm_enabled`` first, then orchestrator YAML ``swarm.enabled``
+    as fallback.
     """
     if payload is None:
         try:

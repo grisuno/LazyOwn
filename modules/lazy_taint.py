@@ -149,4 +149,29 @@ def taint_note(text: str) -> str:
     return render_note(scan_text(text))
 
 
-__all__ = ["MAX_SCAN_CHARS", "TaintSignal", "render_note", "scan_text", "taint_note"]
+def scan_and_taint(task_id: str, text: str, source: str = "tool_result") -> list[TaintSignal]:
+    """Scan tool output and mark the owning task tainted when hostile text is found.
+
+    Args:
+        task_id: Task whose next tool call must be escalated.
+        text: Untrusted tool output.
+        source: Short source label stored with the taint.
+
+    Returns:
+        The detected taint signals (empty when clean).
+    """
+    signals = scan_text(text)
+    if not signals:
+        return signals
+    try:
+        from modules.loop import runtime_risk
+
+        runtime_risk.taint_task(task_id, render_note(signals), source=source)
+    except Exception as exc:
+        import logging
+
+        logging.getLogger("lazyown.lazy_taint").debug("taint task failed: %s", exc)
+    return signals
+
+
+__all__ = ["MAX_SCAN_CHARS", "TaintSignal", "render_note", "scan_and_taint", "scan_text", "taint_note"]

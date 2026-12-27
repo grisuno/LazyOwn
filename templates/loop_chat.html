@@ -15,6 +15,8 @@
   <div id="lz-live" style="margin-top:10px"></div>
 </details>
 
+<div class="lz-panel"><h2>Conversations</h2><div id="lz-conversations" class="lz-row">Load a task.</div></div>
+
 <div class="lz-panel"><h2>Conversation</h2><div id="lz-turns" class="lz-pre" style="min-height:160px">Load a task.</div></div>
 
 <div class="lz-panel">
@@ -25,6 +27,18 @@
     <input id="lz-intent" class="lz-fill" placeholder="optional intent summary (injected)">
     <button class="primary" id="lz-send">Send</button>
   </div>
+  <div class="lz-row">
+    <input type="file" id="lz-chat-file" multiple>
+    <button id="lz-chat-upload">Upload attachment</button>
+    <span class="muted" id="lz-chat-upload-msg"></span>
+  </div>
+  <div class="lz-row">
+    <input id="lz-mention-q" placeholder="search @ reference">
+    <select id="lz-mention-kind"><option value="">any</option><option>finding</option><option>company</option><option>asset</option><option>ip</option><option>subdomain</option><option>service</option><option>endpoint</option><option>app</option></select>
+    <button id="lz-mention-search">Search mentions</button>
+    <span class="muted" id="lz-mention-msg"></span>
+  </div>
+  <div id="lz-mention-results" class="lz-row"></div>
   <div class="lz-row">
     <input id="lz-goal" class="lz-fill" placeholder="optional goal to add">
     <button id="lz-add-goal">Add goal</button>
@@ -71,6 +85,13 @@
         return "[" + LZ.fmtTs(r.ts) + "] " + LZ.esc(r.role) + ": " + LZ.esc(r.text);
       }).join("\n");
       document.getElementById("lz-turns").textContent = turns || "No turns yet.";
+      var convs = (d.conversations || []).map(function (c) {
+        return "<span class='lz-card'><b>" + LZ.esc(c.title || c.session) + "</b> <span class='muted'>" + LZ.esc(c.turns) + " turns</span> " +
+          "<button data-conv-pin='" + LZ.esc(c.session) + "' data-conv-pinned='" + (c.pinned ? "0" : "1") + "'>" + (c.pinned ? "unpin" : "pin") + "</button> " +
+          "<button data-conv-rename='" + LZ.esc(c.session) + "'>rename</button> " +
+          "<button class='danger' data-conv-delete='" + LZ.esc(c.session) + "'>delete</button></span>";
+      }).join(" ");
+      LZ.show("lz-conversations", convs || "<span class='muted'>No conversations yet.</span>");
     }).catch(function (e) { document.getElementById("lz-turns").textContent = "Error: " + e.message; });
   }
   function send() {
@@ -108,7 +129,51 @@
   document.querySelector("details.lz-panel").addEventListener("toggle", function (ev) {
     if (ev.target.open && liveFeed) { liveFeed.scrollToEnd(); }
   });
+  function uploadAttachments() {
+    var input = document.getElementById("lz-chat-file");
+    if (!task()) { LZ.setText("lz-chat-upload-msg", "Set a task id first"); return; }
+    if (!input.files || !input.files.length) { LZ.setText("lz-chat-upload-msg", "Choose a file"); return; }
+    var form = new FormData();
+    form.append("scope", "task");
+    form.append("id", task());
+    for (var i = 0; i < input.files.length; i++) { form.append("file", input.files[i]); }
+    fetch("/api/loop/chat/upload", { method: "POST", credentials: "same-origin", headers: { "X-XSRF-TOKEN": LZ.token() }, body: form })
+      .then(function (resp) { return resp.json().then(function (data) { if (!resp.ok) throw new Error(data.error || ("HTTP " + resp.status)); return data; }); })
+      .then(function (d) {
+        var atts = d.attachments || [];
+        var area = document.getElementById("lz-message");
+        area.value = (area.value ? area.value + "\n" : "") + "Attached files:\n" + atts.map(function (a) { return "- " + a.abs + " (" + a.size + " bytes)"; }).join("\n");
+        LZ.setText("lz-chat-upload-msg", "uploaded " + atts.length + " file(s)");
+      })
+      .catch(function (e) { LZ.setText("lz-chat-upload-msg", e.message); });
+  }
+  function searchMentions() {
+    var params = new URLSearchParams({ kind: document.getElementById("lz-mention-kind").value, q: document.getElementById("lz-mention-q").value.trim() });
+    LZ.get("/api/loop/mentions?" + params.toString()).then(function (d) {
+      var items = d.items || [];
+      LZ.setText("lz-mention-msg", items.length + " matches");
+      LZ.show("lz-mention-results", items.map(function (m) {
+        return "<button data-mention-kind='" + LZ.esc(m.kind) + "' data-mention-id='" + LZ.esc(m.id) + "' title='" + LZ.esc(m.description || "") + "'>" + LZ.esc(m.kind) + "#" + LZ.esc(m.id) + " " + LZ.esc(m.label || "") + "</button>";
+      }).join(" "));
+    }).catch(function (e) { LZ.setText("lz-mention-msg", e.message); });
+  }
+  document.addEventListener("click", function (ev) {
+    var m = ev.target.closest && ev.target.closest("button[data-mention-kind]");
+    if (m) {
+      var area = document.getElementById("lz-message");
+      area.value = (area.value ? area.value + " " : "") + "@[" + m.getAttribute("data-mention-kind") + "#" + m.getAttribute("data-mention-id") + "]";
+      return;
+    }
+    var pin = ev.target.closest && ev.target.closest("button[data-conv-pin]");
+    if (pin) { LZ.post("/api/loop/chat/sessions", { task: task(), session: pin.getAttribute("data-conv-pin"), action: "pin", pinned: pin.getAttribute("data-conv-pinned") === "1" }).then(load).catch(function (e) { alert(e.message); }); return; }
+    var ren = ev.target.closest && ev.target.closest("button[data-conv-rename]");
+    if (ren) { var title = prompt("new title"); if (title !== null) { LZ.post("/api/loop/chat/sessions", { task: task(), session: ren.getAttribute("data-conv-rename"), action: "rename", title: title }).then(load).catch(function (e) { alert(e.message); }); } return; }
+    var del = ev.target.closest && ev.target.closest("button[data-conv-delete]");
+    if (del && confirm("Delete this conversation?")) { LZ.post("/api/loop/chat/sessions", { task: task(), session: del.getAttribute("data-conv-delete"), action: "delete" }).then(load).catch(function (e) { alert(e.message); }); }
+  });
+  document.getElementById("lz-mention-search").addEventListener("click", searchMentions);
   document.getElementById("lz-load").addEventListener("click", load);
+  document.getElementById("lz-chat-upload").addEventListener("click", uploadAttachments);
   document.getElementById("lz-send").addEventListener("click", send);
   document.getElementById("lz-add-goal").addEventListener("click", addGoal);
   document.getElementById("lz-ask").addEventListener("click", ask);

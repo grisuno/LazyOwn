@@ -36,6 +36,21 @@ class NotifyConfig:
 
 CONFIG = NotifyConfig()
 
+MASKED_PREFIX = "__masked__"
+
+
+def masked_value(secret: str) -> str:
+    """Return a masked representation keeping only a short suffix hint."""
+    text = str(secret or "")
+    if len(text) <= 6:
+        return MASKED_PREFIX
+    return MASKED_PREFIX + ":..." + text[-6:]
+
+
+def is_masked(value: str) -> bool:
+    """Return whether a configuration value is a masked placeholder."""
+    return str(value or "").startswith(MASKED_PREFIX)
+
 
 def severity_rank(severity: str, config: NotifyConfig = CONFIG) -> int:
     """Return the comparable order for a severity label."""

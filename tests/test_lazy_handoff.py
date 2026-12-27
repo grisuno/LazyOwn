@@ -136,6 +136,13 @@ class TestHandoffStart:
 
     def test_live_beacon_starts_new_handoff_with_fresh_id(self, monkeypatch, tmp_path):
         self._enable(monkeypatch)
+        from modules import orchestrator_config
+
+        monkeypatch.setattr(
+            orchestrator_config,
+            "handoff_config",
+            lambda *a, **k: {"enabled": True, "on_live_beacon": "new_id", "rounds": 4, "extra_deploy_probability": 0.5},
+        )
         marker = lazy_handoff._marker_path("10.0.0.9", tmp_path)
         marker.write_text(
             json.dumps(
@@ -1119,12 +1126,12 @@ class TestChainPrepStdin:
 
 
 class TestHandoffConfig:
-    def test_default_policy_uses_new_id(self):
+    def test_default_policy_uses_reuse(self):
         from modules import orchestrator_config
 
         cfg = orchestrator_config.handoff_config({"loop_beacon_handoff": True})
         assert cfg["enabled"] is True
-        assert cfg["on_live_beacon"] == "new_id"
+        assert cfg["on_live_beacon"] == "reuse"
         assert cfg["rounds"] == 16
 
     def test_payload_overrides_yaml_and_invalid_policy_falls_back(self):
@@ -1142,4 +1149,4 @@ class TestHandoffConfig:
         bad = orchestrator_config.handoff_config(
             {"loop_beacon_handoff": True, "orchestrator": {"handoff": {"on_live_beacon": "bogus"}}}
         )
-        assert bad["on_live_beacon"] == "new_id"
+        assert bad["on_live_beacon"] == "reuse"

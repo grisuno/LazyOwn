@@ -67,15 +67,28 @@ def build_prompt(candidate: dict, existing: list[dict]) -> str:
             rows = fence("triage_existing", rows)
         except Exception:
             pass
-    return (
-        "You triage authorized penetration-testing findings. Decide whether the NEW finding "
-        "is the same root cause, endpoint and parameter as exactly one EXISTING finding.\n"
-        'Answer only JSON: {"duplicate_id": <existing id or 0>, "confidence": <0..1>, "reason": "<short>"}.\n'
-        "A different entry point, parameter or privilege level is NOT a duplicate. "
-        "Use 0 when unsure.\n\n"
-        f"NEW finding: severity={candidate['severity']} class={candidate['class']} summary={candidate['summary']}\n"
-        f"EXISTING findings:\n{rows or '(none)'}"
-    )
+    try:
+        from modules.loop import loop_prompts
+
+        return loop_prompts.effective(
+            "finding_triage",
+            {
+                "Severity": candidate["severity"],
+                "Class": candidate["class"],
+                "Summary": candidate["summary"],
+                "Existing": rows or "(none)",
+            },
+        )
+    except Exception:
+        return (
+            "You triage authorized penetration-testing findings. Decide whether the NEW finding "
+            "is the same root cause, endpoint and parameter as exactly one EXISTING finding.\n"
+            'Answer only JSON: {"duplicate_id": <existing id or 0>, "confidence": <0..1>, "reason": "<short>"}.\n'
+            "A different entry point, parameter or privilege level is NOT a duplicate. "
+            "Use 0 when unsure.\n\n"
+            f"NEW finding: severity={candidate['severity']} class={candidate['class']} summary={candidate['summary']}\n"
+            f"EXISTING findings:\n{rows or '(none)'}"
+        )
 
 
 def _parse(reply: str, ids: set[int]) -> dict:

@@ -16,7 +16,37 @@
 </div>
 
 <div class="lz-row"><span class="muted" id="lz-summary"></span><span class="lz-tag" id="lz-msg"></span></div>
+<div class="lz-panel">
+  <div class="lz-panel-head"><h2>Import skill zip</h2><span class="muted">Requires SKILL.md; traversal, symlinks, encryption and oversized archives are refused.</span></div>
+  <div class="lz-row">
+    <input type="file" id="lz-skill-zip" accept=".zip">
+    <input id="lz-skill-name" placeholder="optional folder name">
+    <button id="lz-skill-upload">Upload skill</button>
+    <span class="muted" id="lz-skill-upload-msg"></span>
+  </div>
+</div>
 <div id="lz-skills" class="lz-grid"></div>
+
+<div class="lz-panel">
+  <div class="lz-panel-head"><h2>Filesystem skills</h2><span class="muted">agentskills folder manager (SKILL.md required for delete)</span></div>
+  <div class="lz-row">
+    <input id="lz-fs-name" placeholder="new-skill-name">
+    <input id="lz-fs-desc" class="lz-fill" placeholder="description">
+    <input id="lz-fs-license" placeholder="license">
+    <button id="lz-fs-create">Create</button>
+    <button id="lz-fs-refresh">Refresh</button>
+    <span class="muted" id="lz-fs-msg"></span>
+  </div>
+  <div class="lz-row">
+    <select id="lz-fs-select"></select>
+    <input id="lz-fs-file" class="lz-fill" placeholder="relative path (SKILL.md, scripts/run.sh)">
+    <button id="lz-fs-open">Open</button>
+    <button id="lz-fs-save">Save file</button>
+    <button id="lz-fs-delete">Delete skill</button>
+  </div>
+  <div id="lz-fs-files" class="lz-row muted"></div>
+  <textarea id="lz-fs-content" rows="10" placeholder="Select a skill and file to edit"></textarea>
+</div>
 </div>
 <script src="/static/js/loop_console/common.js"></script>
 <script>
@@ -62,7 +92,82 @@
     LZ.get("/api/loop/skills").then(render).catch(function (e) { LZ.setText("lz-msg", e.message); });
   }
   document.getElementById("lz-refresh").addEventListener("click", load);
+  document.getElementById("lz-skill-upload").addEventListener("click", function () {
+    var input = document.getElementById("lz-skill-zip");
+    if (!input.files || !input.files[0]) { LZ.setText("lz-skill-upload-msg", "Choose a zip file"); return; }
+    var form = new FormData();
+    form.append("file", input.files[0]);
+    form.append("name", document.getElementById("lz-skill-name").value.trim());
+    fetch("/api/loop/skills/upload", { method: "POST", credentials: "same-origin", headers: { "X-XSRF-TOKEN": LZ.token() }, body: form })
+      .then(function (resp) { return resp.json().then(function (data) { if (!resp.ok) throw new Error(data.error || ("HTTP " + resp.status)); return data; }); })
+      .then(function (d) { LZ.setText("lz-skill-upload-msg", "imported " + d.skill + " (" + d.files + " files)"); })
+      .catch(function (e) { LZ.setText("lz-skill-upload-msg", e.message); });
+  });
   load();
+})();
+</script>
+
+<script>
+(function () {
+  "use strict";
+  function val(id) { var e = document.getElementById(id); return e ? e.value.trim() : ""; }
+  function msg(text) { LZ.setText("lz-fs-msg", text || ""); }
+  function loadFs() {
+    LZ.get("/api/skills").then(function (d) {
+      var rows = d.skills || [];
+      var select = document.getElementById("lz-fs-select");
+      select.innerHTML = rows.map(function (s) { return "<option value='" + LZ.esc(s.name) + "'>" + LZ.esc(s.name) + (s.has_skill_md ? "" : " (no SKILL.md)") + "</option>"; }).join("");
+      LZ.setText("lz-fs-files", rows.length + " skill folders");
+    }).catch(function (e) { msg(e.message); });
+  }
+  document.getElementById("lz-fs-refresh").addEventListener("click", loadFs);
+  document.getElementById("lz-fs-create").addEventListener("click", function () {
+    LZ.post("/api/skills", { name: val("lz-fs-name"), description: val("lz-fs-desc"), license: val("lz-fs-license") }).then(function (d) {
+      msg("created " + d.name); loadFs();
+    }).catch(function (e) { msg(e.message); });
+  });
+  document.getElementById("lz-fs-select").addEventListener("change", function () {
+    var name = val("lz-fs-select");
+    if (!name) { return; }
+    LZ.get("/api/skills/" + encodeURIComponent(name) + "/files").then(function (d) {
+      var files = d.files || [];
+      LZ.show("lz-fs-files", files.map(function (f) { return "<a href='#' data-fs-file='" + LZ.esc(f) + "'>" + LZ.esc(f) + "</a>"; }).join(" ") || "No files");
+      var md = files.indexOf("SKILL.md") >= 0 ? "SKILL.md" : "";
+      if (md) { document.getElementById("lz-fs-file").value = md; }
+    }).catch(function (e) { msg(e.message); });
+  });
+  document.getElementById("lz-fs-open").addEventListener("click", function () {
+    var name = val("lz-fs-select"), file = val("lz-fs-file");
+    if (!name || !file) { return; }
+    LZ.get("/api/skills/" + encodeURIComponent(name) + "/files/" + file.split("/").map(encodeURIComponent).join("/")).then(function (d) {
+      document.getElementById("lz-fs-content").value = d.content || ""; msg("opened " + d.file);
+    }).catch(function (e) { msg(e.message); });
+  });
+  document.getElementById("lz-fs-save").addEventListener("click", function () {
+    var name = val("lz-fs-select"), file = val("lz-fs-file");
+    if (!name || !file) { return; }
+    var url = "/api/skills/" + encodeURIComponent(name) + "/files/" + file.split("/").map(encodeURIComponent).join("/");
+    fetch(url, { method: "PUT", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-XSRF-TOKEN": LZ.token() }, body: JSON.stringify({ content: document.getElementById("lz-fs-content").value }) })
+      .then(function (r) { return r.json().then(function (d) { if (!r.ok) { throw new Error(d.error || ("HTTP " + r.status)); } return d; }); })
+      .then(function (d) { msg("saved " + d.file); }).catch(function (e) { msg(e.message); });
+  });
+  document.getElementById("lz-fs-delete").addEventListener("click", function () {
+    var name = val("lz-fs-select");
+    if (!name || !window.confirm("Delete skill folder " + name + "?")) { return; }
+    fetch("/api/skills/" + encodeURIComponent(name), { method: "DELETE", credentials: "same-origin", headers: { "X-XSRF-TOKEN": LZ.token() } })
+      .then(function (r) { return r.json().then(function (d) { if (!r.ok) { throw new Error(d.error || ("HTTP " + r.status)); } return d; }); })
+      .then(function (d) { msg("deleted " + d.deleted); loadFs(); }).catch(function (e) { msg(e.message); });
+  });
+  document.addEventListener("click", function (ev) {
+    var link = ev.target.closest("a[data-fs-file]");
+    if (!link) { return; }
+    ev.preventDefault();
+    var file = link.getAttribute("data-fs-file");
+    if (file.endsWith("/")) { return; }
+    document.getElementById("lz-fs-file").value = file;
+    document.getElementById("lz-fs-open").click();
+  });
+  loadFs();
 })();
 </script>
 {% endblock %}

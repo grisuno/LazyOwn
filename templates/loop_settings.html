@@ -1,0 +1,151 @@
+{% extends "base.html" %}
+{% block content %}
+<link rel="stylesheet" href="/static/css/loop_console.css">
+<div class="lz">
+{% include "_loop_nav.html" %}
+<div class="lz-hero">
+  <div>
+    <div class="lz-eyebrow">Runtime configuration</div>
+    <h1>Settings</h1>
+    <p class="lz-lead">Persisted loop runtime settings, web-search connectivity, Python interpreter detection and guarded git self-update.</p>
+  </div>
+  <div class="lz-hero-actions"><button id="lz-settings-refresh">Refresh</button></div>
+</div>
+<div class="lz-row"><span class="lz-tag" id="lz-settings-msg"></span></div>
+
+<div class="lz-panel">
+  <div class="lz-panel-head"><h2>Runtime</h2><span class="muted">Secrets are write-only; reads expose presence flags only.</span></div>
+  <div class="lz-grid">
+    <label>Output language
+      <select id="set-output_language"><option value="en">English</option><option value="es">Spanish</option><option value="ko">Korean</option><option value="zh">Chinese</option><option value="ja">Japanese</option></select>
+    </label>
+    <label>Workers <input id="set-workers" type="number" min="1" max="64"></label>
+    <label>Task concurrency limit <input id="set-task_concurrency_limit" type="number" min="1" max="100"></label>
+    <label>Notify digest minutes <input id="set-notify_digest_interval_min" type="number" min="1" max="1440"></label>
+    <label>Notify public base URL <input id="set-notify_public_base_url" placeholder="https://operator.example"></label>
+    <label>Python interpreter <input id="set-python_interpreter" placeholder="/usr/bin/python3"></label>
+  </div>
+  <div class="lz-row">
+    <label><input type="checkbox" id="set-traffic_capture"> traffic capture</label>
+    <label><input type="checkbox" id="set-agent_traffic_binding"> agent traffic binding</label>
+    <label><input type="checkbox" id="set-llm_record"> LLM record</label>
+    <label><input type="checkbox" id="set-noa_compaction"> NoA compaction</label>
+    <label><input type="checkbox" id="set-task_concurrency_enabled"> task concurrency enabled</label>
+    <label><input type="checkbox" id="set-llm_pool_enabled"> LLM pool enabled</label>
+    <label><input type="checkbox" id="set-llm_pool_bind_fallback"> bind fallback</label>
+    <label><input type="checkbox" id="set-constraints_inject_planner"> constraints: planner</label>
+    <label><input type="checkbox" id="set-constraints_inject_worker"> constraints: worker</label>
+    <label><input type="checkbox" id="set-notify_enabled"> notifications enabled</label>
+  </div>
+  <div class="lz-grid">
+    <label>Global proxy <input id="set-global_proxy" placeholder="http://127.0.0.1:8080"></label>
+    <label>Web search proxy <input id="set-web_search_proxy" placeholder="http://127.0.0.1:8080"></label>
+  </div>
+  <div class="lz-row">
+    <button class="primary" id="lz-settings-save">Save settings</button>
+    <button id="lz-python-detect">Detect Python</button>
+    <span class="muted" id="lz-python-msg"></span>
+  </div>
+</div>
+
+<div class="lz-panel">
+  <div class="lz-panel-head"><h2>Web search</h2><span class="muted" id="lz-key-status"></span></div>
+  <div class="lz-row">
+    <label><input type="checkbox" id="set-web_search_enabled"> enabled</label>
+    <select id="set-web_search_backend"><option value="duckduckgo">duckduckgo</option><option value="brave">brave</option><option value="tavily">tavily</option><option value="deepseek">deepseek</option><option value="google">google</option><option value="searxng">searxng</option></select>
+    <input id="set-brave_search_api_key" type="password" placeholder="Brave API key (blank keeps stored)">
+    <input id="set-tavily_search_api_key" type="password" placeholder="Tavily API key (blank keeps stored)">
+    <button id="lz-web-test">Test search</button>
+    <span class="muted" id="lz-web-msg"></span>
+  </div>
+</div>
+
+<div class="lz-panel">
+  <div class="lz-panel-head"><h2>Self-update</h2><span class="muted">Git fast-forward only; requires a clean tree and explicit confirmation.</span></div>
+  <div class="lz-row">
+    <button id="lz-update-check">Check for updates</button>
+    <button class="primary" id="lz-update-apply">Apply update</button>
+    <button id="lz-update-rollback">Rollback</button>
+    <span class="muted" id="lz-update-msg"></span>
+  </div>
+  <div id="lz-update-out" class="lz-pre"></div>
+</div>
+</div>
+<script src="/static/js/loop_console/common.js"></script>
+<script>
+(function () {
+  "use strict";
+  var boolKeys = ["traffic_capture", "agent_traffic_binding", "llm_record", "noa_compaction", "task_concurrency_enabled", "llm_pool_enabled", "llm_pool_bind_fallback", "constraints_inject_planner", "constraints_inject_worker", "notify_enabled", "web_search_enabled"];
+  var valueKeys = ["output_language", "workers", "task_concurrency_limit", "notify_digest_interval_min", "notify_public_base_url", "python_interpreter", "global_proxy", "web_search_proxy", "web_search_backend"];
+  var current = {};
+  function el(id) { return document.getElementById(id); }
+  function fill(data) {
+    current = data || {};
+    boolKeys.forEach(function (key) { var box = el("set-" + key); if (box) { box.checked = !!data[key]; } });
+    valueKeys.forEach(function (key) { var input = el("set-" + key); if (input) { input.value = data[key] === undefined || data[key] === null ? "" : data[key]; } });
+    ["brave_search_api_key", "tavily_search_api_key"].forEach(function (key) { var input = el("set-" + key); if (input) { input.value = ""; } });
+    LZ.setText("lz-key-status", "brave key: " + (data.brave_key_set ? "configured" : "not set") + " | tavily key: " + (data.tavily_key_set ? "configured" : "not set"));
+  }
+  function save() {
+    var body = {};
+    boolKeys.forEach(function (key) { var box = el("set-" + key); if (box) { body[key] = !!box.checked; } });
+    valueKeys.forEach(function (key) {
+      var input = el("set-" + key);
+      if (!input) { return; }
+      if (key === "workers" || key === "task_concurrency_limit" || key === "notify_digest_interval_min") { body[key] = Number(input.value || 0); }
+      else { body[key] = input.value.trim(); }
+    });
+    ["brave_search_api_key", "tavily_search_api_key"].forEach(function (key) {
+      var input = el("set-" + key);
+      if (input && input.value.trim()) { body[key] = input.value.trim(); }
+    });
+    LZ.setText("lz-settings-msg", "Saving...");
+    LZ.post("/api/settings", body).then(function (data) {
+      fill(data);
+      LZ.setText("lz-settings-msg", "Saved");
+    }).catch(function (e) { LZ.setText("lz-settings-msg", "Error: " + e.message); });
+  }
+  el("lz-settings-refresh").addEventListener("click", load);
+  el("lz-settings-save").addEventListener("click", save);
+  function load() {
+    LZ.get("/api/settings").then(fill).catch(function (e) { LZ.setText("lz-settings-msg", e.message); });
+  }
+  el("lz-python-detect").addEventListener("click", function () {
+    LZ.post("/api/settings/python/detect", {}).then(function (d) {
+      LZ.setText("lz-python-msg", d.python_interpreter);
+      load();
+    }).catch(function (e) { LZ.setText("lz-python-msg", e.message); });
+  });
+  el("lz-web-test").addEventListener("click", function () {
+    LZ.setText("lz-web-msg", "Testing...");
+    LZ.post("/api/settings/web-search/test", {
+      web_search_backend: el("set-web_search_backend").value,
+      web_search_proxy: el("set-web_search_proxy").value.trim(),
+      brave_search_api_key: el("set-brave_search_api_key").value.trim(),
+      tavily_search_api_key: el("set-tavily_search_api_key").value.trim()
+    }).then(function (d) {
+      LZ.setText("lz-web-msg", d.ok ? ("ok: " + (d.count || 0) + " results via " + d.backend) : ("error: " + (d.error || "failed")));
+    }).catch(function (e) { LZ.setText("lz-web-msg", e.message); });
+  });
+  el("lz-update-check").addEventListener("click", function () {
+    LZ.setText("lz-update-msg", "Checking...");
+    LZ.get("/api/update/check").then(function (d) {
+      LZ.show("lz-update-out", "<pre>" + LZ.esc(JSON.stringify(d, null, 2)) + "</pre>");
+      LZ.setText("lz-update-msg", d.has_update ? ("update available: behind " + d.behind) : (d.error || "up to date"));
+    }).catch(function (e) { LZ.setText("lz-update-msg", e.message); });
+  });
+  el("lz-update-apply").addEventListener("click", function () {
+    if (!window.confirm("Fast-forward the LazyOwn working tree to origin? Local changes are never overwritten.")) { return; }
+    LZ.setText("lz-update-msg", "Applying...");
+    LZ.post("/api/update/apply", { confirm: true }).then(function (d) {
+      LZ.setText("lz-update-msg", "Applied: " + (d.ok ? "ok" : (d.result && d.result.reason) || "no change"));
+      LZ.show("lz-update-out", "<pre>" + LZ.esc(JSON.stringify(d, null, 2)) + "</pre>");
+    }).catch(function (e) { LZ.setText("lz-update-msg", "Error: " + e.message); });
+  });
+  el("lz-update-rollback").addEventListener("click", function () {
+    LZ.setText("lz-update-msg", "Rollback is not available for git self-update; use git checkout manually.");
+  });
+  load();
+})();
+</script>
+{% endblock %}

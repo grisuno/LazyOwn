@@ -29,12 +29,14 @@ never kill a step that already ran.
 
 from __future__ import annotations
 
+import csv
 import hashlib
 import json
 import random
 import threading
 import time
 from contextlib import contextmanager
+from datetime import UTC, datetime
 from pathlib import Path
 
 from core.parsers import strip_ansi
@@ -187,6 +189,9 @@ class LoopAudit:
         self._lock = threading.Lock()
         self._start = time.time()
         self._last_hash: str | None = None
+        self.trace_id = "tr_" + hashlib.sha256(f"{self.task_id}-{time.time_ns()}".encode()).hexdigest()[:16]
+        self._span = "sp_root"
+        self._span_seq = 0
 
     @property
     def path(self) -> Path:
@@ -203,13 +208,19 @@ class LoopAudit:
         Returns:
             The stored event mapping, or None when the write failed.
         """
+        now = time.time()
         event = {
-            "ts": round(time.time(), 3),
-            "offset": round(max(0.0, time.time() - self._start), 3),
+            "ts": round(now, 3),
+            "ts_utc": datetime.fromtimestamp(now, UTC).isoformat(),
+            "offset": round(max(0.0, now - self._start), 3),
             "task": self.task_id,
             "kind": str(kind or ""),
+            "trace_id": self.trace_id,
+            "span_id": self._span,
         }
         event.update(fields)
+        event.setdefault("trace_id", self.trace_id)
+        event.setdefault("span_id", self._span)
         event["prev_hash"] = self._chain_tail()
         event["hash"] = self._event_digest(event)
         if self._append(event):
@@ -389,21 +400,93 @@ class LoopAudit:
         self._last_hash = AUDIT_GENESIS
         return self._last_hash
 
-    def verify_chain(self) -> bool:
-        """Verify internal hash linkage and hashes for this audit file."""
+    def span(self, name: str = "span"):
+        """Context manager that scopes events under a fresh span id."""
+        audit = self
+
+        class _Span:
+            def __enter__(self_nonlocal):
+                audit._span_seq += 1
+                audit._span = "sp_" + hashlib.sha256(f"{name}-{audit._span_seq}-{time.time_ns()}".encode()).hexdigest()[:12]
+                return audit._span
+
+            def __exit__(self_nonlocal, exc_type, exc, tb):
+                audit._span = "sp_root"
+                return False
+
+        return _Span()
+
+    def model_call(
+        self,
+        model: str = "",
+        prompt_digest: str = "",
+        reply_digest: str = "",
+        tokens: int = 0,
+        ok: bool = True,
+        source: str = "",
+    ) -> dict | None:
+        """Append one model-call event to the same hash-chained timeline."""
+        return self.record(
+            "model_call",
+            model=str(model or "")[:120],
+            prompt_digest=str(prompt_digest or "")[:64],
+            reply_digest=str(reply_digest or "")[:64],
+            tokens=int(tokens or 0),
+            ok=bool(ok),
+            source=str(source or "")[:80],
+        )
+
+    def verify_chain_report(self) -> dict:
+        """Return chain verification plus the first tampered row position."""
         rows = self._read(self._path)
         previous: str | None = None
-        for row in rows:
+        for position, row in enumerate(rows, start=1):
             stored = row.get("hash")
             prev = row.get("prev_hash")
             if not isinstance(stored, str) or not isinstance(prev, str):
-                return False
+                return {"ok": False, "tampered_id": position, "reason": "missing hash", "rows": len(rows)}
+            if previous is None and prev != AUDIT_GENESIS:
+                return {"ok": False, "tampered_id": position, "reason": "chain genesis missing", "rows": len(rows)}
             if previous is not None and prev != previous:
-                return False
+                return {"ok": False, "tampered_id": position, "reason": "previous hash mismatch", "rows": len(rows)}
             if stored != self._event_digest(row):
-                return False
+                return {"ok": False, "tampered_id": position, "reason": "event hash mismatch", "rows": len(rows)}
             previous = stored
-        return True
+        return {"ok": True, "tampered_id": None, "reason": "", "rows": len(rows), "chain_tail": previous or AUDIT_GENESIS}
+
+    def verify_chain(self) -> bool:
+        """Verify internal hash linkage and hashes for this audit file."""
+        return bool(self.verify_chain_report().get("ok"))
+
+    def export(self, fmt: str = "jsonl", filters: dict | None = None, actor: str = "", path: Path | None = None) -> dict:
+        """Export the timeline as JSONL or CSV and append an audit.export event."""
+        kind = str(fmt or "jsonl").strip().lower()
+        if kind not in ("jsonl", "csv"):
+            raise ValueError("format must be jsonl or csv")
+        active_filters = dict(filters or {})
+        rows = self._read(self._path)
+        if active_filters:
+            rows = [
+                row for row in rows if all(str(row.get(key, "")) == str(value) for key, value in active_filters.items())
+            ]
+        target = Path(path) if path is not None else self._path.parent / f"audit_{self.task_id}_export.{kind}"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if kind == "jsonl":
+            target.write_text("\n".join(json.dumps(row, ensure_ascii=False) for row in rows) + ("\n" if rows else ""), encoding="utf-8")
+        else:
+            columns = sorted({key for row in rows for key in row.keys()})
+            with target.open("w", encoding="utf-8", newline="") as handle:
+                writer = csv.DictWriter(handle, fieldnames=columns)
+                if columns:
+                    writer.writeheader()
+                    for row in rows:
+                        writer.writerow({key: json.dumps(row.get(key), ensure_ascii=False) if isinstance(row.get(key), (list, dict)) else row.get(key) for key in columns})
+        self.record("audit.export", actor=str(actor or "")[:80], format=kind, filters=active_filters, rows=len(rows), path=str(target))
+        try:
+            target.chmod(0o600)
+        except OSError:
+            pass
+        return {"path": str(target), "format": kind, "rows": len(rows)}
 
     def _append(self, event: dict) -> bool:
         """Append one event and enforce the cap. Never raises."""
@@ -421,16 +504,23 @@ class LoopAudit:
             return False
 
     def _trim(self) -> None:
-        """Rewrite the file keeping only the newest rows."""
+        """Rewrite the file keeping the newest rows as a valid hash chain."""
         rows = self._read(self._path)
         if len(rows) <= AUDIT_MAX_RECORDS:
             return
+        kept = rows[-AUDIT_MAX_RECORDS:]
+        previous = AUDIT_GENESIS
+        for row in kept:
+            row["prev_hash"] = previous
+            row["hash"] = self._event_digest(row)
+            previous = row["hash"]
         try:
             tmp = self._path.with_suffix(".tmp")
             with open(tmp, "w", encoding="utf-8") as handle:
-                for row in rows[-AUDIT_MAX_RECORDS:]:
+                for row in kept:
                     handle.write(json.dumps(row, ensure_ascii=False) + "\n")
             tmp.replace(self._path)
+            self._last_hash = previous
         except OSError:
             pass
 
@@ -746,6 +836,40 @@ def render_summary(summaries: list[dict]) -> str:
     return "\n".join(lines)
 
 
+def events(task_id: str, limit: int = 200, kind: str = "", query: str = "") -> list[dict]:
+    """Return filtered raw audit rows for one task, oldest first."""
+    rows = _read_jsonl(audit_path(str(task_id)))
+    if kind:
+        rows = [row for row in rows if str(row.get("kind", "")) == str(kind)]
+    if query:
+        needle = str(query).lower()
+        rows = [row for row in rows if needle in json.dumps(row, ensure_ascii=False).lower()]
+    return rows[-max(1, min(5000, int(limit or 200))) :]
+
+
+def verify_task(task_id: str) -> dict:
+    """Verify the hash chain of one task's audit timeline."""
+    return LoopAudit(str(task_id)).verify_chain_report()
+
+
+def health() -> dict:
+    """Return audit file, row and chain-health counters."""
+    try:
+        paths = sorted(AUDIT_DIR.glob("audit_*.jsonl"))
+    except OSError:
+        return {"enabled": False, "files": 0, "rows": 0, "broken": 0}
+    files = len(paths)
+    rows = 0
+    broken = 0
+    for path in paths:
+        task_id = path.stem.removeprefix("audit_")
+        data = _read_jsonl(path)
+        rows += len(data)
+        if data and not LoopAudit(task_id, path=path).verify_chain_report().get("ok"):
+            broken += 1
+    return {"enabled": True, "files": files, "rows": rows, "broken": broken, "dir": str(AUDIT_DIR)}
+
+
 __all__ = [
     "AUDIT_DIR",
     "AUDIT_MAX_RECORDS",
@@ -753,7 +877,9 @@ __all__ = [
     "activity_rows",
     "audit_for",
     "audit_path",
+    "events",
     "guard_rows",
+    "health",
     "list_runs",
     "render",
     "render_summary",
@@ -761,4 +887,5 @@ __all__ = [
     "step_context",
     "stop",
     "timeline",
+    "verify_task",
 ]

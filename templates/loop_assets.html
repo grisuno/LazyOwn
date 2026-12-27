@@ -7,6 +7,7 @@
 <div class="lz-row">
   <input id="lz-kind" style="width:160px" placeholder="kind (subdomain, ip)">
   <input id="lz-q" class="lz-fill" placeholder="search value">
+  <input id="lz-dsl" class="lz-fill" placeholder="DSL: kind:ip tested:true value~10.0.0">
   <button class="primary" id="lz-search">Search</button>
   <span class="muted" id="lz-total"></span>
 </div>
@@ -22,7 +23,8 @@
   function load() {
     var kind = document.getElementById("lz-kind").value.trim();
     var q = document.getElementById("lz-q").value.trim();
-    var url = "/api/loop/assets?" + new URLSearchParams({ kind: kind, q: q }).toString();
+    var dsl = document.getElementById("lz-dsl").value.trim();
+    var url = "/api/loop/assets?" + new URLSearchParams({ kind: kind, q: q, dsl: dsl }).toString();
     LZ.get(url).then(function (d) {
       LZ.setText("lz-total", (d.total || 0) + " assets");
       var rows = (d.assets || []).map(function (a) {

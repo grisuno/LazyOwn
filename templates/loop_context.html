@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block content %}
+<link rel="stylesheet" href="/static/css/loop_console.css">
+<div class="lz">
+{% include "_loop_nav.html" %}
+<h1>Context, blackboard and evidence</h1>
+<div class="lz-row"><input id="ctx-task" class="lz-fill" placeholder="task id (t0001)"><button class="primary" id="ctx-load">Load</button><span class="muted" id="ctx-msg"></span></div>
+<div class="lz-panel"><h2>NoA context takeover</h2>
+  <div class="lz-row"><label><input type="checkbox" id="noa-enabled"> enabled</label><label>max chars <input id="noa-max" type="number" min="500" value="12000"></label><label>keep recent <input id="noa-keep" type="number" min="1" value="6"></label><button id="lz-noa-save">Save settings</button></div>
+  <h3>Archives</h3><div class="lz-table-wrap"><table><thead><tr><th>id</th><th>session</th><th>kind</th><th>chars</th><th>model</th><th>summary</th><th></th></tr></thead><tbody id="noa-archives"><tr><td colspan="7" class="muted">Load a task.</td></tr></tbody></table></div>
+  <h3>Compress text</h3><div class="lz-row"><input id="noa-text" class="lz-fill" placeholder="long text to archive + summarize"><button id="noa-compress">Compress</button></div><div id="noa-out" class="lz-pre"></div>
+</div>
+<div class="lz-panel"><h2>Live blackboard inheritance</h2>
+  <div class="lz-row"><input id="bb-sources" class="lz-fill" placeholder="comma-separated source task ids"><button id="bb-set">Set sources</button><button id="bb-spawn">Spawn child</button><input id="bb-goal" placeholder="child goal"></div>
+  <div id="bb-view" class="lz-pre">Load a task.</div>
+</div>
+<div class="lz-panel"><h2>Evidence blob store</h2>
+  <div class="lz-row"><input id="blob-kind" placeholder="kind (poc)"><input id="blob-finding" type="number" placeholder="finding id"><input id="blob-text" class="lz-fill" placeholder="raw body"><button id="blob-put">Store blob</button></div>
+  <div class="lz-table-wrap"><table><thead><tr><th>sha256</th><th>kind</th><th>bytes</th><th>findings</th><th>sources</th><th></th></tr></thead><tbody id="blob-rows"><tr><td colspan="6" class="muted">Load a task.</td></tr></tbody></table></div>
+  <div id="blob-detail" class="lz-pre"></div>
+</div>
+<div class="lz-panel"><h2>Task clock clamp</h2><div id="clock-view" class="lz-pre">Load a task.</div></div>
+</div>
+<script src="/static/js/loop_console/common.js"></script>
+<script>
+(function () {
+  "use strict";
+  var task = LZ.taskFromUrl("");
+  document.getElementById("ctx-task").value = task;
+  function val(id) { return document.getElementById(id).value.trim(); }
+  function load() {
+    task = val("ctx-task"); if (!task) { return; }
+    LZ.get("/api/loop/noa?task=" + encodeURIComponent(task)).then(function (d) {
+      var c = d.config || {};
+      document.getElementById("noa-enabled").checked = !!c.enabled;
+      document.getElementById("noa-max").value = c.max_chars || 12000;
+      document.getElementById("noa-keep").value = c.keep_recent || 6;
+      LZ.show("noa-archives", (d.archives || []).map(function (a) {
+        return "<tr><td><code>" + LZ.esc(a.id) + "</code></td><td>" + LZ.esc(a.session_id) + "</td><td>" + LZ.esc(a.kind) +
+          "</td><td>" + LZ.esc(a.chars) + "</td><td>" + LZ.esc(a.model || "") + "</td><td>" + LZ.esc((a.summary || "").slice(0, 160)) +
+          "</td><td><button data-noa-verify='" + LZ.esc(a.id) + "'>verify</button><button data-noa-restore='" + LZ.esc(a.id) + "'>restore</button></td></tr>";
+      }).join("") || "<tr><td colspan='7' class='muted'>No NoA archives.</td></tr>");
+    }).catch(function (e) { LZ.setText("ctx-msg", e.message); });
+    LZ.get("/api/loop/task/" + encodeURIComponent(task) + "/blackboard").then(function (d) {
+      document.getElementById("bb-sources").value = (d.sources || []).join(",");
+      LZ.setText("bb-view", JSON.stringify(d, null, 2));
+    }).catch(function (e) { LZ.setText("bb-view", e.message); });
+    LZ.get("/api/loop/task/" + encodeURIComponent(task) + "/evidence/blobs").then(function (d) {
+      LZ.show("blob-rows", (d.blobs || []).map(function (b) {
+        return "<tr><td class='muted'>" + LZ.esc(b.sha256.slice(0, 24)) + "</td><td>" + LZ.esc(b.kind) + "</td><td>" + LZ.esc(b.bytes) +
+          "</td><td>" + LZ.esc((b.findings || []).join(",")) + "</td><td>" + LZ.esc((b.sources || []).join(",")) +
+          "</td><td><button data-blob='" + LZ.esc(b.sha256) + "'>read</button><button data-blob-verify='" + LZ.esc(b.sha256) + "'>verify</button></td></tr>";
+      }).join("") || "<tr><td colspan='6' class='muted'>No evidence blobs.</td></tr>");
+    }).catch(function (e) { LZ.setText("ctx-msg", e.message); });
+    LZ.get("/api/loop/task/" + encodeURIComponent(task) + "/clock").then(function (d) { LZ.setText("clock-view", JSON.stringify(d, null, 2)); }).catch(function () {});
+  }
+  document.getElementById("ctx-load").addEventListener("click", load);
+  document.getElementById("lz-noa-save").addEventListener("click", function () {
+    LZ.post("/api/loop/noa/settings", { enabled: document.getElementById("noa-enabled").checked, max_chars: Number(document.getElementById("noa-max").value), keep_recent: Number(document.getElementById("noa-keep").value) })
+      .then(function () { LZ.setText("ctx-msg", "NoA settings saved"); }).catch(function (e) { LZ.setText("ctx-msg", e.message); });
+  });
+  document.getElementById("noa-compress").addEventListener("click", function () {
+    LZ.post("/api/loop/noa/compress", { task: task, text: val("noa-text") }).then(function (d) { LZ.setText("noa-out", JSON.stringify(d, null, 2)); load(); }).catch(function (e) { LZ.setText("noa-out", e.message); });
+  });
+  document.getElementById("bb-set").addEventListener("click", function () {
+    var sources = val("bb-sources").split(",").map(function (s) { return s.trim(); }).filter(Boolean);
+    LZ.post("/api/loop/task/" + encodeURIComponent(task) + "/blackboard/sources", { source_task_ids: sources }).then(load).catch(function (e) { LZ.setText("ctx-msg", e.message); });
+  });
+  document.getElementById("bb-spawn").addEventListener("click", function () {
+    var sources = val("bb-sources").split(",").map(function (s) { return s.trim(); }).filter(Boolean);
+    LZ.post("/api/loop/tasks/spawn", { goal: val("bb-goal") || "child of " + task, source_task_ids: sources }).then(function (d) { LZ.setText("ctx-msg", "spawned " + (d.task_id || "")); }).catch(function (e) { LZ.setText("ctx-msg", e.message); });
+  });
+  document.getElementById("blob-put").addEventListener("click", function () {
+    LZ.post("/api/loop/task/" + encodeURIComponent(task) + "/evidence/blobs", { text: val("blob-text"), kind: val("blob-kind") || "raw", finding_id: Number(val("blob-finding") || 0) }).then(load).catch(function (e) { LZ.setText("ctx-msg", e.message); });
+  });
+  document.addEventListener("click", function (ev) {
+    var v = ev.target.closest("button[data-noa-verify]");
+    if (v) { LZ.post("/api/loop/noa/verify", { task: task, id: v.getAttribute("data-noa-verify") }).then(function (d) { LZ.setText("noa-out", JSON.stringify(d, null, 2)); }); return; }
+    var r = ev.target.closest("button[data-noa-restore]");
+    if (r) { LZ.post("/api/loop/noa/restore", { task: task, id: r.getAttribute("data-noa-restore") }).then(function (d) { LZ.setText("noa-out", JSON.stringify(d.archive || d, null, 2).slice(0, 4000)); }); return; }
+    var b = ev.target.closest("button[data-blob]");
+    if (b) { LZ.get("/api/loop/task/" + encodeURIComponent(task) + "/evidence/blobs/" + encodeURIComponent(b.getAttribute("data-blob")) + "?length=4096").then(function (d) { LZ.setText("blob-detail", JSON.stringify(d, null, 2)); }); return; }
+    var bv = ev.target.closest("button[data-blob-verify]");
+    if (bv) { LZ.post("/api/loop/task/" + encodeURIComponent(task) + "/evidence/blobs/" + encodeURIComponent(bv.getAttribute("data-blob-verify")) + "/verify", {}).then(function (d) { LZ.setText("blob-detail", JSON.stringify(d, null, 2)); }); }
+  });
+  if (task) { load(); }
+})();
+</script>
+{% endblock %}

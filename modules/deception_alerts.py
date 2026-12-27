@@ -212,6 +212,19 @@ def emit_alert(
     channels = cfg.get("notify_channels") or []
     if isinstance(channels, (list, tuple)):
         _channels_post(line, [str(name) for name in channels if str(name)])
+    try:
+        from modules import notification_hub
+
+        notification_hub.dispatch_event(
+            "deception_alert",
+            f"{layer} trigger: {source}",
+            f"peer={peer} {detail}".strip(),
+            severity=severity,
+            task_id="",
+            asset_ids=[peer] if peer and peer != "?" else [],
+        )
+    except Exception:
+        pass
     return True
 
 

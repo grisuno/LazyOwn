@@ -39,6 +39,30 @@ def _default_payload(payload: Mapping[str, Any] | None = None) -> dict[str, Any]
         return {}
 
 
+def _credential_record(
+    target: str,
+    *,
+    payload: Mapping[str, Any] | None = None,
+    sessions_dir: str | Path | None = None,
+):
+    """Return the preferred credential record (password or hash), else None."""
+    host = _clean(target)
+    if not host:
+        return None
+    try:
+        from core.credential_source import preferred_credential
+
+        return preferred_credential(
+            host,
+            payload=_default_payload(payload),
+            sessions_dir=sessions_dir,
+            purpose="ldap",
+            require_password=False,
+        )
+    except Exception:
+        return None
+
+
 def resolve_credentials(
     target: str,
     *,
@@ -46,23 +70,10 @@ def resolve_credentials(
     sessions_dir: str | Path | None = None,
 ) -> tuple[str, str]:
     """Return canonical target credential pair from the single credential source."""
-    host = _clean(target)
-    if not host:
+    record = _credential_record(target, payload=payload, sessions_dir=sessions_dir)
+    if record is None or not record.username or not record.secret:
         return "", ""
-    try:
-        from core.credential_source import preferred_credential
-
-        record = preferred_credential(
-            host,
-            payload=_default_payload(payload),
-            sessions_dir=sessions_dir,
-            purpose="ldap",
-        )
-    except Exception:
-        record = None
-    if record is None or not record.username or not record.password:
-        return "", ""
-    return _clean(record.username), _clean(record.password)
+    return _clean(record.username), _clean(record.secret)
 
 
 def build_command(
@@ -95,21 +106,23 @@ def build_command(
     host = _clean(target) or _clean(data.get("rhost"))
     user = _clean(username)
     secret = _clean(password)
+    credential_kind = "password" if secret else ""
     if not user or not secret:
-        user, secret = resolve_credentials(host, payload=data, sessions_dir=sessions_dir)
+        record = _credential_record(host, payload=data, sessions_dir=sessions_dir)
+        if record is not None and record.username and record.secret:
+            user = _clean(record.username)
+            secret = _clean(record.secret)
+            credential_kind = record.kind or "password"
     domain_name = _clean(domain) or _clean(data.get("domain"))
     dc_value = _clean(dc) or _clean(data.get("subdomain"))
     if not host or not user or not secret or not domain_name:
         return ""
-    parts = [
-        "bloodhound-python",
-        "-u",
-        shlex.quote(user),
-        "-p",
-        shlex.quote(secret),
-        "-d",
-        shlex.quote(domain_name),
-    ]
+    parts = ["bloodhound-python", "-u", shlex.quote(user)]
+    if credential_kind == "hash":
+        parts.extend(["--hashes", shlex.quote(secret)])
+    else:
+        parts.extend(["-p", shlex.quote(secret)])
+    parts.extend(["-d", shlex.quote(domain_name)])
     if dc_value:
         dc_fqdn = dc_value if "." in dc_value else f"{dc_value}.{domain_name}"
         parts.extend(["-gc", shlex.quote(dc_fqdn)])

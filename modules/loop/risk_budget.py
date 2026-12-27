@@ -2,8 +2,8 @@
 
 Risk is accumulated per campaign from real detection-oracle probabilities,
 weighted by the current kill-chain phase and by the target's observed sensor
-profile rather than a fixed ``execution`` category. State persists in
-``sessions/lazy/risk_budget.json``. The default posture is passive tracking
+profile rather than a fixed ``execution`` category. State persists in append-only rows in
+``sessions/db/loop_state.db`` (legacy JSON migrates once). The default posture is passive tracking
 in ``observe`` mode; enforcement (pacing demotion and optional ``go_quiet``
 via the shared EdrPacer and NoiseGovernor) is opt-in.
 """
@@ -20,6 +20,7 @@ from modules.loop import paths
 
 RISK_FILE = "risk_budget.json"
 DEFAULT_LIMIT = 8.0
+DEFAULT_CAMPAIGN_LIMIT = 24.0
 DEFAULT_COOLDOWN_SEC = 120.0
 DEFAULT_DECAY_PER_MIN = 0.25
 MAX_FACTOR = 2.0
@@ -111,6 +112,7 @@ def _config() -> dict[str, Any]:
         "enabled": True,
         "mode": "observe",
         "limit": DEFAULT_LIMIT,
+        "campaign_limit": DEFAULT_CAMPAIGN_LIMIT,
         "go_quiet": False,
         "cooldown_sec": DEFAULT_COOLDOWN_SEC,
         "decay_per_min": DEFAULT_DECAY_PER_MIN,
@@ -125,16 +127,24 @@ def _config() -> dict[str, Any]:
     mode = str(defaults.get("mode", "observe") or "observe").lower()
     defaults["mode"] = mode if mode in ("observe", "enforce", "off") else "observe"
     defaults["go_quiet"] = bool(defaults.get("go_quiet", False))
-    for key, fallback in (("limit", DEFAULT_LIMIT), ("cooldown_sec", DEFAULT_COOLDOWN_SEC), ("decay_per_min", DEFAULT_DECAY_PER_MIN)):
+    raw_campaign = defaults.get("campaign_limit", defaults.get("total_limit", DEFAULT_CAMPAIGN_LIMIT))
+    defaults["campaign_limit"] = raw_campaign
+    for key, fallback in (
+        ("limit", DEFAULT_LIMIT),
+        ("campaign_limit", DEFAULT_CAMPAIGN_LIMIT),
+        ("cooldown_sec", DEFAULT_COOLDOWN_SEC),
+        ("decay_per_min", DEFAULT_DECAY_PER_MIN),
+    ):
         try:
-            defaults[key] = max(0.0, float(defaults.get(key, fallback) or fallback))
+            raw = defaults.get(key, fallback)
+            defaults[key] = max(0.0, float(fallback if raw is None else raw))
         except (TypeError, ValueError):
             defaults[key] = fallback
     return defaults
 
 
 def state_path() -> Path:
-    """Return the persisted risk-budget state path."""
+    """Return the legacy risk-budget JSON path used for one-time migration."""
     return paths.store_path(RISK_FILE)
 
 
@@ -188,36 +198,226 @@ def sensor_factor(profile: Mapping[str, Any] | None) -> dict[str, Any]:
     return {"sensor": sensor or "unknown", "factor": round(min(MAX_FACTOR, max(0.25, factor)), 4), "edr_present": edr}
 
 
+RISK_SCHEMA_SQL = """
+CREATE TABLE IF NOT EXISTS risk_budget_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    task_id TEXT NOT NULL,
+    ts REAL NOT NULL,
+    kind TEXT NOT NULL DEFAULT 'charge',
+    effective REAL NOT NULL DEFAULT 0,
+    phase TEXT NOT NULL DEFAULT 'other',
+    sensor TEXT NOT NULL DEFAULT 'unknown',
+    sensor_factor REAL NOT NULL DEFAULT 1
+);
+CREATE INDEX IF NOT EXISTS idx_risk_budget_task ON risk_budget_events(task_id, id);
+"""
+
+_RISK_SCHEMA_TOKEN = "risk_budget_events"
+_MIGRATED_RISK_FILES: set[str] = set()
+
+
 def _default_state() -> dict[str, Any]:
     """Return an empty risk-budget state mapping."""
     return {"tasks": {}}
 
 
-def load_state() -> dict[str, Any]:
-    """Load the risk-budget state, returning an empty mapping on error."""
+def _migrate_legacy_risk(conn: Any) -> None:
+    """Import a legacy JSON risk budget once into append-only events."""
+    legacy = state_path()
+    key = str(legacy)
+    if key in _MIGRATED_RISK_FILES:
+        return
+    _MIGRATED_RISK_FILES.add(key)
     try:
-        target = state_path()
-        if not target.is_file():
-            return _default_state()
-        data = json.loads(target.read_text(encoding="utf-8"))
-        return data if isinstance(data, dict) and isinstance(data.get("tasks"), dict) else _default_state()
+        if not legacy.is_file():
+            return
+        count = conn.execute("SELECT COUNT(*) AS n FROM risk_budget_events").fetchone()["n"]
+        if int(count or 0) > 0:
+            return
+        data = json.loads(legacy.read_text(encoding="utf-8"))
+        tasks = data.get("tasks") if isinstance(data, dict) else None
+        if not isinstance(tasks, dict):
+            return
+        for task_id, entry in tasks.items():
+            if not isinstance(entry, dict):
+                continue
+            conn.execute(
+                "INSERT INTO risk_budget_events"
+                " (task_id, ts, kind, effective, phase, sensor, sensor_factor)"
+                " VALUES (?, ?, 'snapshot', ?, ?, ?, ?)",
+                (
+                    str(task_id),
+                    float(entry.get("updated_at", time.time()) or time.time()),
+                    max(0.0, float(entry.get("accumulated", 0.0) or 0.0)),
+                    str(entry.get("phase", "other") or "other"),
+                    str(entry.get("sensor", "unknown") or "unknown"),
+                    float(entry.get("sensor_factor", 1.0) or 1.0),
+                ),
+            )
+        conn.commit()
+    except Exception:
+        return
+
+
+def _connect():
+    """Return the loop SQLite connection with the risk schema applied."""
+    from modules.loop import state_db
+
+    conn = state_db.ensure_schema(RISK_SCHEMA_SQL, _RISK_SCHEMA_TOKEN)
+    _migrate_legacy_risk(conn)
+    return conn
+
+
+def _rows(conn: Any, task_id: str) -> list[dict[str, Any]]:
+    rows = conn.execute(
+        "SELECT id, task_id, ts, kind, effective, phase, sensor, sensor_factor"
+        " FROM risk_budget_events WHERE task_id = ? ORDER BY id",
+        (str(task_id or "campaign"),),
+    ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def _derive(rows: list[dict[str, Any]], moment: float, decay_per_min: float) -> dict[str, Any]:
+    """Derive one task's current state from its append-only event rows."""
+    entry: dict[str, Any] = {
+        "accumulated": 0.0,
+        "cumulative": 0.0,
+        "charges": 0,
+        "phase": "other",
+        "sensor": "unknown",
+        "sensor_factor": 1.0,
+        "updated_at": moment,
+        "phase_last": {},
+    }
+    accumulated = 0.0
+    cumulative = 0.0
+    last_ts = moment
+    phase_last: dict[str, float] = {}
+    for row in rows:
+        ts = float(row.get("ts", moment) or moment)
+        kind = str(row.get("kind", "charge") or "charge")
+        if kind == "reset":
+            accumulated = 0.0
+            cumulative = 0.0
+            entry["charges"] = 0
+            entry["phase"] = "other"
+            entry["sensor"] = "unknown"
+            entry["sensor_factor"] = 1.0
+            phase_last = {}
+            last_ts = ts
+            continue
+        if kind == "snapshot":
+            accumulated = max(0.0, float(row.get("effective", 0.0) or 0.0))
+            cumulative = max(0.0, float(row.get("effective", 0.0) or 0.0))
+            last_ts = ts
+            entry["updated_at"] = ts
+            continue
+        minutes = max(0.0, (ts - last_ts) / 60.0)
+        accumulated = max(0.0, accumulated - minutes * max(0.0, float(decay_per_min or 0.0)))
+        effective = max(0.0, float(row.get("effective", 0.0) or 0.0))
+        accumulated = round(accumulated + effective, 4)
+        cumulative = round(cumulative + effective, 4)
+        phase = str(row.get("phase", "other") or "other")
+        phase_last[phase] = ts
+        entry.update(
+            {
+                "accumulated": accumulated,
+                "cumulative": cumulative,
+                "charges": int(entry.get("charges", 0) or 0) + 1,
+                "phase": phase,
+                "sensor": str(row.get("sensor", "unknown") or "unknown"),
+                "sensor_factor": float(row.get("sensor_factor", 1.0) or 1.0),
+                "updated_at": ts,
+            }
+        )
+        last_ts = ts
+    minutes = max(0.0, (moment - last_ts) / 60.0)
+    accumulated = max(0.0, accumulated - minutes * max(0.0, float(decay_per_min or 0.0)))
+    entry["accumulated"] = round(accumulated, 4)
+    entry["cumulative"] = round(cumulative, 4)
+    entry["updated_at"] = moment
+    entry["phase_last"] = phase_last
+    return entry
+
+
+def _snapshot_task(task_id: str, moment: float, decay_per_min: float, *, fail_closed: bool = False) -> dict[str, Any]:
+    key = str(task_id or "campaign")
+    try:
+        conn = _connect()
+        entry = _derive(_rows(conn, key), moment, decay_per_min)
+        entry["storage_error"] = False
+        return entry
+    except Exception:
+        entry = {"accumulated": 0.0, "cumulative": 0.0, "charges": 0, "phase": "other", "sensor": "unknown",
+                 "sensor_factor": 1.0, "updated_at": moment, "phase_last": {}, "storage_error": True,
+                 "fail_closed": bool(fail_closed)}
+        return entry
+
+
+def load_state(*, now: float | None = None) -> dict[str, Any]:
+    """Load the risk-budget state derived from the append-only SQLite ledger.
+
+    Args:
+        now: Optional epoch override for deterministic tests.
+
+    Returns:
+        Mapping with a ``tasks`` mapping, or an empty mapping on storage error.
+    """
+    try:
+        conn = _connect()
+        task_ids = [row["task_id"] for row in conn.execute(
+            "SELECT DISTINCT task_id FROM risk_budget_events ORDER BY task_id"
+        ).fetchall()]
+        moment = time.time() if now is None else float(now)
+        tasks = {
+            task_id: _derive(_rows(conn, task_id), moment, float(_config().get("decay_per_min", DEFAULT_DECAY_PER_MIN)))
+            for task_id in task_ids
+        }
+        return {"tasks": tasks}
     except Exception:
         return _default_state()
 
 
 def save_state(state: Mapping[str, Any]) -> bool:
-    """Persist the risk-budget state atomically.
+    """Reconcile a full state mapping into the append-only SQLite ledger.
 
     Args:
         state: State mapping with a ``tasks`` mapping.
 
     Returns:
-        True when written, False on I/O failure.
+        True when committed, False on I/O failure.
     """
     try:
-        target = state_path()
-        target.write_text(json.dumps(dict(state), indent=2, sort_keys=True), encoding="utf-8")
-        paths.restrict_file(target)
+        conn = _connect()
+        moment = time.time()
+        wanted = state.get("tasks") if isinstance(state, Mapping) else {}
+        wanted = wanted if isinstance(wanted, Mapping) else {}
+        existing = [row["task_id"] for row in conn.execute(
+            "SELECT DISTINCT task_id FROM risk_budget_events"
+        ).fetchall()]
+        conn.execute("BEGIN IMMEDIATE")
+        for task_id in list(existing) + [key for key in wanted if key not in existing]:
+            key = str(task_id)
+            entry = wanted.get(key) if isinstance(wanted.get(key), Mapping) else None
+            if entry is None:
+                conn.execute(
+                    "INSERT INTO risk_budget_events(task_id, ts, kind) VALUES (?, ?, 'reset')",
+                    (key, moment),
+                )
+                continue
+            conn.execute(
+                "INSERT INTO risk_budget_events(task_id, ts, kind, effective, phase, sensor, sensor_factor)"
+                " VALUES (?, ?, 'snapshot', ?, ?, ?, ?)",
+                (
+                    key,
+                    float(entry.get("updated_at", moment) or moment),
+                    max(0.0, float(entry.get("accumulated", 0.0) or 0.0)),
+                    str(entry.get("phase", "other") or "other"),
+                    str(entry.get("sensor", "unknown") or "unknown"),
+                    float(entry.get("sensor_factor", 1.0) or 1.0),
+                ),
+            )
+        conn.commit()
         return True
     except Exception:
         return False
@@ -252,7 +452,7 @@ def charge(
     persist: bool = True,
     now: float | None = None,
 ) -> dict[str, Any]:
-    """Accumulate one oracle probability into the campaign risk budget.
+    """Accumulate one oracle probability in the transactional risk ledger.
 
     Args:
         task_id: Campaign/task identifier.
@@ -275,33 +475,59 @@ def charge(
     phase_weight = float(PHASE_WEIGHTS[resolved_phase])
     sensor = sensor_factor(profile)
     effective = min(1.0, max(0.0, float(probability or 0.0))) * phase_weight * float(sensor["factor"])
-    state = load_state()
-    entry = _task_entry(state, task_id)
-    base = _decayed(entry, moment, float(config["decay_per_min"]))
-    accumulated = round(base + effective, 4)
-    entry.update(
-        {
-            "accumulated": accumulated,
-            "charges": int(entry.get("charges", 0) or 0) + 1,
-            "phase": resolved_phase,
-            "sensor": sensor["sensor"],
-            "sensor_factor": sensor["factor"],
-            "updated_at": moment,
-        }
-    )
-    phase_last = entry.get("phase_last")
-    if not isinstance(phase_last, dict):
-        phase_last = {}
-        entry["phase_last"] = phase_last
-    phase_last[resolved_phase] = moment
+    key = str(task_id or "campaign")
+    mode = config["mode"]
+    storage_error = False
+    accumulated = 0.0
+    cumulative = 0.0
+    charges = 0
     if persist:
-        save_state(state)
+        conn = None
+        began = False
+        try:
+            conn = _connect()
+            conn.execute("BEGIN IMMEDIATE")
+            began = True
+            entry = _derive(_rows(conn, key), moment, float(config["decay_per_min"]))
+            accumulated = round(float(entry["accumulated"]) + effective, 4)
+            cumulative = round(float(entry.get("cumulative", 0.0) or 0.0) + effective, 4)
+            charges = int(entry.get("charges", 0) or 0) + 1
+            conn.execute(
+                "INSERT INTO risk_budget_events"
+                " (task_id, ts, kind, effective, phase, sensor, sensor_factor)"
+                " VALUES (?, ?, 'charge', ?, ?, ?, ?)",
+                (key, moment, effective, resolved_phase, sensor["sensor"], sensor["factor"]),
+            )
+            conn.commit()
+        except Exception:
+            if conn is not None and began and conn.in_transaction:
+                try:
+                    conn.rollback()
+                except Exception:
+                    pass
+            storage_error = True
+            if mode == "enforce":
+                accumulated = float(config["limit"]) if float(config["limit"]) > 0 else float("inf")
+                campaign_fallback = float(config.get("campaign_limit", DEFAULT_CAMPAIGN_LIMIT) or 0.0)
+                cumulative = campaign_fallback if campaign_fallback > 0 else accumulated
+                charges = 0
+    else:
+        accumulated = round(effective, 4)
+        cumulative = round(effective, 4)
+        charges = 1
     limit = float(config["limit"])
-    over = limit > 0 and accumulated >= limit
-    quiet = bool(config["go_quiet"]) and config["mode"] == "enforce" and over
+    campaign_limit = float(config.get("campaign_limit", DEFAULT_CAMPAIGN_LIMIT) or 0.0)
+    over = (
+        (limit > 0 and accumulated >= limit)
+        or (campaign_limit > 0 and cumulative >= campaign_limit)
+        or (storage_error and mode == "enforce")
+    )
+    quiet = bool(config["go_quiet"]) and mode == "enforce" and over
     return {
-        "task_id": str(task_id or "campaign"),
-        "accumulated": accumulated,
+        "task_id": key,
+        "accumulated": round(accumulated, 4),
+        "cumulative": round(cumulative, 4),
+        "charges": charges,
         "effective_probability": round(effective, 4),
         "phase": resolved_phase,
         "oracle_category": oracle_category(resolved_phase),
@@ -309,9 +535,12 @@ def charge(
         "sensor": sensor["sensor"],
         "sensor_factor": sensor["factor"],
         "limit": limit,
-        "mode": config["mode"],
+        "campaign_limit": campaign_limit,
+        "cumulative_over_limit": campaign_limit > 0 and cumulative >= campaign_limit,
+        "mode": mode,
         "over_limit": over,
         "go_quiet": quiet,
+        "storage_error": storage_error,
         "cooldown_sec": float(config["cooldown_sec"]),
     }
 
@@ -320,31 +549,48 @@ def current(task_id: str, *, now: float | None = None) -> dict[str, Any]:
     """Return the current decayed risk state for one task."""
     config = _config()
     moment = time.time() if now is None else float(now)
-    state = load_state()
-    entry = _task_entry(state, task_id)
-    accumulated = _decayed(entry, moment, float(config["decay_per_min"]))
+    entry = _snapshot_task(task_id, moment, float(config["decay_per_min"]), fail_closed=config["mode"] == "enforce")
     limit = float(config["limit"])
+    campaign_limit = float(config.get("campaign_limit", DEFAULT_CAMPAIGN_LIMIT) or 0.0)
+    storage_error = bool(entry.get("storage_error"))
+    if storage_error and config["mode"] == "enforce":
+        entry["accumulated"] = limit if limit > 0 else float("inf")
+        entry["cumulative"] = campaign_limit if campaign_limit > 0 else float(entry.get("cumulative", 0.0) or 0.0)
+    accumulated_now = float(entry.get("accumulated", 0.0) or 0.0)
+    cumulative_now = float(entry.get("cumulative", 0.0) or 0.0)
     return {
         "task_id": str(task_id or "campaign"),
-        "accumulated": round(accumulated, 4),
+        "accumulated": round(accumulated_now, 4),
+        "cumulative": round(cumulative_now, 4),
         "charges": int(entry.get("charges", 0) or 0),
         "phase": str(entry.get("phase", "other")),
         "sensor": str(entry.get("sensor", "unknown")),
         "limit": limit,
+        "campaign_limit": campaign_limit,
         "mode": config["mode"],
-        "over_limit": limit > 0 and accumulated >= limit,
+        "over_limit": (limit > 0 and accumulated_now >= limit)
+        or (campaign_limit > 0 and cumulative_now >= campaign_limit)
+        or (storage_error and config["mode"] == "enforce"),
+        "cumulative_over_limit": campaign_limit > 0 and cumulative_now >= campaign_limit,
         "go_quiet_requested": bool(config["go_quiet"]),
         "mode_enforce": config["mode"] == "enforce",
+        "storage_error": storage_error,
     }
 
 
 def reset(task_id: str) -> bool:
-    """Reset one task's accumulated risk."""
-    state = load_state()
-    tasks = state.setdefault("tasks", {})
-    if str(task_id or "campaign") in tasks:
-        tasks.pop(str(task_id or "campaign"), None)
-    return save_state(state)
+    """Append a reset event for one task's accumulated risk."""
+    try:
+        conn = _connect()
+        conn.execute("BEGIN IMMEDIATE")
+        conn.execute(
+            "INSERT INTO risk_budget_events(task_id, ts, kind) VALUES (?, ?, 'reset')",
+            (str(task_id or "campaign"), time.time()),
+        )
+        conn.commit()
+        return True
+    except Exception:
+        return False
 
 
 def assess_candidate(
@@ -423,11 +669,14 @@ def blocks_dispatch(task_id: str, *, now: float | None = None, config: Mapping[s
     if not cfg.get("enabled", True) or cfg.get("mode") != "enforce":
         return False
     moment = time.time() if now is None else float(now)
-    state = load_state()
-    entry = _task_entry(state, task_id)
-    accumulated = _decayed(entry, moment, float(cfg.get("decay_per_min", DEFAULT_DECAY_PER_MIN)))
+    entry = _snapshot_task(task_id, moment, float(cfg.get("decay_per_min", DEFAULT_DECAY_PER_MIN)), fail_closed=True)
+    if entry.get("storage_error"):
+        return True
+    accumulated = float(entry.get("accumulated", 0.0) or 0.0)
+    cumulative = float(entry.get("cumulative", 0.0) or 0.0)
     limit = float(cfg.get("limit", DEFAULT_LIMIT) or 0.0)
-    return limit > 0 and accumulated >= limit
+    campaign_limit = float(cfg.get("campaign_limit", DEFAULT_CAMPAIGN_LIMIT) or 0.0)
+    return (limit > 0 and accumulated >= limit) or (campaign_limit > 0 and cumulative >= campaign_limit)
 
 
 def phase_pacing(
@@ -453,11 +702,16 @@ def phase_pacing(
     moment = time.time() if now is None else float(now)
     raw = str(text_or_phase or "").strip().lower()
     phase = raw if raw in PHASE_WEIGHTS else phase_for(raw)
-    state = load_state()
-    entry = _task_entry(state, task_id)
-    accumulated = _decayed(entry, moment, float(cfg.get("decay_per_min", DEFAULT_DECAY_PER_MIN)))
+    entry = _snapshot_task(task_id, moment, float(cfg.get("decay_per_min", DEFAULT_DECAY_PER_MIN)), fail_closed=True)
+    accumulated = float(entry.get("accumulated", 0.0) or 0.0)
+    cumulative = float(entry.get("cumulative", 0.0) or 0.0)
     limit = float(cfg.get("limit", DEFAULT_LIMIT) or 0.0)
-    over = limit > 0 and accumulated >= limit
+    campaign_limit = float(cfg.get("campaign_limit", DEFAULT_CAMPAIGN_LIMIT) or 0.0)
+    over = (
+        (limit > 0 and accumulated >= limit)
+        or (campaign_limit > 0 and cumulative >= campaign_limit)
+        or bool(entry.get("storage_error"))
+    )
     quiet = bool(cfg.get("go_quiet", False)) and cfg.get("mode") == "enforce" and over
     cooldown = phase_cooldown_sec(phase, cfg)
     phase_last = entry.get("phase_last") if isinstance(entry.get("phase_last"), Mapping) else {}
@@ -572,6 +826,7 @@ def report(task_id: str = "") -> dict[str, Any]:
 
 
 __all__ = [
+    "DEFAULT_CAMPAIGN_LIMIT",
     "DEFAULT_COOLDOWN_SEC",
     "DEFAULT_LIMIT",
     "DEFAULT_PHASE_COOLDOWNS",

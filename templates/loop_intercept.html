@@ -38,6 +38,11 @@
   <thead><tr><th>ID</th><th>Chain</th><th>Command</th><th>Status</th><th></th></tr></thead>
   <tbody id="lz-approvals"><tr><td colspan="5" class="muted">Loading...</td></tr></tbody>
 </table></div>
+
+<div class="lz-panel"><h2>Approval history</h2><table>
+  <thead><tr><th>#</th><th>Status</th><th>Source</th><th>Tool</th><th>Command</th><th>Reason</th></tr></thead>
+  <tbody id="lz-history"><tr><td colspan="6" class="muted">Loading...</td></tr></tbody>
+</table></div>
 </div>
 <script src="/static/js/loop_console/common.js"></script>
 <script>
@@ -62,6 +67,13 @@
       document.getElementById("lz-judge").checked = !!(d.judge && d.judge.enabled);
       document.getElementById("lz-judge-fail").value = (d.judge && d.judge.fail_action) || "deny";
     }).catch(function (e) { LZ.show("lz-rules", "<tr><td colspan='5' class='text-danger'>" + LZ.esc(e.message) + "</td></tr>"); });
+    LZ.get("/api/loop/intercept/history?size=50&task=" + encodeURIComponent(t)).then(function (d) {
+      var rows = (d.items || []).map(function (h) {
+        return "<tr><td>" + LZ.esc(h.id) + "</td><td><span class='lz-badge'>" + LZ.esc(h.status) + "</span></td><td>" + LZ.esc(h.decision_source) +
+          "</td><td>" + LZ.esc(h.tool) + "</td><td><code>" + LZ.esc(h.command) + "</code></td><td>" + LZ.esc(h.reason || "") + "</td></tr>";
+      }).join("");
+      LZ.show("lz-history", rows || "<tr><td colspan='6' class='muted'>No approval history.</td></tr>");
+    }).catch(function (e) { LZ.show("lz-history", "<tr><td colspan='6' class='text-danger'>" + LZ.esc(e.message) + "</td></tr>"); });
     LZ.get("/api/loop/approvals?status=pending").then(function (d) {
       var rows = (d.approvals || []).map(function (a) {
         return "<tr><td>" + LZ.esc(a.id) + "</td><td>" + LZ.esc(a.chain) + "</td><td>" + LZ.esc(a.command) + "</td><td>" + LZ.esc(a.status) +

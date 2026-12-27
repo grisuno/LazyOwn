@@ -1,0 +1,13 @@
+title: LazyOwn external ARTEX-Ultra service launch
+id: lazyown-external-artex-service
+status: experimental
+logsource:
+  category: process_creation
+  product: linux
+detection:
+  selection:
+    CommandLine|contains:
+      - lazy_external_service.py
+      - artex_ultra
+  condition: selection
+level: medium

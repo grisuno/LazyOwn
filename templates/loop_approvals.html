@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% block content %}
+<link rel="stylesheet" href="/static/css/loop_console.css">
+<div class="lz">
+{% include "_loop_nav.html" %}
+<div class="lz-hero">
+  <div>
+    <div class="lz-eyebrow">Human in the loop</div>
+    <h1>Approvals</h1>
+    <p class="lz-lead">Pending ask decisions, chain confirm requests and the filterable guard history with source/execution lookup.</p>
+  </div>
+  <div class="lz-hero-actions"><button id="lz-approvals-refresh">Refresh</button></div>
+</div>
+<div class="lz-panel">
+  <h2>Filter</h2>
+  <div class="lz-row">
+    <input id="lz-ap-task" placeholder="task id (blank = global)">
+    <select id="lz-ap-action"><option value="">any action</option><option>allow</option><option>ask</option><option>deny</option></select>
+    <input id="lz-ap-source" placeholder="source">
+    <input id="lz-ap-q" class="lz-fill" placeholder="command / reason / tool_use_id">
+    <input id="lz-ap-lookup" placeholder="tool_use_id lookup">
+    <button class="primary" id="lz-ap-load">Load</button>
+  </div>
+</div>
+<div class="lz-panel"><h2>Pending asks</h2><table>
+  <thead><tr><th>#</th><th>Tool</th><th>Command</th><th>Reason</th><th></th></tr></thead>
+  <tbody id="lz-ap-pending"><tr><td colspan="5" class="muted">Loading...</td></tr></tbody>
+</table></div>
+<div class="lz-panel"><h2>Chain approvals</h2><table>
+  <thead><tr><th>ID</th><th>Chain</th><th>Command</th><th>Status</th><th></th></tr></thead>
+  <tbody id="lz-ap-chain"><tr><td colspan="5" class="muted">Loading...</td></tr></tbody>
+</table></div>
+<div class="lz-panel"><h2>Guard history</h2><table>
+  <thead><tr><th>Time</th><th>Task</th><th>Tool</th><th>Action</th><th>Source</th><th>Reason</th><th>Command</th><th></th></tr></thead>
+  <tbody id="lz-ap-history"><tr><td colspan="8" class="muted">Loading...</td></tr></tbody>
+</table></div>
+<div class="lz-panel"><h2>Lookup</h2><div id="lz-ap-lookup-result" class="lz-pre">No lookup.</div></div>
+</div>
+<script src="/static/js/loop_console/common.js"></script>
+<script>
+(function () {
+  "use strict";
+  function val(id) { return document.getElementById(id).value.trim(); }
+  function task() { return val("lz-ap-task"); }
+  function loadGuard() {
+    var params = new URLSearchParams({ task: task(), action: val("lz-ap-action"), source: val("lz-ap-source"), q: val("lz-ap-q"), limit: "100" });
+    if (val("lz-ap-lookup")) { params.set("lookup", val("lz-ap-lookup")); }
+    return LZ.get("/api/guard_audit?" + params.toString()).then(function (d) {
+      var pending = (d.pending || []).map(function (p) {
+        return "<tr><td>#" + LZ.esc(p.id) + "</td><td>" + LZ.esc(p.tool) + "</td><td><code>" + LZ.esc(p.command) +
+          "</code></td><td>" + LZ.esc(p.reason) + "</td><td><button class='primary' data-ask='" + LZ.esc(p.id) +
+          "' data-verdict='approved'>approve</button> <button class='danger' data-ask='" + LZ.esc(p.id) +
+          "' data-verdict='denied'>deny</button></td></tr>";
+      }).join("");
+      LZ.show("lz-ap-pending", pending || "<tr><td colspan='5' class='muted'>No pending asks.</td></tr>");
+      var rows = (d.history || []).slice().reverse().map(function (h) {
+        return "<tr><td>" + LZ.esc(LZ.fmtTs(h.ts)) + "</td><td>" + LZ.esc(task() || "-") + "</td><td>" + LZ.esc(h.tool || "") +
+          "</td><td><span class='lz-badge'>" + LZ.esc(h.action || "") + "</span></td><td>" + LZ.esc(h.source || "") +
+          "</td><td>" + LZ.esc(h.reason || "") + "</td><td><code>" + LZ.esc(h.command || "") + "</code></td><td>" +
+          (h.tool_use_id ? "<button data-lookup='" + LZ.esc(h.tool_use_id) + "'>jump</button>" : "") + "</td></tr>";
+      }).join("");
+      LZ.show("lz-ap-history", rows || "<tr><td colspan='8' class='muted'>No guard decisions.</td></tr>");
+      if (d.lookup) { LZ.setText("lz-ap-lookup-result", JSON.stringify(d.lookup, null, 2)); }
+    });
+  }
+  function loadChain() {
+    return LZ.get("/api/loop/approvals").then(function (d) {
+      var rows = (d.approvals || []).map(function (a) {
+        var pending = a.status === "pending";
+        return "<tr><td>" + LZ.esc(a.id) + "</td><td>" + LZ.esc(a.chain) + "</td><td><code>" + LZ.esc(a.command) +
+          "</code></td><td>" + LZ.esc(a.status) + "</td><td>" + (pending
+            ? "<button class='primary' data-approval='" + LZ.esc(a.id) + "' data-approve='1'>approve</button> <button class='danger' data-approval='" + LZ.esc(a.id) + "' data-approve='0'>deny</button>"
+            : "") + "</td></tr>";
+      }).join("");
+      LZ.show("lz-ap-chain", rows || "<tr><td colspan='5' class='muted'>No chain approvals.</td></tr>");
+    });
+  }
+  function load() { loadGuard(); loadChain(); }
+  document.getElementById("lz-ap-load").addEventListener("click", load);
+  document.getElementById("lz-approvals-refresh").addEventListener("click", load);
+  document.addEventListener("click", function (ev) {
+    var ask = ev.target.closest && ev.target.closest("button[data-ask]");
+    if (ask) {
+      LZ.post("/api/loop/intercept/decide", { task: task(), item_id: Number(ask.getAttribute("data-ask")), verdict: ask.getAttribute("data-verdict") })
+        .then(load).catch(function (e) { alert(e.message); });
+      return;
+    }
+    var appr = ev.target.closest && ev.target.closest("button[data-approval]");
+    if (appr) {
+      LZ.post("/api/loop/approvals/" + encodeURIComponent(appr.getAttribute("data-approval")) + "/decide", { approve: appr.getAttribute("data-approve") === "1" })
+        .then(load).catch(function (e) { alert(e.message); });
+      return;
+    }
+    var lk = ev.target.closest && ev.target.closest("button[data-lookup]");
+    if (lk) {
+      document.getElementById("lz-ap-lookup").value = lk.getAttribute("data-lookup");
+      loadGuard().catch(function (e) { LZ.setText("lz-ap-lookup-result", "Error: " + e.message); });
+    }
+  });
+  load();
+})();
+</script>
+{% endblock %}

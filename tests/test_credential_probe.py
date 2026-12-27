@@ -25,6 +25,11 @@ def test_normalize_services_maps_ports_and_names_priority():
 
 
 def test_validate_credentials_stops_on_first_accept(monkeypatch):
+    monkeypatch.setattr(
+        credential_probe,
+        "_probe_config",
+        lambda: {"enabled": True, "window_sec": 900.0, "max_attempts_per_account": 2, "lockout_threshold": 0, "strict_host_key": True},
+    )
     calls = []
 
     def fake_ssh(target, user, secret, port, timeout):

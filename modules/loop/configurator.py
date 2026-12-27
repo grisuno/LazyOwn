@@ -82,6 +82,7 @@ def snapshot() -> dict[str, Any]:
         ("environment", orchestrator_config.environment),
         ("termination", orchestrator_config.termination),
         ("progress", orchestrator_config.progress_config),
+        ("external_agents", lambda: orchestrator_config.external_agents_config("external_agent")),
     ):
         try:
             data[key] = getter()
@@ -123,7 +124,10 @@ def apply(body: dict[str, Any]) -> dict[str, Any]:
     from modules.lazy_loop import LOOP_ENGINE_MODES, loop_engine_mode
     from modules.loop import skills
 
-    editable = {"loop_engine", "confirm_destructive", "profile", "harness", "skills", "selectors", "pacing", "local_llm"}
+    editable = {
+        "loop_engine", "confirm_destructive", "profile", "harness", "skills",
+        "selectors", "pacing", "local_llm", "external_agents",
+    }
     if not isinstance(body, dict):
         raise ValueError("body must be a JSON object")
     unknown = sorted(key for key in body if key not in editable)
@@ -211,6 +215,54 @@ def apply(body: dict[str, Any]) -> dict[str, Any]:
             orchestrator_config.set_pacing(name, value)
     if validated_local_llm:
         orchestrator_config.set_local_llm(validated_local_llm)
+    if "external_agents" in body and isinstance(body.get("external_agents"), dict):
+        allowed_external = {
+            "enabled", "source_ref", "bind_host", "port", "proxy_port", "allow_remote",
+            "database_mode", "database_dsn_env", "database_image", "database_name",
+            "database_user", "database_port", "database_volume", "setup_token_env",
+            "admin_password_env", "llm_provider", "llm_model", "llm_base_url",
+            "llm_api_key_env", "health_path", "build_timeout_sec",
+            "startup_timeout_sec", "stop_timeout_sec", "extra_args",
+        }
+        patch = body.get("external_agents")
+        unknown_external = sorted(key for key in patch if key not in allowed_external)
+        if unknown_external:
+            raise ValueError(f"unknown external_agents keys: {', '.join(unknown_external)}")
+        clean_patch: dict[str, Any] = {}
+        bool_external = {"enabled", "allow_remote"}
+        int_external = {"port", "proxy_port", "database_port"}
+        text_external = allowed_external - bool_external - int_external - {"extra_args"}
+        for key, raw in patch.items():
+            if key in bool_external:
+                clean_patch[key] = _bool(raw)
+            elif key in int_external:
+                value = int(raw)
+                if not 1 <= value <= 65535:
+                    raise ValueError(f"external_agents.{key} must be a TCP port")
+                clean_patch[key] = value
+            elif key == "extra_args":
+                values = raw if isinstance(raw, list) else str(raw or "").split()
+                if any("\x00" in str(item) for item in values):
+                    raise ValueError("external_agents.extra_args contains a null byte")
+                clean_patch[key] = [str(item) for item in values][:40]
+            elif key in text_external:
+                value = str(raw or "").strip()
+                if len(value) > 300 or any(ch in value for ch in ("\x00", "\n", "\r")):
+                    raise ValueError(f"external_agents.{key} is invalid")
+                clean_patch[key] = value
+        bind = str(clean_patch.get("bind_host", ""))
+        if bind and bind not in ("127.0.0.1", "localhost") and not clean_patch.get("allow_remote", False):
+            raise ValueError("external_agents remote bind requires allow_remote=true")
+        patch = clean_patch
+        from core.config import load_payload, save_payload
+
+        payload = load_payload() or {}
+        orchestrator = payload.setdefault("orchestrator", {})
+        profiles = orchestrator.setdefault("external_agents", {})
+        profile = dict(profiles.get("external_agent") or {})
+        profile.update(patch)
+        profiles["external_agent"] = profile
+        save_payload(payload)
     applied = provided
     data = snapshot()
     data["applied"] = applied

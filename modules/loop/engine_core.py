@@ -324,10 +324,24 @@ class LazyLoopEngine(
             The worker outcome dict, or None when the harness refused
             or degraded the execution.
         """
+        timeout_sec = 0.0
+        try:
+            from modules.loop.deadline import clamp_run_budget
+
+            own = float(getattr(self, "worker_round_timeout_sec", 0.0) or 0.0)
+            budget = clamp_run_budget(self.store, self.task_id, own)
+            if budget.get("timed"):
+                timeout_sec = float(budget.get("effective_sec", 0.0) or 0.0)
+            elif own > 0:
+                timeout_sec = own
+        except Exception:
+            timeout_sec = 0.0
         try:
             from modules.guardrails import TaskClass, global_harness
 
-            return global_harness().run_guarded(TaskClass.MISSION, worker.execute, node, executor=executor)
+            return global_harness().run_guarded(
+                TaskClass.MISSION, worker.execute, node, executor=executor, timeout_sec=timeout_sec
+            )
         except (KeyboardInterrupt, SystemExit):
             raise
         except Exception:
@@ -1373,12 +1387,24 @@ class LazyLoopEngine(
                 directive = final_directive() + "\n"
             except Exception:
                 directive = ""
-            prompt = (
-                _host().settlement_prompt("planner", _host().task_settlement_reason(reason))
-                + f"\n{directive}{context[:2000]}\n"
-                "Reply with at most 6 short bullet lines: facts observed, "
-                "coverage, open leads, recommended next steps."
-            )
+            try:
+                from modules.loop import loop_prompts
+
+                prompt = loop_prompts.effective(
+                    "engine_wrapup",
+                    {
+                        "Settlement": _host().settlement_prompt("planner", _host().task_settlement_reason(reason)),
+                        "Directive": directive,
+                        "Context": context[:2000],
+                    },
+                )
+            except Exception:
+                prompt = (
+                    _host().settlement_prompt("planner", _host().task_settlement_reason(reason))
+                    + f"\n{directive}{context[:2000]}\n"
+                    "Reply with at most 6 short bullet lines: facts observed, "
+                    "coverage, open leads, recommended next steps."
+                )
             reply = pool.complete(prompt, max_tokens=320, members=chain or None, task_id=task_id) or ""
             if not reply.strip():
                 return ""
@@ -1526,6 +1552,23 @@ class LazyLoopEngine(
                 momentum = summary["new_intents"] > 0 or summary["executed"] > 0
                 if momentum:
                     continue
+                try:
+                    from modules.loop.pause_reason import current_pause
+
+                    pause = current_pause(task_id, store=self.store)
+                    if pause.get("paused"):
+                        signature = (str(pause.get("reason", "")), str(pause.get("detail", "")))
+                        if signature != getattr(self, "_last_pause_reason", None):
+                            activity.emit(
+                                "engine",
+                                "pause_reason",
+                                f"{signature[0]}: {signature[1]}",
+                            )
+                            self._last_pause_reason = signature
+                    else:
+                        self._last_pause_reason = None
+                except Exception:
+                    pass
                 if wake.wait(timeout=heartbeat):
                     wake.clear()
                     time.sleep(self.wake_debounce_sec)

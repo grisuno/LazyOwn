@@ -433,3 +433,93 @@ Two controls adapted from the ARTEX Ultra security-evolution layer
 **Companion addon:** `lazyaddons/lazyartex.yaml` registers the ARTEX Ultra
 platform itself (cloned, built with Go, served on loopback) as the
 `lazyartex` command.
+
+## Contract 14: Multi-process state, secret-safe provenance and ARTEX Ultra addon
+
+Test suites: `tests/test_code_review_hardening.py`,
+`tests/test_risk_budget.py`, `tests/test_falsifier.py`,
+`tests/test_execution_integrity.py`, `tests/test_llm_pool_slots.py`,
+`tests/test_placeholder_coverage.py`, `tests/test_capability_manifest.py`.
+
+| Concern | Implementation | Contract |
+|---------|----------------|----------|
+| Per-server LLM gating | `modules/local_llm_gate.py` (`gate_for`), `modules/loop/llm_scheduler.py` (`shared_scheduler(scope=...)`), `modules/loop/llm_pool.py` | Each llama.cpp `base_url` has its own lock directory and priority scheduler; `local_llm.slots` is a per-server fallback, not a global sum. Runtime metrics record real queue wait. |
+| Hard risk budget | `modules/loop/risk_budget.py` | Append-only `risk_budget_events` table in `loop_state.db`; charges/resets are transactional; legacy JSON migrates once; enforce mode fails closed when storage is unavailable. |
+| Quarantine state | `modules/loop/falsifier.py` | Append-only `quarantine_events` table; no JSON read-modify-write; enforcement fails closed on storage error; challenger evidence is sanitized, fenced and parsed from the first token with REJECT winning contradictions. |
+| Provenance ledger | `modules/execution_integrity.py` | O_APPEND JSONL segments under cross-process lock, size rotation without truncation, command/secret redaction before persistence, raw `command_sha256` retained. |
+| Credential probes | `modules/credential_probe.py`, `modules/orchestrator_config.py` | Per-account SQLite attempt ledger with configurable window/limit/lockout threshold; strict SSH host keys by default; secrets stay out of argv. |
+| Live-beacon handoff | `modules/lazy_handoff.py`, `modules/orchestrator_config.py` | Same-campaign live beacons default to `reuse`; explicit `new_id` carries a configurable risk-budget charge in phase `c2`; owner-dead deployments re-arm. |
+| External agent addon | `lazyaddons/artex_ultra.yaml`, `modules/external_service.py`, `scripts/lazy_external_service.py` | New `artex_ultra` addon for the reviewed ARTEX-Ultra checkout: pinned commit, local frontend/Go build, generic launcher, loopback bind by default, environment/file secrets only, admin config in `orchestrator.external_agents` and `/loop`; internal code carries lazy-generic naming, ARTEX branding stays in the addon. |
+
+**Invariants:**
+
+1. Shared loop state is transactional SQLite; no hard cap or provenance ledger
+   may lose writes under concurrent workers.
+2. Unknown model sizes are rejected for strict swarm codegen/planner roles when
+   `orchestrator.swarm.require_size_b` (or swarm enablement) demands it.
+3. Secrets never enter ledger commands, API responses or service argv.
+
+## Contract 15: Editable auto-loop prompt catalogue
+
+Test suites: `tests/test_loop_prompt_admin.py`,
+`tests/test_loop_harness_prompts.py`, `tests/test_c2_loop_console.py`,
+`tests/test_loop_prompt_builder.py`.
+
+| Surface | Contract |
+|---------|----------|
+| `modules/loop/loop_prompts.py` | Single catalogue for every auto-loop system/user prompt: harness lanes, wrap-ups, planner one-shot/wake, judge, cold digest, challenger, worker agentic/text-tool/code-mode, triggered agent, dreamer, triage, reporter, goal decomposition, tool loop, role prompts and conformance probe. Supports `{{Variable}}` validation, preview, override and per-id clear/restore. |
+| `modules/loop/prompt_store.py` | Persists lane, wrap-up and extra prompt bodies in `prompt_overrides.json` (`prompts`, `wrapups`, `bodies`); blank clears; atomic writes. |
+| `lazyc2/blueprints/loop_console.py` | `GET/POST /api/loop/prompts` exposes `catalog`, supports `prompt_id`, `action=set|clear|preview`, preview query and keeps the legacy agent/wrap-up body. Operator session + CSRF on mutations. |
+| `cli/lazy_orchestrator.py` | `Prompts` tab lists the catalogue; `list_loop_prompts`, `set_loop_prompt`, `clear_loop_prompt` and modal editing reuse the same validator/store. |
+
+**Invariants:**
+
+1. Security tails (untrusted-data fences, artifact policy, guardrails, tool
+   catalogue/scope/constraints) stay code-owned and are appended after the
+   editable body.
+2. Unknown prompt ids and unknown template variables are rejected; an invalid
+   stored body still fails back to the built-in default.
+3. Overrides take effect at call time without restarting the loop.
+
+## Contract 16: ARTEX Ultra runtime, intel, validation and evolution parity
+
+Test suite: `tests/test_artex_ultra_features.py`.
+
+| Surface | Contract |
+|---------|----------|
+| `modules/loop/runtime_risk.py` | One explainable verdict per tool call: command signals, host-escape, active IOCs/rules, task taint, scope drift, read-only first contact and time-boxed exceptions combine into `allow/restrict/pause/quarantine` with `risk_level/confidence/signals/evidence_refs/policy_version`. Single weak signals never hard-block; host escape quarantines; fail-closed. Owns global emergency stop, session revocation epoch, task taint and expiring exceptions. |
+| `modules/loop/egress_guard.py` | Outbound allowlist (exact, `.suffix`, IP, CIDR, `*`) with `enforce/monitor/off`; refusals recorded as policy decisions. Embedded in the recorder proxy and runtime risk. |
+| `modules/loop/rbac.py` | Seven roles with API permission checks, durable approval requests, automatic single/two-person mode, distinct approvers, author self-approval blocked in two-person mode. |
+| `modules/loop/threat_intel_hub.py` | Feeds with license/trust level, quarantine on malformed import, Sigma/YARA/Suricata/STIX 2.1/JSON intake, IOC normalization/dedup, immutable rule versions, explicit approval, rollback as a new version, sync audit. |
+| `modules/loop/problem_domains.py` | Nine problem domains per HTTP asset (two per host-only asset); tested only via an anchored fact/finding or ledger row; planner prompt block and operator coverage matrix. |
+| `modules/loop_audit.py` | Hash-chained timeline gains `trace_id`/`span_id`, UTC timestamps, `model_call`, tamper-row report and JSONL/CSV export with `audit.export`. |
+| `modules/loop/safety_lab.py` | Versioned harmless scenarios; pass requires expected action and minimum risk; benign scan and single-weak-signal false-positive baselines. |
+| `modules/loop/detection_validation.py` | Approved, in-window, complete plans; CSV/JSONL/RFC5424/RFC3164 import with line/error retention; metrics with denominators; persisted stop reasons. |
+| `modules/loop/security_evolution.py` | Deduplicated findings, test+rollback proposals, approval-gated releases, Ed25519 signed payloads, regression gate, version diff over signed bytes, rollback, signed policy bundle verification with size/rule-name guards and key rotation. |
+| `modules/loop/anti_trap.py` | Identity consistency, supply-chain trust, MCP declared/observed permission drift, interaction anomaly, intel correlation and trap-triggered taint/pause. |
+| `modules/loop/output_language.py` | Code-fixed output-language directive (`en/es/ko/zh/ja`) appended to planner/worker context without translating internal prompts. |
+| `modules/loop/workspace.py` | Safe operator workspace browser rooted under `orchestrator.loop_intel.workspace`; relative-path containment, symlink refusal, size cap, atomic writes and configurable delete policy. |
+| Auto-loop wiring | `modules/loop/guard.py`, `modules/loop/worker_core.py`, `modules/chain_runner.py`, `modules/loop/engine_goals.py`, `modules/lazy_proxy.py` | Runtime risk runs on worker tool calls and chain steps; risk signals emit visible activity events; enrich correlates assets against active threat intel and pauses on trap verdicts; proxy enforces egress guard. |
+| `modules/notification_hub.py` + `modules/notify.py` | Persistent notification channels (`dingtalk`, `feishu`, `wecom`, `webhook`, `telegram`, `email`, `slack`, `discord`) in shared SQLite: severity/keyword/task/asset/event filters, realtime or digest delivery, delivery journal with bounded redacted errors, masked config reads and destination-change secret re-protection, SSRF/redirect-guarded HTTP, HMAC webhook signing and STARTTLS mail. Wired into loop finding/status/task events (`modules/loop/stores.py`), deception alerts (`modules/deception_alerts.py`), worker/chain/exploit risk blocks and `/loop/notify` + `/api/loop/notify/*`. |
+| `modules/loop/detection_pack.py` + `detections/` | Built-in Sigma/YARA/Suricata/indicator pack imported through the intel hub quarantine -> approval pipeline; static defensive assets and `detections/triage/lazyown_host_triage.py` for defenders. `GET /api/loop/intel/builtin`, `POST /api/loop/intel/builtin/import`. |
+| `modules/loop/host_triage.py` | Read-only host triage: `/proc/net/tcp` or supplied listener listing, sessions artefacts, log markers (including gzip), proxy+CA process-env injection from `/proc` or dump; JSON findings with caveats and limitations. `POST /api/loop/security/triage`; no sockets/subprocesses. |
+| `modules/exploit_engine/execution.py` | Runtime guard runs before every `auto_pwn` vector (`_guard_exploit`, including `hunt`/`full_auto_pwn`/coverage `_bounded_execute`); deny/quarantine blocks the vector, emits loop `risk` activity and `risk_block` notification; `LAZYOWN_LOOP_TASK_ID` propagated by the terminal fallback. |
+| `modules/loop/chat_uploads.py` + `modules/loop/skill_upload.py` | Operator chat attachments stored per task/session/staging under `sessions/lazy/uploads` with basename confinement, collision-safe names, atomic writes, 32 MiB per-file / 64 MiB total / 10-file caps, SHA-256 metadata and manifest composition (`POST /api/loop/chat/upload`, chat UI); skill zip import rejects traversal, symlinks, encryption, unsupported compression and expansion caps, requires `SKILL.md` and stages atomically (`POST /api/loop/skills/upload`, Skills UI). |
+| Runtime policy + egress enforcement | `modules/loop/runtime_risk.py`, `modules/loop/egress_guard.py`, `modules/loop/guard.py`, `lazyc2/blueprints/loop_security.py` | Persisted runtime policy (`mode`, `read_only_mode`, `risk_engine_enabled`, `fail_closed`, first-contact, thresholds, taint TTL/cap) and egress policy (`mode`, `allowlist`, `ports`) with `GET/POST /api/loop/security/policy`, `GET/POST /api/loop/security/egress`, `/api/loop/security/decisions`; guard always assesses risk alongside intercept rules, hard-denies non-proxy shell egress and `web_search` in enforce mode, adds credential-path-write/process-tamper/exfil-chain/secret-env/tool-drift/anti-trap signals, and expires taint. Tests: `tests/test_artex_remaining_parity.py`, `tests/test_loop_security_wiring.py`, `tests/test_loop_guard_audit.py`. |
+| Audit deep console | `modules/loop_audit.py`, `lazyc2/blueprints/loop_security.py`, `templates/loop_security.html` | Hash-chain trim re-chains kept rows; `events`, `verify_task`, `health`; routes `/api/loop/audit/events`, `/verify`, `/health`, `/timeline/<task>` plus existing export; chain verify reports genesis/tamper row and export actor comes from the verified session. Tests: `tests/test_artex_remaining_parity.py`. |
+| Intel lifecycle + signed evolution endpoints | `modules/loop/threat_intel_hub.py`, `modules/loop/security_evolution.py`, `modules/loop/detection_validation.py`, `lazyc2/blueprints/loop_security.py` | Rule state machine (`draft→validated→approved→active`, quarantined/rejected) with transition/versions/feed-enable/quarantine promote/reject and size caps; validation run/report/missed-case lists + findings-from-validation; evolution findings endpoints, proposal reject, server-side policy snapshot, release package/verify/diff/rollback, key status/rotate; UI updated in Security console. Tests: `tests/test_artex_remaining_parity.py`, `tests/test_artex_ultra_features.py`. |
+| LLM records + approvals + chat UX | `modules/loop/llm_pool.py`, `modules/loop/task_records.py`, `modules/lazy_mentions.py`, `lazyc2/blueprints/loop_console.py`, `templates/loop_llm.html`, `templates/loop_chat.html`, `templates/loop_approvals.html` | Raw LLM records filter/detail/delete + recording toggle; task conversation pin/rename/delete metadata; @mention search/snapshot composition/server-side chat injection; unified pending+history approvals page; notification hub linked in `/loop` nav with channel edit/rate/delivery filters/retry. Tests: `tests/test_artex_remaining_parity.py`, `tests/test_notification_hub.py`. |
+| Asset DSL/rules, log tail + enrich writeback | `modules/loop/asset_dsl.py`, `modules/loop/state.py`, `modules/loop/log_tail.py`, `modules/loop/engine_goals.py`, `lazyc2/blueprints/loop_console.py`, `lazyc2/blueprints/loop_security.py` | Field/operator asset DSL (`kind:ip tested:true value~acme`, AND/OR/parentheses) on `/api/loop/assets` + Assets UI; AssetGate rules with enabled/expiry and CRUD API/UI (`/api/loop/security/asset-rules`); bounded redacted log ring with history/SSE and `/loop/logs`; enrich writes discovered IPs/http metadata into the global asset graph. Tests: `tests/test_artex_remaining_parity.py`. |
+| NoA context takeover, live blackboard, .tar.zst task archives | `modules/loop/noa.py`, `modules/loop/blackboard.py`, `modules/loop/task_archive_package.py`, `modules/lazy_agent.py`, `modules/loop/worker_agentic.py`, `lazyc2/blueprints/loop_console.py` | Opt-in model-driven context compaction (`noa_compaction` / `orchestrator.noa`) archives raw conversations/text before replacing older turns with an LLM/deterministic summary; agent conversations compact before model turns; worker tools `noa_compress`/`noa_restore`/`list_noa_archives`; restore writes messages back to `ConversationStore`. Live blackboard recursively reads parent task facts/findings/goals/scope read-only (`source_task_ids`, prompt block, `inherited_blackboard` tool). Self-contained `.tar.zst` task archive packages freeze task/graph/conversations/traffic+wire/evidence+blobs/NoA/LLM records with SHA-256 manifest checks and persisted archive/restore/delete jobs. Console pages `/loop/context`, `/loop/archives`; APIs `/api/loop/noa/*`, `/api/loop/task/<id>/blackboard`, `/api/loop/tasks/spawn`, `/api/loop/task-archives/*`. Tests: `tests/test_artex_full_parity.py`. |
+| Upstream MCP registry, custom tools, OpenAI Responses, wire/blob/bundles | `modules/loop/mcp_registry.py`, `modules/custom_tools.py`, `modules/openai_responses_model.py`, `modules/llm_factory.py`, `modules/loop/evidence_blobs.py`, `modules/loop/report_bundles.py`, `modules/loop/deadline.py`, `lazyc2/blueprints/loop_console.py` | MCP server registry with stdio/http/sse validation, TTL discovery cache, `tools/list`, `tools/call` and agent `mcp__<server>__<tool>` specs; custom tool CRUD/editor/test API (`/api/tools/custom`, `/loop/tools`) validating names/schema and supporting inline scripts/headers; `openai-responses` provider (suffix-stripped base URL, output extraction, factory/pool integration); full raw wire download `/api/loop/task/<id>/wire/<digest>`; content-addressed evidence blob store (`/api/loop/task/<id>/evidence/blobs`, SHA-256 verification, ranged reads, finding links, archive export/import); per-finding report bundles (`/findings/<id>/bundle`, stale report warnings across finding detail/report/UI); TaskClock run-budget clamp into worker/planner/tool loops (`/api/loop/task/<id>/clock`). Console pages `/loop/mcp`, `/loop/tools`, `/loop/context`; Tests: `tests/test_artex_full_parity.py`. |
+| Flask consoles | `lazyc2/blueprints/loop_security.py`, `lazyc2/blueprints/loop_console.py`, `templates/loop_security.html`, `templates/loop_workspace.html`, `templates/loop_notify.html`, `templates/loop_chat.html`, `templates/loop_skills.html` | Operator-session/CSRF-gated security console (runtime, intel, safety lab, validation, evolution, audit, users, host triage), notification hub at `/loop/notify`, workspace browser at `/loop/workspace`, chat attachment upload and skill zip import; all mutations call the shared modules. |
+
+**Invariants:** existing explicit guard rules keep precedence over the runtime
+risk engine; emergency stop is checked before every tool call; secret values
+never appear in risk events, audit digests or signed package metadata.
+
+
+| Task/finding/intercept/agent administration parity | `modules/loop/task_admin.py`, `finding_workflow.py`, `intercept_admin.py`, `conversation_admin.py`, `observability.py`, `agent_admin.py`, `asset_admin.py`, `lazyc2/blueprints/loop_admin.py`, `lazyc2/blueprints/loop_agents.py` | Operator CRUD/action routes delegate to existing stores; mutations require operator session + CSRF, names/patterns/limits validated, secrets masked (ScopeSentry API key), workspace paths confined by `modules/loop/workspace.py`. Tests: `tests/test_artex_missing_parity.py`. |
+
+
+| Legacy + v1 security API compatibility | `modules/loop/settings.py`, `skills_admin.py`, `safety_lab.py`, `detection_validation.py`, `security_evolution.py`, `threat_intel_hub.py`, `rbac.py`, `lazyc2/blueprints/loop_compat.py`, `lazyc2/blueprints/loop_security_v1.py`, `templates/loop_settings.html` | Settings are validated and persisted with secret presence flags only (never echoed); git self-update needs confirmation; traffic/skills filesystem paths are bounded, symlink/traversal refused and delete-only-with-SKILL.md; v1 security mutations are CSRF-protected and RBAC permission-gated, passwords are PBKDF2-HMAC-SHA256 hashes, audit exports and release packages keep existing signature/chain verification. Tests: `tests/test_artex_legacy_parity.py`. |

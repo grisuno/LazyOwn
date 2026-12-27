@@ -233,15 +233,58 @@ FALLBACK_LOCAL_LLM: dict[str, Any] = {
     "prompt_chars": 12000,
     "min_prompt_chars": 2000,
     "local_only": False,
+    "failover": "cloud",
 }
 
 FALLBACK_HANDOFF: dict[str, Any] = {
     "enabled": False,
-    "on_live_beacon": "new_id",
+    "on_live_beacon": "reuse",
     "rounds": 16,
+    "extra_deploy_probability": 0.5,
+}
+
+FALLBACK_CREDENTIAL_PROBE: dict[str, Any] = {
+    "enabled": True,
+    "window_sec": 900.0,
+    "max_attempts_per_account": 1,
+    "lockout_threshold": 0,
+    "strict_host_key": True,
+    "min_delay_sec": 0.2,
+    "jitter_sec": 0.6,
 }
 
 HANDOFF_LIVE_BEACON_POLICIES: tuple[str, ...] = ("new_id", "reuse", "skip")
+
+FALLBACK_EXTERNAL_AGENTS: dict[str, Any] = {
+    "enabled": True,
+    "source_ref": "827018d47f3966404848d55c8d3411f29e77e298",
+    "install_path": "external/.exploit/artex-ultra",
+    "bind_host": "127.0.0.1",
+    "port": 8787,
+    "proxy_port": 8788,
+    "allow_remote": False,
+    "data_dir": "sessions/external_agent/data",
+    "config_dir": "sessions/external_agent",
+    "log_dir": "sessions/external_agent/logs",
+    "database_mode": "external",
+    "database_dsn_env": "LAZY_EXTERNAL_AGENT_DSN",
+    "database_image": "postgres:16-alpine",
+    "database_name": "external_agent",
+    "database_user": "external_agent",
+    "database_port": 5433,
+    "database_volume": "sessions/external_agent/pgdata",
+    "setup_token_env": "LAZY_EXTERNAL_AGENT_SETUP_TOKEN",
+    "admin_password_env": "LAZY_EXTERNAL_AGENT_ADMIN_PASSWORD",
+    "llm_provider": "",
+    "llm_model": "",
+    "llm_base_url": "",
+    "llm_api_key_env": "",
+    "health_path": "/api/health",
+    "build_timeout_sec": 900.0,
+    "startup_timeout_sec": 90.0,
+    "stop_timeout_sec": 15.0,
+    "extra_args": [],
+}
 
 FALLBACK_OVERLAYS: dict[str, Any] = {
     "addon_dirs": [],
@@ -872,6 +915,7 @@ FALLBACK_LOOP_INTEL: dict[str, dict[str, Any]] = {
         "enabled": True,
         "mode": "observe",
         "limit": 8.0,
+        "campaign_limit": 24.0,
         "go_quiet": False,
         "cooldown_sec": 120,
         "decay_per_min": 0.25,
@@ -886,6 +930,36 @@ FALLBACK_LOOP_INTEL: dict[str, dict[str, Any]] = {
         "challenger": False,
     },
     "egress_sandbox": {"enabled": True, "mode": "auto"},
+    "runtime_guard": {
+        "enabled": True,
+        "mode": "enforce",
+        "fail_closed": True,
+        "chain_enabled": True,
+        "exploit_enabled": True,
+        "read_only_first_contact": True,
+        "read_only_mode": False,
+        "risk_engine_enabled": True,
+        "restrict_threshold": 0.45,
+        "pause_threshold": 0.75,
+        "quarantine_threshold": 0.9,
+        "max_events": 5000,
+        "taint_ttl_sec": 900,
+        "taint_max": 64,
+    },
+    "egress_guard": {
+        "enabled": True,
+        "mode": "monitor",
+        "allowlist": ["*"],
+        "ports": [],
+    },
+    "output_language": {"enabled": True, "language": "en"},
+    "workspace": {
+        "enabled": True,
+        "root": "workspace",
+        "max_file_bytes": 2_000_000,
+        "max_list": 500,
+        "allow_delete": False,
+    },
     "content_policy": {"enabled": True, "mode": "enforce"},
     "episode_memory": {"enabled": True, "recall": True, "max_episodes": 200, "recall_limit": 3},
     "apt_persona": {"enabled": False, "late_phase_only": True, "mode": "compact"},
@@ -1235,14 +1309,115 @@ def handoff_config(payload: dict[str, Any] | None = None) -> dict[str, Any]:
         if isinstance(raw_enabled, str)
         else bool(raw_enabled)
     )
-    policy = str(merged.get("on_live_beacon", "new_id") or "new_id").strip().lower()
-    merged["on_live_beacon"] = policy if policy in HANDOFF_LIVE_BEACON_POLICIES else "new_id"
+    policy = str(merged.get("on_live_beacon", "reuse") or "reuse").strip().lower()
+    merged["on_live_beacon"] = policy if policy in HANDOFF_LIVE_BEACON_POLICIES else "reuse"
     try:
         merged["rounds"] = max(1, min(100, int(merged.get("rounds", 16) or 16)))
     except (TypeError, ValueError):
         merged["rounds"] = FALLBACK_HANDOFF["rounds"]
+    try:
+        merged["extra_deploy_probability"] = min(1.0, max(0.0, float(merged.get("extra_deploy_probability", 0.5))))
+    except (TypeError, ValueError):
+        merged["extra_deploy_probability"] = FALLBACK_HANDOFF["extra_deploy_probability"]
     return merged
 
+
+
+def credential_probe_config(payload: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Return resolved credential-validation pacing and SSH host-key settings.
+
+    Precedence: module fallback < YAML profile ``credential_probe`` < payload
+    ``orchestrator.credential_probe``.
+
+    Args:
+        payload: Optional payload mapping override.
+
+    Returns:
+        Mapping with ``enabled``, ``window_sec``, ``max_attempts_per_account``,
+        ``lockout_threshold`` and ``strict_host_key``.
+    """
+    merged = dict(FALLBACK_CREDENTIAL_PROBE)
+    merged.update(profile_config().get("credential_probe") or {})
+    data = payload if payload is not None else _payload()
+    section = _section(data).get("credential_probe") or {}
+    if isinstance(section, dict):
+        merged.update(section)
+    merged["enabled"] = bool(merged.get("enabled", True))
+    merged["strict_host_key"] = bool(merged.get("strict_host_key", True))
+    for key, fallback, minimum in (
+        ("window_sec", FALLBACK_CREDENTIAL_PROBE["window_sec"], 1.0),
+        ("max_attempts_per_account", 1, 0),
+        ("lockout_threshold", 0, 0),
+        ("min_delay_sec", FALLBACK_CREDENTIAL_PROBE["min_delay_sec"], 0.0),
+        ("jitter_sec", FALLBACK_CREDENTIAL_PROBE["jitter_sec"], 0.0),
+    ):
+        try:
+            raw = merged.get(key, fallback)
+            value = fallback if raw is None else raw
+            merged[key] = (
+                max(minimum, int(value))
+                if key in ("max_attempts_per_account", "lockout_threshold")
+                else max(minimum, float(value))
+            )
+        except (TypeError, ValueError):
+            merged[key] = fallback
+    return merged
+
+
+def external_agents_config(profile: str = "external_agent", payload: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Return resolved configuration for one external agent integration.
+
+    Precedence: module fallback < YAML profile ``external_agents.<profile>``
+    < payload ``orchestrator.external_agents.<profile>``.
+
+    Args:
+        profile: Integration profile name.
+        payload: Optional payload mapping override.
+
+    Returns:
+        Normalized mapping; secrets are only referenced by environment-variable
+        names, never by value.
+    """
+    name = str(profile or "external_agent").strip() or "external_agent"
+    merged = dict(FALLBACK_EXTERNAL_AGENTS)
+    merged["extra_args"] = list(FALLBACK_EXTERNAL_AGENTS.get("extra_args") or [])
+    for section in (
+        (profile_config().get("external_agents") or {}),
+        (_section(payload).get("external_agents") or {}),
+    ):
+        if not isinstance(section, dict):
+            continue
+        entry = section.get(name)
+        if isinstance(entry, dict):
+            merged.update(entry)
+    merged["enabled"] = bool(merged.get("enabled", True))
+    merged["allow_remote"] = bool(merged.get("allow_remote", False))
+    for key in ("port", "proxy_port", "database_port"):
+        try:
+            merged[key] = max(1, min(65535, int(merged.get(key, FALLBACK_EXTERNAL_AGENTS[key]))))
+        except (TypeError, ValueError):
+            merged[key] = FALLBACK_EXTERNAL_AGENTS[key]
+    for key in ("build_timeout_sec", "startup_timeout_sec", "stop_timeout_sec"):
+        try:
+            merged[key] = max(1.0, float(merged.get(key, FALLBACK_EXTERNAL_AGENTS[key])))
+        except (TypeError, ValueError):
+            merged[key] = FALLBACK_EXTERNAL_AGENTS[key]
+    raw_args = merged.get("extra_args") or []
+    if isinstance(raw_args, str):
+        raw_args = raw_args.split()
+    merged["extra_args"] = [str(item) for item in raw_args if str(item) and "\x00" not in str(item)]
+    for key in (
+        "source_ref", "install_path", "bind_host", "data_dir", "config_dir", "log_dir",
+        "database_mode", "database_dsn_env", "database_image", "database_name", "database_user",
+        "database_volume", "setup_token_env", "admin_password_env", "llm_provider", "llm_model",
+        "llm_base_url", "llm_api_key_env", "health_path",
+    ):
+        merged[key] = str(merged.get(key, FALLBACK_EXTERNAL_AGENTS[key]) or "").strip()
+    if merged["database_mode"] not in ("external", "docker"):
+        merged["database_mode"] = "external"
+    if not merged["health_path"].startswith("/"):
+        merged["health_path"] = FALLBACK_EXTERNAL_AGENTS["health_path"]
+    return merged
 
 def environment(profile: str = "") -> dict[str, str]:
     """Return normalized process-environment knobs for one loop profile.
@@ -1502,8 +1677,9 @@ def local_llm_config() -> dict[str, Any]:
     ``orchestrator.local_llm``.
 
     Returns:
-        Mapping with ``slots`` (must match the server's ``-np``) and
-        ``prompt_chars`` (loop prompt cap).
+        Mapping with ``slots`` (must match the server's ``-np``),
+        ``prompt_chars`` (loop prompt cap), ``local_only`` and
+        ``failover`` (``cloud|deterministic|none``).
     """
     merged = dict(FALLBACK_LOCAL_LLM)
     merged.update(profile_config().get("local_llm") or {})
@@ -1521,6 +1697,12 @@ def local_llm_config() -> dict[str, Any]:
     except (TypeError, ValueError):
         merged["prompt_chars"] = FALLBACK_LOCAL_LLM["prompt_chars"]
     merged["local_only"] = bool(merged.get("local_only", False))
+    raw_failover = str(merged.get("failover", "cloud") or "cloud").strip().lower()
+    if raw_failover not in ("cloud", "deterministic", "none"):
+        raw_failover = "deterministic"
+    if merged["local_only"]:
+        raw_failover = "deterministic"
+    merged["failover"] = raw_failover
     return merged
 
 
@@ -2709,6 +2891,8 @@ __all__ = [
     "leases_config",
     "limits",
     "handoff_config",
+    "credential_probe_config",
+    "external_agents_config",
     "local_llm_config",
     "set_local_llm",
     "loop_intel_config",

@@ -1,0 +1,12 @@
+title: Beacon stage fetch by LazyOwn loader
+id: lazyown-loop-beacon-stage-fetch
+status: experimental
+logsource:
+  category: network_connection
+  product: windows
+detection:
+  selection:
+    Image|endswith: loader4.exe
+    Initiated: 'true'
+  condition: selection
+level: high

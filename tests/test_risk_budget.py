@@ -71,7 +71,7 @@ def test_charge_persists_and_go_quiet_is_enforce_only(isolated_store, monkeypatc
     assert charge["accumulated"] > 0
     assert charge["over_limit"] is True
     assert charge["go_quiet"] is False
-    assert risk_budget.state_path().is_file()
+    assert risk_budget.current("t1")["charges"] == 1
     assert risk_budget.current("t1")["over_limit"] is True
     assert risk_budget.apply_quiet("nmap -sS 10.0.0.1", "t1") == "nmap -sS 10.0.0.1"
     assert risk_budget.quiet_delay("t1") == 0.0

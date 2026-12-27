@@ -15,22 +15,23 @@ records.
 from __future__ import annotations
 
 import hashlib
-import json
 import os
 import re
 import secrets
-import tempfile
 import time
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from core.atomic_store import load_json, read_jsonl, save_json
+from core.atomic_store import append_jsonl, file_lock, load_json, read_jsonl, save_json
+from core.credential_source import redact_known_text
+from core.text import redact_command_line
 
 SCHEMA = "execution-integrity/v1"
 FACT_SCHEMA = "fact-provenance/v1"
 LEDGER_FILENAME = "execution_ledger.jsonl"
-MAX_LEDGER_ROWS = 5000
+LEDGER_SEGMENT_GLOB = "execution_ledger.*.jsonl"
+MAX_LEDGER_BYTES = 8 * 1024 * 1024
 MAX_ARTIFACTS = 24
 MAX_OUTPUT_CHARS = 200_000
 HASH_CHUNK = 1024 * 1024
@@ -53,8 +54,26 @@ def _sessions_root(sessions_dir: str | Path | None = None) -> Path:
 
 
 def ledger_path(sessions_dir: str | Path | None = None) -> Path:
-    """Return the execution ledger path for a sessions directory."""
+    """Return the active execution ledger path for a sessions directory."""
     return _sessions_root(sessions_dir) / LEDGER_FILENAME
+
+
+def ledger_paths(sessions_dir: str | Path | None = None) -> list[Path]:
+    """Return ledger segments oldest-first plus the active JSONL file."""
+    base = ledger_path(sessions_dir)
+    segments = sorted(base.parent.glob(LEDGER_SEGMENT_GLOB)) if base.parent.is_dir() else []
+    paths = [path for path in segments if path.is_file()]
+    if base.is_file():
+        paths.append(base)
+    return paths
+
+
+def _read_ledger_rows(sessions_dir: str | Path | None = None) -> list[dict[str, Any]]:
+    """Read every ledger segment in chronological order."""
+    rows: list[dict[str, Any]] = []
+    for path in ledger_paths(sessions_dir):
+        rows.extend(read_jsonl(path))
+    return rows
 
 
 def fact_provenance_path(facts_path: str | Path) -> Path:
@@ -173,28 +192,46 @@ def _artifact_rows(paths: Sequence[Path]) -> list[dict[str, Any]]:
     return rows
 
 
-def _append_ledger(path: Path, record: dict[str, Any]) -> None:
+def _redact_command(command: str, sessions_dir: Path | None = None) -> str:
+    """Redact credential-bearing arguments before persisting a command."""
+    raw = str(command or "")
+    masked = redact_command_line(raw)
+    masked = re.sub(
+        r"""(?i)(\s(?:-p|--password|--pass|--hashes|-hashes|-H)\s+)(?:'[^']*'|"[^"]*"|\S+)""",
+        r"\1***",
+        masked,
+    )
+    masked = re.sub(
+        r"""(?i)((?:--password|--pass|--hashes)\s*=\s*)(?:'[^']*'|"[^"]*"|\S+)""",
+        r"\1***",
+        masked,
+    )
+    try:
+        return redact_known_text(masked, sessions_dir=sessions_dir)[:4000]
+    except Exception:
+        return masked[:4000]
+
+
+def _append_ledger(path: Path, record: dict[str, Any]) -> bool:
+    """Append one record under a cross-process lock, rotating by segment size."""
     path.parent.mkdir(parents=True, exist_ok=True)
     try:
         os.chmod(path.parent, 0o700)
     except OSError:
         pass
-    rows = read_jsonl(path)
-    rows.append(record)
-    if len(rows) > MAX_LEDGER_ROWS:
-        rows = rows[-MAX_LEDGER_ROWS:]
-    lines = "".join(json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n" for row in rows)
     try:
-        fd, tmp_name = tempfile.mkstemp(prefix=".execution_ledger.", suffix=".tmp", dir=str(path.parent))
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            handle.write(lines)
-        os.chmod(tmp_name, 0o600)
-        os.replace(tmp_name, path)
+        with file_lock(path):
+            if path.is_file() and path.stat().st_size >= MAX_LEDGER_BYTES:
+                segment = path.with_name(f"execution_ledger.{time.time_ns()}.jsonl")
+                os.replace(path, segment)
+                os.chmod(segment, 0o600)
+            written = append_jsonl(path, [record])
+            if written != 1:
+                return False
+            os.chmod(path, 0o600)
+        return True
     except OSError:
-        try:
-            path.write_text(lines, encoding="utf-8")
-        except OSError:
-            return
+        return False
 
 
 def record_execution(
@@ -235,14 +272,15 @@ def record_execution(
         sessions = _sessions_root(sessions_dir)
         if ok is None:
             ok = exit_code == 0 if exit_code is not None else False
-        command_text = str(command or "")[:4000]
+        raw_command = str(command or "")[:4000]
+        command_text = _redact_command(raw_command, sessions_dir=sessions)
         output_text = str(output or "")[:MAX_OUTPUT_CHARS]
         explicit: list[Path] = []
         for item in artifacts or ():
             resolved = _resolve_artifact(item)
             if resolved is not None and resolved.is_file():
                 explicit.append(resolved)
-        candidates = _extract_artifact_candidates(command_text, sessions_dir=sessions, target=str(target or ""))
+        candidates = _extract_artifact_candidates(raw_command, sessions_dir=sessions, target=str(target or ""))
         selected: list[Path] = []
         seen: set[str] = set()
         for path in [*explicit, *candidates]:
@@ -266,7 +304,8 @@ def record_execution(
             "tool": str(tool or "unknown")[:120],
             "source": str(source or "unknown")[:80],
             "command": command_text,
-            "command_sha256": _sha256_bytes(command_text.encode("utf-8", errors="replace")),
+            "command_sha256": _sha256_bytes(raw_command.encode("utf-8", errors="replace")),
+            "command_redacted": command_text != raw_command,
             "target": str(target or "")[:200],
             "task_id": str(task_id or "")[:120],
             "ok": bool(ok),
@@ -275,9 +314,15 @@ def record_execution(
             "output_sha256": _sha256_bytes(output_text.encode("utf-8", errors="replace")),
             "output_chars": len(output_text),
             "artifacts": _artifact_rows(selected),
-            "metadata": dict(metadata or {}),
+            "metadata": {
+                str(key): _redact_command(str(value), sessions_dir=sessions)[:500]
+                if isinstance(value, str)
+                else value
+                for key, value in dict(metadata or {}).items()
+            },
         }
-        _append_ledger(ledger_path(sessions), record)
+        if not _append_ledger(ledger_path(sessions), record):
+            return None
         return record
     except Exception:
         return None
@@ -349,7 +394,7 @@ def recent_executions(
     sessions_dir: str | Path | None = None,
 ) -> list[dict[str, Any]]:
     """Return the newest execution records first."""
-    rows = read_jsonl(ledger_path(sessions_dir))
+    rows = _read_ledger_rows(sessions_dir)
     rows.reverse()
     return rows[: max(1, int(limit or 50))]
 
@@ -374,7 +419,7 @@ def artifact_provenance(
     except OSError:
         return None
     key = str(candidate)
-    for row in reversed(read_jsonl(ledger_path(sessions_dir))):
+    for row in reversed(_read_ledger_rows(sessions_dir)):
         if require_ok and not row.get("ok"):
             continue
         for artifact in row.get("artifacts") or []:
@@ -492,6 +537,7 @@ __all__ = [
     "SCHEMA",
     "artifact_provenance",
     "fact_provenance_path",
+    "ledger_paths",
     "ledger_path",
     "parse_provenance_from_env",
     "provenance_summary",

@@ -55,3 +55,9 @@ beacon_client_id:
   default: lazyown_auto
   description: Client id used when rendering the beacon lazyaddon outside an automated handoff; handoffs override it with a unique runtime id.
   kind: string
+
+external_agent_profile:
+  category: general
+  default: external_agent
+  description: External agent integration profile under orchestrator.external_agents used by the artex_ultra lazyaddon.
+  kind: string

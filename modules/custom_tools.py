@@ -21,7 +21,8 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-KINDS = ("command", "script", "http")
+KINDS = ("command", "script", "http", "shell")
+NAME_RE = re.compile(r"^[a-z][a-z0-9_-]{0,119}$")
 MAX_HTTP_BODY = 200_000
 DEFAULT_TIMEOUT_SEC = 60.0
 STORE_NAME = "custom_tools.json"
@@ -49,6 +50,18 @@ def _save(payload: dict) -> None:
     path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
 
 
+def validate_name(name: str) -> str:
+    """Validate and return one custom tool name.
+
+    Raises:
+        ValueError: The name does not start lowercase or has invalid chars.
+    """
+    clean = str(name or "").strip()
+    if not clean or not NAME_RE.match(clean):
+        raise ValueError("custom tool name must start lowercase and use lowercase letters, digits, '_' or '-'")
+    return clean
+
+
 def add_tool(
     name: str,
     kind: str,
@@ -58,6 +71,13 @@ def add_tool(
     body: str = "",
     timeout: float = DEFAULT_TIMEOUT_SEC,
     trigger: str = "",
+    *,
+    schema: dict | None = None,
+    agents: list[str] | None = None,
+    enabled: bool = True,
+    deferred: bool = False,
+    headers: dict | None = None,
+    code: str = "",
 ) -> dict:
     """Register or replace one custom tool.
 
@@ -82,27 +102,63 @@ def add_tool(
     kind = (kind or "").strip().lower()
     if kind not in KINDS:
         raise ValueError(f"kind must be one of {KINDS}")
-    clean_name = (name or "").strip()[:120]
+    clean_name = validate_name(name)
     clean_target = (target or "").strip()
-    if not clean_name or not clean_target:
+    if kind == "script" and code.strip() and not clean_target:
+        clean_target = "inline"
+    if not clean_target:
         raise ValueError("name and target are required")
+    if kind == "http" and schema is not None and not isinstance(schema, dict):
+        raise ValueError("schema must be a JSON object")
     payload = _load()
     tools = [tool for tool in payload.get("tools", []) if tool.get("name") != clean_name]
     entry = {
         "name": clean_name,
         "kind": kind,
         "target": clean_target[:2000],
-        "description": (description or "")[:300],
+        "description": (description or "")[:1000],
         "trigger": _trigger_tokens(trigger),
         "method": (method or "GET").upper()[:8] if kind == "http" else "",
         "body": (body or "")[:4000] if kind == "http" else "",
         "timeout": max(5.0, min(3600.0, float(timeout or DEFAULT_TIMEOUT_SEC))),
+        "schema": dict(schema or {}),
+        "agents": [str(agent)[:40] for agent in (agents or [])][:20],
+        "enabled": bool(enabled),
+        "deferred": bool(deferred),
+        "headers": {str(k): str(v)[:2000] for k, v in dict(headers or {}).items()},
+        "code": str(code or "")[:20000],
     }
     tools.append(entry)
     tools.sort(key=lambda tool: tool.get("name", ""))
     payload["tools"] = tools
     _save(payload)
     return dict(entry)
+
+
+def update_tool(name: str, **fields) -> dict:
+    """Update one existing custom tool, preserving unspecified fields."""
+    existing = get_tool(str(name or "").strip())
+    if existing is None:
+        raise KeyError(f"unknown custom tool: {name}")
+    merged = dict(existing)
+    merged.update({key: value for key, value in fields.items() if value is not None})
+    merged["name"] = existing.get("name", name)
+    return add_tool(
+        merged["name"],
+        str(merged.get("kind", "command")),
+        str(merged.get("target", "")),
+        description=str(merged.get("description", "")),
+        method=str(merged.get("method", "GET")),
+        body=str(merged.get("body", "")),
+        timeout=float(merged.get("timeout", DEFAULT_TIMEOUT_SEC) or DEFAULT_TIMEOUT_SEC),
+        trigger=",".join(merged.get("trigger", []) or []),
+        schema=merged.get("schema") or {},
+        agents=merged.get("agents") or [],
+        enabled=bool(merged.get("enabled", True)),
+        deferred=bool(merged.get("deferred", False)),
+        headers=merged.get("headers") or {},
+        code=str(merged.get("code", "")),
+    )
 
 
 def remove_tool(name: str) -> bool:
@@ -178,6 +234,92 @@ def run_custom_tool_line(command: str, on_output=None) -> str:
     return str(run_tool(name, arg, on_output=on_output) or "")
 
 
+def test_tool(spec: dict, arg: str = "", params: dict | None = None, on_output=None) -> dict:
+    """Execute a possibly-unsaved custom tool spec and return output/error flag.
+
+    Args:
+        spec: Tool mapping with kind/target/body/headers/timeout/code.
+        arg: Positional argument for ``{arg}`` placeholders.
+        params: Optional named parameters for ``{name}`` placeholders.
+        on_output: Optional live line observer.
+
+    Returns:
+        Dict with ``output`` and ``is_error``.
+    """
+    kind = str((spec or {}).get("kind", "command") or "").strip().lower()
+    if kind not in ("command", "script", "http", "shell"):
+        return {"output": f"unknown custom tool kind: {kind}", "is_error": True}
+    merged = dict(spec or {})
+    merged.setdefault("target", "(inline)")
+    if kind == "http":
+        output = _run_http(merged, arg, on_output, params=params)
+    elif kind == "script" and str(merged.get("code", "") or "").strip():
+        output = _run_inline_script(merged, arg, params=params, on_output=on_output)
+    else:
+        text = _substitute(str(merged.get("target", "")), arg, params)
+        if kind == "script":
+            runner = "bash" if text.endswith(".sh") else "python3"
+            text = f"{runner} {shlex.quote(text)} {shlex.quote(arg)}".strip()
+        from modules.auto_registry import execute_streaming
+
+        timeout = float(merged.get("timeout", DEFAULT_TIMEOUT_SEC) or DEFAULT_TIMEOUT_SEC)
+        output = execute_streaming(text, on_output=on_output, timeout_sec=timeout)
+    return {"output": str(output or ""), "is_error": str(output or "").startswith("execution failed:")}
+
+
+def _substitute(template: str, arg: str, params: dict | None = None) -> str:
+    """Substitute ``{arg}`` and named ``{param}`` placeholders safely."""
+    text = str(template or "").replace("{arg}", shlex.quote(arg or ""))
+    for key, value in dict(params or {}).items():
+        rendered = json.dumps(value, ensure_ascii=False) if isinstance(value, (dict, list)) else str(value)
+        text = text.replace("{" + str(key) + "}", shlex.quote(rendered))
+    return text
+
+
+def _run_inline_script(tool: dict, arg: str, params: dict | None = None, on_output=None) -> str:
+    """Run inline script code from a temp file with parameter env/args."""
+    import os
+    import sys
+    import tempfile
+
+    code = str(tool.get("code", "") or "")
+    target = str(tool.get("target", "") or "").lower()
+    suffix = ".sh" if target.endswith(".sh") or code.startswith("#!") and "bash" in code.splitlines()[0] else ".py"
+    argv = ["bash"] if suffix == ".sh" else [sys.executable]
+    timeout = float(tool.get("timeout", DEFAULT_TIMEOUT_SEC) or DEFAULT_TIMEOUT_SEC)
+    handle = tempfile.NamedTemporaryFile("w", suffix=suffix, delete=False, encoding="utf-8")
+    try:
+        handle.write(code)
+        handle.close()
+        env = dict(os.environ)
+        env["TOOL_ARG"] = str(arg or "")
+        try:
+            env["TOOL_PARAMS"] = json.dumps(dict(params or {}), ensure_ascii=False)
+        except Exception:
+            env["TOOL_PARAMS"] = "{}"
+        command = [*argv, handle.name]
+        if suffix == ".sh":
+            command.append(str(arg or ""))
+        import subprocess
+
+        completed = subprocess.run(command, capture_output=True, text=True, timeout=timeout, env=env, shell=False)
+        output = (completed.stdout or "") + ("\n" + completed.stderr if completed.stderr else "")
+        if on_output is not None:
+            for line in output.splitlines()[:200]:
+                try:
+                    on_output(line)
+                except Exception:
+                    pass
+        return output.strip() or f"(exit {completed.returncode})"
+    except Exception as exc:
+        return f"execution failed: {exc}"
+    finally:
+        try:
+            os.unlink(handle.name)
+        except OSError:
+            pass
+
+
 def run_tool(name: str, arg: str = "", on_output=None) -> str:
     """Execute one custom tool and return its transcript.
 
@@ -192,11 +334,15 @@ def run_tool(name: str, arg: str = "", on_output=None) -> str:
     tool = get_tool(name)
     if tool is None:
         return f"execution failed: unknown custom tool: {name}"
+    if not tool.get("enabled", True):
+        return f"execution failed: custom tool disabled: {name}"
     kind = tool.get("kind", "")
     target = str(tool.get("target", ""))
     timeout = float(tool.get("timeout", DEFAULT_TIMEOUT_SEC) or DEFAULT_TIMEOUT_SEC)
     if kind == "http":
         return _run_http(tool, arg, on_output)
+    if kind == "script" and str(tool.get("code", "") or "").strip():
+        return _run_inline_script(tool, arg, on_output=on_output)
     line = target.replace("{arg}", shlex.quote(arg))
     if kind == "script":
         runner = "bash" if target.endswith(".sh") else "python3"
@@ -206,10 +352,12 @@ def run_tool(name: str, arg: str = "", on_output=None) -> str:
     return execute_streaming(line, on_output=on_output, timeout_sec=timeout)
 
 
-def _run_http(tool: dict, arg: str, on_output=None) -> str:
+def _run_http(tool: dict, arg: str, on_output=None, params: dict | None = None) -> str:
     """Execute an http custom tool through the URL allowlist."""
-    quoted = urllib.parse.quote(arg, safe="")
+    quoted = urllib.parse.quote(str(arg or ""), safe="")
     url = str(tool.get("target", "")).replace("{arg}", quoted)
+    for key, value in dict(params or {}).items():
+        url = url.replace("{" + str(key) + "}", urllib.parse.quote(str(value), safe=""))
     if not url.lower().startswith(("http://", "https://")):
         return "execution failed: http tool target must be a URL"
     try:
@@ -221,10 +369,15 @@ def _run_http(tool: dict, arg: str, on_output=None) -> str:
     except Exception:
         pass
     method = str(tool.get("method") or "GET").upper()
-    body = str(tool.get("body", "")).replace("{arg}", arg)
+    body = str(tool.get("body", "")).replace("{arg}", str(arg or ""))
+    for key, value in dict(params or {}).items():
+        rendered = json.dumps(value, ensure_ascii=False) if isinstance(value, (dict, list)) else str(value)
+        body = body.replace("{" + str(key) + "}", rendered)
     data = body.encode() if body else None
     request = urllib.request.Request(url, data=data, method=method)
-    if data:
+    for header_name, header_value in dict(tool.get("headers") or {}).items():
+        request.add_header(str(header_name), str(header_value))
+    if data and not any(str(name).lower() == "content-type" for name in dict(tool.get("headers") or {})):
         request.add_header("Content-Type", "application/json")
     try:
         with urllib.request.urlopen(request, timeout=float(tool.get("timeout", 30))) as response:
@@ -243,10 +396,14 @@ def _run_http(tool: dict, arg: str, on_output=None) -> str:
 __all__ = [
     "DEFAULT_TIMEOUT_SEC",
     "KINDS",
+    "NAME_RE",
     "add_tool",
     "get_tool",
     "list_tools",
     "match_tools",
     "remove_tool",
     "run_tool",
+    "test_tool",
+    "update_tool",
+    "validate_name",
 ]

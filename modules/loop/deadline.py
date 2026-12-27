@@ -59,6 +59,75 @@ class TaskClock:
         return max(0.0, self.started_at + self.timeout_sec - current)
 
 
+def clamp_run_budget(store, task_id: str, own_budget_sec: float = 0.0, now: float | None = None) -> dict:
+    """Clamp one planner/worker run budget to its task deadline.
+
+    Args:
+        store: TaskStore-like object exposing ``get(task_id)``.
+        task_id: Task identifier.
+        own_budget_sec: Agent's own run budget; ``0`` means unlimited.
+        now: Optional epoch clock override for tests.
+
+    Returns:
+        Dict with ``effective_sec`` (floored at 1 when a deadline exists),
+        ``clamped``, ``timed``, ``remaining_sec``, ``deadline_epoch``,
+        ``final`` and ``reason``.
+    """
+    record = (store.get(task_id) or {}) if store is not None and task_id else {}
+    try:
+        deadline = float(record.get("deadline", 0.0) or 0.0)
+    except (TypeError, ValueError):
+        deadline = 0.0
+    try:
+        own = max(0.0, float(own_budget_sec or 0.0))
+    except (TypeError, ValueError):
+        own = 0.0
+    if deadline <= 0.0:
+        return {
+            "effective_sec": own,
+            "clamped": False,
+            "timed": False,
+            "remaining_sec": 0.0,
+            "deadline_epoch": 0.0,
+            "final": bool(record.get("final_round", False)),
+            "reason": "",
+        }
+    current = time.time() if now is None else float(now)
+    remaining = max(0.0, deadline - current)
+    floor = max(1.0, remaining)
+    clamped = own <= 0.0 or floor <= own
+    effective = floor if own <= 0.0 else min(own, floor)
+    reason = "deadline"
+    if record.get("final_round"):
+        reason = "final_round"
+    elif remaining <= 1.0:
+        reason = "expired"
+    return {
+        "effective_sec": max(1.0, effective),
+        "clamped": clamped,
+        "timed": True,
+        "remaining_sec": remaining,
+        "deadline_epoch": deadline,
+        "final": bool(record.get("final_round", False)) or remaining <= 1.0,
+        "reason": reason,
+    }
+
+
+def clamp_duration(deadline_epoch: float, own_budget_sec: float = 0.0, now: float | None = None) -> tuple[float, bool]:
+    """Pure deadline clamp returning ``(effective_sec, clamped)``."""
+    try:
+        deadline = float(deadline_epoch or 0.0)
+        own = max(0.0, float(own_budget_sec or 0.0))
+    except (TypeError, ValueError):
+        return 0.0, False
+    if deadline <= 0.0:
+        return own, False
+    current = time.time() if now is None else float(now)
+    remaining = max(1.0, deadline - current)
+    clamped = own <= 0.0 or remaining <= own
+    return (remaining if own <= 0.0 else min(own, remaining)), clamped
+
+
 def first_terminal(current: str, proposed: str) -> str:
     """Apply first-writer-wins to a task state.
 

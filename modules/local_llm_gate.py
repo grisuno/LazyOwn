@@ -9,6 +9,7 @@ locks on one file per slot, shared by every LazyOwn process on the host.
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import os
 import threading
 import time
@@ -109,7 +110,46 @@ class LocalLlmGate:
 
 
 _GATE: LocalLlmGate | None = None
+_SERVER_GATES: dict[tuple[str, int, str], LocalLlmGate] = {}
 _GATE_LOCK = threading.Lock()
+
+
+def server_lock_dir(base_url: str, root: Path | None = None) -> Path:
+    """Return the per-server lock directory for one llama.cpp endpoint.
+
+    Args:
+        base_url: Normalized server base URL.
+        root: Optional lock root override.
+
+    Returns:
+        Directory dedicated to that endpoint's slot lock files.
+    """
+    normalized = str(base_url or "").strip().rstrip("/") or "default"
+    digest = hashlib.sha256(normalized.encode("utf-8", "replace")).hexdigest()[:16]
+    return (Path(root) if root is not None else lock_dir()) / f"server_{digest}"
+
+
+def gate_for(base_url: str, slots: int = 1, directory: Path | str | None = None) -> LocalLlmGate:
+    """Return the cross-process gate for one llama.cpp server endpoint.
+
+    Args:
+        base_url: Server base URL; each endpoint gets its own lock directory.
+        slots: Slot count matching that server's ``-np`` value.
+        directory: Optional base lock directory override.
+
+    Returns:
+        Shared :class:`LocalLlmGate` keyed by endpoint and slot count.
+    """
+    normalized = str(base_url or "").strip().rstrip("/") or "default"
+    count = max(1, int(slots or 1))
+    root = Path(directory) if directory is not None else lock_dir()
+    key = (normalized, count, str(root))
+    with _GATE_LOCK:
+        gate = _SERVER_GATES.get(key)
+        if gate is None:
+            gate = LocalLlmGate(slots=count, directory=server_lock_dir(normalized, root))
+            _SERVER_GATES[key] = gate
+        return gate
 
 
 def shared_gate() -> LocalLlmGate:
@@ -129,7 +169,7 @@ def shared_gate() -> LocalLlmGate:
 
 
 def reset_gate(gate: LocalLlmGate | None = None) -> None:
-    """Replace the shared gate (tests).
+    """Replace the shared gate and clear per-server gates (tests).
 
     Args:
         gate: New gate, or None to rebuild lazily.
@@ -137,3 +177,4 @@ def reset_gate(gate: LocalLlmGate | None = None) -> None:
     global _GATE
     with _GATE_LOCK:
         _GATE = gate
+        _SERVER_GATES.clear()

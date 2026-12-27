@@ -9,7 +9,9 @@ Store layout (``sessions/lazy/prompt_overrides.json``)::
 
     {
       "prompts": {"planner": "..."},
-      "wrapups": {"worker|per_run": "..."}
+      "writeups": {},
+      "wrapups": {"worker|per_run": "..."},
+      "bodies": {"worker_text_tool_header": "..."}
     }
 """
 
@@ -42,15 +44,18 @@ def _family(family: str) -> str:
 def _load() -> dict[str, Any]:
     """Load the override payload with both sections present."""
     try:
-        raw = load_json(store_path(STORE_NAME), {"prompts": {}, "wrapups": {}})
+        raw = load_json(store_path(STORE_NAME), {"prompts": {}, "wrapups": {}, "bodies": {}})
     except (OSError, ValueError):
-        raw = {"prompts": {}, "wrapups": {}}
+        raw = {"prompts": {}, "wrapups": {}, "bodies": {}}
     if not isinstance(raw, dict):
         raw = {}
     prompts = raw.get("prompts")
     wrapups = raw.get("wrapups")
+    bodies = raw.get("bodies")
     raw["prompts"] = prompts if isinstance(prompts, dict) else {}
     raw["wrapups"] = wrapups if isinstance(wrapups, dict) else {}
+    raw["bodies"] = bodies if isinstance(bodies, dict) else {}
+    raw.pop("writeups", None)
     return raw
 
 
@@ -213,12 +218,66 @@ def clear_wrapup(agent: str, family: str) -> bool:
     return existed
 
 
+def body_overrides() -> dict[str, str]:
+    """Return every catalog prompt body override keyed by prompt id."""
+    return {str(k): str(v) for k, v in _load().get("bodies", {}).items()}
+
+
+def body_override(prompt_id: str) -> str:
+    """Return the stored body for one prompt-catalog id (empty when unset)."""
+    return str(_load().get("bodies", {}).get(str(prompt_id or "").strip(), "") or "")
+
+
+def set_body(prompt_id: str, text: str) -> dict[str, Any]:
+    """Store or clear one catalog prompt body override.
+
+    Args:
+        prompt_id: Stable prompt-catalog id.
+        text: Prompt template body; blank removes the override.
+
+    Returns:
+        ``{"prompt_id", "text", "stored"}``.
+
+    Raises:
+        ValueError: The prompt id is empty.
+    """
+    key = str(prompt_id or "").strip()
+    if not key:
+        raise ValueError("prompt_id is required")
+    body = str(text or "")
+    payload = _load()
+    if body.strip():
+        payload["bodies"][key] = body
+    else:
+        payload["bodies"].pop(key, None)
+    _save(payload)
+    return {"prompt_id": key, "text": body, "stored": bool(body.strip())}
+
+
+def clear_body(prompt_id: str) -> bool:
+    """Remove one catalog prompt body override.
+
+    Args:
+        prompt_id: Stable prompt-catalog id.
+
+    Returns:
+        True when an override existed and was removed.
+    """
+    key = str(prompt_id or "").strip()
+    payload = _load()
+    existed = payload["bodies"].pop(key, None) is not None
+    if existed:
+        _save(payload)
+    return existed
+
+
 def snapshot() -> dict[str, Any]:
     """Return the whole override payload plus the editable lane catalogue."""
     payload = _load()
     return {
         "prompts": dict(payload.get("prompts", {})),
         "wrapups": dict(payload.get("wrapups", {})),
+        "bodies": dict(payload.get("bodies", {})),
         "agents": list(AGENT_KEYS),
         "families": list(WRAPUP_FAMILIES),
     }
@@ -228,10 +287,14 @@ __all__ = [
     "AGENT_KEYS",
     "STORE_NAME",
     "WRAPUP_FAMILIES",
+    "body_override",
+    "body_overrides",
+    "clear_body",
     "clear_override",
     "clear_wrapup",
     "override",
     "overrides",
+    "set_body",
     "set_override",
     "set_wrapup",
     "snapshot",

@@ -4,7 +4,7 @@
 <div class="lz">
 {% include "_loop_nav.html" %}
 <h1>LLM pool health</h1>
-<div class="lz-row"><button class="primary" id="lz-refresh">Refresh</button><span class="muted" id="lz-msg"></span></div>
+<div class="lz-row"><button class="primary" id="lz-refresh">Refresh</button><button id="lz-llm-test">Test LLM</button><span class="muted" id="lz-msg"></span></div>
 <div class="lz-panel"><h2>Members</h2><table>
   <thead><tr><th>Member</th><th>Name</th><th>Model</th><th>Rank</th><th>State</th><th></th></tr></thead>
   <tbody id="lz-members"><tr><td colspan="6" class="muted">Loading...</td></tr></tbody>
@@ -27,11 +27,30 @@
     <button class="primary" id="lz-save-profile">Save profile</button>
   </div>
 </div>
+<div class="lz-panel">
+  <div class="lz-panel-head"><h2>Raw LLM records</h2><label class="lz-inline-field"><input type="checkbox" id="lz-raw-enabled"> record raw prompts/replies</label></div>
+  <div class="lz-row">
+    <input id="lz-raw-task" placeholder="task id">
+    <input id="lz-raw-model" placeholder="model filter">
+    <input id="lz-raw-member" placeholder="member filter">
+    <input id="lz-raw-q" class="lz-fill" placeholder="text search">
+    <button id="lz-raw-refresh">Load records</button>
+    <button class="danger" id="lz-raw-delete">Delete task records</button>
+    <span class="muted" id="lz-raw-msg"></span>
+  </div>
+  <div class="lz-table-wrap"><table>
+    <thead><tr><th>time</th><th>member</th><th>model</th><th>task</th><th>ok</th><th>prompt</th><th>reply</th><th></th></tr></thead>
+    <tbody id="lz-raw-records"><tr><td colspan="8" class="muted">Loading...</td></tr></tbody>
+  </table></div>
+  <h3>Selected record</h3>
+  <div id="lz-raw-detail" class="lz-pre">Select a record.</div>
+</div>
 </div>
 <script src="/static/js/loop_console/common.js"></script>
 <script>
 (function () {
   "use strict";
+  var state = { records: [] };
   function stateOf(member, health) {
     var hit = (health.hard_trip || {})[member.member_id];
     var tpd = (health.tpd_trip || {})[member.member_id];
@@ -89,7 +108,45 @@
       loadProfile();
     }).catch(function (e) { LZ.setText("lz-msg", e.message); });
   });
-  document.getElementById("lz-refresh").addEventListener("click", function () { load(); loadProfile(); });
+  function loadRecords() {
+    var params = new URLSearchParams({ task: document.getElementById("lz-raw-task").value.trim(), model: document.getElementById("lz-raw-model").value.trim(), member: document.getElementById("lz-raw-member").value.trim(), q: document.getElementById("lz-raw-q").value.trim(), limit: "100" });
+    LZ.get("/api/loop/llm/records?" + params.toString()).then(function (d) {
+      document.getElementById("lz-raw-enabled").checked = !!d.recording;
+      var rows = (d.records || []).map(function (r, i) {
+        return "<tr><td>" + LZ.esc(LZ.fmtTs(r.ts)) + "</td><td>" + LZ.esc(r.member) + "</td><td>" + LZ.esc(r.model || "") +
+          "</td><td>" + LZ.esc(r.task_id || "") + "</td><td>" + (r.ok ? "yes" : "no") + "</td><td>" + LZ.esc(r.prompt_chars || 0) +
+          "</td><td>" + LZ.esc(r.reply_chars || 0) + "</td><td><button data-raw-index='" + i + "'>view</button></td></tr>";
+      }).join("");
+      state.records = d.records || [];
+      LZ.show("lz-raw-records", rows || "<tr><td colspan='8' class='muted'>No raw records. Enable recording first.</td></tr>");
+      LZ.setText("lz-raw-msg", (d.count || 0) + " records");
+    }).catch(function (e) { LZ.setText("lz-raw-msg", e.message); });
+  }
+  document.getElementById("lz-raw-enabled").addEventListener("change", function () {
+    LZ.post("/api/loop/llm/records/settings", { record_raw: document.getElementById("lz-raw-enabled").checked })
+      .then(function (d) { LZ.setText("lz-raw-msg", "recording " + (d.recording ? "on" : "off")); })
+      .catch(function (e) { LZ.setText("lz-raw-msg", e.message); });
+  });
+  document.getElementById("lz-raw-refresh").addEventListener("click", loadRecords);
+  document.getElementById("lz-raw-delete").addEventListener("click", function () {
+    LZ.post("/api/loop/llm/records/delete", { task: document.getElementById("lz-raw-task").value.trim() })
+      .then(function (d) { LZ.setText("lz-raw-msg", "deleted " + d.deleted); loadRecords(); })
+      .catch(function (e) { LZ.setText("lz-raw-msg", e.message); });
+  });
+  document.addEventListener("click", function (ev) {
+    var b = ev.target.closest && ev.target.closest("button[data-raw-index]");
+    if (b) {
+      var rec = (state.records || [])[Number(b.getAttribute("data-raw-index"))];
+      if (rec) { LZ.setText("lz-raw-detail", "PROMPT:\n" + (rec.prompt || "") + "\n\nREPLY:\n" + (rec.reply || "")); }
+    }
+  });
+  document.getElementById("lz-refresh").addEventListener("click", function () { load(); loadProfile(); loadRecords(); });
+  document.getElementById("lz-llm-test").addEventListener("click", function () {
+    LZ.setText("lz-msg", "testing...");
+    LZ.post("/api/loop/llm/test", { prompt: "Reply with OK only." }).then(function (d) {
+      LZ.setText("lz-msg", d.ok ? ("reply: " + d.reply) : ("error: " + (d.error || "failed")));
+    }).catch(function (e) { LZ.setText("lz-msg", e.message); });
+  });
   document.addEventListener("click", function (ev) {
     var b = ev.target.closest("button[data-member]");
     if (b) {
@@ -101,6 +158,7 @@
   });
   load();
   loadProfile();
+  loadRecords();
 })();
 </script>
 {% endblock %}

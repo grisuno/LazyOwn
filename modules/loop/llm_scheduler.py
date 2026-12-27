@@ -116,23 +116,47 @@ class PriorityScheduler:
 
 
 _SCHEDULER: PriorityScheduler | None = None
+_SCHEDULERS_BY_SCOPE: dict[str, PriorityScheduler] = {}
 _LOCK = threading.Lock()
 
 
-def shared_scheduler() -> PriorityScheduler:
-    """Return the process-wide scheduler configured from the local profile."""
-    global _SCHEDULER
-    with _LOCK:
-        if _SCHEDULER is None:
-            slots = 1
-            try:
-                from modules.local_llm_profile import resolve
+def _profile_slots() -> int:
+    """Return the configured local profile slot count."""
+    try:
+        from modules.local_llm_profile import resolve
 
-                profile = resolve()
-                slots = max(1, min(profile.slots, profile.parallel_requests))
-            except Exception:
-                slots = 1
-            _SCHEDULER = PriorityScheduler(slots=slots)
+        profile = resolve()
+        return max(1, min(profile.slots, profile.parallel_requests))
+    except Exception:
+        return 1
+
+
+def shared_scheduler(scope: str = "", slots: int | None = None) -> PriorityScheduler:
+    """Return a scheduler, optionally scoped to one llama.cpp server.
+
+    Args:
+        scope: Normalized server URL; empty returns the legacy process-wide
+            scheduler used by dashboards and older callers.
+        slots: Explicit capacity for the scoped scheduler; defaults to the
+            local profile slot count.
+
+    Returns:
+        Shared :class:`PriorityScheduler` for that scope.
+    """
+    global _SCHEDULER
+    key = str(scope or "").strip().rstrip("/")
+    with _LOCK:
+        if key:
+            scheduler = _SCHEDULERS_BY_SCOPE.get(key)
+            count = max(1, int(slots or _profile_slots()))
+            if scheduler is None:
+                scheduler = PriorityScheduler(slots=count)
+                _SCHEDULERS_BY_SCOPE[key] = scheduler
+            elif scheduler.slots != count:
+                scheduler.set_slots(count)
+            return scheduler
+        if _SCHEDULER is None:
+            _SCHEDULER = PriorityScheduler(slots=max(1, int(slots or _profile_slots())))
         return _SCHEDULER
 
 
@@ -141,6 +165,7 @@ def reset_scheduler(scheduler: PriorityScheduler | None = None) -> None:
     global _SCHEDULER
     with _LOCK:
         _SCHEDULER = scheduler
+        _SCHEDULERS_BY_SCOPE.clear()
 
 
 def summary() -> dict:

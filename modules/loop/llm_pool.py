@@ -136,6 +136,17 @@ def _server_slot_count(member: dict, *, timeout: float = _SLOT_PROBE_TIMEOUT_SEC
     return slots
 
 
+def _local_gate_for(member: dict):
+    """Return the per-server cross-process gate for a llama.cpp member."""
+    try:
+        from modules.local_llm_gate import gate_for
+
+        return gate_for(_slot_base_url(member), _server_slot_count(member))
+    except Exception:
+        gate = _ctx()._local_llm_gate()
+        return gate if gate is not None else _ctx()._LOCAL_LLM_LOCK
+
+
 def _slot_semaphore(member: dict) -> threading.BoundedSemaphore:
     """Return the shared semaphore sized to one server's slot count."""
     key = _slot_base_url(member)
@@ -589,8 +600,12 @@ class LlmPool:
             except Exception:
                 live_log = None
         chain = self._reorder_with_ai(chain, live_log) if honor_routing else list(chain)
-        if self._local_only():
-            chain = [member for member in chain if self._is_local_member(member)]
+        try:
+            from modules.llm_failover_policy import filter_chain
+
+            chain = filter_chain(chain)
+        except Exception:
+            pass
         try:
             from modules import model_trust
 
@@ -655,6 +670,9 @@ class LlmPool:
                 )
             for attempt in range(max_attempts):
                 attempts = attempt + 1
+                queue_started = time.monotonic()
+                attempt_queue_ms = 0.0
+                timeout = 300.0
                 _flush_delta()
                 delta_seen["chars"] = 0
                 try:
@@ -674,8 +692,13 @@ class LlmPool:
                         from modules.loop.llm_scheduler import shared_scheduler
 
                         timeout = float(getattr(profile, "queue_timeout_sec", 300.0) or 300.0) if profile else 300.0
-                        scheduler_slot = shared_scheduler().acquire(priority, timeout=timeout, label=name)
-                        gate = _ctx()._local_llm_gate()
+                        server_key = _slot_base_url(member)
+                        try:
+                            scheduler = shared_scheduler(scope=server_key, slots=_server_slot_count(member))
+                        except TypeError:
+                            scheduler = shared_scheduler()
+                        scheduler_slot = scheduler.acquire(priority, timeout=timeout, label=name)
+                        gate = _local_gate_for(member)
                         local_slot = gate.acquire(timeout=timeout) if gate is not None else _ctx()._LOCAL_LLM_LOCK
                     member_slot = (
                         self.slot(member, timeout=timeout) if str(model_spec).startswith("llamacpp:") else nullcontext()
@@ -686,6 +709,7 @@ class LlmPool:
                         affinity_scope(affinity_key),
                         member_slot,
                     ):
+                        attempt_queue_ms = (time.monotonic() - queue_started) * 1000.0
                         if use_stream:
                             from modules.llm_factory import stream_complete as _stream
 
@@ -710,6 +734,7 @@ class LlmPool:
                             except TypeError:
                                 text = str(_complete(model_spec, prompt_text, max_tokens=max_tokens) or "")
                 except Exception as exc:
+                    attempt_queue_ms = max(attempt_queue_ms, (time.monotonic() - queue_started) * 1000.0)
                     last_error = str(exc)[:200]
                     if attempt + 1 < max_attempts:
                         if live_log is not None:
@@ -734,7 +759,7 @@ class LlmPool:
                         model_spec=model_spec,
                         ok=False,
                         started=member_started,
-                        queue_ms=0.0,
+                        queue_ms=attempt_queue_ms,
                         prompt=prompt_text,
                         reply="",
                         attempts=attempts,
@@ -790,7 +815,7 @@ class LlmPool:
                     model_spec=model_spec,
                     ok=True,
                     started=member_started,
-                    queue_ms=0.0,
+                    queue_ms=attempt_queue_ms,
                     prompt=prompt_text,
                     reply=text,
                     attempts=attempts,
@@ -808,7 +833,7 @@ class LlmPool:
                 model_spec=model_spec,
                 ok=False,
                 started=member_started,
-                queue_ms=0.0,
+                queue_ms=attempt_queue_ms,
                 prompt=prompt_text,
                 reply=text,
                 attempts=attempts,
@@ -894,6 +919,69 @@ class LlmPool:
         """Return the most recent raw LLM exchanges."""
         return _ctx()._read_jsonl(_ctx()._store_path("llm_raw.jsonl"), max(1, int(limit)))
 
+    def raw_records(
+        self,
+        limit: int = 100,
+        *,
+        task_id: str = "",
+        model: str = "",
+        member: str = "",
+        query: str = "",
+    ) -> list[dict]:
+        """Return newest-first raw LLM records with bounded filters."""
+        source = _ctx()._read_jsonl(_ctx()._store_path("llm_raw.jsonl"), _ctx().RAW_LOG_SCAN_LINES)
+        wanted_task = str(task_id or "").strip()
+        wanted_model = str(model or "").strip().lower()
+        wanted_member = str(member or "").strip().lower()
+        needle = str(query or "").strip().lower()
+        out: list[dict] = []
+        for entry in reversed(source):
+            if not isinstance(entry, dict):
+                continue
+            if wanted_task and str(entry.get("task_id", "")) != wanted_task:
+                continue
+            if wanted_model and wanted_model not in str(entry.get("model", "")).lower():
+                continue
+            if wanted_member and wanted_member != str(entry.get("member", "")).lower():
+                continue
+            if needle and needle not in json.dumps(entry, ensure_ascii=False).lower():
+                continue
+            item = dict(entry)
+            item["prompt_chars"] = len(str(item.get("prompt", "") or ""))
+            item["reply_chars"] = len(str(item.get("reply", "") or ""))
+            out.append(item)
+            if len(out) >= max(1, min(500, int(limit or 100))):
+                break
+        return out
+
+    def delete_raw_records(self, task_id: str = "") -> int:
+        """Delete raw LLM records for one task, or all records when task_id is empty."""
+        path = _ctx()._store_path("llm_raw.jsonl")
+        entries = _ctx()._read_jsonl(path, _ctx().RAW_LOG_SCAN_LINES)
+        wanted = str(task_id or "").strip()
+        if wanted:
+            kept = [entry for entry in entries if str(entry.get("task_id", "")) != wanted]
+            removed = len(entries) - len(kept)
+        else:
+            kept = []
+            removed = len(entries)
+        if not removed:
+            return 0
+        try:
+            tmp = path.with_suffix(".tmp")
+            tmp.write_text(
+                "\n".join(json.dumps(entry, ensure_ascii=False) for entry in kept) + ("\n" if kept else ""),
+                encoding="utf-8",
+            )
+            try:
+                tmp.chmod(0o600)
+            except OSError:
+                pass
+            tmp.replace(path)
+        except OSError:
+            return 0
+        return removed
+
     def raw_entries_for_task(self, task_id: str, limit: int = RAW_LOG_TASK_LIMIT) -> list[dict]:
         """Return the most recent raw LLM exchanges recorded for one task.
 
@@ -932,6 +1020,23 @@ class LlmPool:
             task_id: Loop task identifier, for per-task replay filtering.
             model_spec: Resolved backend model identifier actually called.
         """
+        if task_id:
+            try:
+                import hashlib as _hashlib
+
+                from modules.loop_audit import LoopAudit as _LoopAudit
+
+                _LoopAudit(task_id).model_call(
+                    model=model_spec or member,
+                    prompt_digest=_hashlib.sha256(str(prompt or "").encode("utf-8", errors="replace")).hexdigest()[:64],
+                    reply_digest=_hashlib.sha256(str(reply or "").encode("utf-8", errors="replace")).hexdigest()[:64],
+                    ok=bool(ok),
+                    source="llm_pool",
+                )
+            except Exception as exc:
+                import logging as _logging
+
+                _logging.getLogger("lazyown.llm_pool").debug("audit model call failed: %s", exc)
         if not self.record_raw():
             return
         try:

@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block content %}
+<link rel="stylesheet" href="/static/css/loop_console.css">
+<div class="lz">
+{% include "_loop_nav.html" %}
+<h1>Task archive packages (.tar.zst)</h1>
+<div class="lz-panel"><h2>Queue archive</h2>
+  <div class="lz-row"><input id="lz-arch-task" class="lz-fill" placeholder="task id (t0001)"><button class="primary" id="lz-arch-save">Archive task</button><button id="lz-arch-refresh">Refresh</button><span class="muted" id="lz-arch-msg"></span></div>
+</div>
+<div class="lz-panel"><h2>Archive jobs</h2><div class="lz-table-wrap"><table>
+  <thead><tr><th>job</th><th>action</th><th>task</th><th>state</th><th>step</th><th>progress</th><th>created</th><th></th></tr></thead>
+  <tbody id="lz-arch-jobs"><tr><td colspan="8" class="muted">Loading...</td></tr></tbody>
+</table></div></div>
+<div class="lz-panel"><h2>Packages / results</h2><div class="lz-table-wrap"><table>
+  <thead><tr><th>archive</th><th>task</th><th>size</th><th>sha256</th><th>counts</th><th></th></tr></thead>
+  <tbody id="lz-arch-pkgs"><tr><td colspan="6" class="muted">Loading...</td></tr></tbody>
+</table></div></div>
+<div id="lz-arch-detail" class="lz-panel"><div class="lz-pre">Select a job.</div></div>
+</div>
+<script src="/static/js/loop_console/common.js"></script>
+<script>
+(function () {
+  "use strict";
+  var state = { jobs: [] };
+  function load() {
+    LZ.get("/api/loop/task-archives").then(function (d) {
+      state.jobs = d.jobs || [];
+      LZ.show("lz-arch-jobs", state.jobs.map(function (j, i) {
+        var result = j.result || {};
+        return "<tr><td><code>" + LZ.esc(j.id) + "</code></td><td>" + LZ.esc(j.action) + "</td><td>" + LZ.esc(j.task_id || j.source_archive || "") +
+          "</td><td><span class='lz-badge " + (j.state === "failed" ? "bad" : (j.state === "done" ? "ok" : "warn")) + "'>" + LZ.esc(j.state) + "</span></td>" +
+          "<td>" + LZ.esc(j.step || "") + (j.error ? "<div class='muted'>" + LZ.esc(j.error) + "</div>" : "") +
+          "</td><td>" + LZ.esc(j.progress || 0) + "%</td><td>" + LZ.fmtTs(j.created) +
+          "</td><td><button data-arch-job='" + i + "'>detail</button></td></tr>";
+      }).join("") || "<tr><td colspan='8' class='muted'>No archive jobs.</td></tr>");
+      var packages = (d.packages || []).map(function (p) {
+        return "<tr><td><code>" + LZ.esc(p.archive_id || p.id) + "</code></td><td>" + LZ.esc(p.task_id) +
+          "</td><td>" + LZ.esc(p.compressed_bytes || 0) + " / " + LZ.esc(p.original_bytes || 0) +
+          "</td><td class='muted'>" + LZ.esc(String(p.sha256 || "").slice(0, 24)) + "</td><td>" +
+          LZ.esc(JSON.stringify(p.counts || {})) + "</td><td><button data-arch-restore='" + LZ.esc(p.archive_id || p.id) + "'>restore</button>" +
+          "<button class='danger' data-arch-delete='" + LZ.esc(p.archive_id || p.id) + "'>delete</button></td></tr>";
+      }).join("");
+      LZ.show("lz-arch-pkgs", packages || "<tr><td colspan='6' class='muted'>No packages yet.</td></tr>");
+      var stats = d.stats || {};
+      LZ.setText("lz-arch-msg", (stats.packages || 0) + " packages, " + (stats.queued || 0) + " queued, " + (stats.failed || 0) + " failed");
+    }).catch(function (e) { LZ.setText("lz-arch-msg", e.message); });
+  }
+  document.getElementById("lz-arch-refresh").addEventListener("click", load);
+  document.getElementById("lz-arch-save").addEventListener("click", function () {
+    var task = document.getElementById("lz-arch-task").value.trim();
+    if (!task) { return; }
+    LZ.post("/api/loop/task-archives/archive", { task: task }).then(function () { LZ.setText("lz-arch-msg", "queued"); load(); })
+      .catch(function (e) { LZ.setText("lz-arch-msg", e.message); });
+  });
+  document.addEventListener("click", function (ev) {
+    var b = ev.target.closest("button[data-arch-job]");
+    if (b) { var j = state.jobs[Number(b.getAttribute("data-arch-job"))]; if (j) { LZ.setText("lz-arch-detail", JSON.stringify(j, null, 2)); } return; }
+    var r = ev.target.closest("button[data-arch-restore]");
+    if (r) { LZ.post("/api/loop/task-archives/restore", { archive_id: r.getAttribute("data-arch-restore") }).then(function () { LZ.setText("lz-arch-msg", "restore queued"); load(); }).catch(function (e) { LZ.setText("lz-arch-msg", e.message); }); return; }
+    var x = ev.target.closest("button[data-arch-delete]");
+    if (x) { LZ.post("/api/loop/task-archives/delete", { archive_id: x.getAttribute("data-arch-delete") }).then(function () { LZ.setText("lz-arch-msg", "delete queued"); load(); }).catch(function (e) { LZ.setText("lz-arch-msg", e.message); }); }
+  });
+  load();
+  setInterval(load, 3000);
+})();
+</script>
+{% endblock %}

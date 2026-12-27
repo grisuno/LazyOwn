@@ -209,17 +209,17 @@ def build_prompt(task_id: str, sources: list[dict]) -> str:
     from modules.loop.boundary import fence
 
     body = "\n".join(f"[{row['kind']}:{row['id']}] {row['text']}" for row in sources)
-    return (
-        "You consolidate an authorized penetration-testing campaign's memory.\n"
-        "Read the bounded records below and return only JSON:\n"
-        '{"candidates":[{"kind":"candidate_fact|relation|advice","text":"...",'
-        '"citations":["activity:<id>","fact:<id>"]}]}\n'
-        "Rules: every candidate must cite at least one record id that appears below; "
-        "do not invent hosts, credentials or vulnerabilities; a candidate_fact is a durable "
-        "observation, a relation links two cited facts, and advice is a suggested next direction. "
-        "Return at most 8 candidates. No prose outside the JSON object.\n\n"
-        f"Task: {task_id}\n" + fence("dreamer_sources", body)
-    )
+    try:
+        from modules.loop import loop_prompts
+
+        header = loop_prompts.effective("dreamer_consolidate", {"Task": task_id})
+    except Exception:
+        header = (
+            "You consolidate an authorized penetration-testing campaign's memory.\n"
+            "Read the bounded records below and return only JSON.\n"
+            f"Task: {task_id}"
+        )
+    return header + "\n" + fence("dreamer_sources", body)
 
 
 def _parse(reply: str, source_keys: set[str], cap: int) -> list[dict]:

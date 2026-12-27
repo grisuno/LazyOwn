@@ -45,6 +45,7 @@ from cli.tui_forms import (
     ConfirmModal,
     FormModal,
     SearchSelectModal,
+    TextEditorModal,
 )
 from modules.jsonl_tail import JsonlTail
 
@@ -230,6 +231,16 @@ class LazyOrchestratorApp(OrchestratorAssetsMixin, App[None]):
                         yield Input(placeholder=spec.placeholder, id=_widget_id(spec.key))
                     yield Button("Save config", id="config-save", variant="primary")
                     yield Static("", id="config-status")
+            with TabPane("Prompts", id="tab-prompts"):
+                with Vertical():
+                    yield DataTable(id="prompts-table")
+                    yield Static(
+                        "auto-loop prompts: select a row; edit opens the body editor, clear restores the default",
+                        id="prompts-detail",
+                    )
+                    with Horizontal():
+                        yield Button("Edit prompt", id="prompts-edit", variant="primary")
+                        yield Button("Clear override", id="prompts-clear", variant="warning")
             with TabPane("Pacing", id="tab-pacing"):
                 with VerticalScroll():
                     yield Static(
@@ -318,6 +329,7 @@ class LazyOrchestratorApp(OrchestratorAssetsMixin, App[None]):
         self.title = "lazy_orchestrator"
         self._load_payload_into_form()
         self._refresh_stages()
+        self._refresh_prompts()
         self._refresh_verbs()
         self._refresh_triggers()
         self._refresh_cron()
@@ -523,6 +535,12 @@ class LazyOrchestratorApp(OrchestratorAssetsMixin, App[None]):
         if event.button.id == "pacing-save":
             self._submit_pacing_save()
             return
+        if event.button.id == "prompts-edit":
+            self._edit_selected_prompt()
+            return
+        if event.button.id == "prompts-clear":
+            self._clear_selected_prompt()
+            return
         if event.button.id == "harness-save":
             self._submit_harness_save()
             return
@@ -594,6 +612,7 @@ class LazyOrchestratorApp(OrchestratorAssetsMixin, App[None]):
     def action_refresh(self) -> None:
         """Reload tables and form from disk."""
         self._refresh_stages()
+        self._refresh_prompts()
         self._refresh_verbs()
         self._refresh_triggers()
         self._refresh_cron()
@@ -741,6 +760,94 @@ class LazyOrchestratorApp(OrchestratorAssetsMixin, App[None]):
             params.pop(name, None)
         self._refresh_params()
         return True
+
+    def list_loop_prompts(self) -> list[dict]:
+        """Return the editable auto-loop prompt catalogue."""
+        from modules.loop import loop_prompts
+
+        return loop_prompts.catalog()
+
+    def set_loop_prompt(self, prompt_id: str, text: str) -> dict:
+        """Validate and persist one prompt override, then refresh the table."""
+        from modules.loop import loop_prompts
+
+        result = loop_prompts.set_override(prompt_id, text)
+        self._refresh_prompts()
+        return result
+
+    def clear_loop_prompt(self, prompt_id: str) -> bool:
+        """Clear one prompt override, then refresh the table."""
+        from modules.loop import loop_prompts
+
+        cleared = loop_prompts.clear_override(prompt_id)
+        self._refresh_prompts()
+        return cleared
+
+    def _refresh_prompts(self) -> None:
+        """Render the prompt catalogue table."""
+        try:
+            table = self.query_one("#prompts-table", DataTable)
+        except Exception:
+            return
+        table.clear(columns=True)
+        table.add_columns("id", "kind", "lane", "group", "overridden", "label")
+        try:
+            for entry in self.list_loop_prompts():
+                table.add_row(
+                    entry["id"],
+                    entry["kind"],
+                    entry["lane"],
+                    entry["group"],
+                    "yes" if entry.get("overridden") else "no",
+                    str(entry.get("label", ""))[:60],
+                    key=entry["id"],
+                )
+        except Exception:
+            return
+
+    def _edit_selected_prompt(self) -> None:
+        """Open the text editor for the selected prompt body."""
+        prompt_id = self._selected_row("prompts-table")
+        if not prompt_id:
+            return
+        try:
+            from modules.loop import loop_prompts
+
+            entry = loop_prompts.preview(prompt_id)
+        except Exception as exc:
+            self.notify(f"prompt unavailable: {exc}", severity="error")
+            return
+
+        def _done(text: str | None) -> None:
+            if text is None:
+                return
+            try:
+                self.set_loop_prompt(prompt_id, text)
+                self.notify(f"prompt {prompt_id} saved")
+            except ValueError as exc:
+                self.notify(f"prompt rejected: {exc}", severity="error")
+
+        body = str(entry.get("override") or entry.get("default") or "")
+        self.push_screen(
+            TextEditorModal(
+                f"Prompt {prompt_id}",
+                body,
+                validator=lambda text: loop_prompts.validate(prompt_id, text),
+                language="markdown",
+                save_label="Save prompt",
+            ),
+            _done,
+        )
+
+    def _clear_selected_prompt(self) -> None:
+        """Restore the default body for the selected prompt."""
+        prompt_id = self._selected_row("prompts-table")
+        if not prompt_id:
+            return
+        if self.clear_loop_prompt(prompt_id):
+            self.notify(f"prompt {prompt_id} restored to default")
+        else:
+            self.notify(f"prompt {prompt_id} has no override")
 
     def _selected_row(self, table_id: str) -> str:
         """Return the row key of the selected row, or empty string."""

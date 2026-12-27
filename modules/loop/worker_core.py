@@ -946,6 +946,30 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
             intent_id=intent.node_id,
             tool_use_id=str(decision.get("tool_use_id", "")),
         )
+        risk = decision.get("risk") if isinstance(decision.get("risk"), dict) else None
+        if risk and (risk.get("signals") or str(decision.get("action", "")) != "allow"):
+            signal_ids = ",".join(str(item.get("id", "")) for item in (risk.get("signals") or [])[:5])
+            self.activity.emit(
+                self.name,
+                "risk",
+                f"level={risk.get('risk_level', 'none')} action={risk.get('action', 'allow')} "
+                f"confidence={risk.get('confidence', 0.0)} signals={signal_ids or 'none'}",
+                intent_id=intent.node_id,
+                tool_use_id=str(decision.get("tool_use_id", "")),
+            )
+            if str(risk.get("action", "")).lower() in ("pause", "quarantine", "deny", "block"):
+                try:
+                    from modules import notification_hub
+
+                    notification_hub.dispatch_event(
+                        "risk_block",
+                        f"runtime guard {risk.get('action', 'block')} on {self.task_id}",
+                        f"command={command[:200]} signals={signal_ids or 'none'}",
+                        severity="critical" if str(risk.get("action", "")).lower() == "quarantine" else "high",
+                        task_id=self.task_id,
+                    )
+                except Exception:
+                    pass
         detection: dict = {}
         try:
             _telemetry = _host().mediation_telemetry()
@@ -1300,12 +1324,24 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
             if not pool.members() and not chain:
                 return
             tail = "\n".join(f"$ {cmd}\n{out[:600]}" for cmd, out in transcripts[-4:])
-            prompt = (
-                _host().settlement_prompt("worker", reason)
-                + f"\nIntent: {intent.text[:300]}\nRecent transcript:\n{tail[:2000]}\n"
-                "Reply with at most 5 short bullet lines: facts observed, "
-                "what remains untested, recommended next intent."
-            )
+            try:
+                from modules.loop import loop_prompts
+
+                prompt = loop_prompts.effective(
+                    "worker_settlement",
+                    {
+                        "Settlement": _host().settlement_prompt("worker", reason),
+                        "Intent": intent.text[:300],
+                        "Transcript": tail[:2000],
+                    },
+                )
+            except Exception:
+                prompt = (
+                    _host().settlement_prompt("worker", reason)
+                    + f"\nIntent: {intent.text[:300]}\nRecent transcript:\n{tail[:2000]}\n"
+                    "Reply with at most 5 short bullet lines: facts observed, "
+                    "what remains untested, recommended next intent."
+                )
             reply = pool.complete(prompt, max_tokens=300, members=chain or None, task_id=self.task_id, role="verifier") or ""
             if not reply.strip():
                 return

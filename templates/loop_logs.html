@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block content %}
+<link rel="stylesheet" href="/static/css/loop_console.css">
+<div class="lz">
+{% include "_loop_nav.html" %}
+<div class="lz-hero">
+  <div>
+    <div class="lz-eyebrow">Observability</div>
+    <h1>Application logs</h1>
+    <p class="lz-lead">Bounded in-memory log tail with level/search filters, live refresh and redacted secrets.</p>
+  </div>
+  <div class="lz-hero-actions"><button id="lz-logs-refresh">Refresh</button></div>
+</div>
+<div class="lz-panel">
+  <div class="lz-row">
+    <select id="lz-logs-level"><option value="">any level</option><option>DEBUG</option><option>INFO</option><option>WARNING</option><option>ERROR</option><option>CRITICAL</option></select>
+    <input id="lz-logs-q" class="lz-fill" placeholder="search message/logger">
+    <label><input type="checkbox" id="lz-logs-live" checked> live</label>
+    <span class="muted" id="lz-logs-stats"></span>
+  </div>
+  <div id="lz-logs-output" class="lz-pre" style="min-height:320px">Loading...</div>
+</div>
+</div>
+<script src="/static/js/loop_console/common.js"></script>
+<script>
+(function () {
+  "use strict";
+  var cursor = 0;
+  var lines = [];
+  function val(id) { return document.getElementById(id).value.trim(); }
+  function render() {
+    var level = val("lz-logs-level");
+    var q = val("lz-logs-q").toLowerCase();
+    var shown = lines.filter(function (r) {
+      if (level && r.level !== level) { return false; }
+      if (q && (r.message + " " + r.logger).toLowerCase().indexOf(q) < 0) { return false; }
+      return true;
+    });
+    document.getElementById("lz-logs-stats").textContent = shown.length + " / " + lines.length + " lines";
+    LZ.setText("lz-logs-output", shown.map(function (r) {
+      return "[" + LZ.fmtTs(r.ts) + "] " + r.level + " " + r.logger + " - " + r.message;
+    }).join("\n") || "No log lines.");
+  }
+  function load(reset) {
+    if (reset) { cursor = 0; lines = []; }
+    var params = new URLSearchParams({ limit: "500", cursor: String(cursor) });
+    return LZ.get("/api/loop/logs/history?" + params.toString()).then(function (d) {
+      (d.items || []).forEach(function (item) { if (!lines.some(function (x) { return x.seq === item.seq; })) { lines.push(item); } });
+      if (lines.length > 3000) { lines = lines.slice(-3000); }
+      cursor = Math.max(cursor, d.last_seq || cursor);
+      render();
+    }).catch(function (e) { LZ.setText("lz-logs-output", "Error: " + e.message); });
+  }
+  document.getElementById("lz-logs-refresh").addEventListener("click", function () { load(true); });
+  document.getElementById("lz-logs-level").addEventListener("change", render);
+  document.getElementById("lz-logs-q").addEventListener("input", render);
+  load(true);
+  setInterval(function () { if (document.getElementById("lz-logs-live").checked) { load(false); } }, 2000);
+})();
+</script>
+{% endblock %}

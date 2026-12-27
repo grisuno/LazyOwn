@@ -78,12 +78,28 @@ def api_loop_task_control(task_id: str):
 
 @loop_api_bp.route("/api/loop/findings", methods=["GET"])
 def api_loop_findings():
-    """Return findings for one task (query param ``task``)."""
+    """Return findings for one task or the global catalogue when task is empty."""
     from modules.lazy_loop import LazyLoopEngine
 
     task_id = str(request.args.get("task", "") or "").strip()
     if not task_id:
-        return jsonify({"error": "task is required"}), 400
+        from modules.loop import finding_workflow
+
+        filters = {
+            "task_id": str(request.args.get("task_id", "") or ""),
+            "severity": str(request.args.get("severity", "") or ""),
+            "status": str(request.args.get("status", "") or ""),
+            "vulnclass": str(request.args.get("vulnclass", "") or ""),
+            "q": str(request.args.get("q", "") or ""),
+            "sort": str(request.args.get("sort", "") or ""),
+            "asset_scope": str(request.args.get("asset_scope", "") or ""),
+        }
+        try:
+            page = max(1, int(request.args.get("page", 1) or 1))
+            limit = max(1, min(200, int(request.args.get("limit", 50) or 50)))
+        except (TypeError, ValueError):
+            page, limit = 1, 50
+        return jsonify(finding_workflow.list_findings(filters, page=page, limit=limit)), 200
     return jsonify({"findings": LazyLoopEngine().task_findings(task_id)}), 200
 
 

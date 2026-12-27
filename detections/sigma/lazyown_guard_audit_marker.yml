@@ -1,0 +1,12 @@
+title: LazyOwn loop guard audit marker written
+id: lazyown-guard-audit-marker
+status: experimental
+logsource:
+  product: linux
+  service: auditd
+detection:
+  selection:
+    type: execve
+    key: guard_audit.jsonl
+  condition: selection
+level: high

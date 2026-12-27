@@ -46,6 +46,20 @@
 </div>
 
 <div class="lz-panel">
+  <h2>Custom agents</h2>
+  <div class="lz-row">
+    <input id="lz-new-agent-key" placeholder="key (lowercase)">
+    <input id="lz-new-agent-name" placeholder="name">
+    <input id="lz-new-agent-desc" class="lz-fill" placeholder="description">
+    <button id="lz-agent-create">Create agent</button>
+    <button id="lz-agent-refresh">Refresh agents</button>
+    <span class="muted" id="lz-agent-msg"></span>
+  </div>
+  <table><thead><tr><th>Key</th><th>Name</th><th>Role</th><th>Built-in</th><th>Enabled</th><th>Skills</th><th></th></tr></thead>
+    <tbody id="lz-agent-rows"><tr><td colspan="7" class="muted">Loading...</td></tr></tbody></table>
+</div>
+
+<div class="lz-panel">
   <h2>Skill gaps</h2>
   <div class="lz-row">
     <button id="lz-gaps-load">Refresh</button>
@@ -122,6 +136,31 @@
       LZ.show("lz-triggers", rows || "<tr><td colspan='5' class='muted'>No triggers.</td></tr>");
     }).catch(function (e) { LZ.show("lz-triggers", "<tr><td colspan='5' class='text-danger'>" + LZ.esc(e.message) + "</td></tr>"); });
   }
+  function loadAgentRows() {
+    LZ.get("/api/agents").then(function (d) {
+      var rows = (d.agents || []).map(function (a) {
+        return "<tr><td>" + LZ.esc(a.key) + "</td><td>" + LZ.esc(a.name) + "</td><td>" + LZ.esc(a.role) + "</td><td>" +
+          (a.builtin ? "yes" : "no") + "</td><td>" + (a.enabled ? "yes" : "no") + "</td><td>" +
+          LZ.esc((a.visibility && a.visibility.skill || []).join(", ")) + "</td><td>" +
+          (a.builtin ? "" : "<button class='danger' data-agent-delete='" + LZ.esc(a.key) + "'>delete</button>") + "</td></tr>";
+      }).join("");
+      LZ.show("lz-agent-rows", rows || "<tr><td colspan='7' class='muted'>No agents.</td></tr>");
+    }).catch(function (e) { LZ.setText("lz-agent-msg", e.message); });
+  }
+  document.getElementById("lz-agent-create").addEventListener("click", function () {
+    LZ.post("/api/agents", {
+      key: document.getElementById("lz-new-agent-key").value.trim(),
+      name: document.getElementById("lz-new-agent-name").value.trim(),
+      description: document.getElementById("lz-new-agent-desc").value.trim()
+    }).then(function () {
+      LZ.setText("lz-agent-msg", "created");
+      document.getElementById("lz-new-agent-key").value = "";
+      document.getElementById("lz-new-agent-name").value = "";
+      document.getElementById("lz-new-agent-desc").value = "";
+      loadAgentRows();
+    }).catch(function (e) { LZ.setText("lz-agent-msg", e.message); });
+  });
+  document.getElementById("lz-agent-refresh").addEventListener("click", loadAgentRows);
   document.getElementById("lz-agent").addEventListener("change", current);
   document.getElementById("lz-kind").addEventListener("change", current);
   document.getElementById("lz-family").addEventListener("change", current);
@@ -137,6 +176,12 @@
     LZ.post("/api/loop/triggers", body).then(loadTriggers).catch(function (e) { alert(e.message); });
   });
   document.addEventListener("click", function (ev) {
+    var a = ev.target.closest("button[data-agent-delete]");
+    if (a) {
+      fetch("/api/loop/agents/" + encodeURIComponent(a.getAttribute("data-agent-delete")), { method: "DELETE", credentials: "same-origin", headers: { "X-XSRF-TOKEN": LZ.token() } })
+        .then(loadAgentRows).catch(function (e) { LZ.setText("lz-agent-msg", e.message); });
+      return;
+    }
     var b = ev.target.closest("button[data-trigger]");
     if (b) {
       LZ.post("/api/loop/triggers", { action: "remove", task: document.getElementById("lz-task").value.trim(), trigger_id: Number(b.getAttribute("data-trigger")) })
@@ -145,6 +190,7 @@
   });
   load();
   loadGaps();
+  loadAgentRows();
 })();
 </script>
 {% endblock %}

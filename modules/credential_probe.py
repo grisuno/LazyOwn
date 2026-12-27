@@ -9,11 +9,13 @@ owner-only auth files), fail soft when a tool is missing, and never raise.
 from __future__ import annotations
 
 import os
+import random
 import re
 import shutil
 import subprocess
 import tempfile
-from collections.abc import Iterable, Mapping
+import time
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -34,6 +36,128 @@ _SERVICE_NAMES = {
 }
 _PORTS = {22: "ssh", 139: "smb", 445: "smb", 5985: "winrm", 5986: "winrm", 21: "ftp"}
 _PRIORITY = {"ssh": 0, "smb": 1, "winrm": 2, "ftp": 3}
+_LOCKOUT_RE = re.compile(
+    r"account[^\n]*(?:locked|lockout)|locked out|too many (?:authentication|failed|login) attempts|"
+    r"nt_status_account_locked_out|status_account_locked_out|kicked out",
+    re.IGNORECASE,
+)
+_ATTEMPT_SCHEMA_SQL = """
+CREATE TABLE IF NOT EXISTS credential_probe_attempts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts REAL NOT NULL,
+    target TEXT NOT NULL,
+    username TEXT NOT NULL,
+    service TEXT NOT NULL DEFAULT '',
+    port INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_cred_probe_account
+    ON credential_probe_attempts(target, username, ts);
+CREATE TABLE IF NOT EXISTS credential_probe_lockouts (
+    target TEXT NOT NULL,
+    username TEXT NOT NULL,
+    ts REAL NOT NULL,
+    service TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (target, username)
+);
+"""
+_ATTEMPT_SCHEMA_TOKEN = "credential_probe_attempts"
+
+
+def _probe_config() -> dict[str, Any]:
+    """Return merged credential probe pacing configuration."""
+    try:
+        from modules import orchestrator_config
+
+        return dict(orchestrator_config.credential_probe_config() or {})
+    except Exception:
+        return {
+            "enabled": True,
+            "window_sec": 900.0,
+            "max_attempts_per_account": 1,
+            "lockout_threshold": 0,
+            "strict_host_key": True,
+            "min_delay_sec": 0.0,
+            "jitter_sec": 0.0,
+        }
+
+
+def _attempts_conn():
+    """Return the shared loop database with the probe-attempt schema."""
+    from modules.loop import state_db
+
+    return state_db.ensure_schema(_ATTEMPT_SCHEMA_SQL, _ATTEMPT_SCHEMA_TOKEN)
+
+
+def _is_account_locked(conn, target: str, username: str) -> bool:
+    """Return True when a lockout was already observed for target/account."""
+    row = conn.execute(
+        "SELECT 1 FROM credential_probe_lockouts WHERE target = ? AND username = ?",
+        (target, username),
+    ).fetchone()
+    return row is not None
+
+
+def _note_account_lockout(target: str, username: str, service: str, now: float | None = None) -> bool:
+    """Persist a lockout observation so no later pair retries that account."""
+    stamp = time.time() if now is None else float(now)
+    try:
+        conn = _attempts_conn()
+        conn.execute("BEGIN IMMEDIATE")
+        conn.execute(
+            "INSERT OR REPLACE INTO credential_probe_lockouts(target, username, ts, service) VALUES (?, ?, ?, ?)",
+            (target, username, stamp, service),
+        )
+        conn.commit()
+        return True
+    except Exception:
+        return False
+
+
+def _signal_spray_lockout(target: str) -> None:
+    """Report an observed lockout to the shared spray limiter (fail-soft)."""
+    try:
+        from modules import lazy_runner
+
+        limiter = lazy_runner._spray_limiter()
+        limiter.note_lockout(limiter.key_for("", target))
+    except Exception:
+        return
+
+
+def _reserve_attempt(target: str, username: str, service: str, port: int, now: float, config: Mapping[str, Any]) -> bool:
+    """Reserve one account authentication attempt when pacing allows it."""
+    if not bool(config.get("enabled", True)):
+        return True
+    window = max(1.0, float(config.get("window_sec", 900.0) or 900.0))
+    max_attempts = max(0, int(config.get("max_attempts_per_account", 1) or 0))
+    threshold = max(0, int(config.get("lockout_threshold", 0) or 0))
+    allowed = max_attempts if threshold <= 0 else min(max_attempts, max(0, threshold - 1))
+    try:
+        conn = _attempts_conn()
+        if _is_account_locked(conn, target, username):
+            return False
+        conn.execute("BEGIN IMMEDIATE")
+        cutoff = now - window
+        conn.execute(
+            "DELETE FROM credential_probe_attempts WHERE target = ? AND username = ? AND ts < ?",
+            (target, username, now - max(window * 24.0, 86400.0)),
+        )
+        count = conn.execute(
+            "SELECT COUNT(*) AS n FROM credential_probe_attempts"
+            " WHERE target = ? AND username = ? AND ts >= ?",
+            (target, username, cutoff),
+        ).fetchone()["n"]
+        if int(count or 0) >= allowed:
+            conn.commit()
+            return False
+        conn.execute(
+            "INSERT INTO credential_probe_attempts(ts, target, username, service, port) VALUES (?, ?, ?, ?, ?)",
+            (now, target, username, service, int(port)),
+        )
+        conn.commit()
+        return True
+    except Exception:
+        return False
 
 
 @dataclass(frozen=True)
@@ -142,16 +266,19 @@ def _probe_ssh(target: str, username: str, password: str, port: int, timeout: fl
     """Validate one SSH password using SSHPASS via ``sshpass -e``."""
     if not shutil.which("sshpass") or not shutil.which("ssh"):
         return False, "sshpass/ssh unavailable"
+    strict = bool(_probe_config().get("strict_host_key", True))
+    host_key_args = (
+        ["-o", "StrictHostKeyChecking=yes"]
+        if strict
+        else ["-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null"]
+    )
     argv = [
         "sshpass",
         "-e",
         "ssh",
         "-o",
         "BatchMode=no",
-        "-o",
-        "StrictHostKeyChecking=no",
-        "-o",
-        "UserKnownHostsFile=/dev/null",
+        *host_key_args,
         "-o",
         f"ConnectTimeout={max(2, int(timeout))}",
         "-o",
@@ -171,6 +298,8 @@ def _probe_ssh(target: str, username: str, password: str, port: int, timeout: fl
     output = f"{result.stdout or ''}\n{result.stderr or ''}"
     if result.returncode == 0 and _OK_MARKER in output:
         return True, "ssh login accepted"
+    if _LOCKOUT_RE.search(output):
+        return False, "ssh account locked"
     if "permission denied" in output.lower():
         return False, "ssh authentication rejected"
     return False, "ssh probe failed"
@@ -190,6 +319,8 @@ def _probe_smb(target: str, username: str, password: str, port: int, timeout: fl
         output = f"{result.stdout or ''}\n{result.stderr or ''}".lower()
         if result.returncode == 0 and "nt_status_logon_failure" not in output:
             return True, "smb login accepted"
+        if _LOCKOUT_RE.search(output):
+            return False, "smb account locked"
         if "nt_status_logon_failure" in output or "nt_status_access_denied" in output:
             return False, "smb authentication rejected"
         return False, "smb probe failed"
@@ -230,6 +361,8 @@ def _probe_winrm(target: str, username: str, password: str, port: int, timeout: 
         ]
         result = safe_run_argv(argv, timeout=timeout + 3.0)
         output = _ANSI_RE.sub("", f"{result.stdout or ''}\n{result.stderr or ''}").lower()
+        if _LOCKOUT_RE.search(output):
+            return False, "winrm account locked"
         if "status_logon_failure" in output or "invalid" in output and "credential" in output:
             return False, "winrm authentication rejected"
         if "executed command" in output or "pwn3d" in output or re.search(r"winrm\s+\S+\s+\d+\s+\S+\s+\[\+\]", output):
@@ -287,6 +420,9 @@ def validate_credentials(
     *,
     timeout: float = DEFAULT_TIMEOUT_SEC,
     limit: int = MAX_CREDENTIALS,
+    now: float | None = None,
+    sleep_fn: Callable[[float], None] | None = None,
+    rng: Callable[[float, float], float] | None = None,
 ) -> list[CredentialValidation]:
     """Test each credential pair once against discovered supported services.
 
@@ -296,6 +432,9 @@ def validate_credentials(
         services: Discovered services (port/name mappings or pairs).
         timeout: Per-probe timeout in seconds.
         limit: Maximum pairs tested, clamped to 1..MAX_CREDENTIALS.
+        now: Injectable epoch seconds for deterministic tests.
+        sleep_fn: Injectable sleep function for probe jitter tests.
+        rng: Injectable uniform sampler for probe jitter tests.
 
     Returns:
         One result per tested pair, in input order. Secrets are not logged.
@@ -322,10 +461,30 @@ def validate_credentials(
             for user, secret in pairs
         ]
     results: list[CredentialValidation] = []
+    config = _probe_config()
+    moment = time.time() if now is None else float(now)
+    sleep = sleep_fn or time.sleep
+    sampler = rng or random.uniform
+    base_delay = max(0.0, float(config.get("min_delay_sec", 0.0) or 0.0))
+    jitter = max(0.0, float(config.get("jitter_sec", 0.0) or 0.0))
+
+    def _pace(attempt_index: int) -> None:
+        if attempt_index <= 0:
+            return
+        delay = base_delay + (sampler(0.0, jitter) if jitter > 0 else 0.0)
+        if delay > 0:
+            sleep(delay)
+
+    attempt_index = 0
     for user, secret in pairs:
         last_detail = "no service accepted the credential"
         matched = False
         for protocol, port in normalized_services:
+            if not _reserve_attempt(host, user, protocol, port, moment, config):
+                last_detail = f"{protocol}: account attempt pacing exhausted"
+                break
+            _pace(attempt_index)
+            attempt_index += 1
             probe = _PROBES[protocol]
             try:
                 ok, detail = probe(host, user, secret, port, max(1.0, float(timeout)))
@@ -336,6 +495,11 @@ def validate_credentials(
             if ok:
                 results.append(CredentialValidation(user, secret, True, protocol, port, detail))
                 matched = True
+                break
+            if _LOCKOUT_RE.search(str(detail or "")):
+                _note_account_lockout(host, user, protocol, moment)
+                _signal_spray_lockout(host)
+                last_detail = f"{protocol}: {detail}"
                 break
             last_detail = f"{protocol}: {detail}"
         if not matched:

@@ -224,8 +224,47 @@ profiles:
     playbook: rocke
     handoff:
       enabled: true
-      on_live_beacon: new_id
+      on_live_beacon: reuse
       rounds: 16
+      extra_deploy_probability: 0.5
+    credential_probe:
+      enabled: true
+      window_sec: 900
+      max_attempts_per_account: 1
+      lockout_threshold: 0
+      strict_host_key: true
+      min_delay_sec: 0.2
+      jitter_sec: 0.6
+    external_agents:
+      external_agent:
+        enabled: true
+        source_ref: 827018d47f3966404848d55c8d3411f29e77e298
+        install_path: external/.exploit/artex-ultra
+        bind_host: 127.0.0.1
+        port: 8787
+        proxy_port: 8788
+        allow_remote: false
+        data_dir: sessions/external_agent/data
+        config_dir: sessions/external_agent
+        log_dir: sessions/external_agent/logs
+        database_mode: external
+        database_dsn_env: LAZY_EXTERNAL_AGENT_DSN
+        database_image: postgres:16-alpine
+        database_name: external_agent
+        database_user: external_agent
+        database_port: 5433
+        database_volume: sessions/external_agent/pgdata
+        setup_token_env: LAZY_EXTERNAL_AGENT_SETUP_TOKEN
+        admin_password_env: LAZY_EXTERNAL_AGENT_ADMIN_PASSWORD
+        llm_provider: ''
+        llm_model: ''
+        llm_base_url: ''
+        llm_api_key_env: ''
+        health_path: /api/health
+        build_timeout_sec: 900
+        startup_timeout_sec: 90
+        stop_timeout_sec: 15
+        extra_args: []
     lazymode:
       enabled: true
       max_tokens: 4096
@@ -271,6 +310,7 @@ profiles:
       prompt_chars: 12000
       min_prompt_chars: 2000
       local_only: false
+      failover: cloud
     decoy:
       mode: page
       operator_allowlist: 127.0.0.1
@@ -492,11 +532,13 @@ profiles:
       slots: 1
       prompt_chars: 12000
       local_only: true
+      failover: deterministic
   offline-only:
     description: No network LLM backend; jobs fall back to deterministic output.
     extends: local-first
     local_llm:
       local_only: true
+      failover: deterministic
   purple:
     description: Purple-team engagement with defense validation, closed-loop rule
       tuning and hunt verification.
@@ -761,6 +803,7 @@ profiles:
 
 swarm:
   enabled: false
+  unknown_size_policy: infer
   roles:
     scout:
       llm: false
@@ -769,6 +812,7 @@ swarm:
       min_model_b: 7
     verifier:
       min_model_b: 3
+      high_risk_min_model_b: 7
     planner:
       min_model_b: 7
     mutator:

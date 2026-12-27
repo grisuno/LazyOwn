@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% block content %}
+<link rel="stylesheet" href="/static/css/loop_console.css">
+<div class="lz">
+{% include "_loop_nav.html" %}
+<h1>Workspace</h1>
+<div class="lz-row">
+  <input id="lz-ws-path" class="lz-fill" placeholder="workspace/path" value="">
+  <button id="lz-ws-open">Open</button>
+  <button id="lz-ws-up">Up</button>
+  <button id="lz-ws-mkdir">New folder</button>
+  <button id="lz-ws-refresh">Refresh</button>
+</div>
+<div class="lz-split">
+  <section class="lz-panel">
+    <h2>Files</h2>
+    <div class="lz-table-wrap"><table><thead><tr><th>Name</th><th>Kind</th><th>Size</th><th>Modified</th><th></th></tr></thead><tbody id="lz-ws-list"><tr><td colspan="5" class="muted">Loading...</td></tr></tbody></table></div>
+  </section>
+  <section class="lz-panel">
+    <h2>Editor</h2>
+    <div class="lz-row"><strong id="lz-ws-file" class="lz-fill">No file</strong><button class="primary" id="lz-ws-save">Save</button><button id="lz-ws-download">Download</button><button class="danger" id="lz-ws-delete">Delete</button></div>
+    <textarea id="lz-ws-editor" rows="22" placeholder="Select a file to edit"></textarea>
+    <div class="lz-row"><span class="muted" id="lz-ws-msg"></span></div>
+    <div class="lz-row">
+      <input type="file" id="lz-ws-upload">
+      <input id="lz-ws-upload-name" class="lz-fill" placeholder="upload destination path (empty = filename)">
+      <button id="lz-ws-upload-btn">Upload</button>
+    </div>
+  </section>
+</div>
+</div>
+<script src="/static/js/loop_console/common.js"></script>
+<script>
+(function () {
+  "use strict";
+  var currentDir = "";
+  var currentFile = "";
+  function setMsg(text) { LZ.setText("lz-ws-msg", text); }
+  function join(dir, name) { return dir ? dir.replace(/\/+$/, "") + "/" + name : name; }
+  function loadDir(path) {
+    LZ.get("/api/loop/workspace/list?path=" + encodeURIComponent(path || "")).then(function (d) {
+      currentDir = d.path || "";
+      document.getElementById("lz-ws-path").value = currentDir;
+      var rows = (d.items || []).map(function (item) {
+        var action = item.kind === "dir" ? "open" : "edit";
+        return "<tr><td>" + LZ.esc(item.name) + "</td><td>" + LZ.esc(item.kind) + "</td><td>" + LZ.esc(item.size) +
+          "</td><td>" + LZ.esc(LZ.fmtTs(item.mtime)) + "</td><td><button data-ws-" + action + "='" + LZ.esc(item.path) + "'>" + action + "</button></td></tr>";
+      }).join("");
+      LZ.show("lz-ws-list", rows || "<tr><td colspan='5' class='muted'>Empty directory.</td></tr>");
+    }).catch(function (e) { LZ.show("lz-ws-list", "<tr><td colspan='5' class='text-danger'>" + LZ.esc(e.message) + "</td></tr>"); });
+  }
+  function edit(path) {
+    LZ.get("/api/loop/workspace/read?path=" + encodeURIComponent(path)).then(function (d) {
+      currentFile = d.path;
+      document.getElementById("lz-ws-file").textContent = currentFile;
+      document.getElementById("lz-ws-editor").value = d.content || "";
+      setMsg("");
+    }).catch(function (e) { setMsg(e.message); });
+  }
+  document.addEventListener("click", function (ev) {
+    var open = ev.target.closest && ev.target.closest("[data-ws-open]");
+    if (open) { loadDir(open.getAttribute("data-ws-open")); return; }
+    var ed = ev.target.closest && ev.target.closest("[data-ws-edit]");
+    if (ed) { edit(ed.getAttribute("data-ws-edit")); return; }
+  });
+  document.getElementById("lz-ws-open").addEventListener("click", function () { loadDir(document.getElementById("lz-ws-path").value.trim()); });
+  document.getElementById("lz-ws-refresh").addEventListener("click", function () { loadDir(currentDir); });
+  document.getElementById("lz-ws-up").addEventListener("click", function () { loadDir(currentDir.split("/").slice(0, -1).join("/")); });
+  document.getElementById("lz-ws-mkdir").addEventListener("click", function () {
+    var name = window.prompt("Folder name");
+    if (!name) return;
+    LZ.post("/api/loop/workspace/mkdir", { path: join(currentDir, name) }).then(function () { loadDir(currentDir); }).catch(function (e) { setMsg(e.message); });
+  });
+  document.getElementById("lz-ws-save").addEventListener("click", function () {
+    if (!currentFile) { setMsg("Select a file"); return; }
+    LZ.post("/api/loop/workspace/write", { path: currentFile, content: document.getElementById("lz-ws-editor").value })
+      .then(function (d) { setMsg("saved " + d.size + " bytes"); loadDir(currentDir); }).catch(function (e) { setMsg(e.message); });
+  });
+  document.getElementById("lz-ws-download").addEventListener("click", function () {
+    if (currentFile) { window.location = "/api/loop/workspace/download?path=" + encodeURIComponent(currentFile); }
+  });
+  document.getElementById("lz-ws-delete").addEventListener("click", function () {
+    var target = currentFile || document.getElementById("lz-ws-path").value.trim();
+    if (!target) return;
+    LZ.post("/api/loop/workspace/delete", { path: target, recursive: false })
+      .then(function () { currentFile = ""; document.getElementById("lz-ws-file").textContent = "No file"; document.getElementById("lz-ws-editor").value = ""; loadDir(currentDir); })
+      .catch(function (e) { setMsg(e.message); });
+  });
+  document.getElementById("lz-ws-upload-btn").addEventListener("click", function () {
+    var input = document.getElementById("lz-ws-upload");
+    if (!input.files || !input.files[0]) { setMsg("Choose a file"); return; }
+    var file = input.files[0];
+    var dest = document.getElementById("lz-ws-upload-name").value.trim() || (currentDir ? join(currentDir, file.name) : file.name);
+    var form = new FormData();
+    form.append("file", file);
+    form.append("path", dest);
+    fetch("/api/loop/workspace/upload", { method: "POST", credentials: "same-origin", headers: { "X-XSRF-TOKEN": LZ.token() }, body: form })
+      .then(function (resp) { return resp.json().then(function (data) { if (!resp.ok) throw new Error(data.error || ("HTTP " + resp.status)); return data; }); })
+      .then(function (d) { setMsg("uploaded " + d.path); loadDir(currentDir); })
+      .catch(function (e) { setMsg(e.message); });
+  });
+  loadDir("");
+})();
+</script>
+{% endblock %}

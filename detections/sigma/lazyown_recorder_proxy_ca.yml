@@ -1,0 +1,14 @@
+title: LazyOwn recorder proxy CA trust injection
+id: lazyown-recorder-proxy-ca
+status: experimental
+logsource:
+  category: process_creation
+  product: linux
+detection:
+  selection:
+    CommandLine|contains:
+      - LAZY_PROXY
+      - lazyown_proxy
+      - SSL_CERT_FILE
+  condition: selection
+level: medium

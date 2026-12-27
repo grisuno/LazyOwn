@@ -301,6 +301,25 @@ class AssetGraph:
             items = [n for n in items if n.kind == kind]
         return sorted(items, key=lambda n: n.asset_id)
 
+    def delete(self, asset_id: int) -> bool:
+        """Delete one asset node by id."""
+        with self._lock:
+            if int(asset_id) not in self.nodes:
+                return False
+            self.nodes.pop(int(asset_id), None)
+            self._persist()
+            return True
+
+    def update_meta(self, asset_id: int, fields: dict) -> bool:
+        """Merge attrs into one asset node and persist."""
+        with self._lock:
+            node = self.nodes.get(int(asset_id))
+            if node is None:
+                return False
+            node.meta.update(dict(fields or {}))
+            self._persist()
+            return True
+
     def mark_tested(self, asset_id: int) -> bool:
         """Flag asset as tested by a worker intent."""
         with self._lock:
@@ -682,7 +701,15 @@ class AssetGate:
         if self._task_path is not None:
             _save_json(self._task_path, payload)
 
-    def add(self, kind: str, pattern: str, note: str = "", action: str = "block") -> dict:
+    def add(
+        self,
+        kind: str,
+        pattern: str,
+        note: str = "",
+        action: str = "block",
+        *,
+        expires_at: float = 0.0,
+    ) -> dict:
         """Register a block (global or task) or allow (task only) rule."""
         if kind not in ASSET_GATE_KINDS:
             raise ValueError(f"kind must be one of {ASSET_GATE_KINDS}")
@@ -692,16 +719,73 @@ class AssetGate:
             raise ValueError("allow rules require a task (pass --task T)")
         if action == "block" and not self.task_id:
             block = self._load_global()
-            rule = {"id": len(block) + 1, "enabled": True, "kind": kind, "pattern": pattern[:300], "note": note[:200]}
+            rule = {
+                "id": max((int(item.get("id", 0)) for item in block), default=0) + 1,
+                "enabled": True,
+                "kind": kind,
+                "pattern": pattern[:300],
+                "note": note[:200],
+                "expires_at": float(expires_at or 0.0),
+            }
             block.append(rule)
             self._save_global(block)
             return rule
         payload = self._load_task()
         bucket = payload["allow"] if action == "allow" else payload["block"]
-        rule = {"id": len(bucket) + 1, "enabled": True, "kind": kind, "pattern": pattern[:300], "note": note[:200]}
+        rule = {
+            "id": max((int(item.get("id", 0)) for item in bucket), default=0) + 1,
+            "enabled": True,
+            "kind": kind,
+            "pattern": pattern[:300],
+            "note": note[:200],
+            "expires_at": float(expires_at or 0.0),
+        }
         bucket.append(rule)
         self._save_task(payload)
         return rule
+
+    def update(
+        self,
+        rule_id: int,
+        kind: str,
+        pattern: str,
+        note: str = "",
+        action: str = "block",
+        *,
+        enabled: bool = True,
+        expires_at: float = 0.0,
+    ) -> dict:
+        """Replace one block/allow rule in place and return it."""
+        if kind not in ASSET_GATE_KINDS:
+            raise ValueError(f"kind must be one of {ASSET_GATE_KINDS}")
+        if action not in ("block", "allow"):
+            raise ValueError("action must be block|allow")
+        if action == "allow" and not self.task_id:
+            raise ValueError("allow rules require a task")
+        rule = {
+            "id": int(rule_id),
+            "enabled": bool(enabled),
+            "kind": kind,
+            "pattern": str(pattern or "")[:300],
+            "note": str(note or "")[:200],
+            "expires_at": float(expires_at or 0.0),
+        }
+        if action == "block" and not self.task_id:
+            block = self._load_global()
+            for index, existing in enumerate(block):
+                if int(existing.get("id", 0)) == int(rule_id):
+                    block[index] = rule
+                    self._save_global(block)
+                    return dict(rule)
+            raise KeyError(f"unknown rule: {rule_id}")
+        payload = self._load_task()
+        bucket = payload["allow"] if action == "allow" else payload["block"]
+        for index, existing in enumerate(bucket):
+            if int(existing.get("id", 0)) == int(rule_id):
+                bucket[index] = rule
+                self._save_task(payload)
+                return dict(rule)
+        raise KeyError(f"unknown rule: {rule_id}")
 
     def remove(self, rule_id: int, action: str = "block") -> bool:
         """Delete a rule by id; returns True when something was removed."""
@@ -725,17 +809,60 @@ class AssetGate:
         """Return global block plus per-task block/allow rules."""
         return {"global_block": self._load_global(), **self._load_task()}
 
+    @staticmethod
+    def _active(rule: dict, now: float | None = None) -> bool:
+        if not rule.get("enabled", True):
+            return False
+        expiry = float(rule.get("expires_at", 0.0) or 0.0)
+        return expiry <= 0.0 or expiry > (_now() if now is None else float(now))
+
+    def list_rules(self) -> dict:
+        """Return flattened global/task rules with enabled and expiry state."""
+        payload = self.list()
+        out = []
+        for scope, bucket in (("global", payload.get("global_block", [])), ("task", payload.get("block", []))):
+            for rule in bucket:
+                out.append({"scope": scope, "action": "block", **rule, "active": self._active(rule)})
+        for rule in payload.get("allow", []):
+            out.append({"scope": "task", "action": "allow", **rule, "active": self._active(rule)})
+        return {"task_id": self.task_id, "rules": out, **payload}
+
+    def set_enabled(self, rule_id: int, action: str, enabled: bool) -> bool:
+        """Enable or disable one rule by id."""
+        if action == "block" and not self.task_id:
+            block = self._load_global()
+            changed = False
+            for rule in block:
+                if int(rule.get("id", 0)) == int(rule_id):
+                    rule["enabled"] = bool(enabled)
+                    changed = True
+            if changed:
+                self._save_global(block)
+            return changed
+        payload = self._load_task()
+        bucket = payload["allow"] if action == "allow" else payload["block"]
+        changed = False
+        for rule in bucket:
+            if int(rule.get("id", 0)) == int(rule_id):
+                rule["enabled"] = bool(enabled)
+                changed = True
+        if changed:
+            self._save_task(payload)
+        return changed
+
     def evaluate(self, target: str) -> dict:
         """Gate one target: allowed flag plus human-readable reason."""
+        now = _now()
         for rule in self._load_global():
-            if _match_gate_rule(rule, target):
+            if self._active(rule, now) and _match_gate_rule(rule, target):
                 return {"allowed": False, "reason": f"asset gate [global:{rule['kind']}:{rule['pattern']}]"}
         task = self._load_task()
         for rule in task["block"]:
-            if _match_gate_rule(rule, target):
+            if self._active(rule, now) and _match_gate_rule(rule, target):
                 return {"allowed": False, "reason": f"asset gate [task:{rule['kind']}:{rule['pattern']}]"}
-        if any(r.get("enabled", True) for r in task["allow"]):
-            if not any(_match_gate_rule(r, target) for r in task["allow"]):
+        active_allows = [rule for rule in task["allow"] if self._active(rule, now)]
+        if active_allows:
+            if not any(_match_gate_rule(rule, target) for rule in active_allows):
                 return {"allowed": False, "reason": "asset gate: outside task allow-list"}
         return {"allowed": True, "reason": ""}
 

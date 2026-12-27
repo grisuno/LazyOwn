@@ -123,7 +123,14 @@ def role_prompt(role: str, goal: str = "", context: str = "") -> str:
     clean = (role or "").strip().lower()
     if clean not in LAZY_ROLES:
         raise KeyError(f"unknown lazy role: {role!r}")
-    parts = [LAZY_ROLES[clean]["prompt"]]
+    base_prompt = LAZY_ROLES[clean]["prompt"]
+    try:
+        from modules.loop import loop_prompts
+
+        base_prompt = loop_prompts.effective(f"role:{clean}")
+    except Exception:
+        pass
+    parts = [base_prompt]
     if (goal or "").strip():
         parts.append(f"Objective: {goal.strip()[:500]}")
     if (context or "").strip():
@@ -185,7 +192,14 @@ def conformance(role: str = "") -> dict:
             name = str(member.get("name", ""))
             lane: dict[str, dict] = {}
             for role_name in wanted:
-                prompt = role_prompt(role_name, "conformance probe") + "\n" + CONFORMANCE_PROBE
+                probe = CONFORMANCE_PROBE
+                try:
+                    from modules.loop import loop_prompts
+
+                    probe = loop_prompts.effective("conformance_probe")
+                except Exception:
+                    pass
+                prompt = role_prompt(role_name, "conformance probe") + "\n" + probe
                 start = time.monotonic()
                 try:
                     reply = (

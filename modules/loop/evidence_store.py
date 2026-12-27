@@ -93,6 +93,21 @@ class EvidenceStore:
             "sha256": hashlib.sha256(full.encode()).hexdigest(),
             "sha256_stored": hashlib.sha256(text.encode()).hexdigest(),
         }
+        try:
+            from modules.loop import evidence_blobs
+
+            if full:
+                blob = evidence_blobs.put(
+                    self.task_id,
+                    full,
+                    kind=kind[:40] or "note",
+                    source="evidence_store",
+                    finding_id=int(finding_id),
+                )
+                item["blob_sha256"] = blob.get("sha256", "")
+                item["blob_bytes"] = int(blob.get("bytes", 0) or 0)
+        except Exception:
+            pass
         payload.setdefault("items", []).append(item)
         _save_json(self._path, payload)
         return item
@@ -136,6 +151,18 @@ class EvidenceStore:
     def for_finding(self, finding_id: int) -> list[dict]:
         """Return evidence attached to one finding."""
         return [i for i in self._load().get("items", []) if int(i.get("finding_id", 0)) == int(finding_id)]
+
+    def raw(self, evidence_id: int, offset: int = 0, length: int = 8192) -> dict:
+        """Read the full raw body from the content-addressed blob store."""
+        item = next((i for i in self._load().get("items", []) if int(i.get("id", 0)) == int(evidence_id)), None)
+        if item is None:
+            raise KeyError(f"unknown evidence: {evidence_id}")
+        digest = str(item.get("blob_sha256", "") or "")
+        if not digest:
+            raise KeyError(f"evidence has no raw blob: {evidence_id}")
+        from modules.loop import evidence_blobs
+
+        return evidence_blobs.read(self.task_id, digest, offset=offset, length=length)
 
     def read(self, evidence_id: int, offset: int = 0, length: int = 8192) -> dict:
         """Read one evidence body in bounded byte ranges.

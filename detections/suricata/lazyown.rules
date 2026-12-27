@@ -1,0 +1,2 @@
+alert tcp any any -> any any (msg:"LazyOwn external ARTEX-Ultra service"; content:"POST"; nocase; sid:9100001; rev:1;)
+alert tcp any any -> any any (msg:"LazyOwn C2 beacon HTTP fingerprint"; content:"/api/beacon"; nocase; sid:9100002; rev:1;)

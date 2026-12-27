@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -245,14 +246,17 @@ class EngineVerdictMixin:
                 if pool.members() or chain:
                     from modules.lazy_roles import role_prompt as _role_prompt
 
-                    prompt = (
-                        _role_prompt(
-                            "mirror",
-                            goal,
-                            f"coverage={coverage.get('pct', 0)}% facts={len(facts)} findings={len(findings)} confirmed={confirmed_count}",
-                        )
-                        + " Reply with one verdict line: achieved, partial or failed, plus why."
+                    role_text = _role_prompt(
+                        "mirror",
+                        goal,
+                        f"coverage={coverage.get('pct', 0)}% facts={len(facts)} findings={len(findings)} confirmed={confirmed_count}",
                     )
+                    try:
+                        from modules.loop import loop_prompts
+
+                        prompt = loop_prompts.effective("verdict_review", {"RolePrompt": role_text})
+                    except Exception:
+                        prompt = role_text + " Reply with one verdict line: achieved, partial or failed, plus why."
                     note = (
                         pool.complete(prompt, max_tokens=120, members=chain or None, task_id=task_id) or ""
                     ).strip()[:400]
@@ -576,12 +580,18 @@ class EngineVerdictMixin:
             "fallback",
             f"loop exhausted without a shell; terminal auto_pwn fallback: {command}",
         )
+        previous_task = os.environ.get("LAZYOWN_LOOP_TASK_ID", "")
         try:
+            os.environ["LAZYOWN_LOOP_TASK_ID"] = str(task_id or "")
             output = str(executor(command) or "")
         except Exception as exc:
             activity.emit("engine", "fallback", f"terminal auto_pwn fallback error: {str(exc)[:160]}")
             return self._reuse_live_shell_fallback(task_id, target, activity)
         finally:
+            if previous_task:
+                os.environ["LAZYOWN_LOOP_TASK_ID"] = previous_task
+            else:
+                os.environ.pop("LAZYOWN_LOOP_TASK_ID", None)
             if release_effect is not None:
                 try:
                     release_effect(target, vector)

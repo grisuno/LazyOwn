@@ -271,6 +271,79 @@ class TaskChat:
                 seen.append(name)
         return seen
 
+    def _meta_path(self, task_id: str):
+        return _store_path(f"chat_meta_{task_id}.json")
+
+    def _meta(self, task_id: str) -> dict:
+        raw = _load_json(self._meta_path(task_id), {"sessions": {}})
+        sessions = raw.get("sessions") if isinstance(raw, dict) else {}
+        return {"sessions": dict(sessions or {}) if isinstance(sessions, dict) else {}}
+
+    def _save_meta(self, task_id: str, meta: dict) -> None:
+        _save_json(self._meta_path(task_id), {"sessions": dict(meta.get("sessions") or {})})
+
+    def conversations(self, task_id: str) -> list[dict]:
+        """Return sessions with pin/title metadata and last activity."""
+        meta = self._meta(task_id)
+        turns = self.log(task_id, 5000)
+        stats: dict[str, dict] = {}
+        for turn in turns:
+            name = str(turn.get("session", "main") or "main")
+            entry = stats.setdefault(name, {"session": name, "turns": 0, "last_ts": 0.0})
+            entry["turns"] += 1
+            entry["last_ts"] = max(entry["last_ts"], float(turn.get("ts", 0.0) or 0.0))
+        for name in self.sessions(task_id):
+            stats.setdefault(name, {"session": name, "turns": 0, "last_ts": 0.0})
+        for name in meta["sessions"]:
+            stats.setdefault(name, {"session": name, "turns": 0, "last_ts": 0.0})
+        rows = []
+        for name, row in stats.items():
+            info = meta["sessions"].get(name) or {}
+            rows.append(
+                {
+                    "session": name,
+                    "title": str(info.get("title") or name),
+                    "pinned": bool(info.get("pinned")),
+                    "turns": int(row.get("turns", 0)),
+                    "last_ts": float(row.get("last_ts", 0.0)),
+                }
+            )
+        rows.sort(key=lambda item: (not item["pinned"], -item["last_ts"], item["session"]))
+        return rows
+
+    def update_conversation(
+        self,
+        task_id: str,
+        session: str,
+        *,
+        pinned: bool | None = None,
+        title: str | None = None,
+    ) -> dict:
+        """Pin, unpin or rename one conversation session."""
+        name = str(session or "main").strip()[:80] or "main"
+        meta = self._meta(task_id)
+        info = dict(meta["sessions"].get(name) or {})
+        if pinned is not None:
+            info["pinned"] = bool(pinned)
+        if title is not None:
+            new_title = str(title or "").strip()[:120]
+            info["title"] = new_title or name
+        info["updated"] = _now()
+        meta["sessions"][name] = info
+        self._save_meta(task_id, meta)
+        return {"session": name, **info}
+
+    def remove(self, task_id: str, session: str) -> bool:
+        """Delete one conversation's turns and metadata."""
+        name = str(session or "main").strip()[:80] or "main"
+        removed = self.clear(task_id, name)
+        meta = self._meta(task_id)
+        if name in meta["sessions"]:
+            meta["sessions"].pop(name, None)
+            self._save_meta(task_id, meta)
+            removed = True
+        return removed
+
     def clear(self, task_id: str, session: str = "") -> bool:
         """Drop one session's turns, or the whole log when session is empty."""
         path = _store_path(f"chat_{task_id}.jsonl")

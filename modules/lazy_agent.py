@@ -218,6 +218,31 @@ class ObservableAgentRunner(AgentRunner):
         super().__init__(model, system_prompt, max_iterations)
         self._on_event = on_event or (lambda kind, name, text: None)
         self._turn_deadline = (time.time() + float(turn_timeout)) if turn_timeout and turn_timeout > 0.0 else 0.0
+        self.noa_session_id = "agent"
+
+    def _noa_takeover(self) -> None:
+        """Compact the live conversation through NoA before a model turn."""
+        try:
+            from modules.loop import noa
+
+            task_id = str(getattr(self, "telemetry_task_id", "") or "")
+            if not task_id or not noa.enabled():
+                return
+            result = noa.compress_messages(
+                task_id,
+                self.conversation_history,
+                session_id=self.noa_session_id or "agent",
+            )
+            if result.get("compacted"):
+                self.conversation_history = list(result.get("messages") or [])
+                archive = result.get("archive") or {}
+                self._on_event(
+                    "noa",
+                    "context",
+                    f"context compacted archive={archive.get('id', '')} chars={result.get('chars', 0)}",
+                )
+        except Exception:
+            return
 
     def _process_tool_call(self, tool_call) -> None:
         """Run the tool through the base runner, then report the result."""
@@ -244,6 +269,7 @@ class ObservableAgentRunner(AgentRunner):
         failover (the SDK call itself cannot be cancelled, so its thread
         stays daemon-leaked until the backend answers or dies).
         """
+        self._noa_takeover()
         model_name = str(getattr(self.model, "model", "model"))
         self._on_event("turn", model_name, "waiting for model response")
         started = time.monotonic()
@@ -430,6 +456,7 @@ def run_worker_session(
     )
     runner.telemetry_task_id = str(task_id or "")
     runner.telemetry_lane = "worker_agent"
+    runner.noa_session_id = f"intent_{intent_id}"
     _enable_streaming(runner, on_event)
     register_tools(runner, tools)
     store = ConversationStore(task_id)
@@ -456,6 +483,7 @@ def run_main_session(
     """Run one main-agent turn, resuming the stored session conversation."""
     runner = ObservableAgentRunner(model, system_prompt, max_iterations=max_iterations() + 4, on_event=on_event)
     runner.telemetry_lane = "main_agent"
+    runner.noa_session_id = session_id or "main"
     _enable_streaming(runner, on_event)
     register_tools(runner, tools)
     store = ConversationStore("")

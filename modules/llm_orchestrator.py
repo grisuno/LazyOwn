@@ -390,11 +390,21 @@ def complete_with_fallback(
             backend="error",
             notice="[!] Empty prompt: the orchestrator chain was not contacted.",
         )
-    _ensure_groq_env_key(api_key)
     walk = executor or _factory_executor
     if health is None:
         health = _default_health()
     chain = _dedupe(sort_members(list(members) if members else pool_chain()))
+    failover_policy = "cloud"
+    try:
+        from modules.llm_failover_policy import filter_chain
+        from modules.llm_failover_policy import mode as failover_mode
+
+        failover_policy = failover_mode()
+        chain = filter_chain(chain, override=failover_policy)
+    except Exception:
+        pass
+    if failover_policy == "cloud":
+        _ensure_groq_env_key(api_key)
     primary = chain[0] if chain else None
     attempts: list[tuple[str, str]] = []
     specs: list[str] = []
@@ -402,7 +412,7 @@ def complete_with_fallback(
     served = _walk_chain(
         chain, walk, health, attempts, specs, max_tokens, system, prompt, record, healthy_only=True, skipped=skipped
     )
-    if served is None and skipped:
+    if served is None and skipped and failover_policy != "none":
         served = _walk_chain(
             skipped, walk, health, attempts, specs, max_tokens, system, prompt, record, healthy_only=False, skipped=[]
         )

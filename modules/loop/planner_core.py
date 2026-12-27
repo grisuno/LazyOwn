@@ -374,6 +374,16 @@ class Planner(PlannerAccessMixin):
         if self.store.expired(self.task_id):
             self.store.set_status(self.task_id, "timeout")
             return []
+        try:
+            from modules.loop.deadline import clamp_run_budget
+
+            budget = clamp_run_budget(self.store, self.task_id)
+            if budget.get("timed") and budget.get("remaining_sec", 0) <= 0.0:
+                self.store.set_status(self.task_id, "timeout")
+                return []
+            self._run_budget = budget
+        except Exception:
+            self._run_budget = {}
         trigger_kinds = ",".join(str(t.get("kind", "")) for t in (triggers or [])) or "none"
         self.activity.emit(
             "planner",
@@ -381,6 +391,13 @@ class Planner(PlannerAccessMixin):
             f"planner wake (triggers={trigger_kinds}, open/running intents="
             f"{len([n for n in self.graph.list('intent') if n.state in ('open', 'running')])})",
         )
+        if self._run_budget.get("timed"):
+            self.activity.emit(
+                "planner",
+                "deadline",
+                f"task clock clamp: {self._run_budget.get('effective_sec', 0):.0f}s effective "
+                f"({self._run_budget.get('remaining_sec', 0):.0f}s remaining)",
+            )
         tools = set(_host().ToolCatalog().bindings("planner").get("planner", []))
         if tools and "intent" not in tools:
             self.activity.emit("planner", "binding", "intent tool unbound from planner lane; no intents emitted")
@@ -1463,12 +1480,26 @@ class Planner(PlannerAccessMixin):
                     )
             except Exception:
                 pass
-            prompt = (
-                f"Goal: {(record.get('goal', ''))[:300]}\n{context}\n"
-                f"{self._passive_block}\n{self._chains_block}\n"
-                f"Constraints: {_host().constraint_block(record.get('constraints', []), scope='planner')[:400]}\n"
-                "Propose up to 3 next probe intents, one per line, no bullets."
-            )
+            try:
+                from modules.loop import loop_prompts
+
+                prompt = loop_prompts.effective(
+                    "planner_candidates",
+                    {
+                        "Goal": (record.get("goal", ""))[:300],
+                        "Context": context,
+                        "PassiveBlock": self._passive_block,
+                        "ChainsBlock": self._chains_block,
+                        "Constraints": _host().constraint_block(record.get("constraints", []), scope="planner")[:400],
+                    },
+                )
+            except Exception:
+                prompt = (
+                    f"Goal: {(record.get('goal', ''))[:300]}\n{context}\n"
+                    f"{self._passive_block}\n{self._chains_block}\n"
+                    f"Constraints: {_host().constraint_block(record.get('constraints', []), scope='planner')[:400]}\n"
+                    "Propose up to 3 next probe intents, one per line, no bullets."
+                )
             reply = ""
             try:
                 _ai = _host().mediation_telemetry()

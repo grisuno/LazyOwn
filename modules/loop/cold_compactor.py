@@ -94,7 +94,9 @@ class ColdCompactor:
                     if not signature or signature in bodies:
                         continue
                     observations = " | ".join(str(member.get("text", ""))[:120] for member in block.get("members", []))
-                    prompt = f"{_host().COLD_DIGEST_PROMPT}\nObservations:\n{observations[:4000]}"
+                    from modules.loop import loop_prompts
+
+                    prompt = f"{loop_prompts.effective('cold_digest')}\nObservations:\n{observations[:4000]}"
                     reply = pool.complete(prompt, max_tokens=250, task_id=task_id) or ""
                     if reply.strip():
                         bodies[signature] = reply.strip()[:500]

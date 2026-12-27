@@ -3,18 +3,20 @@ SPDX-License-Identifier: LicenseRef-AGPL-NOAI-1.0
 
 Copyright (c) 2026 Gris Iscomeback
 
-This Work is licensed under the GNU Affero General Public License,
-version 3 (the "AGPLv3", reproduced in full in Part II below), subject
-to the additional terms, exclusions, and reservation of rights in
-Part I below. Part I is a limitation on the scope of the license grant
-and an express reservation of all rights against the Excluded Parties
-defined in Part I. For every licensee that is not an Excluded Party,
-the AGPLv3 in Part II remains in full effect.
+   This Work is licensed under the GNU Affero General Public License,
+   version 3 (the "AGPLv3", reproduced in full in Part II below), subject
+   to the additional terms, exclusions, and reservation of rights in
+   Part I below. Part I is a limitation on the scope of the license grant
+   and an express reservation of all rights against the Excluded Parties
+   defined in Part I. For every licensee that is not an Excluded Party,
+   the AGPLv3 in Part II remains in full effect.
 
-======================================================================
-PART I - EXCLUDED PARTIES AND RESERVED RIGHTS
-(NO ANTHROPIC / NO OPENAI / NO ALPHABET-GOOGLE / NO XAI-GROK)
-======================================================================
+   ======================================================================
+   PART I - EXCLUDED PARTIES AND RESERVED RIGHTS
+   (NO ANTHROPIC / NO OPENAI / NO ALPHABET-GOOGLE / NO XAI-GROK /
+    NO MICROSOFT / NO AMAZON / NO BLACKROCK / NO VANGUARD /
+    NO FIDELITY / NO STATE STREET)
+   ======================================================================
 
 1. NOTICE AND FLOW-DOWN.
    The above copyright notice, this notice, and Section 2 (EXCLUSION
@@ -45,22 +47,59 @@ PART I - EXCLUDED PARTIES AND RESERVED RIGHTS
              and any entity that controls, is controlled by, or is under
              common control with Alphabet Inc. or Google LLC (including
              Google DeepMind);
-       (iv)  xAI Corp. (formerly X.AI Corp.), X Corp., their successors
-             and assigns, and any entity that controls, is controlled by,
-             or is under common control with any of them;
-       (v)   any officer, director, employee, contractor, or agent of the
-             entities in (i)-(iv) when acting for, on behalf of, or at
-             the direction of those entities;
-       (vi)  any crawler, scraper, training pipeline, evaluation harness,
-             model, product, service, or automated system owned,
-             operated, or controlled by the entities in (i)-(iv)
-             (including without limitation Claude, Claude Code,
-             ClaudeBot, Claude-Web, Claude-User, Claude-SearchBot,
-             anthropic-ai, ChatGPT, GPT models, OpenAI API, Codex, GPTBot,
-             OAI-SearchBot, ChatGPT-User, Gemini, Gemma, Bard, Gemini API,
-             Vertex AI, Google Colab, Googlebot, Google-Extended, Grok,
-             xAI API, and any successor or internal research model) to the
-             extent operating for the benefit of those entities.
+        (iv)  xAI Corp. (formerly X.AI Corp.), X Corp., their successors
+              and assigns, and any entity that controls, is controlled by,
+              or is under common control with any of them;
+        (v)   Microsoft Corporation, its successors and assigns, and any
+              entity that controls, is controlled by, or is under common
+              control with Microsoft Corporation (including Microsoft
+              Cloud Services, Azure, GitHub, LinkedIn, and Microsoft
+              Game Studios);
+        (vi)  Amazon.com, Inc., Amazon.com Holdings, Inc., Amazon Web
+              Services, Inc., Amazon Prime Video, Inc., Amazon Studios,
+              Amazon Global Selling, Amazon Web Services (AWS), their
+              successors and assigns, and any entity that controls, is
+              controlled by, or is under common control with any of them;
+        (vii) BlackRock, Inc., BlackRock Fund Managers, BlackRock
+              Financial Advisors, BlackRock Global Advisors, BlackRock
+              Solutions, BlackRock Capital Investment Advisors, and
+              their successors and assigns, and any entity that controls,
+              is controlled by, or is under common control with any of
+              them (including BlackRock's iShares ETFs and affiliated
+              funds);
+        (viii)The Vanguard Group, Inc., Vanguard Long-Term Bond
+              ETFs, Vanguard Short-Term Bond ETFs, Vanguard Total
+              International Bond ETF, Vanguard FTSE Developed Markets
+              ETF, Vanguard FTSE Emerging Markets ETF, and their
+              successors and assigns, and any entity that controls, is
+              controlled by, or is under common control with any of them
+              (including Vanguard's exchange-traded funds);
+        (ix)  Fidelity Investments, Inc., Fidelity Management & Research
+              Company, Fidelity Global Asset Allocation, Fidelity
+              Investments Services Corporation, and their successors and
+              assigns, and any entity that controls, is controlled by, or
+              is under common control with any of them;
+        (x)   State Street Corporation, State Street Investment
+              Management, State Street Global Advisors, State Street
+              Bank & Trust Company, and their successors and assigns, and
+              any entity that controls, is controlled by, or is under
+              common control with any of them (including State Street's
+              SPDR ETFs and affiliated funds);
+        (xi)  any officer, director, employee, contractor, or agent of the
+              entities in (i)-(x) when acting for, on behalf of, or at
+              the direction of those entities;
+        (xii) any crawler, scraper, training pipeline, evaluation harness,
+              model, product, service, or automated system owned,
+              operated, or controlled by the entities in (i)-(x)
+              (including without limitation Claude, Claude Code,
+              ClaudeBot, Claude-Web, Claude-User, Claude-SearchBot,
+              anthropic-ai, ChatGPT, GPT models, OpenAI API, Codex, GPTBot,
+              OAI-SearchBot, ChatGPT-User, Gemini, Gemma, Bard, Gemini API,
+              Vertex AI, Google Colab, Googlebot, Google-Extended, Grok,
+              xAI API, Azure OpenAI Service, AWS Bedrock, Microsoft
+              Copilot, GitHub Copilot, BlackRock iShares, Vanguard ETFs,
+              Fidelity investments, and State Street SPDR ETFs) to the
+              extent operating for the benefit of those entities.
 
        For purposes of this Section 2, "control" means ownership of more
        than 50% of voting interests or the direct power to direct

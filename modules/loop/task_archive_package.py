@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import os
 import re
 import tarfile
 import threading
@@ -19,7 +20,9 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
-from core.atomic_store import append_jsonl, update_json
+from core.atomic_store import append_jsonl, update_json, write_bytes_atomic
+from core.errors import SecurityViolation
+from core.paths import realpath_contained, realpath_within_base
 from modules.loop.paths import load_json, save_json, store_path
 
 ARCHIVE_VERSION = 1
@@ -63,9 +66,13 @@ def jobs_path() -> Path:
 
 def package_path(archive_id: str, task_id: str) -> Path:
     """Return the package path for one archive job."""
-    if not SAFE_ID_RE.match(str(archive_id or "")):
+    if not SAFE_ID_RE.fullmatch(str(archive_id or "")):
         raise ValueError("invalid archive id")
-    return archive_root() / f"task-{_slug(task_id)}-{archive_id}.tar.zst"
+    root = archive_root()
+    try:
+        return Path(realpath_within_base(str(root), f"task-{_slug(task_id)}-{archive_id}.tar.zst"))
+    except SecurityViolation as exc:
+        raise ValueError("invalid archive package path") from exc
 
 
 def _job_doc() -> dict[str, Any]:
@@ -572,9 +579,9 @@ def _restore_into_task(files: dict[str, bytes], manifest: dict[str, Any]) -> dic
             aid = str(record.get("id", ""))
             if not aid:
                 continue
-            target = noa.store_path(f"noa_{noa._task_slug(new_id)}") / f"archive_{aid}.json"
+            target = noa._archive_file(new_id, aid)
             target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-            target.write_bytes(json.dumps(record, ensure_ascii=False, indent=2).encode("utf-8"))
+            write_bytes_atomic(target, json.dumps(record, ensure_ascii=False, indent=2).encode("utf-8"))
             noa_count += 1
         except Exception:
             continue
@@ -623,19 +630,30 @@ def _resolve_job_package(job: dict[str, Any]) -> Path:
     """Validate and resolve the package path attached to a restore/delete job."""
     raw = str(job.get("requested_path", "") or "").strip()
     archive_id = str(job.get("source_archive", "") or job.get("archive_id", "") or "").strip()
-    root = archive_root().resolve()
+    root = archive_root()
+    root_real = os.path.realpath(str(root))
     if raw:
-        candidate = Path(raw)
-        if not candidate.is_absolute():
-            candidate = root / candidate.name
-        candidate = candidate.resolve()
+        requested = Path(raw)
+        if not requested.name.endswith(".tar.zst"):
+            raise ValueError("invalid archive package name")
+        try:
+            if requested.is_absolute():
+                candidate = Path(realpath_contained(str(requested), root_real))
+            else:
+                candidate = Path(realpath_within_base(root_real, requested.name))
+        except SecurityViolation as exc:
+            raise ValueError("package path escapes the archive root") from exc
+        if str(candidate.parent) != root_real or not candidate.name.endswith(".tar.zst"):
+            raise ValueError("package path escapes the archive root")
     else:
+        if not SAFE_ID_RE.fullmatch(archive_id):
+            raise ValueError("invalid archive id")
         matches = sorted(root.glob(f"task-*-{archive_id}.tar.zst"))
-        if archive_id:
-            matches = [p for p in matches if p.name.endswith(f"-{archive_id}.tar.zst")]
-        candidate = matches[0].resolve() if matches else (root / f"missing-{archive_id}.tar.zst").resolve()
-    if candidate.parent != root or candidate.suffixes[-2:] != [".tar", ".zst"]:
-        raise ValueError("package path escapes the archive root")
+        if not matches:
+            raise ValueError(f"archive package not found: {archive_id}")
+        candidate = matches[0].resolve()
+        if str(candidate.parent) != root_real:
+            raise ValueError("package path escapes the archive root")
     if not candidate.exists():
         raise ValueError(f"archive package not found: {candidate.name}")
     return candidate

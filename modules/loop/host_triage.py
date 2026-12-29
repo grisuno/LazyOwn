@@ -12,10 +12,15 @@ from __future__ import annotations
 
 import gzip
 import ipaddress
+import os
 import shutil
 import struct
+import tempfile
 from pathlib import Path
 from typing import Any
+
+from core.errors import SecurityViolation
+from core.paths import realpath_within_base
 
 PROXY_ENV_VARS = ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy")
 CA_ENV_VARS = ("SSL_CERT_FILE", "CURL_CA_BUNDLE", "REQUESTS_CA_BUNDLE", "GIT_SSL_CAINFO", "NODE_EXTRA_CA_CERTS")
@@ -163,16 +168,43 @@ def check_ports(endpoints: set[tuple[str, int]], ports: list[int] | None = None)
     return findings
 
 
+def _triage_roots() -> list[Path]:
+    """Return the directories host triage may inspect."""
+    roots: list[Path] = []
+    configured = str(os.environ.get("LAZYOWN_HOST_TRIAGE_ROOTS", "") or "").strip()
+    for item in configured.split(os.pathsep):
+        if item.strip():
+            roots.append(Path(item.strip()))
+    for default in (Path.cwd(), Path.home(), Path(tempfile.gettempdir())):
+        if default not in roots:
+            roots.append(default)
+    return roots
+
+
+def _confined_triage_path(raw: Path | str) -> Path:
+    """Resolve one triage path only when it stays under an allowed root."""
+    text = str(raw or "").strip()
+    if not text or "\x00" in text or any(ord(char) < 0x20 or ord(char) == 0x7F for char in text):
+        raise ValueError("invalid triage path")
+    for root in _triage_roots():
+        try:
+            return Path(realpath_within_base(str(root), text))
+        except SecurityViolation:
+            continue
+    raise ValueError("triage path escapes the allowed roots")
+
+
 def check_artifacts(sessions_dir: Path | str | None = None) -> list[dict[str, Any]]:
     """Flag LazyOwn state/artefact files present under the sessions tree."""
-    base = Path(sessions_dir) if sessions_dir else Path("sessions")
+    base = _confined_triage_path(sessions_dir if sessions_dir else "sessions")
     findings: list[dict[str, Any]] = []
-    # codeql[py/path-injection] intentional read-only host triage of operator-designated directory
     if not base.is_dir():
         return findings
     for relative, title, severity in HOST_ARTIFACTS:
-        # codeql[py/path-injection] relative is a hardcoded artifact name joined under the triage base
-        candidate = base / relative
+        try:
+            candidate = Path(realpath_within_base(str(base), relative))
+        except SecurityViolation:
+            continue
         if candidate.exists():
             findings.append(
                 _finding(
@@ -184,9 +216,11 @@ def check_artifacts(sessions_dir: Path | str | None = None) -> list[dict[str, An
                     str(candidate),
                 )
             )
-    # codeql[py/path-injection] constant read-only path under the triage base
-    db_path = base / "db" / "loop_state.db"
-    if db_path.is_file():
+    try:
+        db_path = Path(realpath_within_base(str(base), "db/loop_state.db"))
+    except SecurityViolation:
+        db_path = None
+    if db_path is not None and db_path.is_file():
         findings.append(
             _finding(
                 "artifacts",
@@ -205,8 +239,8 @@ def _read_marker_text(path: Path) -> str:
         if path.suffix == ".gz":
             with gzip.open(path, "rt", encoding="utf-8", errors="replace") as handle:
                 return handle.read(4_000_000)
-        # codeql[py/path-injection] intentional read-only host triage of operator-supplied log path
-        return path.read_text(encoding="utf-8", errors="replace")[:4_000_000]
+        with path.open("r", encoding="utf-8", errors="replace") as handle:
+            return handle.read(4_000_000)
     except (OSError, EOFError, UnicodeError):
         return ""
 
@@ -215,9 +249,10 @@ def check_logs(paths: list[Path] | list[str]) -> list[dict[str, Any]]:
     """Scan supplied log files for LazyOwn activity markers."""
     findings: list[dict[str, Any]] = []
     for raw in paths or []:
-        # codeql[py/path-injection] intentional read-only host triage of operator-supplied log paths
-        path = Path(raw)
-        # codeql[py/path-injection] intentional read-only host triage of operator-supplied log paths
+        try:
+            path = _confined_triage_path(raw)
+        except (PermissionError, ValueError):
+            continue
         if not path.is_file():
             continue
         text = _read_marker_text(path)

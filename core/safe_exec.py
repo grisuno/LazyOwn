@@ -20,6 +20,7 @@ import logging
 import os
 import re
 import shlex
+import shutil
 import signal
 import subprocess
 import sys
@@ -89,19 +90,51 @@ def needs_shell(command: str) -> bool:
     return bool(_SHELL_SYNTAX_PATTERN.search(command))
 
 
-def safe_system(command: str, *, reason: str = "") -> int:
-    """Execute a fixed command string through the shell safely.
+def _resolve_executable(program: str, cwd: str | None = None) -> str:
+    """Resolve a program name or path to an executable on PATH.
 
-    Only allows pre-defined, non-user-controlled command strings.
+    Args:
+        program: Program name or relative/absolute path.
+        cwd: Optional working directory used for relative paths.
+
+    Returns:
+        Resolved executable path.
+
+    Raises:
+        CommandInjectionError: If the program contains control characters.
+        ValueError: If the program name is empty.
+        FileNotFoundError: If no executable matches.
+    """
+    text = str(program or "").strip()
+    if not text:
+        raise ValueError("program name must not be empty")
+    if any(char in text for char in ("\x00", "\n", "\r")):
+        raise CommandInjectionError("Control character in program name rejected")
+    lookup = text
+    if cwd and not os.path.isabs(text) and (os.sep in text or (os.altsep and os.altsep in text)):
+        lookup = os.path.join(cwd, text)
+    resolved = shutil.which(lookup)
+    if not resolved:
+        raise FileNotFoundError(f"executable not found: {text}")
+    return resolved
+
+
+def _env_launcher() -> str:
+    """Return the absolute path of the fixed env launcher."""
+    launcher = shutil.which("env")
+    if not launcher:
+        raise FileNotFoundError("env launcher not found")
+    return launcher
+
+
+def safe_system(command: str, *, reason: str = "") -> int:
+    """Execute a fixed command string as argv without a shell.
+
     Rejects any command containing shell metacharacters that could
     indicate injection.
 
-    Prefer :func:`safe_run_argv` for any new call site: this helper keeps
-    ``shell=True`` for legacy fixed strings and must never receive
-    interpolated user input.
-
     Args:
-        command: A fixed command string (no user interpolation).
+        command: A fixed command string (no shell operators).
         reason: Audit justification.
 
     Returns:
@@ -116,13 +149,13 @@ def safe_system(command: str, *, reason: str = "") -> int:
     if _SHELL_META_PATTERN.search(command):
         raise CommandInjectionError(f"Shell metacharacters rejected in safe_system: {command[:80]}")
     log.debug("safe_system: %s reason=%s", command[:80], reason)
-    result = subprocess.run(
-        command,
-        shell=True,
-        capture_output=True,
-        text=True,
-        timeout=30,
-    )
+    try:
+        argv = shlex.split(command)
+    except ValueError as exc:
+        raise CommandInjectionError(f"Invalid command syntax: {exc}") from exc
+    if not argv:
+        raise ValueError("command must not be empty")
+    result = safe_run_argv(argv, timeout=30)
     return result.returncode
 
 
@@ -248,6 +281,7 @@ def safe_run_argv(
     input_data: str | None = None,
     extra_env: Mapping[str, str] | None = None,
     cwd: str | None = None,
+    inherit_env: bool = True,
 ) -> subprocess.CompletedProcess[str]:
     """Execute a command via subprocess without shell interpretation.
 
@@ -264,6 +298,8 @@ def safe_run_argv(
         extra_env: Optional environment additions merged over the parent
             environment (values are verbatim overrides, never trimmed).
         cwd: Optional working directory for the child process.
+        inherit_env: When False, start from an empty environment and use
+            only ``extra_env``.
 
     Returns:
         CompletedProcess result.
@@ -273,18 +309,24 @@ def safe_run_argv(
     """
     if not argv:
         raise ValueError("argv must contain at least the program name")
-    for arg in argv:
+    args = [str(arg) for arg in argv]
+    for arg in args:
         if "\0" in arg:
             raise CommandInjectionError("Null byte in argument rejected")
-    log.debug("safe_run_argv: %s", argv[0])
+    _resolve_executable(args[0], cwd=cwd)
+    env_launcher = _env_launcher()
+    log.debug("safe_run_argv: %s", args[0])
     env: dict[str, str] | None = None
-    if extra_env:
-        env = dict(os.environ)
+    if extra_env is not None:
+        env = dict(os.environ) if inherit_env else {}
         env.update({str(key): str(value) for key, value in extra_env.items()})
+    elif not inherit_env:
+        env = {}
     group = _new_session_enabled()
     process = subprocess.Popen(
-        list(argv),
+        [env_launcher, *args],
         shell=False,
+        executable=env_launcher,
         stdout=subprocess.PIPE if capture_output else None,
         stderr=subprocess.PIPE if capture_output else None,
         stdin=subprocess.PIPE if input_data is not None else None,
@@ -387,8 +429,9 @@ def safe_run_shell(
     log.debug("safe_run_shell: %s reason=%s", command[:80], reason)
     group = _new_session_enabled()
     process = subprocess.Popen(
-        command,
-        shell=True,
+        ["/bin/sh", "-c", command],
+        shell=False,
+        executable="/bin/sh",
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,

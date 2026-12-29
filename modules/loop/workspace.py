@@ -13,6 +13,7 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
+from core.paths import realpath_within_base
 from modules.loop import paths
 
 DEFAULT_ROOT = "workspace"
@@ -87,19 +88,25 @@ def resolve_path(relative: str = "", *, must_exist: bool = False) -> Path:
         ValueError: Path is absolute, traverses outside the root or is missing.
     """
     raw = str(relative or "").strip()
-    if "\x00" in raw or raw.startswith("/") or raw.startswith("\\"):
+    if "\x00" in raw or raw.startswith("/") or "\\" in raw:
         raise ValueError("workspace path must be relative")
-    if any(part == ".." for part in Path(raw).parts):
+    if any(ord(char) < 0x20 or ord(char) == 0x7F for char in raw):
+        raise ValueError("workspace path contains control characters")
+    parts = [part for part in raw.split("/") if part not in ("", ".")]
+    if any(part == ".." for part in parts):
         raise ValueError("workspace path traversal is forbidden")
     root = _root()
-    allowed = os.path.realpath(str(root))
-    # codeql[py/path-injection] candidate is canonicalised and confined under the workspace root
-    candidate = os.path.realpath(os.path.join(allowed, raw)) if raw else allowed
-    if candidate != allowed and not candidate.startswith(allowed + os.sep):
-        raise ValueError("workspace path escapes the workspace root")
-    if must_exist and not os.path.exists(candidate):
+    if not parts:
+        if must_exist and not os.path.isdir(str(root)):
+            raise ValueError("workspace path does not exist")
+        return root
+    try:
+        candidate = Path(realpath_within_base(str(root), "/".join(parts)))
+    except PermissionError as exc:
+        raise ValueError("workspace path escapes the workspace root") from exc
+    if must_exist and not os.path.exists(str(candidate)):
         raise ValueError(f"workspace path does not exist: {raw}")
-    return Path(candidate)
+    return candidate
 
 
 def _relative(path: Path, root: Path) -> str:
@@ -169,6 +176,8 @@ def read_text(relative: str) -> dict[str, Any]:
     # codeql[py/path-injection] target is confined by resolve_path under the workspace root
     if target.is_dir():
         raise ValueError("workspace path is a directory")
+    if not target.is_file():
+        raise ValueError("workspace path is not a regular file")
     max_bytes = max_file_bytes()
     # codeql[py/path-injection] target is confined by resolve_path under the workspace root
     stat = target.stat()
@@ -288,6 +297,8 @@ def file_path(relative: str) -> tuple[Path, str]:
     # codeql[py/path-injection] target is confined by resolve_path under the workspace root
     if target.is_dir():
         raise ValueError("workspace path is a directory")
+    if not target.is_file():
+        raise ValueError("workspace path is not a regular file")
     return target, target.name
 
 

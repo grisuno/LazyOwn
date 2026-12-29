@@ -18,6 +18,8 @@ from pathlib import Path
 
 from core.atomic_store import load_json as _atomic_load_json
 from core.atomic_store import save_json as _atomic_save_json
+from core.errors import SecurityViolation
+from core.paths import realpath_within_base
 
 STORE_DIR = Path(__file__).resolve().parent.parent.parent / "sessions" / "lazy"
 
@@ -56,11 +58,10 @@ def store_path(name: str) -> Path:
         os.chmod(STORE_DIR, 0o700)
     except OSError:
         pass
-    base_real = os.path.realpath(str(STORE_DIR))
-    candidate = os.path.realpath(os.path.join(base_real, str(name)))
-    if not candidate.startswith(base_real + os.sep):
-        raise ValueError(f"store path escapes the store directory: {name!r}")
-    path = Path(candidate)
+    try:
+        path = Path(realpath_within_base(str(STORE_DIR), str(name)))
+    except SecurityViolation as exc:
+        raise ValueError(f"store path escapes the store directory: {name!r}") from exc
     if path.exists() and not path.is_dir():
         restrict_file(path)
     return path

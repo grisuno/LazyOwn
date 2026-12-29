@@ -17,12 +17,14 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import time
 from pathlib import Path
 from typing import Any
 
 from core.atomic_store import file_lock, write_text_atomic
+from core.paths import realpath_within_base
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 FEED_DIR = BASE_DIR / "sessions" / "feeds"
@@ -54,7 +56,7 @@ def slug(text: str) -> str:
     Returns:
         Collapsed ``[A-Za-z0-9._-]`` token, bounded to 120 characters.
     """
-    token = _SLUG_RE.sub("_", str(text or "")).strip("_")
+    token = _SLUG_RE.sub("_", str(text or "")).strip("._")
     return token[:120] or "item"
 
 
@@ -67,7 +69,8 @@ def artifact_path(name: str) -> Path:
     Returns:
         ``sessions/feeds/<name>.json``.
     """
-    return feed_dir() / f"{slug(name)}.json"
+    root = os.path.realpath(str(feed_dir()))
+    return Path(realpath_within_base(root, f"{slug(name)}.json"))
 
 
 def raw_path(url: str) -> Path:
@@ -79,12 +82,12 @@ def raw_path(url: str) -> Path:
     Returns:
         ``sessions/feeds/raw/<slug>``.
     """
-    root = feed_dir() / "raw"
+    root = Path(os.path.realpath(str(feed_dir()))) / "raw"
     try:
         root.mkdir(parents=True, exist_ok=True)
     except OSError:
         pass
-    return root / slug(url)
+    return Path(realpath_within_base(str(root), slug(url)))
 
 
 def staged_dir(identifier: str) -> Path:
@@ -96,12 +99,12 @@ def staged_dir(identifier: str) -> Path:
     Returns:
         ``sessions/feeds/staged/<id>``.
     """
-    root = feed_dir() / "staged"
+    root = Path(os.path.realpath(str(feed_dir()))) / "staged"
     try:
         root.mkdir(parents=True, exist_ok=True)
     except OSError:
         pass
-    return root / slug(identifier)
+    return Path(realpath_within_base(str(root), slug(identifier)))
 
 
 def _read_json(path: Path, cap: int = MAX_ARTEFACT_BYTES) -> Any:

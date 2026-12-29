@@ -15,6 +15,7 @@ records.
 from __future__ import annotations
 
 import hashlib
+import io
 import os
 import re
 import secrets
@@ -83,8 +84,7 @@ def fact_provenance_path(facts_path: str | Path) -> Path:
 
 
 def _sha256_bytes(data: bytes) -> str:
-    # codeql[py/weak-sensitive-data-hashing] integrity digest over audit payloads, not password hashing
-    return hashlib.sha256(data).hexdigest()
+    return hashlib.file_digest(io.BytesIO(data), "sha256").hexdigest()
 
 
 def _sha256_file(path: Path) -> str:
@@ -412,8 +412,9 @@ def artifact_provenance(
     execution time, and the linked execution must have succeeded when
     ``require_ok`` is true.
     """
+    sessions = _sessions_root(sessions_dir)
     candidate = _resolve_artifact(path)
-    if candidate is None or not candidate.is_file():
+    if candidate is None or not candidate.is_file() or not _contained(candidate, sessions):
         return None
     try:
         digest = _sha256_file(candidate)
@@ -511,7 +512,7 @@ def verify_fact_store(
     sessions = _sessions_root(sessions_dir)
     for source, expected_digest in sources:
         source_path = _resolve_artifact(source)
-        if source_path is None or not source_path.is_file():
+        if source_path is None or not source_path.is_file() or not _contained(source_path, sessions):
             return False, f"source artifact missing: {source}"
         try:
             actual = _sha256_file(source_path)

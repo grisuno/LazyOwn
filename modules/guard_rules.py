@@ -24,8 +24,11 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shlex
 from pathlib import Path
+
+from core.paths import realpath_within_base
 
 _BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -203,9 +206,10 @@ class GuardRules:
             override: Explicit override for tests; when None the value is read
                 from ``payload.json:loop_guard_rules``.
         """
-        root = Path(base_dir) if base_dir is not None else _BASE_DIR / "sessions"
-        name = f"guard_rules_{task_id}.json" if task_id else "guard_rules.json"
-        self._path = root / name
+        root = Path(os.path.realpath(str(Path(base_dir) if base_dir is not None else _BASE_DIR / "sessions")))
+        segment = re.sub(r"[^A-Za-z0-9_.-]", "_", str(task_id or ""))[:80].strip(".") or "shared"
+        name = f"guard_rules_{segment}.json" if task_id else "guard_rules.json"
+        self._path = Path(realpath_within_base(str(root), name))
         self._rules = self._assemble(override)
         self._persist_once()
 

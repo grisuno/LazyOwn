@@ -179,8 +179,9 @@ def file_lock(path: Path, timeout: float | None = None):
     try:
         import fcntl
 
-        # codeql[py/path-injection] lock_path is a sibling of the validated path
-        handle = open(lock_path, "w")
+        flags = os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW
+        fd = os.open(str(lock_path), flags, SECRET_FILE_MODE)
+        handle = os.fdopen(fd, "w")
         if timeout is None:
             fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
             acquired = True
@@ -362,8 +363,9 @@ def read_jsonl(path: Path, limit: int = 0) -> list[dict]:
         Parsed row mappings; unreadable lines are skipped.
     """
     try:
+        path = _validated_path(path)
         lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
-    except OSError:
+    except (OSError, ValueError):
         return []
     rows: list[dict] = []
     for line in lines:

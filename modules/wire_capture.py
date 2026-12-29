@@ -18,7 +18,10 @@ runtime, keeping the module cycle-free.
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
+
+from core.paths import realpath_within_base
 
 _BASE_DIR = Path(__file__).resolve().parent.parent
 _SAFE_DIGEST = set("0123456789abcdefABCDEF")
@@ -61,7 +64,10 @@ class WireStore:
             base_dir: Optional root override for tests.
         """
         root = Path(base_dir) if base_dir is not None else _BASE_DIR / "sessions" / "wire"
-        self._dir = root / (str(task_id) if task_id else "_shared")
+        root = Path(os.path.realpath(str(root)))
+        raw_task = str(task_id or "_shared").strip() or "_shared"
+        segment = re.sub(r"[^A-Za-z0-9_.-]", "_", raw_task)[:80].strip(".") or "_shared"
+        self._dir = Path(realpath_within_base(str(root), segment))
 
     @property
     def directory(self) -> Path:
@@ -73,12 +79,10 @@ class WireStore:
         safe = _sanitize_digest(digest)
         if not safe:
             return None
-        allowed = os.path.realpath(str(self._dir))
-        # codeql[py/path-injection] safe is hex-only and candidate is confined under the wire directory
-        candidate = os.path.realpath(os.path.join(allowed, f"{safe}.wire"))
-        if not candidate.startswith(allowed + os.sep):
+        try:
+            return Path(realpath_within_base(str(self._dir), f"{safe}.wire"))
+        except Exception:
             return None
-        return Path(candidate)
 
     def has(self, digest: str) -> bool:
         """Return True when a raw blob for the digest already exists."""

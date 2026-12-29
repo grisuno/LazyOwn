@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from core.atomic_store import update_json, write_bytes_atomic
+from core.paths import realpath_within_base
 from modules.loop.paths import load_json, save_json, store_path
 
 DEFAULT_MAX_CHARS = 12000
@@ -129,9 +130,14 @@ def _canonical(value: Any) -> str:
 
 def _archive_file(task_id: str, archive_id: str) -> Path:
     """Resolve one archive file under the task directory."""
-    if not ARCHIVE_ID_RE.match(str(archive_id or "")):
+    clean = str(archive_id or "").strip()
+    if not ARCHIVE_ID_RE.fullmatch(clean):
         raise ValueError("invalid archive id")
-    return _archive_dir(task_id) / f"archive_{archive_id}.json"
+    directory = _archive_dir(task_id)
+    try:
+        return Path(realpath_within_base(str(directory), f"archive_{clean}.json"))
+    except PermissionError as exc:
+        raise ValueError("invalid archive path") from exc
 
 
 def _next_id(task_id: str) -> str:
@@ -291,14 +297,14 @@ def get_archive(task_id: str, archive_id: str) -> dict[str, Any]:
     clean = str(archive_id or "").strip()
     if clean.startswith("digest_"):
         directory = _archive_dir(task_id)
-        if not ARCHIVE_ID_RE.match(clean):
+        if not ARCHIVE_ID_RE.fullmatch(clean):
             raise ValueError("invalid archive id")
-        # codeql[py/path-injection] clean matches ARCHIVE_ID_RE and directory is the store-confined task dir
-        path = directory / f"{clean}.json"
-        # codeql[py/path-injection] path is confined under the store directory
+        try:
+            path = Path(realpath_within_base(str(directory), f"{clean}.json"))
+        except PermissionError as exc:
+            raise ValueError("invalid archive path") from exc
         if not path.exists():
             raise KeyError(f"unknown archive: {archive_id}")
-        # codeql[py/path-injection] path is confined under the store directory
         payload = json.loads(path.read_text(encoding="utf-8"))
         return {
             "id": clean,
@@ -310,12 +316,9 @@ def get_archive(task_id: str, archive_id: str) -> dict[str, Any]:
             "summary": str(payload.get("signature", "")),
             "ts": float(payload.get("ts", 0.0) or 0.0),
         }
-    # codeql[py/path-injection] _archive_file validates archive_id and confines the path under the store dir
     path = _archive_file(task_id, clean)
-    # codeql[py/path-injection] path is confined under the store directory
     if not path.exists():
         raise KeyError(f"unknown archive: {archive_id}")
-    # codeql[py/path-injection] path is confined under the store directory
     return json.loads(path.read_text(encoding="utf-8"))
 
 

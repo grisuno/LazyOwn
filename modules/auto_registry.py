@@ -37,6 +37,17 @@ DEFAULT_SHELL_TIMEOUT_SEC = 600.0
 AUTO_VERB_PARAMS_LOCK = threading.Lock()
 
 
+_SAFE_NAME_RE = re.compile(r"^[A-Za-z0-9_-]{1,80}$")
+
+
+def _quote_tokens(text: str) -> str:
+    """Quote each shell token, rejecting control characters."""
+    parts = str(text or "").split()
+    if any("\x00" in part or any(ord(char) < 0x20 or ord(char) == 0x7F for char in part) for part in parts):
+        return ""
+    return " ".join(shlex.quote(part) for part in parts)
+
+
 def _looks_like_target(value: str) -> bool:
     """Check whether a token is a plausible network target.
 
@@ -803,13 +814,13 @@ def propose_addon_intents(service_texts: list[str], target: str = "", limit: int
                         continue
                 except Exception:
                     pass
-            line = f"lazy addon {name} {(target or '').strip()}".strip()
+            line = f"lazy addon {name} {_quote_tokens(target)}".strip()
             if line not in seen:
                 seen.append(line)
             if len(seen) >= max(1, limit):
                 return seen
     if tool_hit:
-        line = f"auto pyautomate {(target or '').strip()}".strip()
+        line = f"auto pyautomate {_quote_tokens(target)}".strip()
         if line not in seen and len(seen) < max(1, limit):
             seen.append(line)
     return seen
@@ -885,7 +896,9 @@ def build_command(verb: str, target: str = "") -> str:
         raise KeyError(f"unknown automation verb: {verb!r}")
     tail = entry.extra_args.strip()
     if entry.needs_target and (target or "").strip():
-        tail = f"{(target or '').strip()} {tail}".strip()
+        quoted_target = _quote_tokens(target)
+        if quoted_target:
+            tail = f"{quoted_target} {tail}".strip()
     if entry.verb == "auto_pwn" and cover_all_enabled():
         tail = f"{tail} --all".strip()
     return f"{entry.verb} {tail}".strip() if tail else entry.verb
@@ -908,7 +921,9 @@ def propose_intents(goal: str, target: str = "", finding_texts: tuple[str, ...] 
     for entry in verbs_for(blob):
         if verb_gap(entry.verb):
             continue
-        line = f"auto {entry.verb} {target}".strip() if entry.needs_target else f"auto {entry.verb}"
+        line = (
+            f"auto {entry.verb} {_quote_tokens(target)}".strip() if entry.needs_target else f"auto {entry.verb}"
+        )
         if line not in seen:
             seen.append(line)
     return seen
@@ -974,14 +989,19 @@ def _apt_chain_steps(embedded: str, target: str, strict: bool = False) -> list[s
     for token in tokens:
         if re.match(r"^[\d.:]+$", token) or ("." in token and _looks_like_target(token)):
             chained = token
-        elif strict and playbook == "rocke":
+        elif strict and playbook == "rocke" and _SAFE_NAME_RE.match(token):
             playbook = token.lower()
     if not strict:
         planned = _playbook_steps(embedded or "")
         if planned:
-            playbook = planned[0].split()[-1]
+            candidate = planned[0].split()[-1]
+            if _SAFE_NAME_RE.match(candidate):
+                playbook = candidate
     chain_name = _chain_name_for_playbook(playbook)
-    line = f"apt_chain {chain_name}" + (f" {chained}" if chained else "")
+    if not _SAFE_NAME_RE.match(chain_name):
+        chain_name = f"apt_{playbook}" if _SAFE_NAME_RE.match(playbook) else "apt_rocke"
+    token_target = _quote_tokens(chained)
+    line = f"apt_chain {chain_name}" + (f" {token_target}" if token_target else "")
     return [line]
 
 
@@ -1038,9 +1058,10 @@ def steps_for(text: str, target: str = "") -> list[str] | None:
             resolved = _get_chain(chain_name)
         except Exception:
             resolved = None
-        if resolved is None or not chain_name:
+        if resolved is None or not chain_name or not _SAFE_NAME_RE.match(chain_name):
             return None
-        return [f"apt_chain {chain_name} {tail or (target or '')}".strip()]
+        quoted_tail = _quote_tokens(tail or target)
+        return [f"apt_chain {chain_name} {quoted_tail}".strip()]
     if lowered.startswith("auto "):
         parts = lowered.split()
         verb = parts[1] if len(parts) > 1 else ""
@@ -1056,11 +1077,11 @@ def steps_for(text: str, target: str = "") -> list[str] | None:
             except Exception:
                 return None
             tail = " ".join(parts[2:]).strip() or (target or "").strip()
-            return [f"lazy_poc run {poc} {tail}".strip()]
+            quoted_tail = _quote_tokens(tail)
+            return [f"lazy_poc run {poc} {quoted_tail}".strip()]
         if verb in ("exploitdb", "edb"):
             embedded = " ".join(parts[2:]).strip()
-            tgt = target or embedded
-            # try to find id in any position
+            tgt = _quote_tokens(target or embedded)
             import re
 
             m = re.findall(r"(?:edb[-_]?(?:c[-_]?)?)(\d+)", f"{verb} {embedded} {tgt}", re.I)
@@ -1073,23 +1094,26 @@ def steps_for(text: str, target: str = "") -> list[str] | None:
                     return [f"atomic_exploit run --id edb_c_{eid} --rhost {tgt}".strip()]
                 if (base / f"edb_{eid}.yaml").exists():
                     return [f"atomic_exploit run --id edb_{eid} --rhost {tgt}".strip()]
-            return _exploitdb_steps(f"{verb} {embedded}".strip(), tgt)
+            return _exploitdb_steps(f"{verb} {embedded}".strip(), target or embedded)
         if verb == "atomic_exploit":
             embedded = " ".join(parts[2:]).strip() or target
-            return [f"atomic_exploit {embedded}".strip()]
+            quoted_embedded = _quote_tokens(embedded)
+            return [f"atomic_exploit {quoted_embedded}".strip()]
         if _verb_row(verb) is not None:
             if verb_gap(verb) or not verb_enabled(verb):
                 return None
             if verb.startswith(_ADDON_VERB_PREFIX):
                 addon = verb[len(_ADDON_VERB_PREFIX) :]
-                if not addon:
+                if not addon or not _SAFE_NAME_RE.match(addon):
                     return None
                 tail = " ".join(parts[2:]).strip()
                 extra = tail if tail and tail != (target or "").strip() else ""
                 wire = f"lazy_addon run {addon}"
-                if target:
-                    wire += f" --target {shlex.quote(target)}"
-                return [f"{wire} {extra}".strip()]
+                quoted_target = _quote_tokens(target)
+                if quoted_target:
+                    wire += f" --target {quoted_target}"
+                quoted_extra = _quote_tokens(extra)
+                return [f"{wire} {quoted_extra}".strip()]
             if verb == "automsf":
                 import re as _re
 
@@ -1105,7 +1129,7 @@ def steps_for(text: str, target: str = "") -> list[str] | None:
                 planned = _playbook_steps(text)
                 if planned is not None:
                     return planned
-                embedded_pb = " ".join(parts[2:]).strip()
+                embedded_pb = _quote_tokens(" ".join(parts[2:]).strip())
                 if embedded_pb:
                     return [f"apt_playbook {embedded_pb}"]
                 return None
@@ -1115,7 +1139,7 @@ def steps_for(text: str, target: str = "") -> list[str] | None:
             from modules.lazy_cli_bridge import build_cli_command, is_cli_verb
 
             if verb and is_cli_verb(verb) and _cli_verb_allowed(verb):
-                tail = " ".join(parts[2:]).strip() or (target or "").strip()
+                tail = _quote_tokens(" ".join(parts[2:]).strip() or (target or "").strip())
                 return [build_cli_command(verb, tail)]
         except Exception:
             pass
@@ -1125,10 +1149,10 @@ def steps_for(text: str, target: str = "") -> list[str] | None:
     if lowered.startswith("lazy addon "):
         parts = (text or "").strip().split()
         name = parts[2] if len(parts) > 2 else ""
-        if not name:
+        if not name or not _SAFE_NAME_RE.match(name):
             return None
         embedded = " ".join(parts[3:]).strip()
-        tail = (target or embedded or "").strip()
+        tail = _quote_tokens((target or embedded or "").strip())
         suffix = f" --target {tail}" if tail else ""
         return [f"lazy_addon run {name}{suffix}".strip()]
     if lowered.startswith("install capability "):
@@ -1169,11 +1193,11 @@ def steps_for(text: str, target: str = "") -> list[str] | None:
             raw_parts = (text or "").strip().split()
             head = raw_parts[0].lower() if raw_parts else ""
             if head and is_cli_verb(head) and _cli_verb_allowed(head):
-                tail = " ".join(raw_parts[1:]).strip() or (target or "").strip()
+                tail = _quote_tokens(" ".join(raw_parts[1:]).strip() or (target or "").strip())
                 return [build_cli_command(head, tail)]
             for token in lowered.split():
                 if is_cli_verb(token) and _cli_verb_allowed(token):
-                    return [build_cli_command(token, target)]
+                    return [build_cli_command(token, _quote_tokens(target))]
     except Exception:
         pass
     return None
@@ -1363,6 +1387,34 @@ def cancel_running_commands() -> int:
     return killed
 
 
+def _env_launcher() -> str:
+    """Return the absolute path of the fixed env launcher."""
+    launcher = shutil.which("env")
+    if not launcher:
+        return ""
+    return launcher
+
+
+def _stream_environment() -> dict[str, str]:
+    """Return a secret-scrubbed environment for streaming children."""
+    environment = dict(os.environ)
+    payload: dict = {}
+    try:
+        from core.config import load_payload
+
+        loaded = load_payload()
+        if isinstance(loaded, dict):
+            payload = loaded
+    except Exception:
+        payload = {}
+    if payload.get("loop_scrub_secret_env", True):
+        from core.secret_env import scrubbed_environment
+
+        keep = payload.get("loop_env_passthrough") or ()
+        environment = scrubbed_environment(environment, keep=keep)
+    return environment
+
+
 def _stream_process(
     label: str,
     spec,
@@ -1387,16 +1439,29 @@ def _stream_process(
         if via_shell:
             if "\x00" in str(spec or ""):
                 return "execution failed: null byte in command rejected"
+            launcher = "/bin/sh"
             popen_spec = ["/bin/sh", "-c", str(spec)]
         else:
             tokens = [str(token) for token in (spec or ())]
             if not tokens or any("\x00" in token for token in tokens):
                 return "execution failed: invalid argv"
-            popen_spec = tokens
-        # codeql[py/command-line-injection] operator/guard-gated command via fixed /bin/sh or list-form argv with shell=False
+            program = tokens[0]
+            if not program.strip() or any(char in program for char in ("\n", "\r")):
+                return "execution failed: invalid executable"
+            if not shutil.which(program):
+                return f"execution failed: executable not found: {program[:80]}"
+            launcher = _env_launcher()
+            if not launcher:
+                return "execution failed: env launcher unavailable"
+            popen_spec = [launcher, *tokens]
+        try:
+            environment = _stream_environment()
+        except Exception as exc:
+            return f"execution failed: secret environment scrub failed ({type(exc).__name__})"
         process = subprocess.Popen(
             popen_spec,
             shell=False,
+            executable=launcher,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             stdin=subprocess.DEVNULL,
@@ -1404,6 +1469,7 @@ def _stream_process(
             bufsize=1,
             errors="replace",
             start_new_session=True,
+            env=environment,
         )
     except OSError as exc:
         return f"execution failed: {exc}"
@@ -1538,8 +1604,7 @@ def _exploitdb_steps(embedded: str, target: str) -> list[str]:
     m = re.findall(r"(?:edb[-_]?(?:c[-_]?)?)(\d+)", text)
     if m:
         eid = m[0]
-        t = target or ""
-        # check c first
+        t = _quote_tokens(target or "")
         if (base / f"edb_c_{eid}.yaml").exists():
             return [
                 f"atomic_exploit run --id edb_c_{eid} --rhost {t}".strip()
@@ -1552,5 +1617,6 @@ def _exploitdb_steps(embedded: str, target: str) -> list[str]:
             ]
         return [f"atomic_exploit run --id edb_{eid} --rhost {t}".strip() if t else f"atomic_exploit run --id edb_{eid}"]
     if "exploitdb" in text or re.search(r"\bedb\b", text):
-        return [f"atomic_exploit auto --target {target}".strip() if target else "atomic_exploit auto"]
+        quoted_target = _quote_tokens(target or "")
+        return [f"atomic_exploit auto --target {quoted_target}".strip() if quoted_target else "atomic_exploit auto"]
     return []

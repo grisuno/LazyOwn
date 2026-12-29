@@ -13,7 +13,6 @@ import os
 import re
 import shutil
 import tempfile
-import time
 import zipfile
 from pathlib import Path
 from typing import Any
@@ -33,6 +32,8 @@ def _safe_name(name: str) -> str:
     raw = str(name or "").strip().replace("\\", "/")
     if raw.startswith("/") or "\x00" in raw:
         raise ValueError("archive entry has an absolute path")
+    if any(ord(char) < 0x20 or ord(char) == 0x7F for char in raw):
+        raise ValueError("archive entry contains control characters")
     parts = [part for part in raw.split("/") if part not in ("", ".")]
     if any(part == ".." for part in parts):
         raise ValueError("archive entry traverses outside the skill folder")
@@ -40,7 +41,7 @@ def _safe_name(name: str) -> str:
 
 
 def _slug(value: str) -> str:
-    text = _SLUG_RE.sub("_", str(value or "").strip().lower()).strip("_")
+    text = _SLUG_RE.sub("_", str(value or "").strip().lower()[:512]).strip("_")
     return text[:64] or "uploaded_skill"
 
 
@@ -108,68 +109,74 @@ def import_zip(
         common = next(iter(first_parts)) if len(first_parts) == 1 and all("/" in item for item in names) else ""
         root = _slug(name or common or Path(entries[0][0].filename).stem)
         root_dir = Path(skills_dir) if skills_dir is not None else _DEFAULT_ROOT
-        # codeql[py/path-injection] root_dir is the canonicalised skills root
         root_dir = Path(os.path.realpath(str(root_dir)))
         root_dir.mkdir(parents=True, exist_ok=True)
-        # codeql[py/path-injection] staging_parent is a mkdtemp directory under root_dir
         staging_parent = Path(tempfile.mkdtemp(prefix=".upload_", dir=str(root_dir)))
         try:
-            # codeql[py/path-injection] root is slug-sanitised and joined under staging_parent
-            target = staging_parent / root
-            # codeql[py/path-injection] target is confined under staging_parent
+            try:
+                target = Path(realpath_within_base(str(staging_parent), root))
+            except SecurityViolation as exc:
+                raise ValueError(f"archive root escapes the staging directory: {root}") from exc
             target.mkdir(parents=True, exist_ok=True)
             written = 0
+            extracted_total = 0
             for info, entry_name in entries:
                 relative = entry_name[len(common) + 1 :] if common and entry_name.startswith(common + "/") else entry_name
                 try:
-                    # codeql[py/path-injection] _safe_name rejects traversal and realpath confines dest under target
                     dest = Path(realpath_within_base(str(target), relative))
                 except SecurityViolation as exc:
                     raise ValueError(f"archive entry escapes the skill directory: {entry_name}") from exc
-                # codeql[py/path-injection] dest parent is confined under target
                 dest.parent.mkdir(parents=True, exist_ok=True)
-                # codeql[py/path-injection] dest is realpath-confined under target
+                remaining = MAX_UNCOMPRESSED - extracted_total
+                if remaining <= 0:
+                    raise ValueError(f"archive expands to more than {MAX_UNCOMPRESSED} bytes")
                 with archive.open(info) as source, dest.open("wb") as handle:
-                    shutil.copyfileobj(source, handle, length=1024 * 1024)
+                    chunk = source.read(remaining + 1)
+                    if len(chunk) > remaining:
+                        raise ValueError(f"archive expands to more than {MAX_UNCOMPRESSED} bytes")
+                    handle.write(chunk)
+                extracted_total += len(chunk)
                 try:
-                    # codeql[py/path-injection] dest is realpath-confined under target
                     dest.chmod(0o644)
                 except OSError:
                     pass
                 written += 1
-            # codeql[py/path-injection] target is confined under staging_parent
             if not (target / "SKILL.md").is_file():
                 raise ValueError("skill archive must contain SKILL.md")
-            # codeql[py/path-injection] root is slug-sanitised and joined under root_dir
-            final = root_dir / root
+            root_dir_real = os.path.realpath(str(root_dir))
+            final_unresolved = os.path.normpath(os.path.join(root_dir_real, root))
+            if os.path.realpath(final_unresolved) != final_unresolved:
+                raise ValueError("skill target must not traverse symlinks")
+            try:
+                final = Path(realpath_within_base(root_dir_real, root))
+            except SecurityViolation as exc:
+                raise ValueError(f"skill target escapes the skills directory: {root}") from exc
             if final.exists():
                 if conflict == "error" and not overwrite:
                     raise ValueError(f"skill already exists: {root}")
                 if overwrite:
-                    # codeql[py/path-injection] final and backup are confined under root_dir
-                    backup = root_dir / f".replace_{root}_{int(time.time() * 1000)}"
-                    # codeql[py/path-injection] final is confined under root_dir
-                    final.rename(backup)
+                    backup_parent = Path(tempfile.mkdtemp(prefix=".replace_", dir=str(root_dir)))
                     try:
-                        # codeql[py/path-injection] target and final are confined under root_dir
-                        target.rename(final)
-                    except Exception:
-                        # codeql[py/path-injection] backup and final are confined under root_dir
-                        backup.rename(final)
-                        raise
-                    # codeql[py/path-injection] backup is confined under root_dir
-                    shutil.rmtree(backup, ignore_errors=True)
+                        backup = Path(realpath_within_base(str(backup_parent), root))
+                        final.rename(backup)
+                        try:
+                            target.rename(final)
+                        except Exception:
+                            backup.rename(final)
+                            raise
+                    finally:
+                        shutil.rmtree(backup_parent, ignore_errors=True)
                     return {"skill": final.name, "path": str(final), "files": written, "replaced": True}
                 suffix = 1
                 while final.exists():
-                    # codeql[py/path-injection] final is confined under root_dir
-                    final = root_dir / f"{root}_{suffix}"
+                    try:
+                        final = Path(realpath_within_base(root_dir_real, f"{root}_{suffix}"))
+                    except SecurityViolation as exc:
+                        raise ValueError(f"skill target escapes the skills directory: {root}") from exc
                     suffix += 1
-            # codeql[py/path-injection] target and final are confined under root_dir
             target.rename(final)
             return {"skill": final.name, "path": str(final), "files": written}
         finally:
-            # codeql[py/path-injection] staging_parent is a mkdtemp directory under root_dir
             shutil.rmtree(staging_parent, ignore_errors=True)
 
 

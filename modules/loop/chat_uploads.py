@@ -10,11 +10,13 @@ planner intents.
 from __future__ import annotations
 
 import hashlib
+import os
 import re
 import tempfile
 from pathlib import Path
 from typing import Any
 
+from core.paths import realpath_within_base
 from modules.loop import paths
 
 MAX_FILES = 10
@@ -31,12 +33,12 @@ def _root(root: Path | str | None = None) -> Path:
         base.chmod(0o700)
     except OSError:
         pass
-    return base.resolve()
+    return Path(os.path.realpath(str(base)))
 
 
 def _safe_owner(owner: str) -> str:
     value = str(owner or "").strip()
-    if not _OWNER_RE.match(value):
+    if not _OWNER_RE.fullmatch(value):
         raise ValueError("invalid attachment owner id")
     return value
 
@@ -44,6 +46,8 @@ def _safe_owner(owner: str) -> str:
 def _safe_filename(filename: str) -> str:
     name = Path(str(filename or "").replace("\\", "/")).name.strip()
     if not name or name in (".", "..") or "\x00" in name:
+        raise ValueError("invalid attachment filename")
+    if any(ord(char) < 0x20 or ord(char) == 0x7F for char in name):
         raise ValueError("invalid attachment filename")
     if len(name) > 200:
         stem = Path(name).stem[:160]
@@ -53,15 +57,19 @@ def _safe_filename(filename: str) -> str:
 
 
 def _unique_path(directory: Path, name: str) -> Path:
-    # codeql[py/path-injection] name is basename-only and directory is the canonicalised upload root
-    candidate = directory / name
+    try:
+        candidate = Path(realpath_within_base(str(directory), name))
+    except PermissionError as exc:
+        raise ValueError("invalid attachment filename") from exc
     if not candidate.exists():
         return candidate
     stem = Path(name).stem
     suffix = Path(name).suffix
     for index in range(1, 10_000):
-        # codeql[py/path-injection] candidate stays inside the canonicalised upload directory
-        candidate = directory / f"{stem}-{index}{suffix}"
+        try:
+            candidate = Path(realpath_within_base(str(directory), f"{stem}-{index}{suffix}"))
+        except PermissionError as exc:
+            raise ValueError("invalid attachment filename") from exc
         if not candidate.exists():
             return candidate
     raise ValueError("too many attachment name collisions")
@@ -96,34 +104,32 @@ def save_uploads(
             raise ValueError(f"upload exceeds {MAX_TOTAL_BYTES} bytes")
         prepared.append((name, payload))
     base = _root(root)
-    # codeql[py/path-injection] scope_name and owner_id are allowlisted/validated segments
-    directory = base / scope_name / owner_id / "uploads"
-    # codeql[py/path-injection] directory is confined under the canonicalised upload root
+    try:
+        directory = Path(realpath_within_base(str(base), f"{scope_name}/{owner_id}/uploads"))
+    except PermissionError as exc:
+        raise ValueError("invalid attachment destination") from exc
     directory.mkdir(parents=True, exist_ok=True)
     try:
-        # codeql[py/path-injection] directory is confined under the canonicalised upload root
         directory.chmod(0o700)
     except OSError:
         pass
     results: list[dict[str, Any]] = []
     for name, payload in prepared:
-        # codeql[py/path-injection] name is basename-only and directory is confined under the upload root
         dest = _unique_path(directory, name)
-        # codeql[py/path-injection] temp is created inside the confined upload directory
-        tmp = Path(tempfile.mkstemp(prefix=".upl_", dir=directory)[1])
+        fd, temp_name = tempfile.mkstemp(prefix=".upl_", dir=str(directory))
+        tmp = Path(temp_name)
         try:
-            # codeql[py/path-injection] tmp is created inside the confined upload directory
-            tmp.write_bytes(payload)
+            with os.fdopen(fd, "wb") as handle:
+                handle.write(payload)
+                handle.flush()
+                os.fsync(handle.fileno())
             try:
-                # codeql[py/path-injection] tmp is created inside the confined upload directory
                 tmp.chmod(0o600)
             except OSError:
                 pass
-            # codeql[py/path-injection] tmp and dest are confined siblings inside the upload directory
             tmp.replace(dest)
         finally:
             try:
-                # codeql[py/path-injection] tmp is created inside the confined upload directory
                 tmp.unlink()
             except OSError:
                 pass

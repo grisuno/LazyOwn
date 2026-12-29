@@ -27,6 +27,8 @@ MAX_HTTP_BODY = 200_000
 DEFAULT_TIMEOUT_SEC = 60.0
 STORE_NAME = "custom_tools.json"
 _HTTP_METHODS = frozenset({"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"})
+_SAFE_URL_RE = r"https?://[^\s\x00-\x1f\x7f]+"
+_HEADER_NAME_RE = re.compile(r"^[A-Za-z0-9!#$%&'*+\-.^_`|~]+$")
 
 
 def _store_file() -> Path:
@@ -38,17 +40,22 @@ def _store_file() -> Path:
 
 def _load() -> dict:
     """Load the registry payload."""
+    from core.atomic_store import load_json
+
     try:
-        return json.loads(_store_file().read_text(encoding="utf-8"))
+        data = load_json(_store_file(), {"tools": []})
     except (OSError, ValueError):
         return {"tools": []}
+    return data if isinstance(data, dict) else {"tools": []}
 
 
 def _save(payload: dict) -> None:
     """Persist the registry payload."""
+    from core.atomic_store import save_json
+
     path = _store_file()
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    save_json(path, payload)
 
 
 def validate_name(name: str) -> str:
@@ -250,6 +257,8 @@ def test_tool(spec: dict, arg: str = "", params: dict | None = None, on_output=N
     kind = str((spec or {}).get("kind", "command") or "").strip().lower()
     if kind not in ("command", "script", "http", "shell"):
         return {"output": f"unknown custom tool kind: {kind}", "is_error": True}
+    if "\x00" in str(arg or ""):
+        return {"output": "execution failed: null byte in argument rejected", "is_error": True}
     merged = dict(spec or {})
     merged.setdefault("target", "(inline)")
     if kind == "http":
@@ -290,12 +299,14 @@ def _run_inline_script(tool: dict, arg: str, params: dict | None = None, on_outp
         return "execution failed: null byte in argument rejected"
     suffix = ".sh" if target.endswith(".sh") or code.startswith("#!") and "bash" in code.splitlines()[0] else ".py"
     argv = ["bash"] if suffix == ".sh" else [sys.executable]
-    timeout = float(tool.get("timeout", DEFAULT_TIMEOUT_SEC) or DEFAULT_TIMEOUT_SEC)
+    timeout = max(1.0, min(3600.0, float(tool.get("timeout", DEFAULT_TIMEOUT_SEC) or DEFAULT_TIMEOUT_SEC)))
     handle = tempfile.NamedTemporaryFile("w", suffix=suffix, delete=False, encoding="utf-8")
     try:
         handle.write(code)
         handle.close()
-        env = dict(os.environ)
+        from core.secret_env import scrubbed_environment
+
+        env = scrubbed_environment(os.environ)
         env["TOOL_ARG"] = clean_arg
         try:
             env["TOOL_PARAMS"] = json.dumps(dict(params or {}), ensure_ascii=False)
@@ -306,8 +317,7 @@ def _run_inline_script(tool: dict, arg: str, params: dict | None = None, on_outp
             command.append(clean_arg)
         from core.safe_exec import safe_run_argv
 
-        # codeql[py/command-line-injection] argv[0] is bash or sys.executable; script path and arg are separate shell=False elements
-        completed = safe_run_argv(command, timeout=timeout, extra_env=env)
+        completed = safe_run_argv(command, timeout=timeout, extra_env=env, inherit_env=False)
         output = (completed.stdout or "") + ("\n" + completed.stderr if completed.stderr else "")
         if on_output is not None:
             for line in output.splitlines()[:200]:
@@ -341,6 +351,8 @@ def run_tool(name: str, arg: str = "", on_output=None) -> str:
         return f"execution failed: unknown custom tool: {name}"
     if not tool.get("enabled", True):
         return f"execution failed: custom tool disabled: {name}"
+    if "\x00" in str(arg or ""):
+        return "execution failed: null byte in argument rejected"
     kind = tool.get("kind", "")
     target = str(tool.get("target", ""))
     timeout = float(tool.get("timeout", DEFAULT_TIMEOUT_SEC) or DEFAULT_TIMEOUT_SEC)
@@ -365,6 +377,8 @@ def _run_http(tool: dict, arg: str, on_output=None, params: dict | None = None) 
         url = url.replace("{" + str(key) + "}", urllib.parse.quote(str(value), safe=""))
     if not url.lower().startswith(("http://", "https://")):
         return "execution failed: http tool target must be a URL"
+    if not re.fullmatch(_SAFE_URL_RE, url):
+        return "execution failed: invalid URL"
     from modules.notify import url_allowed
 
     allowed, reason = url_allowed(url)
@@ -378,25 +392,32 @@ def _run_http(tool: dict, arg: str, on_output=None, params: dict | None = None) 
         rendered = json.dumps(value, ensure_ascii=False) if isinstance(value, (dict, list)) else str(value)
         body = body.replace("{" + str(key) + "}", rendered)
     data = body.encode() if body else None
-    # codeql[py/full-ssrf] url_allowed enforces the SSRF dial guard before request construction
+    headers = {str(name): str(value) for name, value in dict(tool.get("headers") or {}).items()}
+    for header_name, header_value in headers.items():
+        if not _HEADER_NAME_RE.fullmatch(header_name) or any(
+            char in header_value for char in ("\r", "\n", "\x00")
+        ):
+            return "execution failed: invalid http header"
     request = urllib.request.Request(url, data=data, method=method)
-    for header_name, header_value in dict(tool.get("headers") or {}).items():
-        request.add_header(str(header_name), str(header_value))
-    if data and not any(str(name).lower() == "content-type" for name in dict(tool.get("headers") or {})):
+    for header_name, header_value in headers.items():
+        request.add_header(header_name, header_value)
+    if data and not any(name.lower() == "content-type" for name in headers):
         request.add_header("Content-Type", "application/json")
+    timeout = max(1.0, min(3600.0, float(tool.get("timeout", 30) or DEFAULT_TIMEOUT_SEC)))
 
     class _GuardedRedirect(urllib.request.HTTPRedirectHandler):
         def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: ANN001, ANN202
             joined = urllib.request.urljoin(req.full_url, newurl or "")
+            if not re.fullmatch(_SAFE_URL_RE, joined):
+                raise ValueError("redirect URL rejected")
             redirect_ok, why = url_allowed(joined)
             if not redirect_ok:
                 raise ValueError(f"redirect blocked ({why})")
-            return super().redirect_request(req, fp, code, msg, headers, newurl)
+            return super().redirect_request(req, fp, code, msg, headers, joined)
 
     opener = urllib.request.build_opener(_GuardedRedirect)
     try:
-        # codeql[py/full-ssrf] url_allowed and _GuardedRedirect re-validate every target and redirect
-        with opener.open(request, timeout=float(tool.get("timeout", 30))) as response:
+        with opener.open(request, timeout=timeout) as response:
             payload = response.read(MAX_HTTP_BODY).decode("utf-8", "replace")
     except Exception as exc:
         return f"execution failed: {exc}"

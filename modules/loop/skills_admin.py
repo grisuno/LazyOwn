@@ -17,6 +17,8 @@ from typing import Any
 
 import yaml
 
+from core.paths import realpath_within_base
+
 NAME_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$")
 MAX_PATH_LEN = 512
 MAX_FILE_BYTES = 2 * 1024 * 1024
@@ -37,7 +39,7 @@ def _root(root: Path | str | None = None) -> Path:
 
 def _valid_name(name: str) -> str:
     value = str(name or "").strip()
-    if not NAME_RE.match(value) or "--" in value:
+    if not NAME_RE.fullmatch(value) or "--" in value:
         raise ValueError("skill name must be 1-64 lowercase alphanumeric/hyphen characters, not starting/ending/doubling hyphens")
     return value
 
@@ -65,26 +67,10 @@ def _safe_rel(file: str) -> str:
 def _skill_dir(name: str, root: Path | str | None = None) -> Path:
     valid = _valid_name(name)
     base = _root(root)
-    allowed = os.path.realpath(str(base))
-    # codeql[py/path-injection] valid is name-validated and target is confined under base
-    target = os.path.realpath(os.path.join(allowed, valid))
-    if not target.startswith(allowed + os.sep):
-        raise ValueError("invalid skill path")
-    return Path(target)
-
-
-def _inside(target: Path, base: Path) -> bool:
-    allowed = os.path.realpath(str(base))
-    candidate = os.path.realpath(str(target))
-    return candidate == allowed or candidate.startswith(allowed + os.sep)
-
-
-def _no_symlink(base: Path, target: Path) -> None:
-    current = base
-    for part in target.relative_to(base).parts:
-        current = current / part
-        if current.is_symlink():
-            raise ValueError("symlink path is not allowed")
+    try:
+        return Path(realpath_within_base(str(base), valid))
+    except PermissionError as exc:
+        raise ValueError("invalid skill path") from exc
 
 
 def _parse_skill_md(text: str) -> tuple[dict[str, Any], str]:
@@ -237,13 +223,13 @@ def create_skill(body: dict[str, Any], root: Path | str | None = None) -> dict[s
     body = instructions if instructions else f"## {name}\n\n<!-- Describe step-by-step instructions in Markdown. -->\n\n1. \n2. \n3. \n"
     if body and not body.endswith("\n"):
         body += "\n"
-    # codeql[py/path-injection] target is confined by _skill_dir under the skills root
+    rendered = _render_skill_md(meta, body)
+    if len(rendered.encode("utf-8")) > MAX_FILE_BYTES:
+        raise ValueError("file exceeds size cap")
     target.mkdir(parents=True, exist_ok=False)
     try:
-        # codeql[py/path-injection] target is confined by _skill_dir under the skills root
-        (target / "SKILL.md").write_text(_render_skill_md(meta, body), encoding="utf-8")
+        (target / "SKILL.md").write_text(rendered, encoding="utf-8")
     except Exception:
-        # codeql[py/path-injection] target is confined by _skill_dir under the skills root
         shutil.rmtree(target, ignore_errors=True)
         raise
     return {"name": name, "path": str(target)}
@@ -310,16 +296,19 @@ def list_files(name: str, root: Path | str | None = None) -> dict[str, Any]:
 
 
 def _file_path(name: str, file: str, root: Path | str | None = None) -> tuple[Path, Path, str]:
-    # codeql[py/path-injection] _skill_dir confines base under the skills root
     base = _skill_dir(name, root)
     if not base.exists():
         raise KeyError("skill not found")
     rel = _safe_rel(file)
-    # codeql[py/path-injection] rel rejects traversal and _no_symlink/_inside confine target under base
-    target = base / rel
-    _no_symlink(base, target)
-    if not _inside(target, base):
-        raise ValueError("invalid path")
+    base_real = os.path.realpath(str(base))
+    unresolved = os.path.normpath(os.path.join(base_real, rel))
+    resolved = os.path.realpath(unresolved)
+    if resolved != unresolved:
+        raise ValueError("symlink path is not allowed")
+    try:
+        target = Path(realpath_within_base(base_real, rel))
+    except PermissionError as exc:
+        raise ValueError("invalid path") from exc
     return base, target, rel
 
 
@@ -412,15 +401,23 @@ def _safe_upload_name(payload: bytes, requested: str = "") -> str:
     try:
         with zipfile.ZipFile(io.BytesIO(payload)) as archive:
             for info in archive.infolist():
-                if Path(info.filename).name == "SKILL.md":
-                    text = archive.read(info).decode("utf-8", errors="replace")
-                    meta, _ = _parse_skill_md(text)
-                    candidate = str(meta.get("name") or "").strip()
-                    if candidate:
-                        return _valid_name(candidate)
-                    parts = Path(info.filename).parts
-                    if len(parts) > 1:
-                        return _valid_name(parts[0])
+                raw_name = str(info.filename or "").replace("\\", "/")
+                if info.is_dir() or raw_name.startswith("/") or ".." in raw_name.split("/"):
+                    continue
+                if Path(raw_name).name != "SKILL.md" or int(info.file_size) > MAX_FILE_BYTES:
+                    continue
+                with archive.open(info) as handle:
+                    raw = handle.read(MAX_FILE_BYTES + 1)
+                if len(raw) > MAX_FILE_BYTES:
+                    continue
+                text = raw.decode("utf-8", errors="replace")
+                meta, _ = _parse_skill_md(text)
+                candidate = str(meta.get("name") or "").strip()
+                if candidate:
+                    return _valid_name(candidate)
+                parts = Path(raw_name).parts
+                if len(parts) > 1:
+                    return _valid_name(parts[0])
     except Exception:
         pass
     raise ValueError("skill archive must declare a valid skill name")

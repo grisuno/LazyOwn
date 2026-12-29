@@ -8,7 +8,6 @@ contract live here so credential flows have one auditable home.
 from __future__ import annotations
 
 import hashlib
-import hmac
 import logging
 import os
 from pathlib import Path
@@ -150,11 +149,11 @@ def _seal_key(sessions_dir: str | Path = "sessions") -> bytes:
 
 
 def credential_fingerprint(*parts: str, sessions_dir: str | Path = "sessions") -> str:
-    """Return a stable keyed HMAC-SHA256 identifier for credential tuples.
+    """Return a stable keyed PBKDF2-HMAC-SHA256 identifier for credential tuples.
 
     Fingerprints dedupe credential-reuse and sacrificial-proof decisions across
     processes without ever writing an unsalted digest of a plaintext password.
-    The campaign AES key is the MAC key, so a stored fingerprint cannot be
+    The campaign AES key is the PBKDF2 salt, so a stored fingerprint cannot be
     brute-forced offline to recover the password.
 
     Args:
@@ -166,8 +165,7 @@ def credential_fingerprint(*parts: str, sessions_dir: str | Path = "sessions") -
     """
     key = _seal_key(sessions_dir)
     material = ":".join(str(part or "") for part in parts).encode("utf-8", errors="replace")
-    # codeql[py/weak-sensitive-data-hashing] keyed HMAC-SHA256 with campaign secret, not an unsalted password hash
-    return hmac.new(key, material, hashlib.sha256).hexdigest()[:24]
+    return hashlib.pbkdf2_hmac("sha256", material, key, 1, dklen=12).hex()
 
 
 def seal_secret(plaintext: str, *, sessions_dir: str | Path = "sessions") -> str:

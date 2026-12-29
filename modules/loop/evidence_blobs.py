@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from core.atomic_store import update_json
+from core.paths import realpath_within_base
 from modules.loop.paths import load_json, save_json
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent / "sessions" / "evidence_blobs"
@@ -45,16 +46,23 @@ def _base(base_dir: Path | str | None = None) -> Path:
     """Resolve the blob store root."""
     root = Path(base_dir) if base_dir is not None else BASE_DIR
     root.mkdir(parents=True, exist_ok=True, mode=0o700)
-    return root
+    try:
+        root.chmod(0o700)
+    except OSError:
+        pass
+    return Path(os.path.realpath(str(root)))
 
 
 def _blob_path(sha256: str, root: Path | None = None) -> Path:
     """Resolve one content-addressed blob path after validating the hash."""
     digest = str(sha256 or "").strip().lower()
-    if not SHA_RE.match(digest):
+    if not SHA_RE.fullmatch(digest):
         raise ValueError("invalid blob hash")
     base = _base(root)
-    return base / "blobs" / digest[:2] / f"{digest}.bin"
+    try:
+        return Path(realpath_within_base(str(base), f"blobs/{digest[:2]}/{digest}.bin"))
+    except PermissionError as exc:
+        raise ValueError("invalid blob path") from exc
 
 
 def _index_path(task_id: str, root: Path | None = None) -> Path:
@@ -62,7 +70,10 @@ def _index_path(task_id: str, root: Path | None = None) -> Path:
     base = _base(root)
     tasks = base / "tasks"
     tasks.mkdir(parents=True, exist_ok=True, mode=0o700)
-    return tasks / f"{_task_slug(task_id)}.json"
+    try:
+        return Path(realpath_within_base(str(tasks), f"{_task_slug(task_id)}.json"))
+    except PermissionError as exc:
+        raise ValueError("invalid blob index path") from exc
 
 
 def _load_index(task_id: str, root: Path | None = None) -> dict[str, Any]:
@@ -83,6 +94,10 @@ def _save_index(task_id: str, doc: dict[str, Any], root: Path | None = None) -> 
 def _stage_write(path: Path, data: bytes) -> None:
     """Write bytes atomically to a blob path if it does not exist yet."""
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    try:
+        path.parent.chmod(0o700)
+    except OSError:
+        pass
     if path.exists():
         if _hash_file(path) != path.stem:
             raise ValueError(f"existing blob failed checksum: {path.stem}")
@@ -118,7 +133,6 @@ def _stage_write(path: Path, data: bytes) -> None:
 def _hash_file(path: Path) -> str:
     """Return the SHA-256 hex digest of a file."""
     digest = hashlib.sha256()
-    # codeql[py/path-injection] path is resolved by _blob_path from a SHA-256-validated digest
     with path.open("rb") as handle:
         for chunk in iter(lambda: handle.read(1024 * 1024), b""):
             digest.update(chunk)
@@ -223,7 +237,7 @@ def put(
 def link_finding(task_id: str, sha256: str, finding_id: int, root: Path | None = None) -> dict[str, Any]:
     """Link an existing blob to a finding in one task index."""
     digest = str(sha256 or "").strip().lower()
-    if not SHA_RE.match(digest):
+    if not SHA_RE.fullmatch(digest):
         raise ValueError("invalid blob hash")
     box: dict[str, Any] = {}
 
@@ -283,16 +297,14 @@ def metadata(task_id: str, sha256: str, root: Path | None = None) -> dict[str, A
 def verify(sha256: str, root: Path | None = None) -> dict[str, Any]:
     """Verify one blob's existence, size and SHA-256 checksum."""
     digest = str(sha256 or "").strip().lower()
-    if not SHA_RE.match(digest):
+    if not SHA_RE.fullmatch(digest):
         return {"ok": False, "error": "invalid hash"}
     try:
         path = _blob_path(digest, root)
     except ValueError:
         return {"ok": False, "error": "invalid hash"}
-    # codeql[py/path-injection] _blob_path validates digest and confines the blob under the blob root
     if not path.exists():
         return {"ok": False, "error": "missing blob", "sha256": digest}
-    # codeql[py/path-injection] _blob_path validates digest and confines the blob under the blob root
     actual = _hash_file(path)
     return {"ok": actual == digest, "sha256": digest, "actual": actual, "bytes": path.stat().st_size}
 
@@ -321,6 +333,8 @@ def read(task_id: str, sha256: str, offset: int = 0, length: int = 8192, root: P
     if not check.get("ok"):
         raise ValueError(f"blob checksum mismatch: {record['sha256']}")
     path = _blob_path(record["sha256"], root)
+    if path.stat().st_size > MAX_BLOB_BYTES:
+        raise ValueError("blob exceeds size cap")
     raw = path.read_bytes()
     start = max(0, int(offset or 0))
     size = max(1, min(MAX_BLOB_BYTES, int(length or 8192)))
@@ -343,7 +357,7 @@ def export_task(task_id: str, root: Path | None = None) -> dict[str, bytes]:
     out: dict[str, bytes] = {}
     for record in list_blobs(task_id, limit=1000, root=root):
         digest = str(record.get("sha256", ""))
-        if not SHA_RE.match(digest):
+        if not SHA_RE.fullmatch(digest):
             continue
         try:
             path = _blob_path(digest, root)
@@ -357,10 +371,10 @@ def export_task(task_id: str, root: Path | None = None) -> dict[str, bytes]:
 def import_blob(task_id: str, name: str, data: bytes, root: Path | None = None) -> int:
     """Import one archived blob, verifying the hash encoded in its filename."""
     clean = Path(str(name or "")).name
-    if not _SAFE_NAME.match(clean):
+    if not _SAFE_NAME.fullmatch(clean) or clean in (".", ".."):
         return 0
     expected = clean[: -len(".bin")] if clean.endswith(".bin") else ""
-    if expected and not SHA_RE.match(expected):
+    if expected and not SHA_RE.fullmatch(expected):
         expected = ""
     try:
         put(

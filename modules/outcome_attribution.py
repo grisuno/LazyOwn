@@ -21,6 +21,8 @@ import os
 import re
 from pathlib import Path
 
+from core.paths import realpath_within_base
+
 OK = "ok"
 BLOCKED = "blocked"
 ERROR = "error"
@@ -153,9 +155,10 @@ class AttributionLedger:
             task_id: Campaign/task identifier; blank uses a shared stream.
             base_dir: Optional directory override for tests.
         """
-        root = Path(base_dir) if base_dir is not None else _BASE_DIR / "sessions"
-        name = f"attribution_{task_id}.json" if task_id else "attribution.json"
-        self._path = root / name
+        root = Path(os.path.realpath(str(Path(base_dir) if base_dir is not None else _BASE_DIR / "sessions")))
+        segment = re.sub(r"[^A-Za-z0-9_.-]", "_", str(task_id or ""))[:80].strip(".") or "shared"
+        name = f"attribution_{segment}.json" if task_id else "attribution.json"
+        self._path = Path(realpath_within_base(str(root), name))
 
     def _load(self) -> dict:
         """Return the stored tally map, or an empty map when unreadable."""

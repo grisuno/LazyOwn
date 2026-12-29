@@ -83,6 +83,7 @@ def fact_provenance_path(facts_path: str | Path) -> Path:
 
 
 def _sha256_bytes(data: bytes) -> str:
+    # codeql[py/weak-sensitive-data-hashing] integrity digest over audit payloads, not password hashing
     return hashlib.sha256(data).hexdigest()
 
 

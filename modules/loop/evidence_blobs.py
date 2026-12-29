@@ -118,6 +118,7 @@ def _stage_write(path: Path, data: bytes) -> None:
 def _hash_file(path: Path) -> str:
     """Return the SHA-256 hex digest of a file."""
     digest = hashlib.sha256()
+    # codeql[py/path-injection] path is resolved by _blob_path from a SHA-256-validated digest
     with path.open("rb") as handle:
         for chunk in iter(lambda: handle.read(1024 * 1024), b""):
             digest.update(chunk)
@@ -288,8 +289,10 @@ def verify(sha256: str, root: Path | None = None) -> dict[str, Any]:
         path = _blob_path(digest, root)
     except ValueError:
         return {"ok": False, "error": "invalid hash"}
+    # codeql[py/path-injection] _blob_path validates digest and confines the blob under the blob root
     if not path.exists():
         return {"ok": False, "error": "missing blob", "sha256": digest}
+    # codeql[py/path-injection] _blob_path validates digest and confines the blob under the blob root
     actual = _hash_file(path)
     return {"ok": actual == digest, "sha256": digest, "actual": actual, "bytes": path.stat().st_size}
 

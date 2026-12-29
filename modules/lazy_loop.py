@@ -2268,9 +2268,49 @@ def resolve_target(task_id: str, store=None, graph=None) -> str:
     return ""
 
 
+def _split_goal_chunks(goal_text: str) -> list[str]:
+    """Split goal text on semicolons, newlines and standalone ``and`` in linear time."""
+    text = str(goal_text or "")
+    chunks: list[str] = []
+    current: list[str] = []
+    pos = 0
+    length = len(text)
+    while pos < length:
+        char = text[pos]
+        if char in ";\n":
+            while pos < length and text[pos] in ";\n":
+                pos += 1
+            piece = "".join(current).strip(" .")
+            if piece:
+                chunks.append(piece)
+            current = []
+            continue
+        if char.isspace():
+            while pos < length and text[pos].isspace() and text[pos] not in ";\n":
+                pos += 1
+            current.append(" ")
+            continue
+        end = pos
+        while end < length and not text[end].isspace() and text[end] not in ";\n":
+            end += 1
+        word = text[pos:end]
+        if word == "and" and current and current[-1] == " " and end < length and text[end] not in ";\n":
+            piece = "".join(current).strip(" .")
+            if piece:
+                chunks.append(piece)
+            current = []
+        else:
+            current.append(word)
+        pos = end
+    piece = "".join(current).strip(" .")
+    if piece:
+        chunks.append(piece)
+    return chunks
+
+
 def decompose_goals(goal_text: str, description: str = "") -> list[dict]:
     """Split goal text into verifiable objectives like the planner DecomposeGoals."""
-    chunks = [c.strip(" .") for c in re.split(r"[;\n]+|\s+and\s+", goal_text or "") if c.strip()]
+    chunks = _split_goal_chunks(goal_text)
     if not chunks:
         chunks = [(goal_text or "assess target").strip()]
     try:

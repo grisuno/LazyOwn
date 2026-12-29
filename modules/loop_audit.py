@@ -32,6 +32,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import json
+import os
 import random
 import threading
 import time
@@ -39,7 +40,9 @@ from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 
+from core.errors import SecurityViolation
 from core.parsers import strip_ansi
+from core.paths import realpath_contained, realpath_within_base
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 SESSIONS_DIR = BASE_DIR / "sessions"
@@ -469,12 +472,24 @@ class LoopAudit:
             rows = [
                 row for row in rows if all(str(row.get(key, "")) == str(value) for key, value in active_filters.items())
             ]
-        target = Path(path) if path is not None else self._path.parent / f"audit_{self.task_id}_export.{kind}"
+        base = os.path.realpath(str(self._path.parent))
+        try:
+            if path is None:
+                # codeql[py/path-injection] realpath_within_base confines the export target under the audit directory
+                target = Path(realpath_within_base(base, f"audit_{self.task_id}_export.{kind}"))
+            else:
+                # codeql[py/path-injection] realpath_contained confines the export target under the audit directory
+                target = Path(realpath_contained(str(path), base))
+        except SecurityViolation as exc:
+            raise ValueError("audit export path escapes the audit directory") from exc
+        # codeql[py/path-injection] target is realpath-confined under the audit directory
         target.parent.mkdir(parents=True, exist_ok=True)
         if kind == "jsonl":
+            # codeql[py/path-injection] target is realpath-confined under the audit directory
             target.write_text("\n".join(json.dumps(row, ensure_ascii=False) for row in rows) + ("\n" if rows else ""), encoding="utf-8")
         else:
             columns = sorted({key for row in rows for key in row.keys()})
+            # codeql[py/path-injection] target is realpath-confined under the audit directory
             with target.open("w", encoding="utf-8", newline="") as handle:
                 writer = csv.DictWriter(handle, fieldnames=columns)
                 if columns:
@@ -483,6 +498,7 @@ class LoopAudit:
                         writer.writerow({key: json.dumps(row.get(key), ensure_ascii=False) if isinstance(row.get(key), (list, dict)) else row.get(key) for key in columns})
         self.record("audit.export", actor=str(actor or "")[:80], format=kind, filters=active_filters, rows=len(rows), path=str(target))
         try:
+            # codeql[py/path-injection] target is realpath-confined under the audit directory
             target.chmod(0o600)
         except OSError:
             pass
@@ -491,11 +507,14 @@ class LoopAudit:
     def _append(self, event: dict) -> bool:
         """Append one event and enforce the cap. Never raises."""
         try:
+            # codeql[py/path-injection] self._path is the store-owned audit file for this task
             self._path.parent.mkdir(parents=True, exist_ok=True)
             try:
+                # codeql[py/path-injection] self._path is the store-owned audit file for this task
                 self._path.chmod(0o600)
             except OSError:
                 pass
+            # codeql[py/path-injection] self._path is the store-owned audit file for this task
             with self._lock, open(self._path, "a", encoding="utf-8") as handle:
                 handle.write(json.dumps(event, ensure_ascii=False) + "\n")
             self._trim()
@@ -515,10 +534,13 @@ class LoopAudit:
             row["hash"] = self._event_digest(row)
             previous = row["hash"]
         try:
+            # codeql[py/path-injection] tmp is a sibling of the store-owned audit file
             tmp = self._path.with_suffix(".tmp")
+            # codeql[py/path-injection] tmp is a sibling of the store-owned audit file
             with open(tmp, "w", encoding="utf-8") as handle:
                 for row in kept:
                     handle.write(json.dumps(row, ensure_ascii=False) + "\n")
+            # codeql[py/path-injection] tmp and self._path are store-owned siblings
             tmp.replace(self._path)
             self._last_hash = previous
         except OSError:
@@ -528,6 +550,7 @@ class LoopAudit:
     def _read(path: Path) -> list[dict]:
         """Read one audit file tolerating missing files and broken lines."""
         try:
+            # codeql[py/path-injection] path is a store-owned audit file
             lines = Path(path).read_text(encoding="utf-8", errors="replace").splitlines()
         except OSError:
             return []

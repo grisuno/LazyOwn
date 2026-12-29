@@ -184,11 +184,13 @@ class EvidenceStore:
         Returns:
             The number of snapshots removed.
         """
+        # codeql[py/path-injection] self._dir is the store-owned evidence directory
         if not self._dir.exists():
             return 0
         keep = {_sanitize_digest(d) for d in (referenced or set())}
         cutoff = time.time() - max(0.0, float(grace_seconds))
         removed = 0
+        # codeql[py/path-injection] glob is confined to the store-owned evidence directory
         for path in self._dir.glob("*.json"):
             digest = path.stem
             if digest in keep:

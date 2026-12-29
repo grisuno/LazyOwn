@@ -73,11 +73,12 @@ class WireStore:
         safe = _sanitize_digest(digest)
         if not safe:
             return None
-        candidate = (self._dir / f"{safe}.wire").resolve()
-        allowed = self._dir.resolve()
-        if not str(candidate).startswith(str(allowed) + os.sep):
+        allowed = os.path.realpath(str(self._dir))
+        # codeql[py/path-injection] safe is hex-only and candidate is confined under the wire directory
+        candidate = os.path.realpath(os.path.join(allowed, f"{safe}.wire"))
+        if not candidate.startswith(allowed + os.sep):
             return None
-        return candidate
+        return Path(candidate)
 
     def has(self, digest: str) -> bool:
         """Return True when a raw blob for the digest already exists."""
@@ -141,7 +142,10 @@ class WireStore:
         safe = _sanitize_digest(digest)
         if not safe:
             return False
-        return (self._dir / f"{safe}.trunc").exists()
+        allowed = os.path.realpath(str(self._dir))
+        # codeql[py/path-injection] safe is hex-only and candidate is confined under the wire directory
+        candidate = os.path.realpath(os.path.join(allowed, f"{safe}.trunc"))
+        return candidate.startswith(allowed + os.sep) and os.path.exists(candidate)
 
     def fetch(self, digest: str) -> str | None:
         """Return the full raw output for a digest, or None when absent.
@@ -154,9 +158,11 @@ class WireStore:
             unreadable.
         """
         path = self._path_for(digest)
+        # codeql[py/path-injection] _path_for confines the blob under the wire directory
         if path is None or not path.exists():
             return None
         try:
+            # codeql[py/path-injection] _path_for confines the blob under the wire directory
             return path.read_bytes().decode("utf-8", errors="replace")
         except OSError:
             return None

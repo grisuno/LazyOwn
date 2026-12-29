@@ -7,20 +7,44 @@ Bare words match kind, value or id. Evaluation is pure over row mappings.
 
 from __future__ import annotations
 
-import re
 from collections.abc import Iterable, Mapping
 from typing import Any
 
-_TOKEN_RE = re.compile(
-    r"""\s*(?:
-        (?P<lparen>\() | (?P<rparen>\)) |
-        (?P<op>>=|<=|!=|!~|=|:|~|>|<) |
-        (?P<quoted>"(?:\\.|[^"])*"|'(?:\\.|[^'])*') |
-        (?P<word>[^\s()=:!~<>]+)
-    )""",
-    re.VERBOSE,
-)
+_OPERATORS = (">=", "<=", "!=", "!~", "=", ":", "~", ">", "<")
+_WORD_STOP = frozenset("()=:!~<>")
 _ALIASES = {"id": "asset_id", "parent": "parent_id", "host": "value"}
+
+
+def _scan_token(text: str, pos: int) -> tuple[str, str, int] | None:
+    length = len(text)
+    while pos < length and text[pos].isspace():
+        pos += 1
+    if pos >= length:
+        return None
+    char = text[pos]
+    if char == "(":
+        return "lparen", "(", pos + 1
+    if char == ")":
+        return "rparen", ")", pos + 1
+    for op in _OPERATORS:
+        if text.startswith(op, pos):
+            return "op", op, pos + len(op)
+    if char in ('"', "'"):
+        end = pos + 1
+        while end < length:
+            if text[end] == "\\" and end + 1 < length:
+                end += 2
+                continue
+            if text[end] == char:
+                return "quoted", text[pos : end + 1], end + 1
+            end += 1
+        return None
+    end = pos
+    while end < length and not text[end].isspace() and text[end] not in _WORD_STOP:
+        end += 1
+    if end == pos:
+        return None
+    return "word", text[pos:end], end
 
 
 class AssetQueryError(ValueError):
@@ -32,23 +56,22 @@ def _tokens(expr: str) -> list[tuple[str, str]]:
     pos = 0
     text = str(expr or "")
     while pos < len(text):
-        match = _TOKEN_RE.match(text, pos)
-        if not match or match.end() == pos:
+        scanned = _scan_token(text, pos)
+        if scanned is None:
             if text[pos:].strip():
                 raise AssetQueryError(f"unexpected character at {pos}")
             break
-        pos = match.end()
-        if match.group("lparen"):
+        kind, raw, pos = scanned
+        if kind == "lparen":
             tokens.append(("LPAREN", "("))
-        elif match.group("rparen"):
+        elif kind == "rparen":
             tokens.append(("RPAREN", ")"))
-        elif match.group("op"):
-            tokens.append(("OP", match.group("op")))
-        elif match.group("quoted"):
-            raw = match.group("quoted")
+        elif kind == "op":
+            tokens.append(("OP", raw))
+        elif kind == "quoted":
             tokens.append(("VALUE", raw[1:-1].replace('\\"', '"').replace("\\'", "'")))
-        elif match.group("word"):
-            word = match.group("word")
+        elif kind == "word":
+            word = raw
             lowered = word.lower()
             if lowered in ("and", "or"):
                 tokens.append(("BOOL", lowered))

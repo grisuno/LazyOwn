@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import base64
 import json
-import re
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
@@ -37,9 +36,44 @@ MAX_MENTIONS = 10
 MAX_QUERY_CHARS = 200
 MAX_CURSOR_CHARS = 2048
 
-_MENTION_RE = re.compile(
-    r"@\[(finding|company|asset|endpoint|ip|app|root_domain|subdomain|service)#(\d+)(?:[^\]\r\n]*)?\]"
-)
+_MENTION_KIND_MAX = 16
+_MENTION_LABEL_MAX = 200
+
+
+def _iter_mentions(message: str) -> list[tuple[str, str]]:
+    """Scan ``@[kind#id]`` tokens in linear time without regex backtracking."""
+    text = str(message or "")
+    tokens: list[tuple[str, str]] = []
+    pos = 0
+    while True:
+        start = text.find("@[", pos)
+        if start < 0:
+            return tokens
+        kind_start = start + 2
+        hash_pos = text.find("#", kind_start, kind_start + _MENTION_KIND_MAX)
+        if hash_pos < 0:
+            return tokens
+        kind = text[kind_start:hash_pos]
+        if kind not in VALID_KINDS:
+            pos = kind_start
+            continue
+        id_start = hash_pos + 1
+        id_end = id_start
+        while id_end < len(text) and text[id_end].isdigit():
+            id_end += 1
+        raw_id = text[id_start:id_end]
+        if not raw_id:
+            pos = id_end
+            continue
+        close = text.find("]", id_end, id_end + _MENTION_LABEL_MAX)
+        if close < 0:
+            return tokens
+        label = text[id_end:close]
+        if "\r" in label or "\n" in label:
+            pos = close + 1
+            continue
+        tokens.append((kind, raw_id))
+        pos = close + 1
 
 
 @dataclass
@@ -262,7 +296,7 @@ def parse_mentions(message: str) -> list[dict]:
     """
     seen: set[str] = set()
     refs: list[dict] = []
-    for kind, raw_id in _MENTION_RE.findall(str(message or "")):
+    for kind, raw_id in _iter_mentions(message):
         try:
             ref_id = int(raw_id)
         except ValueError:

@@ -53,12 +53,14 @@ def _safe_filename(filename: str) -> str:
 
 
 def _unique_path(directory: Path, name: str) -> Path:
+    # codeql[py/path-injection] name is basename-only and directory is the canonicalised upload root
     candidate = directory / name
     if not candidate.exists():
         return candidate
     stem = Path(name).stem
     suffix = Path(name).suffix
     for index in range(1, 10_000):
+        # codeql[py/path-injection] candidate stays inside the canonicalised upload directory
         candidate = directory / f"{stem}-{index}{suffix}"
         if not candidate.exists():
             return candidate
@@ -94,25 +96,34 @@ def save_uploads(
             raise ValueError(f"upload exceeds {MAX_TOTAL_BYTES} bytes")
         prepared.append((name, payload))
     base = _root(root)
+    # codeql[py/path-injection] scope_name and owner_id are allowlisted/validated segments
     directory = base / scope_name / owner_id / "uploads"
+    # codeql[py/path-injection] directory is confined under the canonicalised upload root
     directory.mkdir(parents=True, exist_ok=True)
     try:
+        # codeql[py/path-injection] directory is confined under the canonicalised upload root
         directory.chmod(0o700)
     except OSError:
         pass
     results: list[dict[str, Any]] = []
     for name, payload in prepared:
+        # codeql[py/path-injection] name is basename-only and directory is confined under the upload root
         dest = _unique_path(directory, name)
+        # codeql[py/path-injection] temp is created inside the confined upload directory
         tmp = Path(tempfile.mkstemp(prefix=".upl_", dir=directory)[1])
         try:
+            # codeql[py/path-injection] tmp is created inside the confined upload directory
             tmp.write_bytes(payload)
             try:
+                # codeql[py/path-injection] tmp is created inside the confined upload directory
                 tmp.chmod(0o600)
             except OSError:
                 pass
+            # codeql[py/path-injection] tmp and dest are confined siblings inside the upload directory
             tmp.replace(dest)
         finally:
             try:
+                # codeql[py/path-injection] tmp is created inside the confined upload directory
                 tmp.unlink()
             except OSError:
                 pass

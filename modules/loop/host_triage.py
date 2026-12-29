@@ -59,23 +59,40 @@ def _finding(check: str, severity: str, title: str, detail: str, caveat: str, ev
     }
 
 
+_HOST_CHARS = frozenset("0123456789abcdefABCDEF:.*[]")
+_HOST_SCAN_WINDOW = 64
+
+
 def parse_listen_endpoints(listing: str) -> set[tuple[str, int]]:
     """Parse ``ss``/``netstat``/``lsof`` listener text into (host, port) pairs."""
-    import re
-
-    pattern = re.compile(r"(?P<host>\[?[0-9a-fA-F:.*]+\]?):(?P<port>\d{1,5})\b")
     out: set[tuple[str, int]] = set()
     for line in str(listing or "").splitlines():
         if "listen" not in line.lower():
             continue
-        for match in pattern.finditer(line):
-            host = match.group("host").strip("[]")
-            try:
-                port = int(match.group("port"))
-            except ValueError:
+        pos = 0
+        length = len(line)
+        while pos < length:
+            colon = line.find(":", pos)
+            if colon < 0:
+                break
+            end = colon + 1
+            while end < length and end - colon <= 5 and line[end].isdigit():
+                end += 1
+            if end == colon + 1 or (end < length and line[end].isalnum()):
+                pos = colon + 1
                 continue
-            if 0 < port < 65536:
+            port = int(line[colon + 1 : end])
+            if not 0 < port < 65536:
+                pos = colon + 1
+                continue
+            host_start = colon
+            floor = max(0, colon - _HOST_SCAN_WINDOW)
+            while host_start > floor and line[host_start - 1] in _HOST_CHARS:
+                host_start -= 1
+            host = line[host_start:colon].strip("[]")
+            if host:
                 out.add((host, port))
+            pos = end
     return out
 
 
@@ -150,9 +167,11 @@ def check_artifacts(sessions_dir: Path | str | None = None) -> list[dict[str, An
     """Flag LazyOwn state/artefact files present under the sessions tree."""
     base = Path(sessions_dir) if sessions_dir else Path("sessions")
     findings: list[dict[str, Any]] = []
+    # codeql[py/path-injection] intentional read-only host triage of operator-designated directory
     if not base.is_dir():
         return findings
     for relative, title, severity in HOST_ARTIFACTS:
+        # codeql[py/path-injection] relative is a hardcoded artifact name joined under the triage base
         candidate = base / relative
         if candidate.exists():
             findings.append(
@@ -165,6 +184,7 @@ def check_artifacts(sessions_dir: Path | str | None = None) -> list[dict[str, An
                     str(candidate),
                 )
             )
+    # codeql[py/path-injection] constant read-only path under the triage base
     db_path = base / "db" / "loop_state.db"
     if db_path.is_file():
         findings.append(
@@ -185,6 +205,7 @@ def _read_marker_text(path: Path) -> str:
         if path.suffix == ".gz":
             with gzip.open(path, "rt", encoding="utf-8", errors="replace") as handle:
                 return handle.read(4_000_000)
+        # codeql[py/path-injection] intentional read-only host triage of operator-supplied log path
         return path.read_text(encoding="utf-8", errors="replace")[:4_000_000]
     except (OSError, EOFError, UnicodeError):
         return ""
@@ -194,7 +215,9 @@ def check_logs(paths: list[Path] | list[str]) -> list[dict[str, Any]]:
     """Scan supplied log files for LazyOwn activity markers."""
     findings: list[dict[str, Any]] = []
     for raw in paths or []:
+        # codeql[py/path-injection] intentional read-only host triage of operator-supplied log paths
         path = Path(raw)
+        # codeql[py/path-injection] intentional read-only host triage of operator-supplied log paths
         if not path.is_file():
             continue
         text = _read_marker_text(path)

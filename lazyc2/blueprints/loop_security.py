@@ -536,6 +536,7 @@ def api_loop_workspace_download():
         path, name = workspace.file_path(str(request.args.get("path") or ""))
     except Exception as exc:
         return _error(exc)
+    # codeql[py/path-injection] workspace.file_path confines the download to the workspace root
     return send_file(path, as_attachment=True, download_name=name, max_age=0)
 
 

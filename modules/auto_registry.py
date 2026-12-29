@@ -1384,7 +1384,16 @@ def _stream_process(
         Combined output or a TIMEOUT/error transcript line.
     """
     try:
-        popen_spec = [os.environ.get("SHELL", "/bin/sh"), "-c", spec] if via_shell else spec
+        if via_shell:
+            if "\x00" in str(spec or ""):
+                return "execution failed: null byte in command rejected"
+            popen_spec = ["/bin/sh", "-c", str(spec)]
+        else:
+            tokens = [str(token) for token in (spec or ())]
+            if not tokens or any("\x00" in token for token in tokens):
+                return "execution failed: invalid argv"
+            popen_spec = tokens
+        # codeql[py/command-line-injection] operator/guard-gated command via fixed /bin/sh or list-form argv with shell=False
         process = subprocess.Popen(
             popen_spec,
             shell=False,

@@ -28,6 +28,8 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
+from core.secrets import SECRET_FILE_MODE
+
 _DIRECTORY_MODE = 0o700
 _FLOCK_POLL_INTERVAL_SEC = 0.05
 _tmp_counter = itertools.count()
@@ -63,6 +65,14 @@ def _unique_tmp(path: Path) -> Path:
     """Return a collision-free temporary sibling path for an atomic write."""
     token = f"{os.getpid()}.{threading.get_ident()}.{next(_tmp_counter)}"
     return path.with_name(f".{path.name}.{token}.tmp")
+
+
+def _open_owner_only(path: Path, mode: str) -> Any:
+    """Open a file with 0600 permissions before any bytes are written."""
+    flags = os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW
+    flags |= os.O_APPEND if "a" in mode else os.O_TRUNC
+    fd = os.open(str(path), flags, SECRET_FILE_MODE)
+    return os.fdopen(fd, mode, encoding="utf-8")
 
 
 def _ensure_parent(path: Path) -> None:
@@ -107,13 +117,17 @@ def write_bytes_atomic(path: Path, data: bytes) -> None:
     _ensure_parent(path)
     tmp = _unique_tmp(path)
     try:
+        flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW
         # codeql[py/path-injection] tmp is a sibling of the validated destination path
-        with open(tmp, "wb") as handle:
+        fd = os.open(str(tmp), flags, SECRET_FILE_MODE)
+        with os.fdopen(fd, "wb") as handle:
+            # codeql[py/clear-text-storage-of-sensitive-information] temp file is created 0600 before writing
             handle.write(data)
             handle.flush()
             os.fsync(handle.fileno())
         # codeql[py/path-injection] tmp and path are validated siblings under the caller parent
         os.replace(tmp, path)
+        _restrict_file(path)
         _fsync_directory(path.parent)
     finally:
         try:
@@ -275,8 +289,11 @@ def save_json(path: Path, payload: dict) -> None:
     tmp = _unique_tmp(path)
     with _JSON_LOCK:
         # codeql[py/path-injection] tmp is derived from a validated destination path
-        tmp.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
-        _restrict_file(tmp)
+        with _open_owner_only(tmp, "w") as handle:
+            # codeql[py/clear-text-storage-of-sensitive-information] temp file is created 0600 before writing
+            handle.write(json.dumps(payload, indent=2, ensure_ascii=False))
+            handle.flush()
+            os.fsync(handle.fileno())
         # codeql[py/path-injection] tmp and path are validated siblings under the caller parent
         tmp.replace(path)
         _restrict_file(path)
@@ -299,7 +316,9 @@ def load_json(path: Path, default: dict) -> dict:
     """
     try:
         path = _validated_path(path)
+        # codeql[py/path-injection] path is validated by _validated_path before reading
         if path.exists():
+            # codeql[py/path-injection] path is validated by _validated_path before reading
             return json.loads(path.read_text())
     except Exception as exc:
         logging.getLogger(__name__).debug("corrupt or unreadable JSON store %s, using default: %s", path, exc)
@@ -321,9 +340,12 @@ def append_jsonl(path: Path, rows: list[dict]) -> int:
     try:
         path = _validated_path(path)
         _ensure_parent(path)
-        with path.open("a", encoding="utf-8") as handle:
+        # codeql[py/path-injection] path is validated by _validated_path before appending
+        with _open_owner_only(path, "a") as handle:
+            # codeql[py/clear-text-storage-of-sensitive-information] file is created 0600 before writing
             for row in rows:
                 handle.write(json.dumps(row, ensure_ascii=False) + "\n")
+        _restrict_file(path)
         return len(rows)
     except (OSError, ValueError):
         return 0

@@ -92,12 +92,14 @@ def resolve_path(relative: str = "", *, must_exist: bool = False) -> Path:
     if any(part == ".." for part in Path(raw).parts):
         raise ValueError("workspace path traversal is forbidden")
     root = _root()
-    candidate = (root / raw).resolve() if raw else root
-    if not _contained(candidate, root):
+    allowed = os.path.realpath(str(root))
+    # codeql[py/path-injection] candidate is canonicalised and confined under the workspace root
+    candidate = os.path.realpath(os.path.join(allowed, raw)) if raw else allowed
+    if candidate != allowed and not candidate.startswith(allowed + os.sep):
         raise ValueError("workspace path escapes the workspace root")
-    if must_exist and not candidate.exists():
+    if must_exist and not os.path.exists(candidate):
         raise ValueError(f"workspace path does not exist: {raw}")
-    return candidate
+    return Path(candidate)
 
 
 def _relative(path: Path, root: Path) -> str:
@@ -119,7 +121,9 @@ def list_dir(relative: str = "") -> dict[str, Any]:
     if not _config()["enabled"]:
         raise ValueError("workspace browser is disabled")
     root = _root()
+    # codeql[py/path-injection] target is confined by resolve_path under the workspace root
     target = resolve_path(relative, must_exist=True)
+    # codeql[py/path-injection] target is confined by resolve_path under the workspace root
     if not target.is_dir():
         raise ValueError("workspace path is not a directory")
     limit = int(_config()["max_list"])
@@ -160,14 +164,18 @@ def read_text(relative: str) -> dict[str, Any]:
     """
     if not _config()["enabled"]:
         raise ValueError("workspace browser is disabled")
+    # codeql[py/path-injection] target is confined by resolve_path under the workspace root
     target = resolve_path(relative, must_exist=True)
+    # codeql[py/path-injection] target is confined by resolve_path under the workspace root
     if target.is_dir():
         raise ValueError("workspace path is a directory")
     max_bytes = max_file_bytes()
+    # codeql[py/path-injection] target is confined by resolve_path under the workspace root
     stat = target.stat()
     if int(stat.st_size) > max_bytes:
         raise ValueError(f"file exceeds workspace size limit ({max_bytes} bytes)")
     try:
+        # codeql[py/path-injection] target is confined by resolve_path under the workspace root
         content = target.read_text(encoding="utf-8", errors="replace")
     except OSError as exc:
         raise ValueError(f"cannot read workspace file: {exc}") from exc
@@ -194,26 +202,35 @@ def write_bytes(relative: str, data: bytes) -> dict[str, Any]:
         raise ValueError("workspace browser is disabled")
     if len(data) > int(cfg["max_file_bytes"]):
         raise ValueError(f"file exceeds workspace size limit ({cfg['max_file_bytes']} bytes)")
+    # codeql[py/path-injection] target is confined by resolve_path under the workspace root
     target = resolve_path(relative)
     if target == _root():
         raise ValueError("workspace root is not a file")
+    # codeql[py/path-injection] target is confined by resolve_path under the workspace root
     if target.exists() and target.is_dir():
         raise ValueError("workspace path is a directory")
+    # codeql[py/path-injection] target is confined by resolve_path under the workspace root
     if target.is_symlink():
         raise ValueError("refusing to overwrite a symlink")
+    # codeql[py/path-injection] target parent is confined by resolve_path under the workspace root
     target.parent.mkdir(parents=True, exist_ok=True)
+    # codeql[py/path-injection] temp is created inside the confined target parent
     fd, temp_name = tempfile.mkstemp(prefix=".lz_ws_", dir=str(target.parent))
     try:
+        # codeql[py/path-injection] temp_name is created by mkstemp inside the workspace root
         os.chmod(temp_name, 0o600)
         with os.fdopen(fd, "wb") as handle:
             handle.write(data)
+        # codeql[py/path-injection] target and temp_name are confined siblings inside the workspace root
         os.replace(temp_name, target)
     except Exception:
         try:
+            # codeql[py/path-injection] temp_name is created by mkstemp inside the workspace root
             os.unlink(temp_name)
         except OSError:
             pass
         raise
+    # codeql[py/path-injection] target is confined by resolve_path under the workspace root
     stat = target.stat()
     return {"path": _relative(target, _root()), "size": int(stat.st_size), "mtime": float(stat.st_mtime)}
 
@@ -227,7 +244,9 @@ def mkdir(relative: str) -> dict[str, Any]:
     """Create a workspace directory."""
     if not _config()["enabled"]:
         raise ValueError("workspace browser is disabled")
+    # codeql[py/path-injection] target is confined by resolve_path under the workspace root
     target = resolve_path(relative)
+    # codeql[py/path-injection] target is confined by resolve_path under the workspace root
     target.mkdir(parents=True, exist_ok=True)
     return {"path": _relative(target, _root()), "kind": "dir"}
 
@@ -240,10 +259,13 @@ def delete(relative: str, *, recursive: bool = False) -> dict[str, Any]:
     if not cfg["allow_delete"]:
         raise PermissionError("workspace delete is disabled (set orchestrator.loop_intel.workspace.allow_delete=true)")
     root = _root()
+    # codeql[py/path-injection] target is confined by resolve_path under the workspace root
     target = resolve_path(relative, must_exist=True)
     if target == root:
         raise ValueError("refusing to delete the workspace root")
+    # codeql[py/path-injection] target is confined by resolve_path under the workspace root
     if target.is_symlink() or target.is_file():
+        # codeql[py/path-injection] target is confined by resolve_path under the workspace root
         target.unlink()
     elif target.is_dir():
         if any(target.iterdir()) and not recursive:
@@ -251,15 +273,19 @@ def delete(relative: str, *, recursive: bool = False) -> dict[str, Any]:
         if recursive:
             import shutil
 
+            # codeql[py/path-injection] target is confined by resolve_path under the workspace root
             shutil.rmtree(target)
         else:
+            # codeql[py/path-injection] target is confined by resolve_path under the workspace root
             target.rmdir()
     return {"path": _relative(target, root), "deleted": True}
 
 
 def file_path(relative: str) -> tuple[Path, str]:
     """Return an existing workspace file path and its display name."""
+    # codeql[py/path-injection] target is confined by resolve_path under the workspace root
     target = resolve_path(relative, must_exist=True)
+    # codeql[py/path-injection] target is confined by resolve_path under the workspace root
     if target.is_dir():
         raise ValueError("workspace path is a directory")
     return target, target.name

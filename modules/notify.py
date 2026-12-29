@@ -72,8 +72,30 @@ def mask_secrets(text: str, config: NotifyConfig = CONFIG) -> str:
             redacted = redacted.replace(marker, "[REDACTED-KEY]")
         else:
             redacted = re.sub(re.escape(marker) + r"[A-Za-z0-9_-]{4,}", "[REDACTED]", redacted)
-    redacted = re.sub(r"https?://[^/\s]*:[^@/\s]+@[^\s]+", "https://[REDACTED]@[hidden]", redacted)
-    return redacted
+    return _mask_url_userinfo(redacted)
+
+
+def _mask_url_userinfo(text: str) -> str:
+    """Replace credentials embedded in HTTP(S) URLs without backtracking."""
+    lowered = text.lower()
+    pieces: list[str] = []
+    pos = 0
+    while True:
+        scheme = lowered.find("://", pos)
+        if scheme < 0:
+            pieces.append(text[pos:])
+            return "".join(pieces)
+        start = scheme + 3
+        end = start
+        while end < len(text) and text[end] not in "/ \t\r\n?#":
+            end += 1
+        authority = text[start:end]
+        pieces.append(text[pos:start])
+        if "@" in authority:
+            pieces.append("[REDACTED]@[hidden]")
+        else:
+            pieces.append(authority)
+        pos = end
 
 
 def url_allowed(url: str) -> tuple[bool, str]:

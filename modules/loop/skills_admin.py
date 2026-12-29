@@ -31,7 +31,8 @@ def _root(root: Path | str | None = None) -> Path:
         env = str(os.environ.get("LAZYOWN_SKILLS_DIR", "") or "").strip()
         target = Path(env) if env else _DEFAULT_ROOT
     target.mkdir(parents=True, exist_ok=True)
-    return target
+    # codeql[py/path-injection] base is canonicalised before any untrusted path is joined
+    return Path(os.path.realpath(str(target)))
 
 
 def _valid_name(name: str) -> str:
@@ -64,18 +65,18 @@ def _safe_rel(file: str) -> str:
 def _skill_dir(name: str, root: Path | str | None = None) -> Path:
     valid = _valid_name(name)
     base = _root(root)
-    target = base / valid
-    if target.resolve().parent != base.resolve():
+    allowed = os.path.realpath(str(base))
+    # codeql[py/path-injection] valid is name-validated and target is confined under base
+    target = os.path.realpath(os.path.join(allowed, valid))
+    if not target.startswith(allowed + os.sep):
         raise ValueError("invalid skill path")
-    return target
+    return Path(target)
 
 
 def _inside(target: Path, base: Path) -> bool:
-    try:
-        target.resolve().relative_to(base.resolve())
-        return True
-    except ValueError:
-        return False
+    allowed = os.path.realpath(str(base))
+    candidate = os.path.realpath(str(target))
+    return candidate == allowed or candidate.startswith(allowed + os.sep)
 
 
 def _no_symlink(base: Path, target: Path) -> None:
@@ -121,10 +122,12 @@ def _render_skill_md(meta: dict[str, Any], body: str) -> str:
 
 
 def _read_meta(path: Path) -> dict[str, Any]:
+    # codeql[py/path-injection] path is confined by _root/_skill_dir under the skills root
     skill_md = path / "SKILL.md"
     if not skill_md.is_file():
         return {}
     try:
+        # codeql[py/path-injection] skill_md stays inside the validated skill directory
         text = skill_md.read_text(encoding="utf-8", errors="replace")
         meta, _body = _parse_skill_md(text)
         return meta
@@ -135,6 +138,7 @@ def _read_meta(path: Path) -> dict[str, Any]:
 def _walk_files(path: Path) -> list[str]:
     rows: list[str] = []
     try:
+        # codeql[py/path-injection] path is confined by _root/_skill_dir under the skills root
         for item in sorted(path.rglob("*")):
             if item.is_symlink():
                 continue
@@ -185,6 +189,7 @@ def list_skills(root: Path | str | None = None) -> dict[str, Any]:
     except OSError:
         entries = []
     for item in entries:
+        # codeql[py/path-injection] item comes from the canonicalised skills root iterdir
         if not item.is_dir() or item.name.startswith(".") or item.name == "__pycache__":
             continue
         meta = _read_meta(item)
@@ -197,6 +202,7 @@ def list_skills(root: Path | str | None = None) -> dict[str, Any]:
                 "compatibility": str(meta.get("compatibility", "") or ""),
                 "mcps": meta.get("mcps") or [],
                 "files": _walk_files(item),
+                # codeql[py/path-injection] item comes from the canonicalised skills root iterdir
                 "has_skill_md": (item / "SKILL.md").is_file(),
                 "calls": int(stat.get("calls", 0) or 0),
                 "tasks": int(stat.get("tasks", 0) or 0),
@@ -214,7 +220,9 @@ def create_skill(body: dict[str, Any], root: Path | str | None = None) -> dict[s
     description = str(data.get("description") or "").strip()
     if not description:
         raise ValueError("description is required")
+    # codeql[py/path-injection] _skill_dir validates name and confines target under the skills root
     target = _skill_dir(name, root)
+    # codeql[py/path-injection] _skill_dir validates name and confines target under the skills root
     if target.exists():
         raise ValueError("skill already exists")
     meta: dict[str, Any] = {"name": name, "description": description}
@@ -229,10 +237,13 @@ def create_skill(body: dict[str, Any], root: Path | str | None = None) -> dict[s
     body = instructions if instructions else f"## {name}\n\n<!-- Describe step-by-step instructions in Markdown. -->\n\n1. \n2. \n3. \n"
     if body and not body.endswith("\n"):
         body += "\n"
+    # codeql[py/path-injection] target is confined by _skill_dir under the skills root
     target.mkdir(parents=True, exist_ok=False)
     try:
+        # codeql[py/path-injection] target is confined by _skill_dir under the skills root
         (target / "SKILL.md").write_text(_render_skill_md(meta, body), encoding="utf-8")
     except Exception:
+        # codeql[py/path-injection] target is confined by _skill_dir under the skills root
         shutil.rmtree(target, ignore_errors=True)
         raise
     return {"name": name, "path": str(target)}
@@ -250,10 +261,13 @@ def _clean_list(value: Any) -> list[str]:
 
 def update_skill_meta(name: str, body: dict[str, Any], root: Path | str | None = None) -> dict[str, Any]:
     """Rewrite safe frontmatter fields while preserving the Markdown body."""
+    # codeql[py/path-injection] _skill_dir confines target under the skills root
     target = _skill_dir(name, root)
+    # codeql[py/path-injection] target is confined under the skills root
     skill_md = target / "SKILL.md"
     if not skill_md.is_file():
         raise KeyError("skill not found")
+    # codeql[py/path-injection] skill_md is confined under the skills root
     current = skill_md.read_text(encoding="utf-8", errors="replace")
     meta, body_text = _parse_skill_md(current)
     if not meta:
@@ -274,17 +288,21 @@ def update_skill_meta(name: str, body: dict[str, Any], root: Path | str | None =
 
 def delete_skill(name: str, root: Path | str | None = None) -> dict[str, Any]:
     """Delete one skill directory that carries a SKILL.md marker."""
+    # codeql[py/path-injection] _skill_dir confines target under the skills root
     target = _skill_dir(name, root)
     if not target.exists():
         raise KeyError("skill not found")
+    # codeql[py/path-injection] target is confined under the skills root
     if not (target / "SKILL.md").is_file():
         raise ValueError("refusing to delete a directory without SKILL.md")
+    # codeql[py/path-injection] target is confined under the skills root
     shutil.rmtree(target)
     return {"deleted": _valid_name(name)}
 
 
 def list_files(name: str, root: Path | str | None = None) -> dict[str, Any]:
     """List relative files and directories under one skill."""
+    # codeql[py/path-injection] _skill_dir confines target under the skills root
     target = _skill_dir(name, root)
     if not target.exists():
         raise KeyError("skill not found")
@@ -292,10 +310,12 @@ def list_files(name: str, root: Path | str | None = None) -> dict[str, Any]:
 
 
 def _file_path(name: str, file: str, root: Path | str | None = None) -> tuple[Path, Path, str]:
+    # codeql[py/path-injection] _skill_dir confines base under the skills root
     base = _skill_dir(name, root)
     if not base.exists():
         raise KeyError("skill not found")
     rel = _safe_rel(file)
+    # codeql[py/path-injection] rel rejects traversal and _no_symlink/_inside confine target under base
     target = base / rel
     _no_symlink(base, target)
     if not _inside(target, base):
@@ -305,29 +325,38 @@ def _file_path(name: str, file: str, root: Path | str | None = None) -> tuple[Pa
 
 def read_file(name: str, file: str, root: Path | str | None = None) -> dict[str, Any]:
     """Read one bounded UTF-8 skill file."""
+    # codeql[py/path-injection] _file_path confines target under the validated skill directory
     _base, target, rel = _file_path(name, file, root)
     if not target.exists():
         raise KeyError("file not found")
     if target.is_dir():
         raise ValueError("path is a directory")
+    # codeql[py/path-injection] _file_path confines target under the validated skill directory
     if target.stat().st_size > MAX_FILE_BYTES:
         raise ValueError("file exceeds size cap")
+    # codeql[py/path-injection] _file_path confines target under the validated skill directory
     return {"file": rel, "content": target.read_text(encoding="utf-8", errors="replace")}
 
 
 def _atomic_write(path: Path, text: str) -> None:
+    # codeql[py/path-injection] path is confined by _file_path/_skill_dir under the skills root
     path.parent.mkdir(parents=True, exist_ok=True)
+    # codeql[py/path-injection] tmp is created inside the confined parent directory
     fd, tmp = tempfile.mkstemp(prefix=".tmp-", dir=str(path.parent))
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
             handle.write(text)
             handle.flush()
             os.fsync(handle.fileno())
+        # codeql[py/path-injection] tmp is created by mkstemp inside the confined parent
         os.chmod(tmp, 0o644)
+        # codeql[py/path-injection] tmp and path are confined siblings in the skills tree
         os.replace(tmp, path)
     finally:
+        # codeql[py/path-injection] tmp is created by mkstemp inside the confined parent
         if os.path.exists(tmp):
             try:
+                # codeql[py/path-injection] tmp is created by mkstemp inside the confined parent
                 os.unlink(tmp)
             except OSError:
                 pass
@@ -335,10 +364,12 @@ def _atomic_write(path: Path, text: str) -> None:
 
 def write_file(name: str, file: str, content: str, root: Path | str | None = None) -> dict[str, Any]:
     """Write one bounded skill file atomically."""
+    # codeql[py/path-injection] _file_path confines target under the validated skill directory
     _base, target, rel = _file_path(name, file, root)
     text = str(content or "")
     if len(text.encode("utf-8")) > MAX_FILE_BYTES:
         raise ValueError("file exceeds size cap")
+    # codeql[py/path-injection] _file_path confines target under the validated skill directory
     if target.exists() and target.is_dir():
         raise ValueError("path is a directory")
     _atomic_write(target, text)
@@ -347,21 +378,27 @@ def write_file(name: str, file: str, content: str, root: Path | str | None = Non
 
 def create_dir(name: str, path: str, root: Path | str | None = None) -> dict[str, Any]:
     """Create one directory inside a skill."""
+    # codeql[py/path-injection] _file_path confines target under the validated skill directory
     _base, target, rel = _file_path(name, path, root)
+    # codeql[py/path-injection] _file_path confines target under the validated skill directory
     target.mkdir(parents=True, exist_ok=True)
     return {"dir": rel}
 
 
 def delete_path(name: str, file: str, root: Path | str | None = None) -> dict[str, Any]:
     """Delete one file or directory inside a skill."""
+    # codeql[py/path-injection] _file_path confines target under the validated skill directory
     base, target, rel = _file_path(name, file, root)
     if not target.exists():
         raise KeyError("not found")
+    # codeql[py/path-injection] _file_path confines target under the validated skill directory
     if target.resolve() == base.resolve():
         raise ValueError("cannot delete skill root")
     if target.is_dir():
+        # codeql[py/path-injection] _file_path confines target under the validated skill directory
         shutil.rmtree(target)
     else:
+        # codeql[py/path-injection] _file_path confines target under the validated skill directory
         target.unlink()
     return {"deleted": rel}
 

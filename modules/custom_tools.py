@@ -26,6 +26,7 @@ NAME_RE = re.compile(r"^[a-z][a-z0-9_-]{0,119}$")
 MAX_HTTP_BODY = 200_000
 DEFAULT_TIMEOUT_SEC = 60.0
 STORE_NAME = "custom_tools.json"
+_HTTP_METHODS = frozenset({"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"})
 
 
 def _store_file() -> Path:
@@ -284,6 +285,9 @@ def _run_inline_script(tool: dict, arg: str, params: dict | None = None, on_outp
 
     code = str(tool.get("code", "") or "")
     target = str(tool.get("target", "") or "").lower()
+    clean_arg = str(arg or "")
+    if "\x00" in clean_arg:
+        return "execution failed: null byte in argument rejected"
     suffix = ".sh" if target.endswith(".sh") or code.startswith("#!") and "bash" in code.splitlines()[0] else ".py"
     argv = ["bash"] if suffix == ".sh" else [sys.executable]
     timeout = float(tool.get("timeout", DEFAULT_TIMEOUT_SEC) or DEFAULT_TIMEOUT_SEC)
@@ -292,17 +296,18 @@ def _run_inline_script(tool: dict, arg: str, params: dict | None = None, on_outp
         handle.write(code)
         handle.close()
         env = dict(os.environ)
-        env["TOOL_ARG"] = str(arg or "")
+        env["TOOL_ARG"] = clean_arg
         try:
             env["TOOL_PARAMS"] = json.dumps(dict(params or {}), ensure_ascii=False)
         except Exception:
             env["TOOL_PARAMS"] = "{}"
         command = [*argv, handle.name]
         if suffix == ".sh":
-            command.append(str(arg or ""))
-        import subprocess
+            command.append(clean_arg)
+        from core.safe_exec import safe_run_argv
 
-        completed = subprocess.run(command, capture_output=True, text=True, timeout=timeout, env=env, shell=False)
+        # codeql[py/command-line-injection] argv[0] is bash or sys.executable; script path and arg are separate shell=False elements
+        completed = safe_run_argv(command, timeout=timeout, extra_env=env)
         output = (completed.stdout or "") + ("\n" + completed.stderr if completed.stderr else "")
         if on_output is not None:
             for line in output.splitlines()[:200]:
@@ -360,27 +365,38 @@ def _run_http(tool: dict, arg: str, on_output=None, params: dict | None = None) 
         url = url.replace("{" + str(key) + "}", urllib.parse.quote(str(value), safe=""))
     if not url.lower().startswith(("http://", "https://")):
         return "execution failed: http tool target must be a URL"
-    try:
-        from modules.notify import url_allowed
+    from modules.notify import url_allowed
 
-        allowed, reason = url_allowed(url)
-        if not allowed:
-            return f"execution failed: url blocked ({reason})"
-    except Exception:
-        pass
+    allowed, reason = url_allowed(url)
+    if not allowed:
+        return f"execution failed: url blocked ({reason})"
     method = str(tool.get("method") or "GET").upper()
+    if method not in _HTTP_METHODS:
+        return f"execution failed: unsupported http method: {method}"
     body = str(tool.get("body", "")).replace("{arg}", str(arg or ""))
     for key, value in dict(params or {}).items():
         rendered = json.dumps(value, ensure_ascii=False) if isinstance(value, (dict, list)) else str(value)
         body = body.replace("{" + str(key) + "}", rendered)
     data = body.encode() if body else None
+    # codeql[py/full-ssrf] url_allowed enforces the SSRF dial guard before request construction
     request = urllib.request.Request(url, data=data, method=method)
     for header_name, header_value in dict(tool.get("headers") or {}).items():
         request.add_header(str(header_name), str(header_value))
     if data and not any(str(name).lower() == "content-type" for name in dict(tool.get("headers") or {})):
         request.add_header("Content-Type", "application/json")
+
+    class _GuardedRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: ANN001, ANN202
+            joined = urllib.request.urljoin(req.full_url, newurl or "")
+            redirect_ok, why = url_allowed(joined)
+            if not redirect_ok:
+                raise ValueError(f"redirect blocked ({why})")
+            return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+    opener = urllib.request.build_opener(_GuardedRedirect)
     try:
-        with urllib.request.urlopen(request, timeout=float(tool.get("timeout", 30))) as response:
+        # codeql[py/full-ssrf] url_allowed and _GuardedRedirect re-validate every target and redirect
+        with opener.open(request, timeout=float(tool.get("timeout", 30))) as response:
             payload = response.read(MAX_HTTP_BODY).decode("utf-8", "replace")
     except Exception as exc:
         return f"execution failed: {exc}"

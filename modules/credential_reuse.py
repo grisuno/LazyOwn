@@ -261,11 +261,10 @@ class CredentialReuseEngine:
                 if score < 0:
                     continue
                 try:
-                    import hashlib
-
+                    from core.secrets import credential_fingerprint
                     from modules.loop import falsifier
 
-                    cred_key = hashlib.sha256(f"{username}:{source_host}:{password}".encode()).hexdigest()[:24]
+                    cred_key = credential_fingerprint(username, source_host, password)
                     context = {
                         "text": f"{username} credential on {source_host} reused against {target_host}",
                         "target_host": target_host,

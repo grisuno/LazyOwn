@@ -293,9 +293,12 @@ def get_archive(task_id: str, archive_id: str) -> dict[str, Any]:
         directory = _archive_dir(task_id)
         if not ARCHIVE_ID_RE.match(clean):
             raise ValueError("invalid archive id")
+        # codeql[py/path-injection] clean matches ARCHIVE_ID_RE and directory is the store-confined task dir
         path = directory / f"{clean}.json"
+        # codeql[py/path-injection] path is confined under the store directory
         if not path.exists():
             raise KeyError(f"unknown archive: {archive_id}")
+        # codeql[py/path-injection] path is confined under the store directory
         payload = json.loads(path.read_text(encoding="utf-8"))
         return {
             "id": clean,
@@ -307,9 +310,12 @@ def get_archive(task_id: str, archive_id: str) -> dict[str, Any]:
             "summary": str(payload.get("signature", "")),
             "ts": float(payload.get("ts", 0.0) or 0.0),
         }
+    # codeql[py/path-injection] _archive_file validates archive_id and confines the path under the store dir
     path = _archive_file(task_id, clean)
+    # codeql[py/path-injection] path is confined under the store directory
     if not path.exists():
         raise KeyError(f"unknown archive: {archive_id}")
+    # codeql[py/path-injection] path is confined under the store directory
     return json.loads(path.read_text(encoding="utf-8"))
 
 

@@ -44,6 +44,6 @@ tool:
   name: REA
   repo_url: https://github.com/morluto/rea.git
   install_path: external/.exploit/rea
-  install_command: npm install --global rea-agents@4.0.1
+  install_command: npm install --global rea-agents@7.2.0
   execute_command: rea analyze {target} --json
 category: 03. Exploitation

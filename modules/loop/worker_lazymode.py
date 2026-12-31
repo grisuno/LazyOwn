@@ -553,6 +553,12 @@ class WorkerLazymodeMixin:
         world_full = self._world_full_block(target)
         cheat = self._codemode_cheatsheet_block(intent, target)
         try:
+            from modules.loop import campaign_consolidator as _campaign_consolidator
+
+            consolidated = _campaign_consolidator.prompt_block(task_id=self.task_id, max_chars=900)
+        except Exception:
+            consolidated = ""
+        try:
             from modules.loop import loop_prompts
 
             stable = loop_prompts.effective("worker_lazymode", {"SdkSurface": self._sdk_surface()})
@@ -568,6 +574,7 @@ class WorkerLazymodeMixin:
             f"{('RECENT FACTS:' + chr(10) + facts + chr(10)) if facts else ''}"
             f"{world + chr(10) + chr(10) if world else ''}"
             f"{world_full + chr(10) + chr(10) if world_full else ''}"
+            f"{consolidated + chr(10) + chr(10) if consolidated else ''}"
             f"{cheat}"
         )
         return stable + tail

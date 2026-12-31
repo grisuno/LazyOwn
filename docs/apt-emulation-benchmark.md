@@ -130,6 +130,14 @@ Plain `auto_loop` / `lazy_loop` runs now participate in the same plane:
   row, epoch curve, mutation candidates, correlation) and a campaign close
   writes `sessions/campaigns/<campaign_id>_feedback.json` plus the
   `apt_matrix_complete` outcome event.
+- The Loop Console exposes `GET /api/loop/campaign/consolidated` (add `?ml=1`
+  for the ML report) and `GET /api/loop/campaign/ml`: consolidated tasks,
+  findings, aggregated commands, repeated errors/blocked patterns, EDR/TTD,
+  artifact list, an `avoid`/`already_done` list and a bounded prompt block
+  injected into planner/worker prompts as the `campaign_consolidated` fence.
+  The ML report compares similar campaigns, fits per-metric linear trends,
+  flags regressions, projects the next point and derives threat/defense
+  models (TTPs, vulnclasses, personas, vendor coverage, triggers, gaps).
 
 ## Limitations
 

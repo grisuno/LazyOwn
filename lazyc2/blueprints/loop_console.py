@@ -3102,4 +3102,62 @@ def api_loop_world_query():
     return jsonify({"source": source, "text": text}), 200
 
 
+@loop_console_bp.route("/api/loop/campaign/consolidated", methods=["GET"])
+def api_loop_campaign_consolidated():
+    """Return one consolidated campaign view for operators and LLM prompts."""
+    from modules.loop import campaign_consolidator
+
+    campaign_id = str(request.args.get("campaign_id", "") or request.args.get("campaign", "") or "").strip()
+    task_id = _task()
+    max_chars = _int_query("max_chars", 1200, 120, 8000)
+    try:
+        payload = campaign_consolidator.consolidate(
+            campaign_id,
+            task_id,
+            max_commands=_int_query("commands", 30, 1, 200),
+            max_errors=_int_query("errors", 12, 1, 100),
+            max_findings=_int_query("findings", 30, 1, 200),
+            max_chars=max_chars,
+        )
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    except Exception as exc:
+        _log.warning("campaign consolidation unavailable: %s", exc)
+        return jsonify({"error": "campaign consolidation unavailable"}), 500
+    if campaign_id and not payload.get("found"):
+        return jsonify({"error": "unknown campaign"}), 404
+    if _bool_query("ml"):
+        try:
+            payload["ml"] = campaign_consolidator.ml_report(
+                campaign_id, task_id, history=_int_query("history", 12, 1, 50), max_chars=max_chars
+            )
+        except Exception:
+            payload["ml"] = {}
+    return jsonify(payload), 200
+
+
+@loop_console_bp.route("/api/loop/campaign/ml", methods=["GET"])
+def api_loop_campaign_ml():
+    """Return campaign ML comparisons, regressions, projections and models."""
+    from modules.loop import campaign_consolidator
+
+    campaign_id = str(request.args.get("campaign_id", "") or request.args.get("campaign", "") or "").strip()
+    task_id = _task()
+    try:
+        payload = campaign_consolidator.ml_report(
+            campaign_id,
+            task_id,
+            history=_int_query("history", 12, 1, 50),
+            max_chars=_int_query("max_chars", 1200, 120, 8000),
+        )
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    except Exception as exc:
+        _log.warning("campaign ML unavailable: %s", exc)
+        return jsonify({"error": "campaign ML unavailable"}), 500
+    if campaign_id and not payload.get("found"):
+        return jsonify({"error": "unknown campaign"}), 404
+    return jsonify(payload), 200
+
+
 __all__ = ["loop_console_bp"]

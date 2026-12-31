@@ -2961,6 +2961,16 @@ def build_prompt_context(
     except Exception:
         pass
     try:
+        from modules.loop import campaign_consolidator as _campaign_consolidator
+
+        consolidated_text = _campaign_consolidator.prompt_block(
+            task_id=task_id, max_chars=min(900, max(240, limit // 3))
+        )
+        if consolidated_text:
+            parts.append(_cp_fence("campaign_consolidated", consolidated_text, boundary_on))
+    except Exception:
+        pass
+    try:
         from modules.loop.prompt_extensions import extra_prompt_blocks
 
         parts.extend(extra_prompt_blocks(task_id, graph, assets, store, record, worker_view))

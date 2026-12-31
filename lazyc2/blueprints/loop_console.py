@@ -292,7 +292,9 @@ def api_loop_logs_stream():
             yield ": keep-alive\n\n"
             time.sleep(1.0)
 
-    return Response(_events(), mimetype="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+    return Response(
+        _events(), mimetype="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
+    )
 
 
 @loop_console_bp.route("/loop/notify", methods=["GET"])
@@ -373,7 +375,8 @@ def api_custom_tools_create():
             return jsonify({"error": "custom tool already exists"}), 409
         entry = custom_tools.add_tool(name, kind, target, **_custom_tool_fields(data))
     except ValueError as exc:
-        return jsonify({"error": str(exc)}), 400
+        detail = str(exc)
+        return jsonify({"error": detail}), 400
     except Exception as exc:
         _log.warning("custom tool save failed: %s", exc)
         return jsonify({"error": "custom tool save failed"}), 500
@@ -429,9 +432,11 @@ def api_custom_tools_update(name: str):
             fields.pop("rename", None)
             entry = custom_tools.update_tool(name, **fields)
     except KeyError as exc:
-        return jsonify({"error": str(exc)}), 404
+        detail = str(exc)
+        return jsonify({"error": detail}), 404
     except ValueError as exc:
-        return jsonify({"error": str(exc)}), 400
+        detail = str(exc)
+        return jsonify({"error": detail}), 400
     return jsonify({"tool": entry}), 200
 
 
@@ -466,7 +471,8 @@ def api_custom_tools_test():
             params=data.get("params") if isinstance(data.get("params"), dict) else {},
         )
     except Exception as exc:
-        return jsonify({"output": f"execution failed: {exc}", "is_error": True}), 200
+        detail = f"execution failed: {exc}"
+        return jsonify({"output": detail, "is_error": True}), 200
     return jsonify(result), 200
 
 
@@ -521,7 +527,14 @@ def api_noa_compress():
             budget=int(data.get("budget", 0) or 0),
             keep_recent=int(data.get("keep_recent", 0) or 0),
         )
-        return jsonify({"compacted": result.get("compacted"), "archive": result.get("archive"), "summary": result.get("summary"), "chars": result.get("chars", 0)}), 200
+        return jsonify(
+            {
+                "compacted": result.get("compacted"),
+                "archive": result.get("archive"),
+                "summary": result.get("summary"),
+                "chars": result.get("chars", 0),
+            }
+        ), 200
     text = str(data.get("text", "") or "")
     if not text.strip():
         return jsonify({"error": "text or messages is required"}), 400
@@ -554,7 +567,8 @@ def api_noa_restore():
             intent_id=int(data.get("intent_id", 0) or 0),
         )
     except ValueError as exc:
-        return jsonify({"error": str(exc)}), 400
+        detail = str(exc)
+        return jsonify({"error": detail}), 400
     except KeyError:
         return jsonify({"error": "unknown archive"}), 404
     return jsonify(result), 200
@@ -639,7 +653,8 @@ def api_task_archives_archive():
     try:
         job = task_archive_package.submit("archive", task_id=task_id)
     except ValueError as exc:
-        return jsonify({"error": str(exc)}), 400
+        detail = str(exc)
+        return jsonify({"error": detail}), 400
     return jsonify({"job": job}), 202
 
 
@@ -657,7 +672,8 @@ def api_task_archives_restore():
     try:
         job = task_archive_package.submit("restore", archive_id=archive_id, path=path)
     except ValueError as exc:
-        return jsonify({"error": str(exc)}), 400
+        detail = str(exc)
+        return jsonify({"error": detail}), 400
     return jsonify({"job": job}), 202
 
 
@@ -675,7 +691,8 @@ def api_task_archives_delete():
     try:
         job = task_archive_package.submit("delete", archive_id=archive_id, path=path)
     except ValueError as exc:
-        return jsonify({"error": str(exc)}), 400
+        detail = str(exc)
+        return jsonify({"error": detail}), 400
     return jsonify({"job": job}), 202
 
 
@@ -714,7 +731,8 @@ def api_mcp_save():
     try:
         server = mcp_registry.save_server(data, discover=bool(data.get("discover", False)))
     except ValueError as exc:
-        return jsonify({"error": str(exc)}), 400
+        detail = str(exc)
+        return jsonify({"error": detail}), 400
     except Exception as exc:
         _log.warning("MCP save failed: %s", exc)
         return jsonify({"error": "MCP save failed"}), 500
@@ -757,7 +775,8 @@ def api_mcp_discover(server_id: str):
     except KeyError:
         return jsonify({"error": "unknown server"}), 404
     except mcp_registry.MCPError as exc:
-        return jsonify({"error": str(exc)[:400]}), 502
+        detail = str(exc)[:400]
+        return jsonify({"error": detail}), 502
     return jsonify(result), 200
 
 
@@ -791,11 +810,14 @@ def api_mcp_call():
     if not server_id or not tool:
         return jsonify({"error": "server and tool are required"}), 400
     try:
-        result = mcp_registry.call_tool(server_id, tool, data.get("arguments") if isinstance(data.get("arguments"), dict) else {})
+        result = mcp_registry.call_tool(
+            server_id, tool, data.get("arguments") if isinstance(data.get("arguments"), dict) else {}
+        )
     except KeyError:
         return jsonify({"error": "unknown server"}), 404
     except mcp_registry.MCPError as exc:
-        return jsonify({"error": str(exc)[:400]}), 502
+        detail = str(exc)[:400]
+        return jsonify({"error": detail}), 502
     return jsonify(result), 200
 
 
@@ -886,7 +908,8 @@ def api_evidence_blobs_put(task_id: str):
             meta=data.get("meta") if isinstance(data.get("meta"), dict) else {},
         )
     except ValueError as exc:
-        return jsonify({"error": str(exc)}), 400
+        detail = str(exc)
+        return jsonify({"error": detail}), 400
     return jsonify({"blob": record}), 201
 
 
@@ -915,7 +938,8 @@ def api_evidence_blob_detail(task_id: str, sha256: str):
             length=_int_query("length", 8192, 1, evidence_blobs.MAX_BLOB_BYTES),
         )
     except ValueError as exc:
-        return jsonify({"error": str(exc)}), 409
+        detail = str(exc)
+        return jsonify({"error": detail}), 409
     return jsonify({"metadata": record, "chunk": chunk, "verify": evidence_blobs.verify(sha256)}), 200
 
 
@@ -938,7 +962,8 @@ def api_evidence_blob_link(task_id: str, sha256: str):
     try:
         record = evidence_blobs.link_finding(task_id, sha256, int(data.get("finding_id", 0) or 0))
     except ValueError as exc:
-        return jsonify({"error": str(exc)}), 400
+        detail = str(exc)
+        return jsonify({"error": detail}), 400
     except KeyError:
         return jsonify({"error": "blob not found"}), 404
     return jsonify({"blob": record}), 200
@@ -1097,7 +1122,8 @@ def api_loop_external_agents_action():
         else:
             return jsonify({"error": "unsupported external-agent action"}), 400
     except Exception as exc:
-        return jsonify({"error": str(exc)[:240]}), 400
+        detail = str(exc)[:240]
+        return jsonify({"error": detail}), 400
     return jsonify(result), 200
 
 
@@ -1388,7 +1414,8 @@ def api_assets():
             try:
                 rows = asset_dsl.filter_rows(rows, dsl)
             except ValueError as exc:
-                return jsonify({"error": str(exc)}), 400
+                detail = str(exc)
+                return jsonify({"error": detail}), 400
         elif query:
             rows = [r for r in rows if query in r["value"].lower() or query in r["kind"].lower()]
         return jsonify({"assets": rows, "total": len(rows)}), 200
@@ -1927,7 +1954,8 @@ def api_loop_mentions():
         )
         return jsonify({"items": [asdict(item) for item in page.items], "next_cursor": page.next_cursor}), 200
     except ValueError as exc:
-        return jsonify({"error": str(exc)}), 400
+        detail = str(exc)
+        return jsonify({"error": detail}), 400
 
 
 @loop_console_bp.route("/api/loop/chat/sessions", methods=["POST"])
@@ -1947,9 +1975,19 @@ def api_chat_sessions():
         removed = chat.clear(task_id, session)
         return jsonify({"session": session, "removed": removed, "conversations": chat.conversations(task_id)}), 200
     if action == "pin":
-        return jsonify({"conversation": chat.update_conversation(task_id, session, pinned=bool(data.get("pinned", True))), "conversations": chat.conversations(task_id)}), 200
+        return jsonify(
+            {
+                "conversation": chat.update_conversation(task_id, session, pinned=bool(data.get("pinned", True))),
+                "conversations": chat.conversations(task_id),
+            }
+        ), 200
     if action == "rename":
-        return jsonify({"conversation": chat.update_conversation(task_id, session, title=str(data.get("title", "") or "")), "conversations": chat.conversations(task_id)}), 200
+        return jsonify(
+            {
+                "conversation": chat.update_conversation(task_id, session, title=str(data.get("title", "") or "")),
+                "conversations": chat.conversations(task_id),
+            }
+        ), 200
     return jsonify({"error": "unknown action"}), 400
 
 
@@ -1977,7 +2015,8 @@ def api_chat_upload():
         attachments = chat_uploads.save_uploads(files, scope=scope, owner=owner or "staging")
         return jsonify({"attachments": attachments}), 200
     except Exception as exc:
-        return jsonify({"error": str(exc)}), 400
+        detail = str(exc)
+        return jsonify({"error": detail}), 400
 
 
 @loop_console_bp.route("/api/loop/chat", methods=["GET"])
@@ -2050,7 +2089,8 @@ def api_chat_send():
     except KeyError:
         return jsonify({"error": "unknown task"}), 404
     except ValueError as exc:
-        return jsonify({"error": str(exc)}), 400
+        detail = str(exc)
+        return jsonify({"error": detail}), 400
     except Exception as exc:
         _log.warning("chat failed: %s", exc)
         return jsonify({"error": "chat failed"}), 500
@@ -2131,7 +2171,8 @@ def api_companies_set():
     try:
         return jsonify({"company": asset_admin.create_company(data)}), 201
     except ValueError as exc:
-        return jsonify({"error": str(exc)}), 400
+        detail = str(exc)
+        return jsonify({"error": detail}), 400
 
 
 @loop_console_bp.route("/api/loop/archives", methods=["GET"])
@@ -2245,7 +2286,8 @@ def api_prompts_set():
                 return jsonify({"prompt_id": prompt_id, "cleared": loop_prompts.clear_override(prompt_id)}), 200
             result = loop_prompts.set_override(prompt_id, str(data.get("text", "") or ""))
         except ValueError as exc:
-            return jsonify({"error": str(exc)[:240]}), 400
+            detail = str(exc)[:240]
+            return jsonify({"error": detail}), 400
         return jsonify(result), 200
     agent = str(data.get("agent", "") or "").strip()
     if not agent:
@@ -2374,12 +2416,27 @@ def api_intercept_rules():
             rule = intercept_admin.update_rule(task_id, data.get("id", data.get("rule_id")), data)
             return jsonify({"rule": rule}), 200
         if action == "toggle":
-            rule = intercept_admin.toggle_rule(task_id, data.get("id", data.get("rule_id")), bool(data.get("enabled", True)))
+            rule = intercept_admin.toggle_rule(
+                task_id, data.get("id", data.get("rule_id")), bool(data.get("enabled", True))
+            )
             return jsonify({"rule": rule}), 200
         if action == "judge":
             result = intercept_admin.set_judge_config(data, task_id)
             return jsonify({"judge": result.get("judge", {})}), 200
-        if any(key in data for key in ("name", "match_target", "match_type", "message", "expires_at", "enabled", "timeout_enabled", "timeout_seconds", "timeout_action")):
+        if any(
+            key in data
+            for key in (
+                "name",
+                "match_target",
+                "match_type",
+                "message",
+                "expires_at",
+                "enabled",
+                "timeout_enabled",
+                "timeout_seconds",
+                "timeout_action",
+            )
+        ):
             payload = dict(data)
             payload.setdefault("action", str(data.get("verdict", data.get("action_name", "ask")) or "ask"))
             rule = intercept_admin.create_rule(payload, task_id)
@@ -2809,7 +2866,6 @@ def api_catalog_bind():
     return jsonify({"tools": store.bind(agent, tool)}), 200
 
 
-
 # --------------------------------------------------------------------------
 # Campaign events, cron and compact world model
 # --------------------------------------------------------------------------
@@ -2934,7 +2990,8 @@ def api_loop_cron_add():
             created_by="c2",
         )
     except ValueError as exc:
-        return jsonify({"error": str(exc)}), 400
+        detail = str(exc)
+        return jsonify({"error": detail}), 400
     return jsonify({"job": job}), 200
 
 
@@ -3043,5 +3100,6 @@ def api_loop_world_query():
     limit = _int_query("limit", 10, 1, 40)
     text = campaign_query.query(query_text, source=source, target=target, limit=limit)
     return jsonify({"source": source, "text": text}), 200
+
 
 __all__ = ["loop_console_bp"]

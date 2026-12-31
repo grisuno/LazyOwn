@@ -252,7 +252,7 @@ class CommandExecutor:
                 stdin=subprocess.DEVNULL if detached else None,
                 text=True,
                 env=env,
-                start_new_session=True,
+                start_new_session=detached,
             )
             try:
                 from modules.auto_registry import track_process

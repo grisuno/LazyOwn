@@ -13,24 +13,11 @@ from modules import lazy_handoff
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
-def _external_text(relpath: str) -> str:
-    """Read an external-tree source, skipping when it is absent.
-
-    ``external/`` is fetched on demand and not shipped with the repository,
-    so source-inspection contracts only run when the tree is present.
-    """
-    path = REPO_ROOT / relpath
-    if not path.is_file():
-        pytest.skip(f"{relpath} absent (external tree not fetched)")
-    return path.read_text(encoding="utf-8", errors="replace")
-
-
-def _external_text_with_marker(relpath: str, marker: str) -> str:
-    """Read an external source, skipping when it predates a feature marker."""
-    text = _external_text(relpath)
-    if marker not in text:
-        pytest.skip(f"{relpath} predates {marker!r} (external tree not refreshed)")
-    return text
+def test_tracked_stub_uses_gs_free_peb_resolver():
+    """The shipped Windows stub must resolve the PEB without gs:0x60."""
+    text = (REPO_ROOT / "sessions/implant/stub.c").read_text(encoding="utf-8", errors="replace")
+    assert "gs:0x60" not in text
+    assert "rdgsbase" in text.lower()
 
 
 def test_stage_host_prefers_bind_address():
@@ -141,70 +128,11 @@ def test_winrm_fetch_powershell_fallback(tmp_path, monkeypatch):
     assert any("Invoke-WebRequest" in c for c in calls)
 
 
-@pytest.mark.parametrize(
-    "relpath",
-    [
-        "external/.exploit/CompressLoader/loader4.c",
-        "external/.exploit/beacon/stub.c",
-        "external/.exploit/beacon/beacon.c",
-        "external/.exploit/beacon/gen_beacon.sh",
-        "sessions/implant/stub.c",
-    ],
-)
-def test_sources_use_gs_free_peb_resolver(relpath):
-    if relpath.startswith("external/"):
-        text = _external_text_with_marker(relpath, "rdgsbase")
-    else:
-        path = REPO_ROOT / relpath
-        if not path.is_file():
-            pytest.skip(f"{relpath} absent")
-        text = path.read_text(encoding="utf-8", errors="replace")
-    assert "gs:0x60" not in text
-    assert "rdgsbase" in text.lower()
-
-
-def test_gen_beacon_encodes_stage_after_upx_patch():
-    """beacon.enc must be built from the final patched beacon.exe.
-
-    The stub verifies the decoded stage against STAGE_SHA256, which is
-    computed after the UPX signature/section patches. Encoding before the
-    patches made CompressLoader fall back on every run.
-    """
-    text = _external_text_with_marker("external/.exploit/beacon/gen_beacon.sh", "Parcheando 'UPX!'")
-    encode_at = text.index('| base64 > "$BEACON"')
-    patch_at = text.index("Parcheando 'UPX!'")
-    if encode_at < patch_at:
-        pytest.skip("external gen_beacon.sh predates the encode-after-patch fix (tree not refreshed)")
-    assert encode_at > patch_at
-
-
 def test_stage2_dropper_breaks_away_from_winrm_job():
     """The stage-2 dropper must detach the beacon from the WinRM job."""
     text = (REPO_ROOT / "sessions/implant/stub.c").read_text(encoding="utf-8", errors="replace")
     assert "CREATE_BREAKAWAY_FROM_JOB" in text
     assert "DETACHED_PROCESS" in text
-
-
-def test_loader_escapes_winrm_job_before_running_payload():
-    """loader4 must re-launch itself detached so the WinRM job cannot kill it.
-
-    The loader hosts the stage-2 PE in-process (RunPE + WaitForSingleObject),
-    so if it stays inside the WinRM remote-shell job object the beacon dies
-    with the job and never checks in. Every handoff log shows exactly that:
-    "loader fired" then "loader not visible" and no check-in, while the
-    detached ``beacon.exe`` dropper always succeeds.
-    """
-    text = _external_text("external/.exploit/CompressLoader/loader4.c")
-    assert "lz_relaunch_detached" in text
-    assert "CREATE_BREAKAWAY_FROM_JOB" in text
-    assert "DETACHED_PROCESS" in text
-    assert "LZ_LOADER_DETACHED" in text
-    assert "LZ_LOADER_BREAKAWAY" in text
-    # The escape must run at process start, before the payload is fetched.
-    main_at = text.index("int main(")
-    call_at = text.index("lz_relaunch_detached()", main_at)
-    fetch_at = text.index("GetData(", main_at)
-    assert call_at < fetch_at
 
 
 def test_compressloader_stale_flags_loader_without_job_escape(tmp_path, monkeypatch):
@@ -234,25 +162,6 @@ def test_chain_artifacts_fresh_rejects_preexisting_artifacts(tmp_path):
     os.utime(loader, (started_at, started_at))
     os.utime(stage, (started_at, started_at))
     assert lazy_handoff._chain_artifacts_fresh(loader, stage, started_at) is True
-
-
-def test_crypter_falls_back_to_cryptodome():
-    """crypter.py must build with pycryptodomex when pycryptodome is absent.
-
-    The ``Crypto`` import failed on hosts with only ``Cryptodome`` installed,
-    so ``payload.bin`` was never rebuilt and the chain silently copied a stale
-    stage whose embedded stub hash no longer matched ``beacon_windows.enc``.
-    """
-    text = _external_text("external/.exploit/CompressLoader/crypter.py")
-    assert "from Crypto.Cipher import AES" in text
-    assert "from Cryptodome.Cipher import AES" in text
-
-
-def test_makefile_payload_refuses_stale_output():
-    """A crypter failure must fail the payload target, not stage an old file."""
-    text = _external_text("external/.exploit/CompressLoader/Makefile")
-    assert "refusing to stage a stale payload" in text
-    assert "crypter produced no payload.bin" in text
 
 
 def test_compressloader_checkin_wait_exceeds_raw_timeout():

@@ -40,13 +40,21 @@ def test_every_reported_cap_is_at_or_above_the_floor() -> None:
             assert cap >= STAGE_CAP_FLOOR_BYTES, f"{path} cap {cap} below floor"
 
 
-def test_cap_covers_the_real_stage_artifact_when_present() -> None:
-    stage = REPO_ROOT / "sessions" / "beacon.enc"
-    if not stage.is_file():
-        pytest.skip("no stage artifact in this checkout")
-    report = dict(verify_stage_cap())
-    win_cap = report[str(REPO_ROOT / "sessions/implant/stub.c")]
-    assert win_cap >= stage.stat().st_size
+def test_cap_covers_a_stage_artifact(tmp_path: Path) -> None:
+    fake_root = tmp_path / "repo"
+    target_dir = fake_root / "sessions/implant"
+    target_dir.mkdir(parents=True)
+    shutil.copyfile(REPO_ROOT / "sessions/implant/stub.c", target_dir / "stub.c")
+    stage = fake_root / "sessions" / "beacon.enc"
+    stage.write_bytes(b"0" * 1024)
+    original_root = stub_template_sync.REPO_ROOT
+    stub_template_sync.REPO_ROOT = fake_root
+    try:
+        report = dict(verify_stage_cap())
+        win_cap = report[str(target_dir / "stub.c")]
+        assert win_cap >= stage.stat().st_size
+    finally:
+        stub_template_sync.REPO_ROOT = original_root
 
 
 def test_synchronize_is_idempotent_on_a_clean_tree() -> None:

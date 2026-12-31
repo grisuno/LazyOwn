@@ -46,13 +46,17 @@ def _bool_arg(name: str, default: bool = False) -> bool:
 
 
 def _error(exc: Exception):
+    detail = str(exc).strip("'") or "not found"
     if isinstance(exc, KeyError):
-        return jsonify({"error": str(exc).strip("'") or "not found"}), 404
+        return jsonify({"error": detail}), 404
     if isinstance(exc, PermissionError):
-        return jsonify({"error": str(exc)}), 403
+        detail = str(exc)
+        return jsonify({"error": detail}), 403
     if isinstance(exc, (ValueError, json.JSONDecodeError)):
-        return jsonify({"error": str(exc) or "invalid request"}), 400
-    return jsonify({"error": f"{type(exc).__name__}: {str(exc)[:200]}"}), 500
+        detail = str(exc) or "invalid request"
+        return jsonify({"error": detail}), 400
+    detail = f"{type(exc).__name__}: {str(exc)[:200]}"
+    return jsonify({"error": detail}), 500
 
 
 def _tasks() -> Any:
@@ -293,7 +297,9 @@ def api_update_apply():
 @csrf_guard
 def api_update_rollback():
     """Report that git self-update has no binary rollback slot."""
-    return jsonify({"ok": False, "error": "git self-update does not stage rollback binaries; use git checkout manually"}), 400
+    return jsonify(
+        {"ok": False, "error": "git self-update does not stage rollback binaries; use git checkout manually"}
+    ), 400
 
 
 @loop_compat_bp.route("/api/update/stream", methods=["GET"])
@@ -414,7 +420,9 @@ def api_llm_get():
     from modules.loop import observability
 
     data = observability.llm_profiles()
-    return jsonify({"profile": data.get("active", {}), "profiles": data.get("profiles", []), "active": data.get("active", {})}), 200
+    return jsonify(
+        {"profile": data.get("active", {}), "profiles": data.get("profiles", []), "active": data.get("active", {})}
+    ), 200
 
 
 @loop_compat_bp.route("/api/llm", methods=["POST", "PUT"])
@@ -472,7 +480,8 @@ def api_chat_mentions():
         )
         return jsonify({"items": [asdict(item) for item in page.items], "next_cursor": page.next_cursor}), 200
     except ValueError as exc:
-        return jsonify({"error": str(exc)}), 400
+        detail = str(exc)
+        return jsonify({"error": detail}), 400
 
 
 @loop_compat_bp.route("/api/chat/upload", methods=["POST"])
@@ -491,7 +500,8 @@ def api_chat_upload_alias():
         attachments = chat_uploads.save_uploads(files, scope=scope, owner=owner or "staging")
         return jsonify({"attachments": attachments}), 200
     except Exception as exc:
-        return jsonify({"error": str(exc)}), 400
+        detail = str(exc)
+        return jsonify({"error": detail}), 400
 
 
 @loop_compat_bp.route("/api/chat", methods=["POST"])
@@ -762,7 +772,9 @@ def api_traffic_delete():
     for record in _all_traffic(limit=10000):
         task_id = str(record.get("task_id", "") or "")
         record_host = _exchange_host(record).lower()
-        haystack = " ".join([record_host, str(record.get("command", "") or ""), str(record.get("output", "") or "")]).lower()
+        haystack = " ".join(
+            [record_host, str(record.get("command", "") or ""), str(record.get("output", "") or "")]
+        ).lower()
         if body_hosts:
             if record_host and any(record_host == wanted for wanted in body_hosts):
                 remove.add((task_id, str(record.get("digest", "") or "")))
@@ -831,7 +843,13 @@ def api_traffic_exchange():
         return (
             jsonify(
                 {
-                    "req": {"id": identifier, "method": row["method"], "url": row["path"], "body": record.get("command", ""), "headers": {}},
+                    "req": {
+                        "id": identifier,
+                        "method": row["method"],
+                        "url": row["path"],
+                        "body": record.get("command", ""),
+                        "headers": {},
+                    },
                     "resp": {"status": row["status"], "body": wire[:200000], "preview": row["preview"], "headers": {}},
                     "exchange": row,
                     "task_id": task_id,
@@ -859,7 +877,11 @@ def api_traffic_blob():
 
         data = TrafficLog(task_id).wire(digest) or str(record.get("output", "") or "")
         raw = data.encode("utf-8", errors="replace")
-        return Response(raw, mimetype="application/octet-stream", headers={"Content-Disposition": f'attachment; filename="{hashlib.sha256(raw).hexdigest()[:16]}.bin"'})
+        return Response(
+            raw,
+            mimetype="application/octet-stream",
+            headers={"Content-Disposition": f'attachment; filename="{hashlib.sha256(raw).hexdigest()[:16]}.bin"'},
+        )
     except Exception as exc:
         _log.debug("traffic blob exchange lookup failed: %s", exc)
     if len(digest) == 64 and all(ch in "0123456789abcdef" for ch in digest):
@@ -867,7 +889,9 @@ def api_traffic_blob():
 
         try:
             chunk = evidence_blobs.read("", digest, offset=0, length=evidence_blobs.MAX_BLOB_BYTES)
-            return Response(chunk.get("chunk", "").encode("utf-8", errors="replace"), mimetype="application/octet-stream")
+            return Response(
+                chunk.get("chunk", "").encode("utf-8", errors="replace"), mimetype="application/octet-stream"
+            )
         except Exception as exc:
             return _error(exc)
     return jsonify({"error": "unknown blob"}), 404
@@ -901,7 +925,9 @@ def api_exploration_frontier():
 
         graph = lazy_loop.ExplorationGraph(task_id)
         pending = lazy_loop.Frontier(graph).pending()
-        return jsonify({"task": task_id, "frontier": [_node_row(n) for n in pending], "items": [_node_row(n) for n in pending]}), 200
+        return jsonify(
+            {"task": task_id, "frontier": [_node_row(n) for n in pending], "items": [_node_row(n) for n in pending]}
+        ), 200
     except Exception as exc:
         return _error(exc)
 
@@ -937,7 +963,9 @@ def api_exploration_finding_detail(identifier: str):
     from modules.loop import finding_workflow
 
     try:
-        return jsonify({"finding": finding_workflow.get_finding(identifier, str(request.args.get("task", "") or ""))}), 200
+        return jsonify(
+            {"finding": finding_workflow.get_finding(identifier, str(request.args.get("task", "") or ""))}
+        ), 200
     except Exception as exc:
         return _error(exc)
 
@@ -1045,7 +1073,14 @@ def api_exploration_activity_history():
             rows = [row for row in rows if str(row["intent_id"]) == wanted]
         shown = rows[-limit:]
         earliest = int(shown[0]["seq"]) if shown else before
-        return jsonify({"items": shown, "snapshot_cursor": snapshot, "earliest_cursor": earliest, "has_more": len(rows) > len(shown)}), 200
+        return jsonify(
+            {
+                "items": shown,
+                "snapshot_cursor": snapshot,
+                "earliest_cursor": earliest,
+                "has_more": len(rows) > len(shown),
+            }
+        ), 200
     except Exception as exc:
         return _error(exc)
 
@@ -1095,7 +1130,10 @@ def api_exploration_activity_detail(seq: int):
         task_id = _resolve_task()
         from modules import lazy_loop
 
-        row = next((item for item in lazy_loop.ActivityLog(task_id).read(5000) if int(item.get("id", 0) or 0) == int(seq)), None)
+        row = next(
+            (item for item in lazy_loop.ActivityLog(task_id).read(5000) if int(item.get("id", 0) or 0) == int(seq)),
+            None,
+        )
         if row is None:
             raise KeyError(f"activity not found: {seq}")
         return jsonify({"detail": row.get("data") or row.get("text", ""), "activity": _activity_row(row)}), 200
@@ -1117,7 +1155,10 @@ def api_exploration_main_sessions():
             chat.update_conversation(task_id, "main", title="Main")
             sessions = chat.conversations(task_id)
             named = [row for row in sessions if str(row.get("session", "")).startswith("main")]
-        current = max([int(str(row["session"]).split("-")[-1]) for row in named if str(row["session"]).split("-")[-1].isdigit()], default=0)
+        current = max(
+            [int(str(row["session"]).split("-")[-1]) for row in named if str(row["session"]).split("-")[-1].isdigit()],
+            default=0,
+        )
         return jsonify({"sessions": named, "current": current, "task": task_id}), 200
     except Exception as exc:
         return _error(exc)
@@ -1155,7 +1196,9 @@ def api_exploration_tokens():
     try:
         task_id = str(request.args.get("task", "") or "").strip()
         stats = observability.token_stats(task_id)
-        return jsonify({"workers": stats.get("by_member", []), "sessions": stats.get("by_task", []), "total": stats}), 200
+        return jsonify(
+            {"workers": stats.get("by_member", []), "sessions": stats.get("by_task", []), "total": stats}
+        ), 200
     except Exception as exc:
         return _error(exc)
 
@@ -1203,7 +1246,13 @@ def _finding_bindings(task_id: str, node_id: int) -> list[dict[str, Any]]:
 
 def _traffic_response(task_id: str, node_id: int) -> dict[str, Any]:
     bindings = _finding_bindings(task_id, node_id)
-    return {"finding_id": int(node_id), "task_id": task_id, "bindings": bindings, "traffic_refs": bindings, "version": len(bindings)}
+    return {
+        "finding_id": int(node_id),
+        "task_id": task_id,
+        "bindings": bindings,
+        "traffic_refs": bindings,
+        "version": len(bindings),
+    }
 
 
 @loop_compat_bp.route("/api/exploration/findings/<identifier>/traffic", methods=["GET"])
@@ -1246,7 +1295,15 @@ def api_finding_traffic_bind(identifier: str):
                 continue
             if traffic.get(digest) is None:
                 continue
-            if traffic.bind(node_id, digest, graph, role=role if role in {"baseline", "proof", "verification", "supporting", "request", "response"} else "supporting", note=note):
+            if traffic.bind(
+                node_id,
+                digest,
+                graph,
+                role=role
+                if role in {"baseline", "proof", "verification", "supporting", "request", "response"}
+                else "supporting",
+                note=note,
+            ):
                 bound += 1
         payload = _traffic_response(task_id, node_id)
         payload["bound"] = bound
@@ -1293,7 +1350,15 @@ def api_finding_traffic_item(identifier: str, binding_id: str):
             data = _body()
             role = str(data.get("role") or "supporting")
             note = str(data.get("note") or "")
-            if not traffic.bind(node_id, binding_id, graph, role=role if role in {"baseline", "proof", "verification", "supporting", "request", "response"} else "supporting", note=note):
+            if not traffic.bind(
+                node_id,
+                binding_id,
+                graph,
+                role=role
+                if role in {"baseline", "proof", "verification", "supporting", "request", "response"}
+                else "supporting",
+                note=note,
+            ):
                 raise KeyError("binding not found")
         else:
             refs = [ref for ref in traffic.evidence(node_id, graph) if str(ref.get("digest")) != str(binding_id)]
@@ -1453,7 +1518,9 @@ def api_mcp_list_alias():
     """List MCP servers, cached tools and stats."""
     from modules.loop import mcp_registry
 
-    return jsonify({"servers": mcp_registry.list_servers(), "tools": mcp_registry.cached_tools(), "stats": mcp_registry.stats()}), 200
+    return jsonify(
+        {"servers": mcp_registry.list_servers(), "tools": mcp_registry.cached_tools(), "stats": mcp_registry.stats()}
+    ), 200
 
 
 @loop_compat_bp.route("/api/mcp", methods=["POST"])
@@ -1646,7 +1713,9 @@ def api_intercept_pending_decide(item_id: str):
                 if str(item.get("id", item.get("item_id", ""))) == str(item_id):
                     ok = queue.decide(item.get("id", item.get("item_id")), verdict)
                     if ok:
-                        return jsonify({"item_id": item_id, "verdict": verdict, "task_id": task_id, "decided": True}), 200
+                        return jsonify(
+                            {"item_id": item_id, "verdict": verdict, "task_id": task_id, "decided": True}
+                        ), 200
         raise KeyError(f"unknown or already decided pending item: {item_id}")
     except Exception as exc:
         return _error(exc)

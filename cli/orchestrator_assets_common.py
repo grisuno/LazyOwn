@@ -46,22 +46,67 @@ CONFIG_FIELDS = (
         "reuse",
         kind="enum",
     ),
-    ConfigField("orchestrator.handoff.extra_deploy_probability", "Extra beacon deploy risk probability", "0.5", kind="number"),
+    ConfigField(
+        "orchestrator.handoff.extra_deploy_probability", "Extra beacon deploy risk probability", "0.5", kind="number"
+    ),
     ConfigField("orchestrator.credential_probe.enabled", "Credential probe pacing enabled", "true", kind="bool"),
     ConfigField("orchestrator.credential_probe.window_sec", "Credential probe window seconds", "900", kind="number"),
-    ConfigField("orchestrator.credential_probe.max_attempts_per_account", "Credential probe max attempts/account", "1", kind="number"),
-    ConfigField("orchestrator.credential_probe.lockout_threshold", "Credential probe domain lockout threshold", "0", kind="number"),
-    ConfigField("orchestrator.credential_probe.strict_host_key", "Credential probe strict SSH host key", "true", kind="bool"),
+    ConfigField(
+        "orchestrator.credential_probe.max_attempts_per_account",
+        "Credential probe max attempts/account",
+        "1",
+        kind="number",
+    ),
+    ConfigField(
+        "orchestrator.credential_probe.lockout_threshold",
+        "Credential probe domain lockout threshold",
+        "0",
+        kind="number",
+    ),
+    ConfigField(
+        "orchestrator.credential_probe.strict_host_key", "Credential probe strict SSH host key", "true", kind="bool"
+    ),
     ConfigField("orchestrator.external_agents.external_agent.enabled", "External agent enabled", "true", kind="bool"),
-    ConfigField("orchestrator.external_agents.external_agent.source_ref", "External agent pinned commit", "827018d47f3966404848d55c8d3411f29e77e298"),
+    ConfigField(
+        "orchestrator.external_agents.external_agent.source_ref",
+        "External agent pinned commit",
+        "827018d47f3966404848d55c8d3411f29e77e298",
+    ),
     ConfigField("orchestrator.external_agents.external_agent.bind_host", "External agent bind host", "127.0.0.1"),
-    ConfigField("orchestrator.external_agents.external_agent.port", "External agent UI/API port", "8787", kind="number"),
-    ConfigField("orchestrator.external_agents.external_agent.proxy_port", "External agent proxy port", "8788", kind="number"),
-    ConfigField("orchestrator.external_agents.external_agent.allow_remote", "External agent allow remote bind", "false", kind="bool"),
-    ConfigField("orchestrator.external_agents.external_agent.database_mode", "External agent DB mode (external|docker)", "external", kind="enum"),
-    ConfigField("orchestrator.external_agents.external_agent.database_dsn_env", "External agent DB DSN env var", "LAZY_EXTERNAL_AGENT_DSN"),
-    ConfigField("orchestrator.external_agents.external_agent.database_port", "External agent Docker DB port", "5433", kind="number"),
-    ConfigField("orchestrator.external_agents.external_agent.setup_token_env", "External agent setup-token env var", "LAZY_EXTERNAL_AGENT_SETUP_TOKEN"),
+    ConfigField(
+        "orchestrator.external_agents.external_agent.port", "External agent UI/API port", "8787", kind="number"
+    ),
+    ConfigField(
+        "orchestrator.external_agents.external_agent.proxy_port", "External agent proxy port", "8788", kind="number"
+    ),
+    ConfigField(
+        "orchestrator.external_agents.external_agent.allow_remote",
+        "External agent allow remote bind",
+        "false",
+        kind="bool",
+    ),
+    ConfigField(
+        "orchestrator.external_agents.external_agent.database_mode",
+        "External agent DB mode (external|docker)",
+        "external",
+        kind="enum",
+    ),
+    ConfigField(
+        "orchestrator.external_agents.external_agent.database_dsn_env",
+        "External agent DB DSN env var",
+        "LAZY_EXTERNAL_AGENT_DSN",
+    ),
+    ConfigField(
+        "orchestrator.external_agents.external_agent.database_port",
+        "External agent Docker DB port",
+        "5433",
+        kind="number",
+    ),
+    ConfigField(
+        "orchestrator.external_agents.external_agent.setup_token_env",
+        "External agent setup-token env var",
+        "LAZY_EXTERNAL_AGENT_SETUP_TOKEN",
+    ),
     ConfigField("orchestrator.external_agents.external_agent.health_path", "External agent health path", "/api/health"),
     ConfigField("orchestrator.handoff.rounds", "Beacon loop rounds", "16", kind="number"),
     ConfigField("c2_require_beacon_hmac", "Require beacon HMAC", "true"),

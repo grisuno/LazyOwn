@@ -1,0 +1,12 @@
+{
+    "directed": true,
+    "multigraph": false,
+    "graph": {},
+    "nodes": [
+        {"id": "lazyown_do_ping", "label": "do_ping()"},
+        {"id": "utils_run_command", "label": "run_command()"}
+    ],
+    "links": [
+        {"source": "lazyown_do_ping", "target": "utils_run_command", "relation": "calls", "confidence": "EXTRACTED"}
+    ]
+}

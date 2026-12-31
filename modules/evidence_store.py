@@ -18,7 +18,9 @@ and testable in isolation.
 
 from __future__ import annotations
 
+import hashlib
 import json
+import os
 import time
 from pathlib import Path
 from typing import Any
@@ -47,7 +49,10 @@ def _task_segment(task_id: str) -> str:
         return _SHARED_SEGMENT
     if is_safe_path_segment(raw):
         return raw
-    return sanitize_filename(raw)
+    safe = sanitize_filename(raw)
+    if is_safe_path_segment(safe):
+        return safe
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:32]
 
 
 def _sanitize_digest(digest: str) -> str:
@@ -88,7 +93,11 @@ class EvidenceStore:
             base_dir: Optional root override for tests.
         """
         root = Path(base_dir) if base_dir is not None else _BASE_DIR / "sessions" / "evidence"
-        self._dir = root / _task_segment(task_id)
+        self._root = Path(os.path.realpath(str(root)))
+        try:
+            self._dir = Path(realpath_within_base(str(self._root), _task_segment(task_id)))
+        except SecurityViolation as exc:
+            raise ValueError("evidence directory escapes the store root") from exc
 
     @property
     def directory(self) -> Path:
@@ -184,14 +193,17 @@ class EvidenceStore:
         Returns:
             The number of snapshots removed.
         """
-        # codeql[py/path-injection] self._dir is the store-owned evidence directory
-        if not self._dir.exists():
+        root = os.path.realpath(str(self._root))
+        directory = os.path.realpath(str(self._dir))
+        if not directory.startswith(root + os.sep):
+            return 0
+        safe_dir = Path(directory)
+        if not safe_dir.exists():
             return 0
         keep = {_sanitize_digest(d) for d in (referenced or set())}
         cutoff = time.time() - max(0.0, float(grace_seconds))
         removed = 0
-        # codeql[py/path-injection] glob is confined to the store-owned evidence directory
-        for path in self._dir.glob("*.json"):
+        for path in safe_dir.glob("*.json"):
             digest = path.stem
             if digest in keep:
                 continue

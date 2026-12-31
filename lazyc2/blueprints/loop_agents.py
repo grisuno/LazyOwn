@@ -24,10 +24,12 @@ def _body() -> dict:
 
 def _error(exc: Exception, fallback: str = "request failed"):
     """Map validation/storage errors to JSON responses."""
+    detail = str(exc).strip("'") or "not found"
     if isinstance(exc, KeyError):
-        return jsonify({"error": str(exc).strip("'") or "not found"}), 404
+        return jsonify({"error": detail}), 404
     if isinstance(exc, ValueError):
-        return jsonify({"error": str(exc) or "invalid request"}), 400
+        detail = str(exc) or "invalid request"
+        return jsonify({"error": detail}), 400
     _log.warning("agent admin error: %s", exc)
     return jsonify({"error": fallback}), 500
 
@@ -232,7 +234,13 @@ def api_trigger_item(trigger_id: int):
     admin = _agents()
     try:
         if request.method == "DELETE":
-            return jsonify({"deleted": admin.delete_trigger(trigger_id, str(request.args.get("task", "") or _body().get("task", "") or ""))}), 200
+            return jsonify(
+                {
+                    "deleted": admin.delete_trigger(
+                        trigger_id, str(request.args.get("task", "") or _body().get("task", "") or "")
+                    )
+                }
+            ), 200
         data = _body()
         if "task" not in data and request.args.get("task"):
             data["task"] = request.args.get("task")
@@ -254,7 +262,14 @@ def api_resource_visibility_toggle():
     data = _body()
     try:
         agent = str(data.get("agent_id", data.get("agent", "")) or "")
-        return jsonify(_agents().toggle_resource_visibility(str(data.get("kind", "") or ""), str(data.get("resource_id", data.get("id", "")) or ""), agent, bool(data.get("visible", True)))), 200
+        return jsonify(
+            _agents().toggle_resource_visibility(
+                str(data.get("kind", "") or ""),
+                str(data.get("resource_id", data.get("id", "")) or ""),
+                agent,
+                bool(data.get("visible", True)),
+            )
+        ), 200
     except Exception as exc:
         return _error(exc)
 
@@ -271,7 +286,13 @@ def api_skill_visibility_toggle():
     """Toggle one agent's visibility of a skill."""
     data = _body()
     try:
-        return jsonify(_agents().toggle_skill_visibility(str(data.get("skill_name", data.get("skill", "")) or ""), str(data.get("agent_id", data.get("agent", "")) or ""), bool(data.get("visible", True)))), 200
+        return jsonify(
+            _agents().toggle_skill_visibility(
+                str(data.get("skill_name", data.get("skill", "")) or ""),
+                str(data.get("agent_id", data.get("agent", "")) or ""),
+                bool(data.get("visible", True)),
+            )
+        ), 200
     except Exception as exc:
         return _error(exc)
 

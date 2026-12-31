@@ -45,7 +45,9 @@ def ack_index(queue: Sequence[object], command: object, *, command_id: str = "")
     return -1
 
 
-def remove_acked(queue: Sequence[object], command: object, *, command_id: str = "") -> tuple[list[object], object | None]:
+def remove_acked(
+    queue: Sequence[object], command: object, *, command_id: str = ""
+) -> tuple[list[object], object | None]:
     """Return ``(remaining, removed_item)`` for one acknowledgement."""
     items = list(queue or [])
     index = ack_index(items, command, command_id=command_id)

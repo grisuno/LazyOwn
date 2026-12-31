@@ -240,7 +240,9 @@ class WinboxBootstrapSpec(unittest.TestCase):
             fake = Path(tmp) / "winbox"
             fake.write_text(
                 "#!/bin/sh\n"
-                'if [ "$1" = exec ]; then echo Z_OK; exit 0; fi\n'
+                'for arg in "$@"; do\n'
+                '  if [ "$arg" = exec ]; then echo Z_OK; exit 0; fi\n'
+                "done\n"
                 "echo 'State: running'\n"
                 "echo 'IP: 192.168.122.50'\n"
             )

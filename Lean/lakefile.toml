@@ -1,0 +1,9 @@
+name = "testme"
+version = "0.1.0"
+defaultTargets = ["Testme"]
+
+[leanOptions]
+autoImplicit = false
+
+[[lean_lib]]
+name = "Testme"

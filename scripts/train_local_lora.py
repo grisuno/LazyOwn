@@ -68,10 +68,19 @@ def validate_rows(mode: str, rows: list[dict[str, Any]]) -> tuple[list[dict[str,
     for row in rows:
         if mode == "sft":
             messages = row.get("messages")
-            if isinstance(messages, list) and any(m.get("role") == "assistant" for m in messages if isinstance(m, dict)):
+            if isinstance(messages, list) and any(
+                m.get("role") == "assistant" for m in messages if isinstance(m, dict)
+            ):
                 valid.append(row)
             elif str(row.get("prompt") or "").strip() and str(row.get("completion") or row.get("chosen") or "").strip():
-                valid.append({"messages": [{"role": "user", "content": str(row["prompt"])}, {"role": "assistant", "content": str(row.get("completion") or row.get("chosen"))}]})
+                valid.append(
+                    {
+                        "messages": [
+                            {"role": "user", "content": str(row["prompt"])},
+                            {"role": "assistant", "content": str(row.get("completion") or row.get("chosen"))},
+                        ]
+                    }
+                )
             else:
                 skipped += 1
         elif mode == "dpo":
@@ -94,8 +103,12 @@ def build_dataset(mode: str, rows: list[dict[str, Any]]):
     if mode == "sft":
         return Dataset.from_list([{"messages": row["messages"]} for row in rows])
     if mode == "dpo":
-        return Dataset.from_list([{"prompt": row["prompt"], "chosen": row["chosen"], "rejected": row["rejected"]} for row in rows])
-    return Dataset.from_list([{"prompt": row["prompt"], "completion": row["completion"], "label": bool(row["label"])} for row in rows])
+        return Dataset.from_list(
+            [{"prompt": row["prompt"], "chosen": row["chosen"], "rejected": row["rejected"]} for row in rows]
+        )
+    return Dataset.from_list(
+        [{"prompt": row["prompt"], "completion": row["completion"], "label": bool(row["label"])} for row in rows]
+    )
 
 
 def _locate_convert_script() -> str:
@@ -150,7 +163,12 @@ def conversion_plan(out: str, *, gguf_out: str = "", outtype: str = "f16") -> di
         "q8_0",
     ]
     return {
-        "steps": ["trainer.save_model(adapter)", "model.merge_and_unload()", "convert_hf_to_gguf.py", "reload llama-server"],
+        "steps": [
+            "trainer.save_model(adapter)",
+            "model.merge_and_unload()",
+            "convert_hf_to_gguf.py",
+            "reload llama-server",
+        ],
         "adapter_dir": str(out_dir),
         "merged_dir": str(merged_dir),
         "gguf": str(gguf_path),
@@ -177,7 +195,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--qlora", action="store_true", help="Enable 4-bit QLoRA (requires bitsandbytes)")
     parser.add_argument("--gguf-out", default="", help="Converted GGUF output path (default <out>/<name>.gguf)")
     parser.add_argument("--outtype", default="f16", help="GGUF outtype for convert_hf_to_gguf.py (default f16)")
-    parser.add_argument("--dry-run", action="store_true", help="Validate data/plan without importing training libraries")
+    parser.add_argument(
+        "--dry-run", action="store_true", help="Validate data/plan without importing training libraries"
+    )
     return parser
 
 
@@ -232,7 +252,10 @@ def main() -> int:
     try:
         from trl import DPOConfig, DPOTrainer, KTOConfig, KTOTrainer, SFTConfig, SFTTrainer
     except ImportError as exc:
-        print(f"error: missing optional trl dependency ({exc.name}). Install: pip install -r requirements-lora.txt", file=sys.stderr)
+        print(
+            f"error: missing optional trl dependency ({exc.name}). Install: pip install -r requirements-lora.txt",
+            file=sys.stderr,
+        )
         return 3
     quant_kwargs: dict[str, Any] = {}
     if plan["qlora"]:
@@ -271,7 +294,9 @@ def main() -> int:
         config = SFTConfig(**common, max_length=plan["max_seq_length"])
         trainer = SFTTrainer(model=model, args=config, train_dataset=dataset, processing_class=tokenizer)
     elif mode == "dpo":
-        config = DPOConfig(**common, max_length=plan["max_seq_length"], max_prompt_length=max(128, plan["max_seq_length"] // 2))
+        config = DPOConfig(
+            **common, max_length=plan["max_seq_length"], max_prompt_length=max(128, plan["max_seq_length"] // 2)
+        )
         trainer = DPOTrainer(model=model, args=config, train_dataset=dataset, processing_class=tokenizer)
     else:
         config = KTOConfig(**common, max_length=plan["max_seq_length"])
@@ -291,7 +316,12 @@ def main() -> int:
         merge_ok = True
     except Exception as exc:
         merge_error = str(exc)[:300]
-    convert_status: dict[str, Any] = {"ok": False, "cmd": list(pipeline["convert_cmd"]), "returncode": None, "error": ""}
+    convert_status: dict[str, Any] = {
+        "ok": False,
+        "cmd": list(pipeline["convert_cmd"]),
+        "returncode": None,
+        "error": "",
+    }
     if merge_ok:
         converter = Path(str(pipeline["converter"]))
         if converter.is_file():
@@ -320,7 +350,9 @@ def main() -> int:
         "reload": " ".join(str(part) for part in pipeline["reload_cmd"]),
     }
     Path(out).mkdir(parents=True, exist_ok=True)
-    (Path(out) / "lazyown_lora_manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    (Path(out) / "lazyown_lora_manifest.json").write_text(
+        json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
     print(json.dumps(manifest, indent=2, sort_keys=True))
     return 0
 

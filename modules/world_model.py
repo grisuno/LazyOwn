@@ -1601,6 +1601,23 @@ class WorldModel:
             return True
 
 
+def _credential_world_loader(path: Path) -> dict:
+    """Expose the authenticated state reader to the core credential layer."""
+    return read_state_dict(path)
+
+
+def _register_credential_world_loader() -> None:
+    try:
+        from core import credential_source
+
+        credential_source.register_world_model_loader(_credential_world_loader)
+    except Exception:
+        pass
+
+
+_register_credential_world_loader()
+
+
 # ---------------------------------------------------------------------------
 # Module-level singleton
 # ---------------------------------------------------------------------------

@@ -1,8 +1,6 @@
 import os
 from pathlib import Path
 
-import pytest
-
 from modules import reference_corpus
 
 REPO = Path(__file__).resolve().parent.parent
@@ -85,10 +83,10 @@ def _tracked_candidates():
         yield path
 
 
-def test_no_denylisted_identifiers_in_repo():
+def test_no_denylisted_identifiers_in_repo(monkeypatch):
+    monkeypatch.setenv("LAZYOWN_REFERENCE_DENYLIST", str(REPO / "tests" / "fixtures" / "reference_denylist.txt"))
     tokens = _denylist()
-    if not tokens:
-        pytest.skip("no local denylist configured")
+    assert tokens
     offenders = []
     for path in _tracked_candidates():
         try:

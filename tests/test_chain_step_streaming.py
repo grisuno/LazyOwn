@@ -9,8 +9,17 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+
 from modules.chain_registry import Chain, ChainStep
 from modules.chain_runner import ChainRunner
+
+
+@pytest.fixture(autouse=True)
+def _disable_runtime_guard_for_streaming_unit_tests(monkeypatch):
+    import modules.orchestrator_config as orchestrator_config
+
+    monkeypatch.setattr(orchestrator_config, "loop_intel_config", lambda *_args, **_kwargs: {"enabled": False})
 
 
 def _chain(steps: list[ChainStep], **kwargs) -> Chain:

@@ -17,7 +17,7 @@ import tempfile
 import time
 from collections.abc import Callable
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -30,6 +30,17 @@ from core.prompt import copy2clip
 from core.validators import check_lhost, check_lport
 from modules.metrics import REGISTRY
 from utils import is_exist
+
+LB2_GO_SOURCE = "sessions/implant/implant_lb2.go"
+
+
+def _lb2_enabled() -> bool:
+    """Return whether do_c2 compiles the unified post-quantum Go implant."""
+    from modules.orchestrator_config import beaconing_config
+
+    cfg = beaconing_config()
+    return cfg.get("protocol") != "legacy" and not cfg.get("allow_legacy_fallback", False)
+
 
 _GO_CANDIDATE_PATHS = (
     str(Path.home() / "go" / "bin" / "go"),
@@ -648,6 +659,9 @@ class C2Builder:
         }
         platform = platform_map.get(choice, "windows")
         profile = C2_PROFILES[platform]
+        lb2_mode = _lb2_enabled() and platform in ("windows", "linux", "darwin")
+        if lb2_mode:
+            profile = replace(profile, loader="", cgo=0, cc=None)
 
         # Stage delivery ports: the plain-HTTP lab listener (payload
         # ``http_port``) serves /s/ files without TLS — PS 5.1 on Server
@@ -741,7 +755,7 @@ chmod +x /tmp/stub && \
         rootkit_c = f"{path}/modules/rootkit/mrhyde.c"
         file_evil = f"{path}/modules/evilhttprev.sh"
         filer = f"{path}/modules/r.sh"
-        gofile = f"{path}/sessions/implant/implant_crypt.go"
+        gofile = f"{path}/{LB2_GO_SOURCE}" if lb2_mode else f"{path}/sessions/implant/implant_crypt.go"
         payload_sh = f"{path}/sessions/lin/payload.sh"
         gofile2 = f"{path}/sessions/implant/listener.go"
         gofile4 = f"{path}/sessions/implant/monrevlin.go"

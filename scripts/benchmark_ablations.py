@@ -342,7 +342,9 @@ def run_ablations(
     rows_path = target_dir / f"ablations_{rid}.jsonl"
     summary_path = target_dir / f"ablations_{rid}_summary.json"
     notebook_path = target_dir / f"lab_notebook_{rid}.md"
-    rows_path.write_text("".join(json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n" for row in rows), encoding="utf-8")
+    rows_path.write_text(
+        "".join(json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n" for row in rows), encoding="utf-8"
+    )
     summary["artifacts"] = {
         "rows": str(rows_path),
         "summary": str(summary_path),
@@ -350,7 +352,12 @@ def run_ablations(
     }
     summary_path.write_text(json.dumps(summary, indent=2, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8")
     notebook_path.write_text(render_notebook(summary, rows, rid), encoding="utf-8")
-    return {"rows_path": str(rows_path), "summary_path": str(summary_path), "notebook_path": str(notebook_path), "summary": summary}
+    return {
+        "rows_path": str(rows_path),
+        "summary_path": str(summary_path),
+        "notebook_path": str(notebook_path),
+        "summary": summary,
+    }
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:

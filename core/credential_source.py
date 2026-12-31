@@ -9,7 +9,9 @@ host; gateway-wide harvest noise and placeholder values are excluded.
 
 from __future__ import annotations
 
+import json
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -163,6 +165,23 @@ def _load_payload(payload: dict[str, Any] | None) -> dict[str, Any]:
         return {}
 
 
+_WORLD_MODEL_LOADER: Callable[[Path], dict[str, Any]] | None = None
+
+
+def register_world_model_loader(loader: Callable[[Path], dict[str, Any]]) -> None:
+    """Register the upper-layer encrypted world-model reader.
+
+    The core layer cannot import ``modules``; an upper layer installs its
+    authenticated reader here when imported. Without one, a plain JSON
+    ``world_model.json`` is still read directly.
+
+    Args:
+        loader: Callable returning the world-model mapping for one path.
+    """
+    global _WORLD_MODEL_LOADER
+    _WORLD_MODEL_LOADER = loader
+
+
 def _load_world_model(
     world_model: dict[str, Any] | None,
     sessions_dir: str | Path | None = None,
@@ -170,12 +189,19 @@ def _load_world_model(
     if world_model is not None:
         return dict(world_model)
     path = Path(sessions_dir) if sessions_dir else _DEFAULT_SESSIONS_DIR
+    target = path / "world_model.json"
+    loader = _WORLD_MODEL_LOADER
+    if loader is not None:
+        try:
+            loaded = loader(target)
+            return dict(loaded) if isinstance(loaded, dict) else {}
+        except Exception:
+            return {}
     try:
-        from modules.world_model import read_state_dict
-
-        return dict(read_state_dict(path / "world_model.json") or {})
+        parsed = json.loads(target.read_text(encoding="utf-8"))
     except Exception:
         return {}
+    return dict(parsed) if isinstance(parsed, dict) else {}
 
 
 def _payload_records(target: str, payload: dict[str, Any]) -> list[CredentialRecord]:
@@ -516,6 +542,7 @@ __all__ = [
     "DEFAULT_LIMIT",
     "preferred_credential",
     "preferred_pair",
+    "register_world_model_loader",
     "redact_known_text",
     "redact_values",
     "resolve_for_host",

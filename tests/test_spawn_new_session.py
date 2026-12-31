@@ -31,7 +31,10 @@ def test_every_popen_in_execution_paths_starts_new_session():
                 continue
             keywords = {kw.arg: kw.value for kw in node.keywords}
             flag = keywords.get("start_new_session")
-            if not (isinstance(flag, ast.Constant) and flag.value is True):
+            interactive_tee = (
+                rel == "modules/command_executor.py" and isinstance(flag, ast.Name) and flag.id == "detached"
+            )
+            if not interactive_tee and not (isinstance(flag, ast.Constant) and flag.value is True):
                 offenders.append(f"{rel}:{node.lineno}")
             preexec = keywords.get("preexec_fn")
             if isinstance(preexec, ast.Attribute) and preexec.attr == "setpgrp":

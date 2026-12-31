@@ -284,3 +284,11 @@ Developers: Read `KNOWLEDGE_BASE.md` for full architecture reference, open `read
 Deployed with [deploynator](https://github.com/grisuno/deploynator)
 
 <!-- /deploynator-footer -->
+
+<!-- testme-footer -->
+
+---
+
+Tested with [TestMe](https://github.com/grisuno/testme)
+
+<!-- /testme-footer -->

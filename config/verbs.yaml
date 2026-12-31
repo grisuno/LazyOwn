@@ -780,6 +780,13 @@ verbs:
       in English. Needs artex up and assign url http://127.0.0.1:8787. Lists capture
       hosts. Query via free args against /api/traffic, save blobs with -o sessions/artex_traffic.json.
     source: addon
+  addon:artex_ultra:
+    enabled: false
+    phase: exploit
+    risk: safe
+    description: 'ARTEX Ultra: autonomous multi-agent security agent platform with
+      a Go'
+    source: addon
   addon:atomic_exploit:
     enabled: false
     phase: exploit
@@ -2850,6 +2857,14 @@ verbs:
     description: Inspect ARTEX v0.3.12 traffic-recording proxy (default 127.0.0.1:8788)
       in English. Needs artex up and assign url http://127.0.0.1:8787. Lists capture
       hosts. Que
+    source: cli
+  artex_ultra:
+    enabled: false
+    phase: ai
+    risk: safe
+    description: 'ARTEX Ultra: autonomous multi-agent security agent platform with
+      a Go backend, embedded web UI, traffic-recording proxy and governed threat-intelligence
+      evoluti'
     source: cli
   ask:
     enabled: false
@@ -6232,6 +6247,19 @@ verbs:
     risk: safe
     description: Catalogue and fuse the campaign evidence into memory.
     source: cli
+  lazy_credit:
+    enabled: false
+    phase: misc
+    risk: safe
+    description: Inspect and fit the campaign credit-assignment ledger.
+    source: cli
+  lazy_cron:
+    enabled: false
+    phase: misc
+    risk: safe
+    description: Administer persistent campaign cron jobs (commands, chains, loop
+      tasks).
+    source: cli
   lazy_delete:
     enabled: false
     phase: exploit
@@ -6279,6 +6307,12 @@ verbs:
     phase: uncategorized
     risk: safe
     description: 'Enrich asset with DNS/HTTP. Usage: lazy_enrich <host-or-url>'
+    source: cli
+  lazy_episode:
+    enabled: false
+    phase: misc
+    risk: safe
+    description: Operate the cross-campaign episode-memory store.
     source: cli
   lazy_evidence:
     enabled: false
@@ -6446,6 +6480,12 @@ verbs:
     description: 'Engagement mode + findings/progress admin. Usage: lazy_mode [<pentest|redteam|ctf>]
       [progress|findings]'
     source: cli
+  lazy_model_feedback:
+    enabled: false
+    phase: misc
+    risk: safe
+    description: Inspect or resolve digest-only LLM call telemetry.
+    source: cli
   lazy_msf_lab:
     enabled: false
     phase: ai
@@ -6553,6 +6593,12 @@ verbs:
     risk: safe
     description: 'Per-task Docker sandbox: status [--task T]|up --task T [--image
       I]|down --task T|build|exec --task T <verb...>. Usage: lazy_sandbox ...'
+    source: cli
+  lazy_scan:
+    enabled: false
+    phase: recon
+    risk: safe
+    description: Register a manually executed scan artifact in the provenance ledger.
     source: cli
   lazy_scheduler:
     enabled: false
@@ -7281,6 +7327,12 @@ verbs:
     phase: misc
     risk: safe
     description: "Alias for makerc \u2014 record commands to a script."
+    source: cli
+  model_gate:
+    enabled: false
+    phase: misc
+    risk: safe
+    description: Run the offline calibration gate and export SFT/DPO/KTO datasets.
     source: cli
   morse:
     enabled: false

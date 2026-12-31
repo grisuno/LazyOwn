@@ -1,0 +1,19 @@
+id: blackobsidian_linux
+name: BlackObsidianC2 Linux Beacon Pair
+description: Validate the post-quantum lazybeacon/2 Go and C (BlackSandBeacon v4) beacon pair for Linux against BlackObsidianC2/PocketBase.
+scenario: blackobsidian-linux
+objective: Compile the Go (do_c2) and C (blacksandbeacon) Linux beacons, run both against BlackObsidianC2 and confirm command execution over X25519+ML-KEM-768 sealed frames.
+difficulty: medium
+phases:
+- c2
+- postexp
+required_techniques:
+- beacon_loop
+bonus_techniques:
+- mutation
+hints:
+- python3 scripts/test_blackobsidian_gyms.py --only linux
+- BSB_CONFIG=sessions/gym_blackobsidian/config_c_linux.json sessions/gym_blackobsidian/beacon_c_linux
+- sessions/gym_blackobsidian/beacon_go_linux -once
+success_check: Go and C Linux beacons both perform handshake, poll and report with matching command output in BlackObsidianC2
+elo_bonus: 150

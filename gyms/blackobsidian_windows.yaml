@@ -1,0 +1,19 @@
+id: blackobsidian_windows
+name: BlackObsidianC2 Windows Beacon Pair
+description: Validate the post-quantum lazybeacon/2 Go and C (beacon) Windows beacon pair against BlackObsidianC2/PocketBase.
+scenario: blackobsidian-windows
+objective: Compile the Go (do_c2) and C (beacon) Windows beacons, run both (native or Wine) against BlackObsidianC2 and confirm command execution over X25519+ML-KEM-768 sealed frames.
+difficulty: medium
+phases:
+- c2
+- postexp
+required_techniques:
+- beacon_loop
+bonus_techniques:
+- mutation
+hints:
+- python3 scripts/test_blackobsidian_gyms.py --only windows
+- LZ_CLIENT_ID=gym_c_win wine sessions/gym_blackobsidian/beacon_c_win.exe
+- sessions/gym_blackobsidian/beacon_go_win.exe -once
+success_check: Go and C Windows beacons both perform handshake, poll and report with matching command output in BlackObsidianC2
+elo_bonus: 150

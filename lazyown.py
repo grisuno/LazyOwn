@@ -159,6 +159,12 @@ def _register_command_observers() -> None:
         register_command_observer(purple_sync.hook_command)
     except Exception as exc:
         print_warn(f"purple-sync observer not registered: {exc}")
+    try:
+        from modules import execution_integrity
+
+        execution_integrity.register_process_observer()
+    except Exception as exc:
+        print_warn(f"execution-integrity observer not registered: {exc}")
 
 
 HEADLESS = utils.HEADLESS  # noqa: F811

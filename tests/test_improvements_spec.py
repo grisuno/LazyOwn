@@ -765,11 +765,10 @@ class GraphifyAvailabilitySpec(unittest.TestCase):
         source = GraphSuggestionSource(cfg, reader, advisor_factory=None)
         self.assertEqual(source.collect(), cfg.fallback_suggestion)
 
-    def test_graph_file_is_valid_json_when_present(self) -> None:
-        graph_path = REPO_ROOT / "graphify-out" / "graph_lazyown.json"
-        if not graph_path.exists():
-            self.skipTest("graphify graph not built in this checkout")
-        with graph_path.open("r", encoding="utf-8") as handle:
+    def test_graph_file_is_valid_json(self) -> None:
+        with (REPO_ROOT / "tests" / "fixtures" / "graphify" / "graph_lazyown.json").open(
+            "r", encoding="utf-8"
+        ) as handle:
             payload = json.load(handle)
         self.assertIsInstance(payload, (dict, list))
 

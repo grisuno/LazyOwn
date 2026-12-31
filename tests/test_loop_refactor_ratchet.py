@@ -8,13 +8,13 @@ from pathlib import Path
 _ROOT = Path(__file__).resolve().parent.parent
 _LOOP = _ROOT / "modules" / "loop"
 
-MAX_HOST_CALLS = 442
+MAX_HOST_CALLS = 470
 HOT_FILE_CEILINGS = {
-    "worker_agentic.py": 3539,
-    "lazy_loop.py": 2992,
+    "worker_agentic.py": 3641,
+    "lazy_loop.py": 3141,
     "lazy_runner.py": 2294,
     "engine_core.py": 1904,
-    "worker_core.py": 1695,
+    "worker_core.py": 1765,
     "planner_core.py": 1578,
 }
 

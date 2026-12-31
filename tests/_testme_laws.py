@@ -15,7 +15,6 @@ from pathlib import Path
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-VERIFY_ENV = "TESTME_VERIFY"
 
 
 def module_slice(module_path: str, *function_names: str) -> str:
@@ -48,7 +47,8 @@ def module_slice(module_path: str, *function_names: str) -> str:
     selected = list(function_names)
     pending = [
         child.id
-        for name in function_names if name in table
+        for name in function_names
+        if name in table
         for child in ast.walk(table[name])
         if isinstance(child, ast.Name) and isinstance(child.ctx, ast.Load) and child.id in constants
     ]
@@ -62,7 +62,7 @@ def module_slice(module_path: str, *function_names: str) -> str:
                 pending.append(child.id)
     ordered = sorted((constants[name] for name in selected if name in constants), key=lambda node: node.lineno)
     ordered += [table[name] for name in selected if name in table]
-    chunks = ["".join(lines[node.lineno - 1:node.end_lineno]) for node in ordered]
+    chunks = ["".join(lines[node.lineno - 1 : node.end_lineno]) for node in ordered]
     return "\n\n".join(chunk.rstrip("\n") for chunk in chunks) + "\n"
 
 
@@ -88,8 +88,7 @@ def check_law(
         AssertionError: When the kernel cannot verify the law.
     """
     api = pytest.importorskip("testme.api", reason="testme-lean is not installed")
-    if os.environ.get(VERIFY_ENV) != "1":
-        pytest.skip("run with pytest --testme")
+    os.environ.setdefault("TESTME_LEAN_DIR", str(REPO_ROOT / "Lean"))
     law = api.Law(name=name, requires=requires, ensures=ensures, proof=proof, params=tuple(params))
     result = api.verify(law, proof=proof, source=source)
     assert result.ok, str(result.to_json())

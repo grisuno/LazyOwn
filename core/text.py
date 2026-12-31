@@ -53,9 +53,7 @@ _COMMAND_SECRET_PATTERNS: tuple[re.Pattern[str], ...] = (
 )
 
 _CREDENTIAL_BLOB_RE = re.compile(r"([A-Za-z0-9._-]{2,32}):([A-Za-z0-9+/=]{64,})(?=\s|'|$)")
-_UNTRUSTED_CONTROL_RE = re.compile(
-    r"[\x00-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\u2060-\u206f\U000e0000-\U000e007f]+"
-)
+_UNTRUSTED_CONTROL_RE = re.compile(r"[\x00-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\u2060-\u206f\U000e0000-\U000e007f]+")
 _WHITESPACE_RE = re.compile(r"\s+")
 
 

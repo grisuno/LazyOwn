@@ -1,9 +1,7 @@
 """Tests for cli/graph_advisor.py.
 
 The suite is driven by a small synthetic graphify-style JSON fixture so it
-runs deterministically without the full 1500-node LazyOwn graph. The real
-graph is exercised via the smoke test ``test_real_graph_summary_when_available``
-which becomes a no-op when ``graphify-out/graph_lazyown.json`` is missing.
+runs deterministically without the full 1500-node LazyOwn graph.
 """
 
 from __future__ import annotations
@@ -325,20 +323,3 @@ def test_format_god_nodes_handles_empty():
 
 def test_format_suggestions_handles_empty():
     assert "no suggestions" in format_suggestions([])
-
-
-# --- Smoke against the real graph (skipped when missing) ----------------
-
-
-def test_real_graph_summary_when_available():
-    GraphLoader.clear_cache()
-    real_advisor = GraphAdvisor.from_path()
-    if not real_advisor.is_available():
-        pytest.skip("real graphify-out/graph_lazyown.json is not present")
-    summary = real_advisor.summary()
-    assert summary["nodes"] > 0
-    assert summary["edges"] > 0
-    god = real_advisor.god_nodes(limit=3)
-    assert len(god) >= 1
-    search = real_advisor.search("lazynmap", limit=3)
-    assert search

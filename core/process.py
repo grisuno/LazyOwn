@@ -227,19 +227,7 @@ def run_command(command: str, timeout: float | None = None) -> str:
         output = "".join(combined)
         _print_run_command_status(command, time.monotonic() - start_time, exit_code)
         _notify_command_observers(command, exit_code)
-        try:
-            from modules import execution_integrity
-
-            execution_integrity.record_execution(
-                command,
-                tool="shell",
-                source="process",
-                ok=exit_code == 0,
-                exit_code=exit_code,
-                output=output,
-            )
-        except Exception as exc:
-            logging.getLogger(__name__).debug("execution ledger skipped: %s", exc)
+        _notify_execution_observers(command, exit_code, output)
     return output
 
 
@@ -286,6 +274,46 @@ def _notify_command_observers(command: str, exit_code: int | None) -> None:
             observer(command, exit_code)
         except Exception as exc:
             logging.getLogger(__name__).debug("command observer skipped: %s", exc)
+
+
+_EXECUTION_OBSERVERS: list[Callable[[str, int | None, str], None]] = []
+
+
+def register_execution_observer(observer: Callable[[str, int | None, str], None]) -> Callable[[], None]:
+    """Subscribe a sink to every executed command and its captured output.
+
+    Args:
+        observer: Callable invoked as ``observer(command, exit_code, output)``
+            after every command; exceptions from observers are logged and
+            swallowed.
+
+    Returns:
+        An unsubscribe callable.
+    """
+
+    def _unsubscribe() -> None:
+        try:
+            _EXECUTION_OBSERVERS.remove(observer)
+        except ValueError:
+            pass
+
+    _EXECUTION_OBSERVERS.append(observer)
+    return _unsubscribe
+
+
+def _notify_execution_observers(command: str, exit_code: int | None, output: str) -> None:
+    """Fan a finished command out to rich execution-ledger observers.
+
+    Args:
+        command: Command line that ran.
+        exit_code: Exit status of the process.
+        output: Captured combined output.
+    """
+    for observer in list(_EXECUTION_OBSERVERS):
+        try:
+            observer(command, exit_code, output)
+        except Exception as exc:
+            logging.getLogger(__name__).debug("execution observer skipped: %s", exc)
 
 
 def ensure_tmux_session(session_name: str) -> None:

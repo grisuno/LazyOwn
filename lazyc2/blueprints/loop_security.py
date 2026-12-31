@@ -10,6 +10,7 @@ from __future__ import annotations
 import functools
 import json
 import logging
+import os
 import time
 from typing import Any
 
@@ -85,6 +86,7 @@ def _require(permission: str) -> str:
 
 def perm(permission: str):
     """Route decorator enforcing one loop RBAC permission."""
+
     def decorator(fn):
         @functools.wraps(fn)
         def wrapper(*args, **kwargs):
@@ -121,13 +123,17 @@ def _check_csrf():
 
 
 def _error(exc: Exception):
+    detail = str(exc).strip("'") or "not found"
     if isinstance(exc, KeyError):
-        return jsonify({"error": str(exc).strip("'")}), 404
+        return jsonify({"error": detail}), 404
     if isinstance(exc, PermissionError):
-        return jsonify({"error": str(exc)}), 403
+        detail = str(exc)
+        return jsonify({"error": detail}), 403
     if isinstance(exc, ValueError):
-        return jsonify({"error": str(exc)}), 400
-    return jsonify({"error": f"{type(exc).__name__}: {str(exc)[:200]}"}), 500
+        detail = str(exc) or "invalid request"
+        return jsonify({"error": detail}), 400
+    detail = f"{type(exc).__name__}: {str(exc)[:200]}"
+    return jsonify({"error": detail}), 500
 
 
 @loop_security_bp.route("/api/loop/security/state", methods=["GET"])
@@ -182,7 +188,9 @@ def api_loop_security_exceptions():
     data = _body()
     try:
         if str(data.get("action") or "add") == "clear":
-            return jsonify({"cleared": runtime_risk.clear_exceptions(expired_only=bool(data.get("expired_only", False)))}), 200
+            return jsonify(
+                {"cleared": runtime_risk.clear_exceptions(expired_only=bool(data.get("expired_only", False)))}
+            ), 200
         expires_in = float(data.get("expires_in_sec", 300) or 300)
         entry = runtime_risk.add_exception(
             str(data.get("scope") or ""),
@@ -206,7 +214,9 @@ def api_loop_security_taint():
     task_id = str(data.get("task") or data.get("task_id") or "")
     try:
         if str(data.get("action") or "taint") == "clear":
-            return jsonify({"cleared": runtime_risk.clear_task_taint(task_id), "tainted": runtime_risk.is_task_tainted(task_id)}), 200
+            return jsonify(
+                {"cleared": runtime_risk.clear_task_taint(task_id), "tainted": runtime_risk.is_task_tainted(task_id)}
+            ), 200
         return jsonify(runtime_risk.taint_task(task_id, str(data.get("reason") or ""), _principal())), 200
     except Exception as exc:
         return _error(exc)
@@ -290,7 +300,9 @@ def api_loop_intel_rollback():
 
     data = _body()
     try:
-        rule = threat_intel_hub.rollback_rule(int(data.get("rule_id") or 0), _principal(), str(data.get("reason") or ""))
+        rule = threat_intel_hub.rollback_rule(
+            int(data.get("rule_id") or 0), _principal(), str(data.get("reason") or "")
+        )
         return jsonify({"rule": rule}), 200
     except Exception as exc:
         return _error(exc)
@@ -357,7 +369,12 @@ def api_loop_validation_action(plan_id: int, action: str):
             elif action == "stop":
                 result = dv.stop_run(int(data.get("run_id") or 0), str(data.get("reason") or ""))
             else:
-                result = dv.import_results(plan_id, str(data.get("content") or ""), str(data.get("format") or "jsonl"), int(data.get("run_id") or 0))
+                result = dv.import_results(
+                    plan_id,
+                    str(data.get("content") or ""),
+                    str(data.get("format") or "jsonl"),
+                    int(data.get("run_id") or 0),
+                )
         elif action == "metrics":
             _require("read")
             result = dv.compute_metrics(plan_id)
@@ -453,7 +470,9 @@ def api_loop_audit_export():
     data = _body()
     try:
         audit = LoopAudit(str(data.get("task") or data.get("task_id") or ""))
-        result = audit.export(str(data.get("format") or "jsonl"), filters=dict(data.get("filters") or {}), actor=_principal())
+        result = audit.export(
+            str(data.get("format") or "jsonl"), filters=dict(data.get("filters") or {}), actor=_principal()
+        )
         return jsonify(result), 200
     except Exception as exc:
         return _error(exc)
@@ -534,10 +553,13 @@ def api_loop_workspace_download():
 
     try:
         path, name = workspace.file_path(str(request.args.get("path") or ""))
+        root = os.path.realpath(str(workspace.resolve_path("")))
+        resolved = os.path.realpath(str(path))
     except Exception as exc:
         return _error(exc)
-    # codeql[py/path-injection] workspace.file_path confines the download to the workspace root
-    return send_file(path, as_attachment=True, download_name=name, max_age=0)
+    if not resolved.startswith(root + os.sep):
+        return jsonify({"error": "workspace path escapes the workspace root"}), 400
+    return send_file(resolved, as_attachment=True, download_name=name, max_age=0)
 
 
 @loop_security_bp.route("/api/loop/workspace/upload", methods=["POST"])
@@ -809,7 +831,11 @@ def api_loop_security_policy():
     try:
         _require("manage_policy")
         data = _body()
-        policy = runtime_risk.set_policy(data.get("policy") if isinstance(data.get("policy"), dict) else data, _principal(), str(data.get("reason") or ""))
+        policy = runtime_risk.set_policy(
+            data.get("policy") if isinstance(data.get("policy"), dict) else data,
+            _principal(),
+            str(data.get("reason") or ""),
+        )
         return jsonify({"policy": policy}), 200
     except Exception as exc:
         return _error(exc)
@@ -934,7 +960,9 @@ def api_loop_intel_feed_enabled(feed_id: int):
 
     data = _body()
     try:
-        feed = threat_intel_hub.set_feed_active(feed_id, bool(data.get("enabled", True)), _principal(), str(data.get("reason") or ""))
+        feed = threat_intel_hub.set_feed_active(
+            feed_id, bool(data.get("enabled", True)), _principal(), str(data.get("reason") or "")
+        )
         return jsonify({"feed": feed}), 200
     except Exception as exc:
         return _error(exc)
@@ -978,7 +1006,9 @@ def api_loop_intel_rule_transition(rule_id: int):
 
     data = _body()
     try:
-        rule = threat_intel_hub.transition_rule(rule_id, str(data.get("status") or ""), _principal(), str(data.get("reason") or ""))
+        rule = threat_intel_hub.transition_rule(
+            rule_id, str(data.get("status") or ""), _principal(), str(data.get("reason") or "")
+        )
         return jsonify({"rule": rule}), 200
     except Exception as exc:
         return _error(exc)
@@ -1029,7 +1059,9 @@ def api_loop_intel_stix_objects():
     from modules.loop import threat_intel_hub
 
     status = str(request.args.get("status", "") or "")
-    rows = [row for row in threat_intel_hub.quarantine_rows(limit=500) if "stix" in str(row.get("content_type", "")).lower()]
+    rows = [
+        row for row in threat_intel_hub.quarantine_rows(limit=500) if "stix" in str(row.get("content_type", "")).lower()
+    ]
     if status:
         rows = [row for row in rows if str(row.get("status", "")) == status]
     return jsonify({"objects": rows, "total": len(rows)}), 200
@@ -1046,7 +1078,11 @@ def api_loop_intel_quarantine_action(quarantine_id: int, action: str):
         return jsonify({"error": "action must be promote or reject"}), 400
     data = _body()
     try:
-        return jsonify(threat_intel_hub.resolve_quarantine(quarantine_id, action == "promote", _principal(), str(data.get("reason") or ""))), 200
+        return jsonify(
+            threat_intel_hub.resolve_quarantine(
+                quarantine_id, action == "promote", _principal(), str(data.get("reason") or "")
+            )
+        ), 200
     except Exception as exc:
         return _error(exc)
 
@@ -1057,7 +1093,9 @@ def api_loop_validation_runs():
     """List validation runs."""
     from modules.loop import detection_validation as dv
 
-    return jsonify({"runs": dv.list_runs(int(request.args.get("plan") or 0), int(request.args.get("limit") or 50))}), 200
+    return jsonify(
+        {"runs": dv.list_runs(int(request.args.get("plan") or 0), int(request.args.get("limit") or 50))}
+    ), 200
 
 
 @loop_security_bp.route("/api/loop/validation/plans/<int:plan_id>/report", methods=["GET"])
@@ -1171,7 +1209,9 @@ def api_loop_evolution_release_action(version: str, action: str):
             return jsonify(security_evolution.version_diff(other, version)), 200
         if action == "rollback":
             _require("manage_releases")
-            return jsonify(security_evolution.rollback_release(version, _principal(), str(_body().get("reason") or ""))), 200
+            return jsonify(
+                security_evolution.rollback_release(version, _principal(), str(_body().get("reason") or ""))
+            ), 200
         if action == "download":
             package = security_evolution.release_package(version)
             return Response(

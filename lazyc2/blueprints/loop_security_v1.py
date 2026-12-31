@@ -108,7 +108,9 @@ def sec_source_enabled(feed_id: int):
 
     data = _body()
     try:
-        feed = threat_intel_hub.set_feed_active(feed_id, bool(data.get("enabled", True)), _principal(), str(data.get("reason") or ""))
+        feed = threat_intel_hub.set_feed_active(
+            feed_id, bool(data.get("enabled", True)), _principal(), str(data.get("reason") or "")
+        )
         return jsonify(feed), 200
     except Exception as exc:
         return _error(exc)
@@ -126,7 +128,11 @@ def sec_source_sync(feed_id: int):
         documents = data.get("documents")
         if not isinstance(documents, list) or not documents:
             raise ValueError("documents are required")
-        return jsonify(threat_intel_hub.sync_feed_documents(feed_id, [str(item) for item in documents], _principal(), str(data.get("format") or "auto"))), 200
+        return jsonify(
+            threat_intel_hub.sync_feed_documents(
+                feed_id, [str(item) for item in documents], _principal(), str(data.get("format") or "auto")
+            )
+        ), 200
     except Exception as exc:
         return _error(exc)
 
@@ -166,10 +172,14 @@ def sec_promote_import(import_id: int):
 
     data = _body()
     try:
-        result = threat_intel_hub.resolve_quarantine(import_id, True, _principal(), str(data.get("changelog") or data.get("reason") or ""))
+        result = threat_intel_hub.resolve_quarantine(
+            import_id, True, _principal(), str(data.get("changelog") or data.get("reason") or "")
+        )
         inner = result.get("result") if isinstance(result.get("result"), dict) else {}
         rules = inner.get("rules") if isinstance(inner.get("rules"), list) else []
-        return jsonify({"rule": rules[0] if rules else None, "version": 1, "result": result, "status": result.get("status")}), 200
+        return jsonify(
+            {"rule": rules[0] if rules else None, "version": 1, "result": result, "status": result.get("status")}
+        ), 200
     except Exception as exc:
         return _error(exc)
 
@@ -267,7 +277,9 @@ def sec_transition_rule(rule_id: int):
 
     data = _body()
     try:
-        rule = threat_intel_hub.transition_rule(rule_id, str(data.get("status") or ""), _principal(), str(data.get("reason") or ""))
+        rule = threat_intel_hub.transition_rule(
+            rule_id, str(data.get("status") or ""), _principal(), str(data.get("reason") or "")
+        )
         return jsonify(rule), 200
     except Exception as exc:
         return _error(exc)
@@ -288,7 +300,9 @@ def sec_rollback_rule(rule_id: int):
             match = next((row for row in rows if int(row.get("version", 0) or 0) == version), None)
             if match is None:
                 return jsonify({"error": "rule version not found"}), 404
-            revised = threat_intel_hub.revise_rule(rule_id, str(match.get("body") or ""), _principal(), f"rollback to version {version}")
+            revised = threat_intel_hub.revise_rule(
+                rule_id, str(match.get("body") or ""), _principal(), f"rollback to version {version}"
+            )
             rule = threat_intel_hub.transition_rule(rule_id, "active", _principal(), f"rollback to version {version}")
             return jsonify(rule or revised), 200
         return jsonify(threat_intel_hub.rollback_rule(rule_id, _principal(), str(data.get("reason") or ""))), 200
@@ -398,7 +412,8 @@ def sec_create_user():
         return jsonify(account), 201
     except Exception as exc:
         if isinstance(exc, ValueError) and "already exists" in str(exc):
-            return jsonify({"error": str(exc)}), 409
+            detail = str(exc)
+            return jsonify({"error": detail}), 409
         return _error(exc)
 
 
@@ -491,7 +506,13 @@ def sec_emergency_stop():
     try:
         if stop:
             result = runtime_risk.engage_emergency_stop(_principal(), str(data.get("reason") or ""))
-            return jsonify({"emergency_stop": True, "paused_tasks": len(result.get("paused", [])), "session_epoch": result.get("epoch")}), 200
+            return jsonify(
+                {
+                    "emergency_stop": True,
+                    "paused_tasks": len(result.get("paused", [])),
+                    "session_epoch": result.get("epoch"),
+                }
+            ), 200
         runtime_risk.release_emergency_stop(_principal(), str(data.get("reason") or ""))
         return jsonify({"emergency_stop": False, "paused_tasks": 0, "session_epoch": runtime_risk.session_epoch()}), 200
     except Exception as exc:
@@ -504,7 +525,15 @@ def sec_decisions():
     """List runtime policy decisions."""
     from modules.loop import runtime_risk
 
-    return jsonify({"decisions": runtime_risk.decisions(limit=_int_arg("limit", 100, 1, 1000), policy_name=str(request.args.get("policy", "") or ""), action=str(request.args.get("action", "") or ""))}), 200
+    return jsonify(
+        {
+            "decisions": runtime_risk.decisions(
+                limit=_int_arg("limit", 100, 1, 1000),
+                policy_name=str(request.args.get("policy", "") or ""),
+                action=str(request.args.get("action", "") or ""),
+            )
+        }
+    ), 200
 
 
 @loop_security_v1_bp.route("/api/v1/security/decisions/summary", methods=["GET"])
@@ -572,7 +601,9 @@ def sec_task_timeline(task_id: str):
     from modules import loop_audit
 
     try:
-        return jsonify({"task_id": task_id, "events": loop_audit.timeline(task_id)[- _int_arg("limit", 500, 1, 2000) :]}), 200
+        return jsonify(
+            {"task_id": task_id, "events": loop_audit.timeline(task_id)[-_int_arg("limit", 500, 1, 2000) :]}
+        ), 200
     except Exception as exc:
         return _error(exc)
 
@@ -608,13 +639,30 @@ def sec_events_export():
         filename = f"lazyown-audit-{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}.{fmt}"
         if fmt == "jsonl":
             body = "\n".join(json.dumps(row, ensure_ascii=False) for row in rows) + ("\n" if rows else "")
-            return Response(body, mimetype="application/x-ndjson", headers={"Content-Disposition": f'attachment; filename="{filename}"'})
+            return Response(
+                body,
+                mimetype="application/x-ndjson",
+                headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+            )
         stream = io.StringIO()
         writer = csv.writer(stream)
         writer.writerow(["id", "task_id", "event_type", "severity", "occurred_at", "attributes"])
         for row in rows:
-            writer.writerow([row.get("id", ""), row.get("task_id", ""), row.get("event_type", ""), row.get("severity", ""), row.get("occurred_at", ""), json.dumps(row.get("attributes", {}), ensure_ascii=False)])
-        return Response(stream.getvalue(), mimetype="text/csv", headers={"Content-Disposition": f'attachment; filename="{filename}"'})
+            writer.writerow(
+                [
+                    row.get("id", ""),
+                    row.get("task_id", ""),
+                    row.get("event_type", ""),
+                    row.get("severity", ""),
+                    row.get("occurred_at", ""),
+                    json.dumps(row.get("attributes", {}), ensure_ascii=False),
+                ]
+            )
+        return Response(
+            stream.getvalue(),
+            mimetype="text/csv",
+            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        )
     except Exception as exc:
         return _error(exc)
 
@@ -849,8 +897,12 @@ def sec_validation_import_export(run_id: int):
 
     data = _body()
     try:
-        result = dv.import_run_export(run_id, str(data.get("content") or ""), str(data.get("format") or "jsonl"), str(data.get("notes") or ""))
-        return jsonify({"run": result, "accepted": result.get("accepted", 0), "rejected": result.get("rejected", [])}), 200
+        result = dv.import_run_export(
+            run_id, str(data.get("content") or ""), str(data.get("format") or "jsonl"), str(data.get("notes") or "")
+        )
+        return jsonify(
+            {"run": result, "accepted": result.get("accepted", 0), "rejected": result.get("rejected", [])}
+        ), 200
     except Exception as exc:
         return _error(exc)
 
@@ -897,7 +949,9 @@ def sec_list_findings():
 
     try:
         status = str(request.args.get("status", "") or "").strip()
-        return jsonify({"findings": security_evolution.list_findings(limit=_int_arg("limit", 200, 1, 1000), status=status)}), 200
+        return jsonify(
+            {"findings": security_evolution.list_findings(limit=_int_arg("limit", 200, 1, 1000), status=status)}
+        ), 200
     except Exception as exc:
         return _error(exc)
 
@@ -954,7 +1008,9 @@ def sec_list_proposals():
 
     try:
         status = str(request.args.get("status", "") or "").strip()
-        return jsonify({"proposals": security_evolution.list_proposals(limit=_int_arg("limit", 200, 1, 1000), status=status)}), 200
+        return jsonify(
+            {"proposals": security_evolution.list_proposals(limit=_int_arg("limit", 200, 1, 1000), status=status)}
+        ), 200
     except Exception as exc:
         return _error(exc)
 
@@ -995,7 +1051,9 @@ def sec_approve_proposal(proposal_id: int):
     from modules.loop import security_evolution
 
     try:
-        return jsonify(security_evolution.approve_proposal(proposal_id, _principal(), str(_body().get("reason") or ""))), 200
+        return jsonify(
+            security_evolution.approve_proposal(proposal_id, _principal(), str(_body().get("reason") or ""))
+        ), 200
     except Exception as exc:
         return _error(exc)
 
@@ -1008,7 +1066,9 @@ def sec_reject_proposal(proposal_id: int):
     from modules.loop import security_evolution
 
     try:
-        return jsonify(security_evolution.reject_proposal(proposal_id, _principal(), str(_body().get("reason") or ""))), 200
+        return jsonify(
+            security_evolution.reject_proposal(proposal_id, _principal(), str(_body().get("reason") or ""))
+        ), 200
     except Exception as exc:
         return _error(exc)
 
@@ -1140,7 +1200,9 @@ def sec_release_diff(ref: str):
     from modules.loop import security_evolution
 
     try:
-        other = str(request.args.get("other") or request.args.get("against") or request.args.get("version") or "").strip()
+        other = str(
+            request.args.get("other") or request.args.get("against") or request.args.get("version") or ""
+        ).strip()
         if not other:
             raise ValueError("other version is required")
         return jsonify(security_evolution.version_diff(other, ref)), 200

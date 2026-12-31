@@ -72,6 +72,20 @@ def _context(tmp_path, monkeypatch, *, worker_view: bool = False) -> str:
 
     monkeypatch.setattr(loop_paths, "STORE_DIR", tmp_path)
     monkeypatch.setattr(loop, "_boundary_enabled", lambda: True)
+    monkeypatch.setattr(
+        "modules.world_model_compact.full_block_config",
+        lambda: {"enabled": False, "chars": 0},
+    )
+    monkeypatch.setattr(
+        "modules.orchestrator_config.worker_comms_config",
+        lambda: {"enabled": False},
+    )
+    monkeypatch.setattr("modules.lazy_hebb.hebb_prompt_context", lambda *_args, **_kwargs: "")
+    monkeypatch.setattr("modules.lazy_skills.skills_context", lambda *_args, **_kwargs: "")
+    monkeypatch.setattr(
+        "modules.orchestrator_config.loop_intel_config",
+        lambda name: {"enabled": False} if name == "task_brief" else {},
+    )
     task_id = "t0001"
     graph = loop.ExplorationGraph(task_id)
     graph.add_node("fact", "port 445 open", state="done")

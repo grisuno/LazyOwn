@@ -14,9 +14,7 @@ _RING: deque[dict[str, Any]] = deque(maxlen=MAX_LINES)
 _LOCK = threading.Lock()
 _SEQ = 0
 _INSTALLED = False
-_SECRET_RE = re.compile(
-    r"(?i)((?:token|secret|password|passwd|api[_-]?key|authorization)\s*[=:]\s*)([^\s,;]+)"
-)
+_SECRET_RE = re.compile(r"(?i)((?:token|secret|password|passwd|api[_-]?key|authorization)\s*[=:]\s*)([^\s,;]+)")
 
 
 def _redact(text: str) -> str:
@@ -50,11 +48,11 @@ class _RingHandler(logging.Handler):
 def install() -> bool:
     """Attach the ring handler to the root logger once."""
     global _INSTALLED
-    if _INSTALLED:
-        return True
-    handler = _RingHandler()
-    handler.setLevel(logging.NOTSET)
-    logging.getLogger().addHandler(handler)
+    root = logging.getLogger()
+    if not any(isinstance(handler, _RingHandler) for handler in root.handlers):
+        handler = _RingHandler()
+        handler.setLevel(logging.NOTSET)
+        root.addHandler(handler)
     _INSTALLED = True
     return True
 
@@ -79,7 +77,11 @@ def history(
         else:
             rows = [row for row in rows if str(row.get("level", "")) == wanted_level]
     if needle:
-        rows = [row for row in rows if needle in str(row.get("message", "")).lower() or needle in str(row.get("logger", "")).lower()]
+        rows = [
+            row
+            for row in rows
+            if needle in str(row.get("message", "")).lower() or needle in str(row.get("logger", "")).lower()
+        ]
     limit = max(1, min(MAX_LINES, int(limit or 200)))
     shown = rows[-limit:] if not cursor else rows[:limit]
     return {
@@ -94,7 +96,12 @@ def stats() -> dict[str, Any]:
     """Return ring size and sequence counters."""
     with _LOCK:
         rows = list(_RING)
-    return {"lines": len(rows), "max_lines": MAX_LINES, "last_seq": int(rows[-1]["seq"]) if rows else 0, "installed": _INSTALLED}
+    return {
+        "lines": len(rows),
+        "max_lines": MAX_LINES,
+        "last_seq": int(rows[-1]["seq"]) if rows else 0,
+        "installed": _INSTALLED,
+    }
 
 
 __all__ = ["MAX_LINES", "history", "install", "record", "stats"]

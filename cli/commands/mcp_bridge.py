@@ -256,9 +256,7 @@ class McpBridgeCommandSet(LazyOwnCommandSet):
                 cred_pairs, dropped = [], []
                 warnings.append(f"credentials.txt unreadable ({type(exc).__name__})")
             if dropped:
-                warnings.append(
-                    f"credentials.txt entries dropped for rotated key: {', '.join(dropped[:8])}"
-                )
+                warnings.append(f"credentials.txt entries dropped for rotated key: {', '.join(dropped[:8])}")
             if not cred_ok:
                 if cred_pairs:
                     warnings.append(
@@ -269,9 +267,7 @@ class McpBridgeCommandSet(LazyOwnCommandSet):
                     try:
                         from modules import credential_probe
 
-                        verdicts = credential_probe.validate_credentials(
-                            target, cred_pairs, discovered_services
-                        )
+                        verdicts = credential_probe.validate_credentials(target, cred_pairs, discovered_services)
                         accepted = [verdict for verdict in verdicts if verdict.ok]
                     except Exception as exc:
                         warnings.append(f"credential validation failed ({type(exc).__name__}); credentials not trusted")

@@ -331,3 +331,205 @@ func BeaconNewCounter() (uint64, error) {
 	}
 	return uint64(binary.BigEndian.Uint64(raw[:])&((1<<62)-1)) + 1, nil
 }
+
+// BeaconRatchetSession is the forward-secure message-key ratchet derived from
+// established LazyBeacon/2 session keys. Mirrors modules/key_ratchet.py.
+type BeaconRatchetSession struct {
+	rootKey     []byte
+	sendChain   []byte
+	recvChain   []byte
+	epoch       uint64
+	sendCounter uint64
+	recvCounter uint64
+	responder   bool
+	skipped     map[uint64][]byte
+}
+
+func beaconRatchetHKDF(secret []byte, info []byte) ([]byte, error) {
+	return hkdf.Key(sha256.New, secret, []byte("lazyown-ratchet-v1"), string(info), 32)
+}
+
+func beaconRatchetMessageKey(chainKey []byte, counter uint64) ([]byte, error) {
+	var info [8]byte
+	binary.BigEndian.PutUint64(info[:], counter)
+	return beaconRatchetHKDF(chainKey, info[:])
+}
+
+func beaconRatchetNextChain(chainKey []byte) ([]byte, error) {
+	return beaconRatchetHKDF(chainKey, []byte("-next"))
+}
+
+func beaconRatchetEpochChain(rootKey []byte, info string, epoch uint64) ([]byte, error) {
+	buf := make([]byte, len(info)+8)
+	copy(buf, info)
+	binary.BigEndian.PutUint64(buf[len(info):], epoch)
+	return beaconRatchetHKDF(rootKey, buf)
+}
+
+// NewBeaconRatchetForSession derives an epoch ratchet from both session keys.
+func NewBeaconRatchetForSession(keys *BeaconSessionKeys, role string) (*BeaconRatchetSession, error) {
+	if keys == nil || len(keys.BeaconToC2) != 32 || len(keys.C2ToBeacon) != 32 {
+		return nil, errors.New("invalid beacon session keys")
+	}
+	material := append(append([]byte{}, keys.BeaconToC2...), keys.C2ToBeacon...)
+	root, err := hkdf.Key(sha256.New, material, keys.TranscriptHash, "lazybeacon/2 session keys\x00ratchet-root", 32)
+	if err != nil {
+		return nil, err
+	}
+	r := &BeaconRatchetSession{
+		rootKey:   root,
+		responder: role == "responder",
+		skipped:   map[uint64][]byte{},
+	}
+	sendInfo, recvInfo := "lazyown-ratchet-send", "lazyown-ratchet-recv"
+	if r.responder {
+		sendInfo, recvInfo = recvInfo, sendInfo
+	}
+	r.sendChain, err = beaconRatchetEpochChain(root, sendInfo, 0)
+	if err != nil {
+		return nil, err
+	}
+	r.recvChain, err = beaconRatchetEpochChain(root, recvInfo, 0)
+	if err != nil {
+		return nil, err
+	}
+	return r, nil
+}
+
+// Advance moves the ratchet to the next epoch and discards old keys.
+func (r *BeaconRatchetSession) Advance() error {
+	if r == nil || len(r.rootKey) != 32 {
+		return errors.New("ratchet session is not initialized")
+	}
+	nextRoot, err := beaconRatchetEpochChain(r.rootKey, "lazyown-ratchet-root", r.epoch)
+	if err != nil {
+		return err
+	}
+	nextEpoch := r.epoch + 1
+	sendInfo, recvInfo := "lazyown-ratchet-send", "lazyown-ratchet-recv"
+	if r.responder {
+		sendInfo, recvInfo = recvInfo, sendInfo
+	}
+	sendChain, err := beaconRatchetEpochChain(nextRoot, sendInfo, nextEpoch)
+	if err != nil {
+		return err
+	}
+	recvChain, err := beaconRatchetEpochChain(nextRoot, recvInfo, nextEpoch)
+	if err != nil {
+		return err
+	}
+	r.rootKey, r.sendChain, r.recvChain = nextRoot, sendChain, recvChain
+	r.epoch = nextEpoch
+	r.sendCounter = 0
+	r.recvCounter = 0
+	r.skipped = map[uint64][]byte{}
+	return nil
+}
+
+func (r *BeaconRatchetSession) recvKey(epoch, counter uint64) ([]byte, error) {
+	if epoch != r.epoch {
+		return nil, errors.New("stale or unknown ratchet epoch")
+	}
+	if cached, ok := r.skipped[counter]; ok {
+		delete(r.skipped, counter)
+		return cached, nil
+	}
+	if counter < r.recvCounter {
+		return nil, errors.New("replayed ratchet counter")
+	}
+	if counter-r.recvCounter > 64 {
+		return nil, errors.New("counter beyond skipped-key window")
+	}
+	for r.recvCounter < counter {
+		key, err := beaconRatchetMessageKey(r.recvChain, r.recvCounter)
+		if err != nil {
+			return nil, err
+		}
+		r.skipped[r.recvCounter] = key
+		r.recvChain, err = beaconRatchetNextChain(r.recvChain)
+		if err != nil {
+			return nil, err
+		}
+		r.recvCounter++
+	}
+	key, err := beaconRatchetMessageKey(r.recvChain, r.recvCounter)
+	if err != nil {
+		return nil, err
+	}
+	r.recvChain, err = beaconRatchetNextChain(r.recvChain)
+	if err != nil {
+		return nil, err
+	}
+	r.recvCounter++
+	if len(r.skipped) > 64 {
+		for k := range r.skipped {
+			if len(r.skipped) <= 64 {
+				break
+			}
+			delete(r.skipped, k)
+		}
+	}
+	return key, nil
+}
+
+// Seal encrypts one message with the next one-time send key.
+func (r *BeaconRatchetSession) Seal(plaintext, aad []byte) (uint64, uint64, []byte, error) {
+	if r == nil || len(r.sendChain) != 32 {
+		return 0, 0, nil, errors.New("ratchet session is not initialized")
+	}
+	counter := r.sendCounter
+	key, err := beaconRatchetMessageKey(r.sendChain, counter)
+	if err != nil {
+		return 0, 0, nil, err
+	}
+	next, err := beaconRatchetNextChain(r.sendChain)
+	if err != nil {
+		return 0, 0, nil, err
+	}
+	r.sendChain = next
+	r.sendCounter++
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		return 0, 0, nil, err
+	}
+	gcm, err := cipher.NewGCM(block)
+	if err != nil {
+		return 0, 0, nil, err
+	}
+	var nonce [12]byte
+	binary.BigEndian.PutUint64(nonce[4:], counter)
+	authAAD := append(append([]byte{}, aad...), make([]byte, 8)...)
+	binary.BigEndian.PutUint64(authAAD[len(aad):], r.epoch)
+	sealed := gcm.Seal(nil, nonce[:], plaintext, authAAD)
+	blob := append(append([]byte{}, nonce[:]...), sealed...)
+	return r.epoch, counter, blob, nil
+}
+
+// Open decrypts one message with the one-time receive key for its epoch/counter.
+func (r *BeaconRatchetSession) Open(epoch, counter uint64, blob, aad []byte) ([]byte, error) {
+	if r == nil || len(r.recvChain) != 32 {
+		return nil, errors.New("ratchet session is not initialized")
+	}
+	if len(blob) < 12+16 {
+		return nil, errors.New("truncated ratchet message")
+	}
+	key, err := r.recvKey(epoch, counter)
+	if err != nil {
+		return nil, err
+	}
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		return nil, err
+	}
+	gcm, err := cipher.NewGCM(block)
+	if err != nil {
+		return nil, err
+	}
+	authAAD := append(append([]byte{}, aad...), make([]byte, 8)...)
+	binary.BigEndian.PutUint64(authAAD[len(aad):], epoch)
+	plaintext, err := gcm.Open(nil, blob[:12], blob[12:], authAAD)
+	if err != nil {
+		return nil, errors.New("ratchet authentication failed")
+	}
+	return plaintext, nil
+}

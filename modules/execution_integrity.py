@@ -316,9 +316,7 @@ def record_execution(
             "output_chars": len(output_text),
             "artifacts": _artifact_rows(selected),
             "metadata": {
-                str(key): _redact_command(str(value), sessions_dir=sessions)[:500]
-                if isinstance(value, str)
-                else value
+                str(key): _redact_command(str(value), sessions_dir=sessions)[:500] if isinstance(value, str) else value
                 for key, value in dict(metadata or {}).items()
             },
         }
@@ -526,6 +524,41 @@ def verify_fact_store(
     return True, ""
 
 
+_PROCESS_OBSERVER_REGISTERED = False
+
+
+def _record_process_execution(command: str, exit_code: int | None, output: str) -> None:
+    """Record one ``core.process.run_command`` execution in the ledger."""
+    record_execution(
+        command,
+        tool="shell",
+        source="process",
+        ok=exit_code == 0,
+        exit_code=exit_code,
+        output=output,
+    )
+
+
+def register_process_observer() -> bool:
+    """Bind the shell execution observer to ``core.process`` once.
+
+    Returns:
+        True when this call installed the observer, False when already bound
+        or when the bottom layer is unavailable.
+    """
+    global _PROCESS_OBSERVER_REGISTERED
+    if _PROCESS_OBSERVER_REGISTERED:
+        return False
+    try:
+        from core.process import register_execution_observer
+
+        register_execution_observer(_record_process_execution)
+    except Exception:
+        return False
+    _PROCESS_OBSERVER_REGISTERED = True
+    return True
+
+
 def parse_provenance_from_env() -> bool:
     """Return whether fact provenance enforcement is enabled by default."""
     raw = os.environ.get("LAZYOWN_FACT_PROVENANCE", "1").strip().lower()
@@ -546,6 +579,10 @@ __all__ = [
     "recent_executions",
     "record_execution",
     "record_manual_execution",
+    "register_process_observer",
     "save_fact_provenance",
     "verify_fact_store",
 ]
+
+
+register_process_observer()

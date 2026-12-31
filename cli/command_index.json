@@ -18,6 +18,7 @@
     "cli/commands/c2_session.py",
     "cli/commands/caldera.py",
     "cli/commands/campaign.py",
+    "cli/commands/campaign_cron.py",
     "cli/commands/capabilities.py",
     "cli/commands/catalog.py",
     "cli/commands/cicd.py",
@@ -42,6 +43,7 @@
     "cli/commands/edr_detect.py",
     "cli/commands/encoding.py",
     "cli/commands/enum.py",
+    "cli/commands/episode_memory.py",
     "cli/commands/estorides.py",
     "cli/commands/evasive_payload.py",
     "cli/commands/exfiltration.py",
@@ -61,12 +63,14 @@
     "cli/commands/lab.py",
     "cli/commands/lateral.py",
     "cli/commands/lazy_adaptive.py",
+    "cli/commands/lazy_credit.py",
     "cli/commands/lazy_creds.py",
     "cli/commands/lazy_dorks.py",
     "cli/commands/lazy_hebb.py",
     "cli/commands/lazy_oob.py",
     "cli/commands/lazy_passgen.py",
     "cli/commands/lazy_poc.py",
+    "cli/commands/lazy_scan.py",
     "cli/commands/lazyloop.py",
     "cli/commands/lazymode.py",
     "cli/commands/lazyops.py",
@@ -77,6 +81,7 @@
     "cli/commands/misc.py",
     "cli/commands/mitre_coverage.py",
     "cli/commands/mobile_macos.py",
+    "cli/commands/model_ops.py",
     "cli/commands/module_manager.py",
     "cli/commands/netattack.py",
     "cli/commands/nethelpers.py",
@@ -120,7 +125,7 @@
     "cli/commands/winbox_gym.py"
   ],
   "source_sha256": {
-    "lazyown.py": "06d486ab7da9b7004d7ae607a3b77c103219b7c0df22af009bdd61d075c45bbd",
+    "lazyown.py": "e68460bf60f258d212c6bf38d950bce915ba34b4040fdf2f4b3157d40c30fb64",
     "cli/commands/active_directory.py": "ce9005f612864c2cd2968611928317b8ac175a221d5b61cf8f4495a70dc440fd",
     "cli/commands/ai.py": "54f6f733d22e66240264bef9525d114a01bc5967ece7378698d4c26a0063ab09",
     "cli/commands/android.py": "dea78467f8aa4b2f1effcac6661d9a0da19120a4afd8d1ce78b9f7c460cadbc9",
@@ -137,6 +142,7 @@
     "cli/commands/c2_session.py": "35d615ef833e84fdfe057c7dc58c87facec234103bd0a4c06b82f764125f7a08",
     "cli/commands/caldera.py": "a87ddd1ab46a4fc0c0b074cf1fe72f217773ad0afdd2fd9bbe7eb09ba1827b9b",
     "cli/commands/campaign.py": "af881f3da098ffbb50181380abb4f8e9a93043910586e8bc14c1862c9a343cd1",
+    "cli/commands/campaign_cron.py": "9d1273f2370c7439a0bdf06d3179d624c01c3bee9f0cc5b57b7e12856e798049",
     "cli/commands/capabilities.py": "d3629afbcfbeeb7591a6045a0572684a97dcbc0f008a2efe22e1fdbd9b12fb26",
     "cli/commands/catalog.py": "4ceddffc526e753495dfa1fc25e3bb858cb2579121630c6ef6c6bde5f7571ce6",
     "cli/commands/cicd.py": "475cfb7f35fabc9a8768ae69bc52ee266f463902fb75b56e4b1ea3287ef874dd",
@@ -144,7 +150,7 @@
     "cli/commands/cloud.py": "55253fa9ba05b457327c7b5ae1e081ba4bfcae68890a7464f3c6d2aef24ec2ed",
     "cli/commands/cloud_attacks.py": "5c3ab1d2b36d1ef3c3ee0f801d67553b03d09f26e965ad9000036b18877271f4",
     "cli/commands/collaboration.py": "c6d6290b255cc64d22f5d6b6586567db0babf2ad1d14b359d98675a3a0a2fdb5",
-    "cli/commands/command_and_control.py": "10123f313f81ce4df157ff30c3ac94cfb565d2818572c46ee3a65a90f6a434b0",
+    "cli/commands/command_and_control.py": "a33cfd917f795789d6cb98794d5288deb5dba1688a23d9f79ebb757e7df8c821",
     "cli/commands/containers.py": "568632938ed52ae040b94c031bb5d653ddc103f42221e9e3da5023e08765d2b0",
     "cli/commands/cred.py": "94208e7b48c91428f56f4c51b4c3a52b15135d97a6948e9b99ecd6c64933388e",
     "cli/commands/crystal_ball.py": "2a8849f7155c42704d1fe3ae777f109b1e4dc1d1fb2fd0d99e459c008231fe35",
@@ -161,6 +167,7 @@
     "cli/commands/edr_detect.py": "bf4950ddb62228f63fed84fee5b5662051f1230229dfea642ec03269a85775e6",
     "cli/commands/encoding.py": "030b4a1bd068bc161e7685d1011bdc420d116ec0f025a36dad7c9d4a2fa0a7f1",
     "cli/commands/enum.py": "87d2d1fc4abcfb4483a0e87827ecee632bba9574cfe3306a35d4c863c234760d",
+    "cli/commands/episode_memory.py": "e547e8d5aa4cc8adb52c0e7c28d1ce43ba20408ccb10b418e41c897036d7d7e6",
     "cli/commands/estorides.py": "8f34ae1b021447d59b70fd5cf7b730a179cca3b57d752de0653657e32e697c2f",
     "cli/commands/evasive_payload.py": "fa8172ad550e9d023671a1420e66a6b6c02e844c8fc470c674392d6459f4cbdd",
     "cli/commands/exfiltration.py": "8696f801fdc5bc7bb31e25c3f7064f8624335a5361a17b694c42b206a98d6099",
@@ -180,22 +187,25 @@
     "cli/commands/lab.py": "3848c96eed4c19e0bda71de0e88f6772f0e4659b8986cce5137045443c81c1a6",
     "cli/commands/lateral.py": "a28f5dba54a4c021a6be61cd39185a8f278cef982b369258e50f147af73d40bc",
     "cli/commands/lazy_adaptive.py": "03fc1f467dc0459a0a068ec7b9dbf8b2ed825fb471a4f6c8490c5f07a5e48ff9",
+    "cli/commands/lazy_credit.py": "aa5a8b1b9e86fe5a5a6cadc20da015a3093a3b016079fa8e43bf0a66fc30dab8",
     "cli/commands/lazy_creds.py": "8e5464a585b3e19b4ef9de603f0af46abc6e81916e9f794d1515a335cb170e67",
     "cli/commands/lazy_dorks.py": "60cb2c3701b576300be073a784bd5f5959b82b5bfbf1696358bf45ca4f603016",
     "cli/commands/lazy_hebb.py": "9c59326c659adc5bc87816f07654451a1775d795f0f9d8d17392455b3b71b65b",
     "cli/commands/lazy_oob.py": "d047fd30056cdab907b887871a441d7a321ec948a352d76431f454012e92dc67",
     "cli/commands/lazy_passgen.py": "b1a66e83f193dbeabda267552a0b79741555d1a4cfeb801a4c8143920c9e2a09",
     "cli/commands/lazy_poc.py": "9fc77b9b85cc310675a9e61a50f761b78487482a0a7fcae50ccf335ae5b4c40b",
+    "cli/commands/lazy_scan.py": "28f54dc11ac71a2ad286fe89123a9330acaf06512d93c146340b7c36ffc0d810",
     "cli/commands/lazyloop.py": "661aafd0c89b4580f05b378dbdc04ee5521009e21634bac7480a7bf2bf141f86",
     "cli/commands/lazymode.py": "04bae970fadef06c94f5969a443ab1d1c094208db64679d9893502f3f43d2b0f",
     "cli/commands/lazyops.py": "9fc7835229cba6692d4e5d37951a31768e63a905fe7487fdfa645027cc88186b",
     "cli/commands/loop_audit.py": "23573e02ef4c2e8e24ccffd4781bcb856cc79a49b49f2033b1ac8bdd085120b5",
     "cli/commands/marketplace.py": "368573cd71b61825ecbae968f2000bad5e75055ac2f72bcaa611b685ed8b0d51",
     "cli/commands/masquerade.py": "fff936a04e7bd6f4cb2bca38cd2a240b2c63252eb90a1b497552942df3ece5b4",
-    "cli/commands/mcp_bridge.py": "b5125cbf20daa9b7dca0a95092171d072a7f237e1ded25ab413e72ccb237fa0c",
+    "cli/commands/mcp_bridge.py": "ad47b7c4d45d2b8aada4d83176dbab84985173660aff16321414a1cbf0674418",
     "cli/commands/misc.py": "1bad4446e2b14973e81ab364064b66abca859dc9fbd0faea075e135386261808",
     "cli/commands/mitre_coverage.py": "aa895e9d06fd37f25360451baa46d37a4bac55baa4fb6f6b7ad3fb0faf91add2",
     "cli/commands/mobile_macos.py": "4a1705515212bed4c8bae93694a2279e4ab20ac3b9dc63589a218180976a7379",
+    "cli/commands/model_ops.py": "4b46e6229c023f1ebe8ebc14d633db2882c8437da1d7a21d84d6b2d00b8d9573",
     "cli/commands/module_manager.py": "fa8687f605e6bd4bbf6632366d0a0d5bc0aadfbfb53688d8007b2c999b277e49",
     "cli/commands/netattack.py": "e22782020c095787bbb2b813aa8092704158d7c0c0c29074c4f12a2df643daeb",
     "cli/commands/nethelpers.py": "e59a254ae686f41e3baa82464fe5088d390d65985c338a21e8cc672730bf92ac",
@@ -206,7 +216,7 @@
     "cli/commands/payload_generation.py": "c80b5770da6ec8d65e27d317b25517f58d0aaca60967c195177250d90dbd6ee4",
     "cli/commands/persist.py": "579bde6321b4a32e552634c3b2013bb380cea0bfddf80160e22fda9e89a3cb99",
     "cli/commands/phishing_wizard.py": "9fb8cf2f16182fc98e98cda71a5656a9477cd6f41a8ccf5772db7cd05467b7e6",
-    "cli/commands/pivoting.py": "36a64c6eb71ceeff21bd95ccae4486470c4feb97140487bc9b98d213972f6a0b",
+    "cli/commands/pivoting.py": "6be8e0c105b69c3b4cfd781c1e855bf1b8c963eea9649a9524d4f74ca9304c1e",
     "cli/commands/postexp.py": "87d829806b6c7774c1a297b7444f9b6774f5bf8517bc7df3233533542a8323fc",
     "cli/commands/privilege_escalation.py": "a2cc45b1472f174ded0266d492bf4892bba05955481343708c4f1e8f805532ca",
     "cli/commands/prompt_packs.py": "0840ddd1313256cfb56c0cc18d375078c977d405772166f92d300d582c29ee52",
@@ -223,11 +233,11 @@
     "cli/commands/reporting.py": "8fd37b11e14aa682ffcfd00acaeb5c38d153404e4076d02d1bb7ae4b47c00699",
     "cli/commands/resource_scripting.py": "d5ae946b5a429043c6fe4e781fd6f14eed3b7d3bf8bb650595e8bb1c40a44bba",
     "cli/commands/retry_ops.py": "596f94a7c679905f0405463bdba668dcba5f5a8610d2ca1dd73aa32af8f5917f",
-    "cli/commands/scan.py": "6bc7d155a2268b44b7db88d2805d9d2c2f06f36af4aaddc143a5c972ab4fb827",
+    "cli/commands/scan.py": "3888db600b11834649f0ca33ca0059a97230c13939f9703653b4c7ce135fcae6",
     "cli/commands/scopesentry.py": "4e47652ce777458d9d8ef28383250994f4b6802e26d86e8ec2997dc8a56b7b21",
     "cli/commands/security.py": "ce382f771b7b7ddc5cec4e2089bc9c58591876c7f56a81bf07b9b771ba42a2e1",
     "cli/commands/session_ops.py": "03b6f04c95721b84fedb9828011c8bc6f78ec7d0902aba14edca124a1984ee70",
-    "cli/commands/shellsys.py": "383509dcc16e7b54a1cf41019934fd49bdb886d14aa2bc19ef0bad99d863619f",
+    "cli/commands/shellsys.py": "6797838dddc044f13ef71168fe9bb3c24bcab9a7978b9e36af4cc4e02ae3d98e",
     "cli/commands/sidequest.py": "5fdd91a306361f0bb6583ad1274df58c1e3d8a32d52516839059381533aebcd9",
     "cli/commands/sleep_obfuscation.py": "5f2a212857eb38a2e9143f8498d54d7b35f7d8f92ad0a0cf40830b2151adedde",
     "cli/commands/socks_proxy.py": "e99a7a2b9659faa77c93932118fcd4798ca09fbacc85a69c4e01046cc098dc1f",
@@ -239,8 +249,8 @@
     "cli/commands/winbox_gym.py": "bd6b05d1ccb2d3c9a00121193e3ad3139db7aadbfff0fa04572c563065d4eaea"
   },
   "totals": {
-    "method_definitions": 1169,
-    "unique_commands": 1169,
+    "method_definitions": 1176,
+    "unique_commands": 1176,
     "duplicates": 0,
     "phases": 15,
     "categories": 30
@@ -635,6 +645,10 @@
       "do_lazy_adaptive_addon",
       "do_lazy_campaign",
       "do_lazy_cortex",
+      "do_lazy_credit",
+      "do_lazy_cron",
+      "do_lazy_episode",
+      "do_lazy_model_feedback",
       "do_lazyautofire",
       "do_lazycreds",
       "do_lazydork",
@@ -669,6 +683,7 @@
       "do_masquerade",
       "do_minios",
       "do_mkrc",
+      "do_model_gate",
       "do_msfshellcoder",
       "do_nano",
       "do_neighbors",
@@ -1262,6 +1277,7 @@
       "do_httprobe",
       "do_ipinfo",
       "do_launchpad",
+      "do_lazy_scan",
       "do_metabigor",
       "do_openssl_sclient",
       "do_ping",
@@ -1428,6 +1444,7 @@
       "do_artex_llm",
       "do_artex_tasks",
       "do_artex_traffic",
+      "do_artex_ultra",
       "do_cairn",
       "do_gemini-cli",
       "do_lazy_hermes",
@@ -1565,6 +1582,10 @@
       "do_lazy_adaptive_addon",
       "do_lazy_campaign",
       "do_lazy_cortex",
+      "do_lazy_credit",
+      "do_lazy_cron",
+      "do_lazy_episode",
+      "do_lazy_model_feedback",
       "do_lazyautofire",
       "do_lazycreds",
       "do_lazydork",
@@ -1599,6 +1620,7 @@
       "do_masquerade",
       "do_minios",
       "do_mkrc",
+      "do_model_gate",
       "do_msfshellcoder",
       "do_nano",
       "do_neighbors",
@@ -2201,6 +2223,7 @@
       "do_httprobe",
       "do_ipinfo",
       "do_launchpad",
+      "do_lazy_scan",
       "do_metabigor",
       "do_openssl_sclient",
       "do_ping",
@@ -2382,6 +2405,7 @@
       "do_artex_llm",
       "do_artex_tasks",
       "do_artex_traffic",
+      "do_artex_ultra",
       "do_cairn",
       "do_gemini-cli",
       "do_lazy_hermes",
@@ -3534,6 +3558,17 @@
       "duplicate_of": null
     },
     {
+      "name": "do_lazy_cron",
+      "line": 105,
+      "summary": "Administer persistent campaign cron jobs (commands, chains, loop tasks).",
+      "category": "12. Miscellaneous",
+      "phase": "misc",
+      "source_file": "cli/commands/campaign_cron.py",
+      "class_name": "CampaignCronCommandSet",
+      "community": null,
+      "duplicate_of": null
+    },
+    {
       "name": "do_capabilities",
       "line": 34,
       "summary": "Declare, validate and discover what each addon can actually do.",
@@ -4052,7 +4087,7 @@
     },
     {
       "name": "do_atomic_clean",
-      "line": 1721,
+      "line": 1734,
       "summary": "Clean up engagement artefacts (soft) or tear down the gym (hard).",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -4063,7 +4098,7 @@
     },
     {
       "name": "do_atomic_emulate",
-      "line": 1758,
+      "line": 1771,
       "summary": "Execute emulation tests on the target through a working shell.",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -4074,7 +4109,7 @@
     },
     {
       "name": "do_beacon_loop",
-      "line": 1818,
+      "line": 1831,
       "summary": "Run the autonomous beacon loop against one connected implant.",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -4085,7 +4120,7 @@
     },
     {
       "name": "do_atomic_agent",
-      "line": 1933,
+      "line": 1946,
       "summary": "Generates and synchronizes atomic agent scripts.",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -4096,7 +4131,7 @@
     },
     {
       "name": "do_attack_plan",
-      "line": 2122,
+      "line": 2135,
       "summary": "Execute a multi-step APT simulation plan.",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -4107,7 +4142,7 @@
     },
     {
       "name": "do_apt_chain",
-      "line": 2299,
+      "line": 2312,
       "summary": "Run a fully YAML-administered APT chain with one command.",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -4118,7 +4153,7 @@
     },
     {
       "name": "do_chain_distill",
-      "line": 2596,
+      "line": 2611,
       "summary": "Turn one autonomous-loop trace into a reusable chain YAML.",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -4129,7 +4164,7 @@
     },
     {
       "name": "do_apt_playbook",
-      "line": 2646,
+      "line": 2661,
       "summary": "List, validate, and run APT playbooks based on public threat reports.",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -4140,7 +4175,7 @@
     },
     {
       "name": "do_mitre_test",
-      "line": 2766,
+      "line": 2781,
       "summary": "Interacts with the MITRE ATT&CK framework using the STIX 2.0 format.",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -4151,7 +4186,7 @@
     },
     {
       "name": "do_generate_playbook",
-      "line": 2874,
+      "line": 2889,
       "summary": "Generates a playbook that integrates Atomic Red Team tests and MITRE ATT&CK techniques.",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -4162,7 +4197,7 @@
     },
     {
       "name": "do_my_playbook",
-      "line": 3056,
+      "line": 3071,
       "summary": "Generates a playbook from your custom technique database.",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -4173,7 +4208,7 @@
     },
     {
       "name": "do_caldera",
-      "line": 3113,
+      "line": 3128,
       "summary": "Installs and starts the Caldera server.",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -4184,7 +4219,7 @@
     },
     {
       "name": "do_caldera_import",
-      "line": 3164,
+      "line": 3179,
       "summary": "Import CALDERA abilities into LazyOwn playbooks.",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -4195,7 +4230,7 @@
     },
     {
       "name": "do_caldera_export",
-      "line": 3254,
+      "line": 3269,
       "summary": "Export a LazyOwn playbook to CALDERA ability YAML.",
       "category": "10. Command & Control",
       "phase": "c2",
@@ -5323,6 +5358,17 @@
       "phase": "enum",
       "source_file": "cli/commands/enum.py",
       "class_name": "EnumCommandSet",
+      "community": null,
+      "duplicate_of": null
+    },
+    {
+      "name": "do_lazy_episode",
+      "line": 21,
+      "summary": "Operate the cross-campaign episode-memory store.",
+      "category": "12. Miscellaneous",
+      "phase": "misc",
+      "source_file": "cli/commands/episode_memory.py",
+      "class_name": "LazyEpisodeCommandSet",
       "community": null,
       "duplicate_of": null
     },
@@ -7032,6 +7078,17 @@
       "duplicate_of": null
     },
     {
+      "name": "do_lazy_credit",
+      "line": 21,
+      "summary": "Inspect and fit the campaign credit-assignment ledger.",
+      "category": "12. Miscellaneous",
+      "phase": "misc",
+      "source_file": "cli/commands/lazy_credit.py",
+      "class_name": "LazyCreditCommandSet",
+      "community": null,
+      "duplicate_of": null
+    },
+    {
       "name": "do_lazycreds",
       "line": 28,
       "summary": "Search the default-credential knowledge base.",
@@ -7094,6 +7151,17 @@
       "phase": "uncategorized",
       "source_file": "cli/commands/lazy_poc.py",
       "class_name": "LazyPocCommandSet",
+      "community": null,
+      "duplicate_of": null
+    },
+    {
+      "name": "do_lazy_scan",
+      "line": 110,
+      "summary": "Register a manually executed scan artifact in the provenance ledger.",
+      "category": "01. Reconnaissance",
+      "phase": "recon",
+      "source_file": "cli/commands/lazy_scan.py",
+      "class_name": "LazyScanCommandSet",
       "community": null,
       "duplicate_of": null
     },
@@ -8023,7 +8091,7 @@
     },
     {
       "name": "do_auto_populate",
-      "line": 157,
+      "line": 158,
       "summary": "Parse the latest nmap XML scan and auto-populate payload context.",
       "category": null,
       "phase": "uncategorized",
@@ -8034,7 +8102,7 @@
     },
     {
       "name": "do_facts_show",
-      "line": 267,
+      "line": 356,
       "summary": "Show structured facts extracted from nmap scans and tool output.",
       "category": null,
       "phase": "uncategorized",
@@ -8045,7 +8113,7 @@
     },
     {
       "name": "do_rag_query",
-      "line": 292,
+      "line": 381,
       "summary": "Semantic search over session artefacts (scans, logs, notes).",
       "category": null,
       "phase": "uncategorized",
@@ -8056,7 +8124,7 @@
     },
     {
       "name": "do_parquet_query",
-      "line": 322,
+      "line": 411,
       "summary": "Query the parquet knowledge bases (GTFOBins, LOLBas, ATT&CK, sessions).",
       "category": null,
       "phase": "uncategorized",
@@ -8067,7 +8135,7 @@
     },
     {
       "name": "do_threat_model",
-      "line": 384,
+      "line": 473,
       "summary": "Build or inspect the threat model derived from session events.",
       "category": null,
       "phase": "uncategorized",
@@ -8078,7 +8146,7 @@
     },
     {
       "name": "do_playbook_run",
-      "line": 437,
+      "line": 526,
       "summary": "Execute a generated YAML playbook step by step through the shell.",
       "category": null,
       "phase": "uncategorized",
@@ -8089,7 +8157,7 @@
     },
     {
       "name": "do_auto_loop",
-      "line": 495,
+      "line": 584,
       "summary": "Run a goal through the single lazy orchestrator (auto_loop == lazy_loop).",
       "category": null,
       "phase": "uncategorized",
@@ -8100,7 +8168,7 @@
     },
     {
       "name": "do_session_state",
-      "line": 522,
+      "line": 611,
       "summary": "Alias of ``sitrep`` kept for MCP verb parity (lazyown_session_state).",
       "category": null,
       "phase": "uncategorized",
@@ -8111,7 +8179,7 @@
     },
     {
       "name": "do_campaign_sitrep",
-      "line": 527,
+      "line": 616,
       "summary": "Alias of ``sitrep`` kept for MCP verb parity (lazyown_campaign_sitrep).",
       "category": null,
       "phase": "uncategorized",
@@ -8122,7 +8190,7 @@
     },
     {
       "name": "do_timeline",
-      "line": 532,
+      "line": 621,
       "summary": "Alias of ``timeline_browser`` kept for MCP verb parity (lazyown_timeline).",
       "category": null,
       "phase": "uncategorized",
@@ -8513,6 +8581,28 @@
       "phase": "uncategorized",
       "source_file": "cli/commands/mobile_macos.py",
       "class_name": "MobileMacOSCommandSet",
+      "community": null,
+      "duplicate_of": null
+    },
+    {
+      "name": "do_model_gate",
+      "line": 32,
+      "summary": "Run the offline calibration gate and export SFT/DPO/KTO datasets.",
+      "category": "12. Miscellaneous",
+      "phase": "misc",
+      "source_file": "cli/commands/model_ops.py",
+      "class_name": "ModelOpsCommandSet",
+      "community": null,
+      "duplicate_of": null
+    },
+    {
+      "name": "do_lazy_model_feedback",
+      "line": 113,
+      "summary": "Inspect or resolve digest-only LLM call telemetry.",
+      "category": "12. Miscellaneous",
+      "phase": "misc",
+      "source_file": "cli/commands/model_ops.py",
+      "class_name": "ModelOpsCommandSet",
       "community": null,
       "duplicate_of": null
     },
@@ -11158,7 +11248,7 @@
     },
     {
       "name": "do_swaks",
-      "line": 945,
+      "line": 959,
       "summary": "Sends an email using `swaks` (Swiss Army Knife for SMTP).",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -11169,7 +11259,7 @@
     },
     {
       "name": "do_samrdump",
-      "line": 984,
+      "line": 998,
       "summary": "Run `impacket-samrdump` to dump SAM data from specified ports.",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -11180,7 +11270,7 @@
     },
     {
       "name": "do_sessionssh",
-      "line": 1039,
+      "line": 1053,
       "summary": "Execute a command to list active SSH connections.",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -11191,7 +11281,7 @@
     },
     {
       "name": "do_smbattack",
-      "line": 1063,
+      "line": 1077,
       "summary": "Scans for hosts with SMB service open on port 445 in the specified target network.",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -11202,7 +11292,7 @@
     },
     {
       "name": "do_parsero",
-      "line": 1223,
+      "line": 1237,
       "summary": "Executes a parsero scan on a specified target URL or host.",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -11213,7 +11303,7 @@
     },
     {
       "name": "do_fuzz",
-      "line": 1255,
+      "line": 1269,
       "summary": "Executes a web server fuzzing script with user-provided parameters.",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -11224,7 +11314,7 @@
     },
     {
       "name": "do_kerbrute",
-      "line": 1300,
+      "line": 1314,
       "summary": "Executes the Kerbrute tool to enumerate user accounts against a specified target self.params['domain'] controller.",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -11235,7 +11325,7 @@
     },
     {
       "name": "do_evil_ssdp",
-      "line": 1386,
+      "line": 1400,
       "summary": "Runs evil-ssdp with various options and user-selected templates.",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -11246,7 +11336,7 @@
     },
     {
       "name": "do_netexec",
-      "line": 1432,
+      "line": 1446,
       "summary": "Executes netexec with various options for network protocol operations.",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -11257,7 +11347,7 @@
     },
     {
       "name": "do_allin",
-      "line": 1683,
+      "line": 1697,
       "summary": "Execute the AlliN.py tool with various scan modes and parameters.",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -11268,7 +11358,7 @@
     },
     {
       "name": "do_windapsearch",
-      "line": 1752,
+      "line": 1766,
       "summary": "Execute the windapsearch tool to perform Active Directory Domain enumeration through LDAP queries.",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -11279,7 +11369,7 @@
     },
     {
       "name": "do_ldapsearch",
-      "line": 1876,
+      "line": 1890,
       "summary": "Executes an LDAP search against a target remote host (self.params['rhost']) and saves the results.",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -11290,7 +11380,7 @@
     },
     {
       "name": "do_finger_user_enum",
-      "line": 1937,
+      "line": 1951,
       "summary": "Executes the `finger-user-enum` tool for enumerating users on the target host.",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -11301,7 +11391,7 @@
     },
     {
       "name": "do_wpscan",
-      "line": 1983,
+      "line": 1997,
       "summary": "Command wpscan: Installs and runs WPScan to perform WordPress vulnerability scanning.",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -11312,7 +11402,7 @@
     },
     {
       "name": "do_parth",
-      "line": 2043,
+      "line": 2057,
       "summary": "Command parth: Installs and runs Parth for discovering vulnerable URLs and parameters.",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -11323,7 +11413,7 @@
     },
     {
       "name": "do_breacher",
-      "line": 2108,
+      "line": 2122,
       "summary": "Command breacher: Installs and runs Breacher for finding admin login pages and EAR vulnerabilities.",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -11334,7 +11424,7 @@
     },
     {
       "name": "do_openredirex",
-      "line": 2170,
+      "line": 2184,
       "summary": "Command openredirex: Clones, installs, and runs OpenRedirex for testing open redirection vulnerabilities.",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -11345,7 +11435,7 @@
     },
     {
       "name": "do_odat",
-      "line": 2235,
+      "line": 2249,
       "summary": "Command odat: Runs the ODAT sidguesser module to guess Oracle SIDs on a target Oracle database.",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -11356,7 +11446,7 @@
     },
     {
       "name": "do_pykerbrute",
-      "line": 2352,
+      "line": 2366,
       "summary": "Command pykerbrute: Automates the installation and execution of PyKerbrute for bruteforcing Active Directory accounts using Kerberos pre-authentication.",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -11367,7 +11457,7 @@
     },
     {
       "name": "do_netview",
-      "line": 2421,
+      "line": 2435,
       "summary": "Executes the Impacket netview tool to list network shares on a specified target.",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -11378,7 +11468,7 @@
     },
     {
       "name": "do_rdp_check_py",
-      "line": 2485,
+      "line": 2499,
       "summary": "Executes the RDP check tool to verify credentials or hash-based authentication on a target system.",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -11389,7 +11479,7 @@
     },
     {
       "name": "do_mqtt_check_py",
-      "line": 2550,
+      "line": 2564,
       "summary": "Executes the MQTT check tool to verify credentials on a target system with optional SSL.",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -11400,7 +11490,7 @@
     },
     {
       "name": "do_lookupsid_py",
-      "line": 2605,
+      "line": 2619,
       "summary": "Executes the LookupSID tool to perform SID enumeration on a target system.",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -11411,7 +11501,7 @@
     },
     {
       "name": "do_lookupsid",
-      "line": 2678,
+      "line": 2692,
       "summary": "Executes the Impacket lookupsid tool to enumerate SIDs on a target system.",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -11422,7 +11512,7 @@
     },
     {
       "name": "do_certipy_ad",
-      "line": 2740,
+      "line": 2754,
       "summary": "Run certipy-ad against Active Directory Certificate Services.",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -11433,7 +11523,7 @@
     },
     {
       "name": "do_certipy",
-      "line": 2804,
+      "line": 2818,
       "summary": "Executes the Certipy tool to interact with Active Directory Certificate Services.",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -11444,7 +11534,7 @@
     },
     {
       "name": "do_ad_ldap_enum",
-      "line": 2897,
+      "line": 2911,
       "summary": "Executes ad-ldap-enum to enumerate Active Directory objects (users, groups, computers)",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -11455,7 +11545,7 @@
     },
     {
       "name": "do_net_rpc_addmem",
-      "line": 2951,
+      "line": 2965,
       "summary": "Executes the net rpc group addmem command to add a user to a specified group in Active Directory.",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -11466,7 +11556,7 @@
     },
     {
       "name": "do_pre2k",
-      "line": 2997,
+      "line": 3011,
       "summary": "Executes the pre2k tool to query the self.params['domain'] for pre-Windows 2000 machine accounts or to pass a list of hostnames to test authentication.",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -11950,7 +12040,7 @@
     },
     {
       "name": "do_sh",
-      "line": 87,
+      "line": 86,
       "summary": "Executes a shell command directly from the LazyOwn interface.",
       "category": "12. Miscellaneous",
       "phase": "misc",
@@ -11961,7 +12051,7 @@
     },
     {
       "name": "do_sys",
-      "line": 119,
+      "line": 118,
       "summary": "Executes a shell command directly from the LazyOwn interface.",
       "category": "12. Miscellaneous",
       "phase": "misc",
@@ -11972,7 +12062,7 @@
     },
     {
       "name": "do_pwd",
-      "line": 167,
+      "line": 166,
       "summary": "Displays the current working directory and lists files, and copies the current directory path to the clipboard.",
       "category": "12. Miscellaneous",
       "phase": "misc",
@@ -11983,7 +12073,7 @@
     },
     {
       "name": "do_nano",
-      "line": 203,
+      "line": 202,
       "summary": "Opens or creates the file using line in the sessions directory for editing using nano.",
       "category": "12. Miscellaneous",
       "phase": "misc",
@@ -11995,7 +12085,7 @@
     {
       "name": "do_cron",
       "line": 227,
-      "summary": "Schedules a command to run at a specified time.",
+      "summary": "Schedule a persistent LazyOwn command at a time or interval.",
       "category": "12. Miscellaneous",
       "phase": "misc",
       "source_file": "cli/commands/shellsys.py",
@@ -12005,7 +12095,7 @@
     },
     {
       "name": "do_clean",
-      "line": 273,
+      "line": 276,
       "summary": "Audit and reclaim the ``sessions`` directory, dry-run by default.",
       "category": "12. Miscellaneous",
       "phase": "misc",
@@ -12016,7 +12106,7 @@
     },
     {
       "name": "do_fixperm",
-      "line": 349,
+      "line": 352,
       "summary": "Fix permissions for LazyOwn shell scripts.",
       "category": "12. Miscellaneous",
       "phase": "misc",
@@ -12027,7 +12117,7 @@
     },
     {
       "name": "do_fixel",
-      "line": 382,
+      "line": 385,
       "summary": "Fixes file permissions and line endings in the project directories.",
       "category": "12. Miscellaneous",
       "phase": "misc",
@@ -12038,7 +12128,7 @@
     },
     {
       "name": "do_pop",
-      "line": 415,
+      "line": 418,
       "summary": "Open a centered popup in the current tmux session to execute a shell command.",
       "category": "12. Miscellaneous",
       "phase": "misc",
@@ -12049,7 +12139,7 @@
     },
     {
       "name": "do_tab",
-      "line": 452,
+      "line": 455,
       "summary": "Executes the `lazypyautogui.py` script with optional arguments.",
       "category": "12. Miscellaneous",
       "phase": "misc",
@@ -12325,7 +12415,7 @@
     {
       "name": "do_BlackObsidianC2",
       "line": 1,
-      "summary": "Black Obsidian is a next-generation C2 (Command & Control) server designed for professional Red Team operations. Built with Go and PocketBase, it offers a moder",
+      "summary": "Black Obsidian C2 built with Go and PocketBase, speaking the unified post-quantum lazybeacon/2 protocol (ephemeral X25519 + ML-KEM-768 hybrid KEM, HKDF-SHA256 d",
       "category": "10. Command & Control",
       "phase": "c2",
       "source_file": "lazyaddons/BlackObsidianC2.yaml",
@@ -12868,6 +12958,17 @@
       "category": "16. Artificial Intelligence",
       "phase": "ai",
       "source_file": "lazyaddons/artex_traffic.yaml",
+      "class_name": "YamlAddon",
+      "community": null,
+      "duplicate_of": null
+    },
+    {
+      "name": "do_artex_ultra",
+      "line": 1,
+      "summary": "ARTEX Ultra: autonomous multi-agent security agent platform with a Go backend, embedded web UI, traffic-recording proxy and governed threat-intelligence evoluti",
+      "category": "16. Artificial Intelligence",
+      "phase": "ai",
+      "source_file": "lazyaddons/artex_ultra.yaml",
       "class_name": "YamlAddon",
       "community": null,
       "duplicate_of": null
@@ -15316,7 +15417,7 @@
     },
     {
       "name": "do_set",
-      "line": 832,
+      "line": 838,
       "summary": "Set a parameter — the unified ``set``/``assign`` surface.",
       "category": null,
       "phase": "uncategorized",

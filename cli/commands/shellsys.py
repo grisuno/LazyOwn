@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+from datetime import UTC, datetime
 
 import cmd2
 
@@ -256,7 +257,7 @@ class ShellSysCommandSet(LazyOwnCommandSet):
             print_error("Format: cron HH:MM command [args]")
             return
         slug = "".join(char if char.isalnum() else "_" for char in command.split()[0])[:24] or "cmd"
-        name = f"cli_{slug}_{int(datetime.now().timestamp())}"
+        name = f"cli_{slug}_{int(datetime.now(UTC).timestamp())}"
         try:
             job = campaign_cron.add_job(
                 name,

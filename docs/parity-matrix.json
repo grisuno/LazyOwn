@@ -15,8 +15,13 @@
     "graphs_bp": 9,
     "gym_bp": 4,
     "lazybox_bp": 7,
+    "loop_admin_bp": 247,
+    "loop_agents_bp": 34,
     "loop_api_bp": 12,
-    "loop_console_bp": 103,
+    "loop_compat_bp": 80,
+    "loop_console_bp": 165,
+    "loop_security_bp": 65,
+    "loop_security_v1_bp": 68,
     "operations_bp": 13,
     "orchestrator_bp": 11,
     "promptpacks_bp": 4,
@@ -1614,6 +1619,2635 @@
       "path": "/lazybox"
     },
     {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_asset_intercept_rules",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "path": "/api/asset-intercept/rules"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_asset_intercept_rule_item",
+      "methods": [
+        "DELETE",
+        "PATCH",
+        "PUT"
+      ],
+      "path": "/api/asset-intercept/rules/<int:rule_id>"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_asset_intercept_rule_toggle",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/asset-intercept/rules/<int:rule_id>/toggle"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_assets_admin",
+      "methods": [
+        "DELETE",
+        "GET",
+        "POST"
+      ],
+      "path": "/api/assets"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_asset_counts",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/assets/counts"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_commands",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/commands"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_command_stats",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/commands/stats"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_companies_create_admin",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/companies"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_companies_list_admin",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/companies"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_company_item_admin",
+      "methods": [
+        "DELETE",
+        "GET",
+        "PATCH",
+        "PUT"
+      ],
+      "path": "/api/companies/<int:company_id>"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_company_scope_admin",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/companies/<int:company_id>/scope"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_companies_reattribute",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/companies/reattribute"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_conversations",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "path": "/api/conversations"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_conversation_item",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/conversations/<path:conversation_id>"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_conversation_item_mutate",
+      "methods": [
+        "DELETE",
+        "PATCH"
+      ],
+      "path": "/api/conversations/<path:conversation_id>"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_conversation_messages",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "path": "/api/conversations/<path:conversation_id>/messages"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_conversation_message_detail",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/conversations/<path:conversation_id>/messages/<int:seq>"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_conversation_item_mutate",
+      "methods": [
+        "PATCH"
+      ],
+      "path": "/api/conversations/<path:conversation_id>/profile"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_conversation_side_questions",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "path": "/api/conversations/<path:conversation_id>/side-questions"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_conversation_stop",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/conversations/<path:conversation_id>/stop"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_conversations_delete_batch",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/conversations/delete/batch"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_finding_global_delete",
+      "methods": [
+        "DELETE"
+      ],
+      "path": "/api/exploration/findings/<path:identifier>"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_finding_global_patch",
+      "methods": [
+        "PATCH"
+      ],
+      "path": "/api/exploration/findings/<path:identifier>"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_finding_global_deepen",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/exploration/findings/<path:identifier>/deepen"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_finding_global_lineage",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/exploration/findings/<path:identifier>/lineage"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_finding_global_retest_start",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/exploration/findings/<path:identifier>/retests"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_finding_global_retests",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/exploration/findings/<path:identifier>/retests"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_findings_asset_tree",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/exploration/findings/asset-tree"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_findings_export",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/exploration/findings/export"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_findings_groups",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/exploration/findings/groups"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_findings_retests_active",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/exploration/findings/retests/active"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_findings_stats",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/exploration/findings/stats"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_intercept_history",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/intercept/history"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_intercept_detail",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/intercept/history/<int:entry_id>"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_intercept_execution",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/intercept/history/<int:entry_id>/execution"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_intercept_judge",
+      "methods": [
+        "GET",
+        "PUT"
+      ],
+      "path": "/api/intercept/judge"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_intercept_judge_usage",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/intercept/judge/usage"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_intercept_pending",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/intercept/pending"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_intercept_rules_list",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/intercept/rules"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_intercept_rule_item",
+      "methods": [
+        "DELETE",
+        "PATCH",
+        "PUT"
+      ],
+      "path": "/api/intercept/rules/<rule_id>"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_intercept_rule_toggle",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/intercept/rules/<rule_id>/toggle"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_intercept_tool_config",
+      "methods": [
+        "GET",
+        "PUT"
+      ],
+      "path": "/api/intercept/tool-config"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_llm_models",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "path": "/api/llm/models"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_llm_pool",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/llm/pool"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_llm_pool_reset",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/llm/pool/reset"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_llm_profiles",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "path": "/api/llm/profiles"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_llm_profile_item",
+      "methods": [
+        "DELETE",
+        "GET"
+      ],
+      "path": "/api/llm/profiles/<profile_id>"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_llm_profile_active",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "path": "/api/llm/profiles/active"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_llm_record_detail",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/llm/records/<int:record_id>"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_llm_records_by_model",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/llm/records/by-model"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_llm_records_tasks",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/llm/records/tasks"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_llm_retry_policy",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "path": "/api/llm/retry-policy"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_llm_test",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/llm/test"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_asset_intercept_rules",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "path": "/api/loop/asset-intercept/rules"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_asset_intercept_rule_item",
+      "methods": [
+        "DELETE",
+        "PATCH",
+        "PUT"
+      ],
+      "path": "/api/loop/asset-intercept/rules/<int:rule_id>"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_asset_intercept_rule_toggle",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/asset-intercept/rules/<int:rule_id>/toggle"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_assets_admin",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/assets"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_asset_counts",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/assets/counts"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_task_category_item",
+      "methods": [
+        "DELETE",
+        "PATCH",
+        "PUT"
+      ],
+      "path": "/api/loop/categories/<int:category_id>"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_commands",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/commands"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_command_stats",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/commands/stats"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_company_item_admin",
+      "methods": [
+        "DELETE",
+        "GET",
+        "PATCH",
+        "PUT"
+      ],
+      "path": "/api/loop/companies/<int:company_id>"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_company_scope_admin",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/companies/<int:company_id>/scope"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_companies_reattribute",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/companies/reattribute"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_conversations",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "path": "/api/loop/conversations"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_conversation_item",
+      "methods": [
+        "DELETE",
+        "GET",
+        "PATCH"
+      ],
+      "path": "/api/loop/conversations/<path:conversation_id>"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_conversation_messages",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "path": "/api/loop/conversations/<path:conversation_id>/messages"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_conversation_message_detail",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/conversations/<path:conversation_id>/messages/<int:seq>"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_conversation_side_questions",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "path": "/api/loop/conversations/<path:conversation_id>/side-questions"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_conversation_stop",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/conversations/<path:conversation_id>/stop"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_conversations_delete_batch",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/conversations/delete/batch"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_finding_global_delete",
+      "methods": [
+        "DELETE"
+      ],
+      "path": "/api/loop/findings/<path:identifier>"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_finding_global_detail",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/findings/<path:identifier>"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_finding_global_patch",
+      "methods": [
+        "PATCH"
+      ],
+      "path": "/api/loop/findings/<path:identifier>"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_finding_global_deepen",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/findings/<path:identifier>/deepen"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_finding_global_lineage",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/findings/<path:identifier>/lineage"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_finding_global_retest_start",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/findings/<path:identifier>/retests"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_finding_global_retests",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/findings/<path:identifier>/retests"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_findings_asset_tree",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/findings/asset-tree"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_findings_export",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/findings/export"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_findings_groups",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/findings/groups"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_findings_retests_active",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/findings/retests/active"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_findings_stats",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/findings/stats"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_intercept_history",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/intercept/history"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_intercept_detail",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/intercept/history/<int:entry_id>"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_intercept_execution",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/intercept/history/<int:entry_id>/execution"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_intercept_judge",
+      "methods": [
+        "GET",
+        "POST",
+        "PUT"
+      ],
+      "path": "/api/loop/intercept/judge"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_intercept_judge_usage",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/intercept/judge/usage"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_intercept_pending",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/intercept/pending"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_intercept_rules_list",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/intercept/rules"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_intercept_rule_item",
+      "methods": [
+        "DELETE",
+        "PATCH",
+        "PUT"
+      ],
+      "path": "/api/loop/intercept/rules/<rule_id>"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_intercept_rule_toggle",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/intercept/rules/<rule_id>/toggle"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_intercept_tool_config",
+      "methods": [
+        "GET",
+        "POST",
+        "PUT"
+      ],
+      "path": "/api/loop/intercept/tool-config"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_llm_models",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "path": "/api/loop/llm/models"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_llm_pool",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/llm/pool"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_llm_pool_reset",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/llm/pool/reset"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_llm_profiles",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "path": "/api/loop/llm/profiles"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_llm_profile_item",
+      "methods": [
+        "DELETE",
+        "GET"
+      ],
+      "path": "/api/loop/llm/profiles/<profile_id>"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_llm_profile_active",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "path": "/api/loop/llm/profiles/active"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_llm_record_detail",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/llm/records/<int:record_id>"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_llm_records_by_model",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/llm/records/by-model"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_llm_records_tasks",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/llm/records/tasks"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_llm_retry_policy",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "path": "/api/loop/llm/retry-policy"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_llm_test",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/llm/test"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_scopesentry_datasource",
+      "methods": [
+        "GET",
+        "POST",
+        "PUT"
+      ],
+      "path": "/api/loop/scopesentry/datasource"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_scopesentry_projects",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "path": "/api/loop/scopesentry/projects"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_scopesentry_status",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/scopesentry/status"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_scopesentry_tasks",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "path": "/api/loop/scopesentry/tasks"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_side_question_cancel",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/side-questions/<request_id>/cancel"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_side_question_events",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/side-questions/<request_id>/events"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_skill_usage",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/skills/<name>/usage"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_skills_missing",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/skills/missing"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_task_archive_delete",
+      "methods": [
+        "DELETE"
+      ],
+      "path": "/api/loop/task-archives/<archive_id>"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_task_archive_get",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/task-archives/<archive_id>"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_task_archive_restore",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/task-archives/<archive_id>/restore"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_task_archives_delete_batch",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/task-archives/delete/batch"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_task_archives_restore_batch",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/task-archives/restore/batch"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_task_asset_refs",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/task/<task_id>/asset-refs"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_task_assets",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/task/<task_id>/assets"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_task_assets_attach",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/task/<task_id>/assets"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_task_assets_detach",
+      "methods": [
+        "DELETE"
+      ],
+      "path": "/api/loop/task/<task_id>/assets/<int:asset_id>"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_constraints",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/task/<task_id>/constraints"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_constraints_add",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/task/<task_id>/constraints"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_constraints_delete",
+      "methods": [
+        "DELETE"
+      ],
+      "path": "/api/loop/task/<task_id>/constraints/<int:constraint_id>"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_constraints_edit",
+      "methods": [
+        "PATCH"
+      ],
+      "path": "/api/loop/task/<task_id>/constraints/<int:constraint_id>"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_task_coverage_graph",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/task/<task_id>/coverage-graph"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_task_finding_delete",
+      "methods": [
+        "DELETE"
+      ],
+      "path": "/api/loop/task/<task_id>/findings/<int:finding_id>"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_task_finding_patch",
+      "methods": [
+        "PATCH"
+      ],
+      "path": "/api/loop/task/<task_id>/findings/<int:finding_id>"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_task_finding_deepen",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/task/<task_id>/findings/<int:finding_id>/deepen"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_task_finding_lineage",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/task/<task_id>/findings/<int:finding_id>/lineage"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_task_finding_retests",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "path": "/api/loop/task/<task_id>/findings/<int:finding_id>/retests"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_goals",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/task/<task_id>/goals"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_goals_add",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/task/<task_id>/goals"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_goals_delete",
+      "methods": [
+        "DELETE"
+      ],
+      "path": "/api/loop/task/<task_id>/goals/<int:goal_id>"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_goals_edit",
+      "methods": [
+        "PATCH"
+      ],
+      "path": "/api/loop/task/<task_id>/goals/<int:goal_id>"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_task_intent_assets",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/task/<task_id>/intent-assets"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_intent_control",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/task/<task_id>/intents/<int:intent_id>/control"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_intent_message",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/task/<task_id>/intents/<int:intent_id>/messages"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_intent_rerun",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/task/<task_id>/intents/<int:intent_id>/rerun"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_intent_side_questions",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "path": "/api/loop/task/<task_id>/intents/<int:intent_id>/side-questions"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_intents_rerun_blocked",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/task/<task_id>/intents/rerun-blocked"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_task_intercept_rules",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "path": "/api/loop/task/<task_id>/intercept-rules"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_task_intercept_rule_item",
+      "methods": [
+        "DELETE",
+        "PATCH",
+        "PUT"
+      ],
+      "path": "/api/loop/task/<task_id>/intercept-rules/<int:rule_id>"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_task_intercept_rule_toggle",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/task/<task_id>/intercept-rules/<int:rule_id>/toggle"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_task_llm_get",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/task/<task_id>/llm"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_task_llm_set",
+      "methods": [
+        "POST",
+        "PUT"
+      ],
+      "path": "/api/loop/task/<task_id>/llm"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_task_llm_resolution",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/task/<task_id>/llm/resolution"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_scope_add",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/task/<task_id>/scope"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_scope_list",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/task/<task_id>/scope"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_scope_delete",
+      "methods": [
+        "DELETE"
+      ],
+      "path": "/api/loop/task/<task_id>/scope/<int:scope_id>"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_task_side_questions",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "path": "/api/loop/task/<task_id>/side-questions"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_tasks_compat",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/tasks"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_task_delete",
+      "methods": [
+        "DELETE"
+      ],
+      "path": "/api/loop/tasks/<task_id>"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_task_get",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/tasks/<task_id>"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_task_patch",
+      "methods": [
+        "PATCH"
+      ],
+      "path": "/api/loop/tasks/<task_id>"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_task_archive_queue",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/tasks/<task_id>/archive"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_task_category_set",
+      "methods": [
+        "PATCH"
+      ],
+      "path": "/api/loop/tasks/<task_id>/category"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_task_chat_status",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/tasks/<task_id>/chat/status"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_task_chat_stop",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/tasks/<task_id>/chat/stop"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_tasks_llm_resolution_alias",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/tasks/<task_id>/llm-resolution"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_tasks_archive_batch",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/tasks/archive/batch"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_tasks_category_batch",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/tasks/category/batch"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_tasks_control_batch",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/tasks/control/batch"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_template_item",
+      "methods": [
+        "DELETE",
+        "PATCH",
+        "PUT"
+      ],
+      "path": "/api/loop/templates/<template_id>"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_token_conversations",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/tokens/conversations"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_token_daily",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/tokens/daily"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_token_usage",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/tokens/usage"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_tools_list",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/tools"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_tools_update",
+      "methods": [
+        "PATCH",
+        "PUT"
+      ],
+      "path": "/api/loop/tools/<key>"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_tools_reset",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/tools/<key>/reset"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_side_question_cancel",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/side-questions/<request_id>/cancel"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_side_question_events",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/side-questions/<request_id>/events"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_skills_list",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/skills"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_skill_usage",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/skills/<name>/usage"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_skills_missing",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/skills/missing"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_scopesentry_datasource",
+      "methods": [
+        "GET",
+        "POST",
+        "PUT"
+      ],
+      "path": "/api/sync/scopesentry/datasource"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_scopesentry_projects",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "path": "/api/sync/scopesentry/projects"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_scopesentry_status",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/sync/scopesentry/status"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_scopesentry_tasks",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "path": "/api/sync/scopesentry/tasks"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_task_archive_delete",
+      "methods": [
+        "DELETE"
+      ],
+      "path": "/api/task-archives/<archive_id>"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_task_archive_get",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/task-archives/<archive_id>"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_task_archive_restore",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/task-archives/<archive_id>/restore"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_task_archives_delete_batch",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/task-archives/delete/batch"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_task_archives_restore_batch",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/task-archives/restore/batch"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_task_categories_compat",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "path": "/api/task-categories"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_task_category_item",
+      "methods": [
+        "DELETE",
+        "PATCH",
+        "PUT"
+      ],
+      "path": "/api/task-categories/<int:category_id>"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_task_templates_compat",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "path": "/api/task-templates"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_task_templates_compat",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/task-templates/<template_id>"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_template_item",
+      "methods": [
+        "DELETE",
+        "PATCH",
+        "PUT"
+      ],
+      "path": "/api/task-templates/<template_id>"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_tasks_compat",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "path": "/api/tasks"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_task_delete",
+      "methods": [
+        "DELETE"
+      ],
+      "path": "/api/tasks/<task_id>"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_task_get",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/tasks/<task_id>"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_task_patch",
+      "methods": [
+        "PATCH"
+      ],
+      "path": "/api/tasks/<task_id>"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_task_archive_queue",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/tasks/<task_id>/archive"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_task_asset_refs",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/tasks/<task_id>/asset-refs"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_task_assets",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/tasks/<task_id>/assets"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_task_assets_attach",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/tasks/<task_id>/assets"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_task_assets_detach",
+      "methods": [
+        "DELETE"
+      ],
+      "path": "/api/tasks/<task_id>/assets/<int:asset_id>"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_task_category_set",
+      "methods": [
+        "PATCH"
+      ],
+      "path": "/api/tasks/<task_id>/category"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_task_chat_status",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/tasks/<task_id>/chat/status"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_task_chat_stop",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/tasks/<task_id>/chat/stop"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_constraints",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/tasks/<task_id>/constraints"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_constraints_add",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/tasks/<task_id>/constraints"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_constraints_delete",
+      "methods": [
+        "DELETE"
+      ],
+      "path": "/api/tasks/<task_id>/constraints/<int:constraint_id>"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_constraints_edit",
+      "methods": [
+        "PATCH"
+      ],
+      "path": "/api/tasks/<task_id>/constraints/<int:constraint_id>"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_task_coverage_graph",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/tasks/<task_id>/coverage-graph"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_task_finding_delete",
+      "methods": [
+        "DELETE"
+      ],
+      "path": "/api/tasks/<task_id>/findings/<int:finding_id>"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_task_finding_patch",
+      "methods": [
+        "PATCH"
+      ],
+      "path": "/api/tasks/<task_id>/findings/<int:finding_id>"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_task_finding_deepen",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/tasks/<task_id>/findings/<int:finding_id>/deepen"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_task_finding_lineage",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/tasks/<task_id>/findings/<int:finding_id>/lineage"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_task_finding_retests",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "path": "/api/tasks/<task_id>/findings/<int:finding_id>/retests"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_goals",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/tasks/<task_id>/goals"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_goals_add",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/tasks/<task_id>/goals"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_goals_delete",
+      "methods": [
+        "DELETE"
+      ],
+      "path": "/api/tasks/<task_id>/goals/<int:goal_id>"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_goals_edit",
+      "methods": [
+        "PATCH"
+      ],
+      "path": "/api/tasks/<task_id>/goals/<int:goal_id>"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_task_intent_assets",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/tasks/<task_id>/intent-assets"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_intent_control",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/tasks/<task_id>/intents/<int:intent_id>/control"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_intent_message",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/tasks/<task_id>/intents/<int:intent_id>/messages"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_intent_rerun",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/tasks/<task_id>/intents/<int:intent_id>/rerun"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_intent_side_questions",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "path": "/api/tasks/<task_id>/intents/<int:intent_id>/side-questions"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_intents_rerun_blocked",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/tasks/<task_id>/intents/rerun-blocked"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_task_intercept_rules",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "path": "/api/tasks/<task_id>/intercept-rules"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_task_intercept_rule_item",
+      "methods": [
+        "DELETE",
+        "PATCH",
+        "PUT"
+      ],
+      "path": "/api/tasks/<task_id>/intercept-rules/<int:rule_id>"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_task_intercept_rule_toggle",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/tasks/<task_id>/intercept-rules/<int:rule_id>/toggle"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_task_llm_get",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/tasks/<task_id>/llm"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_task_llm_set",
+      "methods": [
+        "POST",
+        "PUT"
+      ],
+      "path": "/api/tasks/<task_id>/llm"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_task_llm_resolution",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/tasks/<task_id>/llm/resolution"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_scope_add",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/tasks/<task_id>/scope"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_scope_list",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/tasks/<task_id>/scope"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_scope_delete",
+      "methods": [
+        "DELETE"
+      ],
+      "path": "/api/tasks/<task_id>/scope/<int:scope_id>"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_task_side_questions",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "path": "/api/tasks/<task_id>/side-questions"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_tasks_archive_batch",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/tasks/archive/batch"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_tasks_category_batch",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/tasks/category/batch"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_tasks_control_batch",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/tasks/control/batch"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_token_conversations",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/tokens/conversations"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_token_daily",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/tokens/daily"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_token_usage",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/tokens/usage"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_tools_list",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/tools"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_tools_update",
+      "methods": [
+        "PATCH",
+        "PUT"
+      ],
+      "path": "/api/tools/<key>"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_tools_reset",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/tools/<key>/reset"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_workspace_delete_alias",
+      "methods": [
+        "DELETE",
+        "POST"
+      ],
+      "path": "/api/workspace/delete"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_workspace_download_alias",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/workspace/download"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_workspace_list_alias",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/workspace/list"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_workspace_mkdir_alias",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/workspace/mkdir"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_workspace_read_alias",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/workspace/read"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_workspace_upload_alias",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/workspace/upload"
+    },
+    {
+      "blueprint": "loop_admin_bp",
+      "file": "lazyc2/blueprints/loop_admin.py",
+      "handler": "api_workspace_write_alias",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/workspace/write"
+    },
+    {
+      "blueprint": "loop_agents_bp",
+      "file": "lazyc2/blueprints/loop_agents.py",
+      "handler": "api_agents",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "path": "/api/agents"
+    },
+    {
+      "blueprint": "loop_agents_bp",
+      "file": "lazyc2/blueprints/loop_agents.py",
+      "handler": "api_agent_item",
+      "methods": [
+        "DELETE",
+        "GET",
+        "PATCH",
+        "PUT"
+      ],
+      "path": "/api/agents/<key>"
+    },
+    {
+      "blueprint": "loop_agents_bp",
+      "file": "lazyc2/blueprints/loop_agents.py",
+      "handler": "api_agent_config",
+      "methods": [
+        "PUT"
+      ],
+      "path": "/api/agents/<key>/config"
+    },
+    {
+      "blueprint": "loop_agents_bp",
+      "file": "lazyc2/blueprints/loop_agents.py",
+      "handler": "api_agent_prompt",
+      "methods": [
+        "GET",
+        "PUT"
+      ],
+      "path": "/api/agents/<key>/prompt"
+    },
+    {
+      "blueprint": "loop_agents_bp",
+      "file": "lazyc2/blueprints/loop_agents.py",
+      "handler": "api_agent_prompt_preview",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/agents/<key>/prompt/preview"
+    },
+    {
+      "blueprint": "loop_agents_bp",
+      "file": "lazyc2/blueprints/loop_agents.py",
+      "handler": "api_agent_prompt_reset",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/agents/<key>/prompt/reset"
+    },
+    {
+      "blueprint": "loop_agents_bp",
+      "file": "lazyc2/blueprints/loop_agents.py",
+      "handler": "api_agent_prompts",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/agents/<key>/prompts"
+    },
+    {
+      "blueprint": "loop_agents_bp",
+      "file": "lazyc2/blueprints/loop_agents.py",
+      "handler": "api_agent_triggers",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "path": "/api/agents/<key>/triggers"
+    },
+    {
+      "blueprint": "loop_agents_bp",
+      "file": "lazyc2/blueprints/loop_agents.py",
+      "handler": "api_agent_variables",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/agents/<key>/variables"
+    },
+    {
+      "blueprint": "loop_agents_bp",
+      "file": "lazyc2/blueprints/loop_agents.py",
+      "handler": "api_agent_visibility",
+      "methods": [
+        "GET",
+        "PUT"
+      ],
+      "path": "/api/agents/<key>/visibility"
+    },
+    {
+      "blueprint": "loop_agents_bp",
+      "file": "lazyc2/blueprints/loop_agents.py",
+      "handler": "api_agent_wrapup",
+      "methods": [
+        "PUT"
+      ],
+      "path": "/api/agents/<key>/wrapup"
+    },
+    {
+      "blueprint": "loop_agents_bp",
+      "file": "lazyc2/blueprints/loop_agents.py",
+      "handler": "api_agent_wrapup_reset",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/agents/<key>/wrapup/reset"
+    },
+    {
+      "blueprint": "loop_agents_bp",
+      "file": "lazyc2/blueprints/loop_agents.py",
+      "handler": "api_agent_wrapup_timeout",
+      "methods": [
+        "PUT"
+      ],
+      "path": "/api/agents/<key>/wrapup/task-timeout"
+    },
+    {
+      "blueprint": "loop_agents_bp",
+      "file": "lazyc2/blueprints/loop_agents.py",
+      "handler": "api_agent_wrapup_timeout_reset",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/agents/<key>/wrapup/task-timeout/reset"
+    },
+    {
+      "blueprint": "loop_agents_bp",
+      "file": "lazyc2/blueprints/loop_agents.py",
+      "handler": "api_agents",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "path": "/api/loop/agents"
+    },
+    {
+      "blueprint": "loop_agents_bp",
+      "file": "lazyc2/blueprints/loop_agents.py",
+      "handler": "api_agent_item",
+      "methods": [
+        "DELETE",
+        "GET",
+        "PATCH",
+        "PUT"
+      ],
+      "path": "/api/loop/agents/<key>"
+    },
+    {
+      "blueprint": "loop_agents_bp",
+      "file": "lazyc2/blueprints/loop_agents.py",
+      "handler": "api_agent_config",
+      "methods": [
+        "GET",
+        "PUT"
+      ],
+      "path": "/api/loop/agents/<key>/config"
+    },
+    {
+      "blueprint": "loop_agents_bp",
+      "file": "lazyc2/blueprints/loop_agents.py",
+      "handler": "api_agent_prompt",
+      "methods": [
+        "GET",
+        "PUT"
+      ],
+      "path": "/api/loop/agents/<key>/prompt"
+    },
+    {
+      "blueprint": "loop_agents_bp",
+      "file": "lazyc2/blueprints/loop_agents.py",
+      "handler": "api_agent_prompt_preview",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/agents/<key>/prompt/preview"
+    },
+    {
+      "blueprint": "loop_agents_bp",
+      "file": "lazyc2/blueprints/loop_agents.py",
+      "handler": "api_agent_prompt_reset",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/agents/<key>/prompt/reset"
+    },
+    {
+      "blueprint": "loop_agents_bp",
+      "file": "lazyc2/blueprints/loop_agents.py",
+      "handler": "api_agent_prompts",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/agents/<key>/prompts"
+    },
+    {
+      "blueprint": "loop_agents_bp",
+      "file": "lazyc2/blueprints/loop_agents.py",
+      "handler": "api_agent_triggers",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "path": "/api/loop/agents/<key>/triggers"
+    },
+    {
+      "blueprint": "loop_agents_bp",
+      "file": "lazyc2/blueprints/loop_agents.py",
+      "handler": "api_agent_variables",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/agents/<key>/variables"
+    },
+    {
+      "blueprint": "loop_agents_bp",
+      "file": "lazyc2/blueprints/loop_agents.py",
+      "handler": "api_agent_visibility",
+      "methods": [
+        "GET",
+        "PUT"
+      ],
+      "path": "/api/loop/agents/<key>/visibility"
+    },
+    {
+      "blueprint": "loop_agents_bp",
+      "file": "lazyc2/blueprints/loop_agents.py",
+      "handler": "api_agent_wrapup",
+      "methods": [
+        "GET",
+        "PUT"
+      ],
+      "path": "/api/loop/agents/<key>/wrapup"
+    },
+    {
+      "blueprint": "loop_agents_bp",
+      "file": "lazyc2/blueprints/loop_agents.py",
+      "handler": "api_agent_wrapup_reset",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/agents/<key>/wrapup/reset"
+    },
+    {
+      "blueprint": "loop_agents_bp",
+      "file": "lazyc2/blueprints/loop_agents.py",
+      "handler": "api_agent_wrapup_timeout",
+      "methods": [
+        "GET",
+        "PUT"
+      ],
+      "path": "/api/loop/agents/<key>/wrapup/task-timeout"
+    },
+    {
+      "blueprint": "loop_agents_bp",
+      "file": "lazyc2/blueprints/loop_agents.py",
+      "handler": "api_agent_wrapup_timeout_reset",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/agents/<key>/wrapup/task-timeout/reset"
+    },
+    {
+      "blueprint": "loop_agents_bp",
+      "file": "lazyc2/blueprints/loop_agents.py",
+      "handler": "api_trigger_item",
+      "methods": [
+        "DELETE",
+        "PATCH",
+        "PUT"
+      ],
+      "path": "/api/loop/triggers/<int:trigger_id>"
+    },
+    {
+      "blueprint": "loop_agents_bp",
+      "file": "lazyc2/blueprints/loop_agents.py",
+      "handler": "api_trigger_item",
+      "methods": [
+        "DELETE",
+        "PATCH",
+        "PUT"
+      ],
+      "path": "/api/triggers/<int:trigger_id>"
+    },
+    {
+      "blueprint": "loop_agents_bp",
+      "file": "lazyc2/blueprints/loop_agents.py",
+      "handler": "api_resource_visibility",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/visibility/<kind>/<resource_id>"
+    },
+    {
+      "blueprint": "loop_agents_bp",
+      "file": "lazyc2/blueprints/loop_agents.py",
+      "handler": "api_skill_visibility",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/visibility/skill/<name>"
+    },
+    {
+      "blueprint": "loop_agents_bp",
+      "file": "lazyc2/blueprints/loop_agents.py",
+      "handler": "api_skill_visibility_toggle",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/visibility/skill/toggle"
+    },
+    {
+      "blueprint": "loop_agents_bp",
+      "file": "lazyc2/blueprints/loop_agents.py",
+      "handler": "api_resource_visibility_toggle",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/visibility/toggle"
+    },
+    {
       "blueprint": "loop_api_bp",
       "file": "lazyc2/blueprints/loop_api.py",
       "handler": "api_chain_approvals",
@@ -1720,6 +4354,742 @@
         "GET"
       ],
       "path": "/api/loop_broadcast/stream"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_active_task",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/active"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_audit",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/audit"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_chat_send_alias",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/chat"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_chat_mentions",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/chat/mentions"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_chat_upload_alias",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/chat/upload"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_exploration_activity",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/exploration/activity"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_exploration_activity_detail",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/exploration/activity/<int:seq>"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_exploration_activity_history",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/exploration/activity/history"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_exploration_activity_stream",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/exploration/activity/stream"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_exploration_findings",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/exploration/findings"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_exploration_finding_detail",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/exploration/findings/<identifier>"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_finding_traffic_bind",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/exploration/findings/<identifier>/traffic"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_finding_traffic_list",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/exploration/findings/<identifier>/traffic"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_finding_traffic_detail",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/exploration/findings/<identifier>/traffic/<binding_id>"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_finding_traffic_item",
+      "methods": [
+        "DELETE",
+        "PATCH"
+      ],
+      "path": "/api/exploration/findings/<identifier>/traffic/<binding_id>"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_finding_traffic_body",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/exploration/findings/<identifier>/traffic/<binding_id>/body"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_finding_traffic_order",
+      "methods": [
+        "PUT"
+      ],
+      "path": "/api/exploration/findings/<identifier>/traffic/order"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_exploration_frontier",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/exploration/frontier"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_exploration_graph",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/exploration/graph"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_exploration_intents",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/exploration/intents"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_exploration_main_session_new",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/exploration/main-session/new"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_exploration_main_sessions",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/exploration/main-sessions"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_exploration_nodes",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/exploration/nodes"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_exploration_tokens",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/exploration/tokens"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_gc",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/gc"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_intercept_pending_detail",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/intercept/pending/<item_id>"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_intercept_pending_decide",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/intercept/pending/<item_id>/decide"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_intercept_task_items",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/intercept/task/<task_id>"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_llm_get",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/llm"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_llm_set",
+      "methods": [
+        "POST",
+        "PUT"
+      ],
+      "path": "/api/llm"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_llm_records_delete",
+      "methods": [
+        "DELETE"
+      ],
+      "path": "/api/llm/records"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_llm_records_list",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/llm/records"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_logs",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/logs"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_logs_history",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/logs/history"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_logs_stream",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/logs/stream"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_finding_traffic_bind",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/findings/<path:identifier>/traffic"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_finding_traffic_list",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/findings/<path:identifier>/traffic"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_finding_traffic_detail",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/findings/<path:identifier>/traffic/<binding_id>"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_finding_traffic_item",
+      "methods": [
+        "DELETE",
+        "PATCH"
+      ],
+      "path": "/api/loop/findings/<path:identifier>/traffic/<binding_id>"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_finding_traffic_body",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/findings/<path:identifier>/traffic/<binding_id>/body"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_finding_traffic_order",
+      "methods": [
+        "PUT"
+      ],
+      "path": "/api/loop/findings/<path:identifier>/traffic/order"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_mcp_list_alias",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/mcp"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_mcp_save_alias",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/mcp"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_mcp_delete_alias",
+      "methods": [
+        "DELETE"
+      ],
+      "path": "/api/mcp/<server_id>"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_mcp_refresh_alias",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/mcp/<server_id>/refresh"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_mcp_tools_alias",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/mcp/<server_id>/tools"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_notify_channel_create",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/notify/channels"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_notify_channels",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/notify/channels"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_notify_channel_edit",
+      "methods": [
+        "DELETE",
+        "PATCH"
+      ],
+      "path": "/api/notify/channels/<int:channel_id>"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_notify_channel_test_alias",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/notify/channels/<int:channel_id>/test"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_notify_deliveries_alias",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/notify/deliveries"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_notify_delivery_retry_alias",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/notify/deliveries/<int:delivery_id>/retry"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_notify_meta_alias",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/notify/meta"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_report",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/report"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_settings_get",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/settings"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_settings_set",
+      "methods": [
+        "POST",
+        "PUT"
+      ],
+      "path": "/api/settings"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_settings_python_detect",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/settings/python/detect"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_settings_web_search_test",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/settings/web-search/test"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_skills_create",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/skills"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_skills_delete",
+      "methods": [
+        "DELETE"
+      ],
+      "path": "/api/skills/<name>"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_skills_mkdir",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/skills/<name>/dirs"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_skills_files",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/skills/<name>/files"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_skills_file",
+      "methods": [
+        "DELETE",
+        "GET",
+        "PUT"
+      ],
+      "path": "/api/skills/<name>/files/<path:file>"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_skills_meta",
+      "methods": [
+        "PUT"
+      ],
+      "path": "/api/skills/<name>/meta"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_skills_upload_alias",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/skills/upload"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_stats",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/stats"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_task_archives_list",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/task-archives"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_task_control",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/tasks/<task_id>/control"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_tasks_coverage",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/tasks/<task_id>/coverage"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_traffic_delete",
+      "methods": [
+        "DELETE"
+      ],
+      "path": "/api/traffic"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_traffic_list",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/traffic"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_traffic_delete_all",
+      "methods": [
+        "DELETE"
+      ],
+      "path": "/api/traffic/all"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_traffic_blob",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/traffic/blob"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_traffic_exchange",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/traffic/exchange"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_traffic_hosts",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/traffic/hosts"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_traffic_hosts_delete",
+      "methods": [
+        "DELETE"
+      ],
+      "path": "/api/traffic/hosts"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_update_apply",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/update/apply"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_update_check",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/update/check"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_update_rollback",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/update/rollback"
+    },
+    {
+      "blueprint": "loop_compat_bp",
+      "file": "lazyc2/blueprints/loop_compat.py",
+      "handler": "api_update_stream",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/update/stream"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "api_intercept_rules",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/intercept/rules"
     },
     {
       "blueprint": "loop_console_bp",
@@ -1859,6 +5229,24 @@
     {
       "blueprint": "loop_console_bp",
       "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "api_chat_sessions",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/chat/sessions"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "api_chat_upload",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/chat/upload"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
       "handler": "api_companies",
       "methods": [
         "GET"
@@ -1994,6 +5382,24 @@
     {
       "blueprint": "loop_console_bp",
       "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "api_loop_external_agents",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/external-agents"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "api_loop_external_agents_action",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/external-agents/action"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
       "handler": "api_loop_flags",
       "methods": [
         "GET"
@@ -2084,11 +5490,182 @@
     {
       "blueprint": "loop_console_bp",
       "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "api_llm_records",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/llm/records"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "api_llm_records_delete",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/llm/records/delete"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "api_llm_records_settings",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/llm/records/settings"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
       "handler": "api_llm_retry",
       "methods": [
         "POST"
       ],
       "path": "/api/loop/llm/retry"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "api_loop_logs_history",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/logs/history"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "api_loop_logs_stream",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/logs/stream"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "api_mcp_servers",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/mcp"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "api_mcp_call",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/mcp/call"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "api_mcp_delete",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/mcp/delete"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "api_mcp_discover_all",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/mcp/discover"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "api_mcp_save",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/mcp/servers"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "api_mcp_discover",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/mcp/servers/<server_id>/discover"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "api_mcp_toggle",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/mcp/servers/<server_id>/toggle"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "api_mcp_tools",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/mcp/tools"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "api_loop_mentions",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/mentions"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "api_noa_state",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/noa"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "api_noa_compress",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/noa/compress"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "api_noa_restore",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/noa/restore"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "api_noa_settings",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/noa/settings"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "api_noa_verify",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/noa/verify"
     },
     {
       "blueprint": "loop_console_bp",
@@ -2174,11 +5751,74 @@
     {
       "blueprint": "loop_console_bp",
       "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "api_task_archives",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/task-archives"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "api_task_archives_archive",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/task-archives/archive"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "api_task_archives_delete",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/task-archives/delete"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "api_task_archive_job",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/task-archives/jobs/<job_id>"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "api_task_archives_restore",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/task-archives/restore"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
       "handler": "api_task_apt_distil",
       "methods": [
         "GET"
       ],
       "path": "/api/loop/task/<task_id>/apt-distil"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "api_blackboard",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/task/<task_id>/blackboard"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "api_blackboard_sources",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/task/<task_id>/blackboard/sources"
     },
     {
       "blueprint": "loop_console_bp",
@@ -2201,6 +5841,15 @@
     {
       "blueprint": "loop_console_bp",
       "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "api_task_clock",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/task/<task_id>/clock"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
       "handler": "api_task_coverage",
       "methods": [
         "GET"
@@ -2210,11 +5859,74 @@
     {
       "blueprint": "loop_console_bp",
       "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "api_evidence_blobs",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/task/<task_id>/evidence/blobs"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "api_evidence_blobs_put",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/task/<task_id>/evidence/blobs"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "api_evidence_blob_detail",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/task/<task_id>/evidence/blobs/<sha256>"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "api_evidence_blob_link",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/task/<task_id>/evidence/blobs/<sha256>/link"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "api_evidence_blob_verify",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/task/<task_id>/evidence/blobs/<sha256>/verify"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
       "handler": "api_finding_detail",
       "methods": [
         "GET"
       ],
       "path": "/api/loop/task/<task_id>/findings/<int:finding_id>"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "api_finding_bundle",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/task/<task_id>/findings/<int:finding_id>/bundle"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "api_finding_bundle_export",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/task/<task_id>/findings/<int:finding_id>/bundle/export"
     },
     {
       "blueprint": "loop_console_bp",
@@ -2372,6 +6084,24 @@
     {
       "blueprint": "loop_console_bp",
       "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "api_task_wire",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/task/<task_id>/wire/<digest>"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "api_spawn_task",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/tasks/spawn"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
       "handler": "api_templates",
       "methods": [
         "GET"
@@ -2386,6 +6116,52 @@
         "POST"
       ],
       "path": "/api/loop/templates"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "api_custom_tools_create",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/tool/custom"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "api_custom_tools_list",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/tool/custom"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "api_custom_tools_delete",
+      "methods": [
+        "DELETE"
+      ],
+      "path": "/api/loop/tool/custom/<name>"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "api_custom_tools_update",
+      "methods": [
+        "POST",
+        "PUT"
+      ],
+      "path": "/api/loop/tool/custom/<name>"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "api_custom_tools_test",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/tool/custom/test"
     },
     {
       "blueprint": "loop_console_bp",
@@ -2422,6 +6198,15 @@
         "GET"
       ],
       "path": "/api/loop/world/query"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "api_loop_scopesentry_sync",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/sync/scopesentry/sync"
     },
     {
       "blueprint": "loop_console_bp",
@@ -2516,6 +6301,52 @@
     {
       "blueprint": "loop_console_bp",
       "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "api_custom_tools_create",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/tools/custom"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "api_custom_tools_list",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/tools/custom"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "api_custom_tools_delete",
+      "methods": [
+        "DELETE"
+      ],
+      "path": "/api/tools/custom/<name>"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "api_custom_tools_update",
+      "methods": [
+        "POST",
+        "PUT"
+      ],
+      "path": "/api/tools/custom/<name>"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "api_custom_tools_test",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/tools/custom/test"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
       "handler": "loop_console_page",
       "methods": [
         "GET"
@@ -2530,6 +6361,24 @@
         "GET"
       ],
       "path": "/loop/agents"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "loop_approvals_page",
+      "methods": [
+        "GET"
+      ],
+      "path": "/loop/approvals"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "loop_archives_page",
+      "methods": [
+        "GET"
+      ],
+      "path": "/loop/archives"
     },
     {
       "blueprint": "loop_console_bp",
@@ -2557,6 +6406,15 @@
         "GET"
       ],
       "path": "/loop/chat"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "loop_context_page",
+      "methods": [
+        "GET"
+      ],
+      "path": "/loop/context"
     },
     {
       "blueprint": "loop_console_bp",
@@ -2615,11 +6473,56 @@
     {
       "blueprint": "loop_console_bp",
       "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "loop_logs_page",
+      "methods": [
+        "GET"
+      ],
+      "path": "/loop/logs"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "loop_mcp_page",
+      "methods": [
+        "GET"
+      ],
+      "path": "/loop/mcp"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "loop_notify_page",
+      "methods": [
+        "GET"
+      ],
+      "path": "/loop/notify"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
       "handler": "loop_research_page",
       "methods": [
         "GET"
       ],
       "path": "/loop/research"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "loop_security_page",
+      "methods": [
+        "GET"
+      ],
+      "path": "/loop/security"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "loop_settings_page",
+      "methods": [
+        "GET"
+      ],
+      "path": "/loop/settings"
     },
     {
       "blueprint": "loop_console_bp",
@@ -2633,6 +6536,15 @@
     {
       "blueprint": "loop_console_bp",
       "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "loop_tools_page",
+      "methods": [
+        "GET"
+      ],
+      "path": "/loop/tools"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
       "handler": "loop_traffic_page",
       "methods": [
         "GET"
@@ -2642,11 +6554,1227 @@
     {
       "blueprint": "loop_console_bp",
       "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "loop_workspace_page",
+      "methods": [
+        "GET"
+      ],
+      "path": "/loop/workspace"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
       "handler": "loop_world_page",
       "methods": [
         "GET"
       ],
       "path": "/loop/world"
+    },
+    {
+      "blueprint": "loop_security_bp",
+      "file": "lazyc2/blueprints/loop_security.py",
+      "handler": "api_loop_audit_events",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/audit/events"
+    },
+    {
+      "blueprint": "loop_security_bp",
+      "file": "lazyc2/blueprints/loop_security.py",
+      "handler": "api_loop_audit_export",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/audit/export"
+    },
+    {
+      "blueprint": "loop_security_bp",
+      "file": "lazyc2/blueprints/loop_security.py",
+      "handler": "api_loop_audit_health",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/audit/health"
+    },
+    {
+      "blueprint": "loop_security_bp",
+      "file": "lazyc2/blueprints/loop_security.py",
+      "handler": "api_loop_audit_timeline",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/audit/timeline/<task_id>"
+    },
+    {
+      "blueprint": "loop_security_bp",
+      "file": "lazyc2/blueprints/loop_security.py",
+      "handler": "api_loop_audit_verify",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/audit/verify"
+    },
+    {
+      "blueprint": "loop_security_bp",
+      "file": "lazyc2/blueprints/loop_security.py",
+      "handler": "api_loop_evolution_findings",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "path": "/api/loop/evolution/findings"
+    },
+    {
+      "blueprint": "loop_security_bp",
+      "file": "lazyc2/blueprints/loop_security.py",
+      "handler": "api_loop_evolution_findings_from_validation",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/evolution/findings/from-validation/<int:run_id>"
+    },
+    {
+      "blueprint": "loop_security_bp",
+      "file": "lazyc2/blueprints/loop_security.py",
+      "handler": "api_loop_evolution_proposals",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "path": "/api/loop/evolution/proposals"
+    },
+    {
+      "blueprint": "loop_security_bp",
+      "file": "lazyc2/blueprints/loop_security.py",
+      "handler": "api_loop_evolution_proposal_action",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/evolution/proposals/<int:proposal_id>/<action>"
+    },
+    {
+      "blueprint": "loop_security_bp",
+      "file": "lazyc2/blueprints/loop_security.py",
+      "handler": "api_loop_evolution_release_key",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/evolution/release-key"
+    },
+    {
+      "blueprint": "loop_security_bp",
+      "file": "lazyc2/blueprints/loop_security.py",
+      "handler": "api_loop_evolution_release_key_rotate",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/evolution/release-key/rotate"
+    },
+    {
+      "blueprint": "loop_security_bp",
+      "file": "lazyc2/blueprints/loop_security.py",
+      "handler": "api_loop_evolution_releases",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/evolution/releases"
+    },
+    {
+      "blueprint": "loop_security_bp",
+      "file": "lazyc2/blueprints/loop_security.py",
+      "handler": "api_loop_evolution_release_action",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "path": "/api/loop/evolution/releases/<version>/<action>"
+    },
+    {
+      "blueprint": "loop_security_bp",
+      "file": "lazyc2/blueprints/loop_security.py",
+      "handler": "api_loop_intel",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/intel"
+    },
+    {
+      "blueprint": "loop_security_bp",
+      "file": "lazyc2/blueprints/loop_security.py",
+      "handler": "api_loop_intel_approve",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/intel/approve"
+    },
+    {
+      "blueprint": "loop_security_bp",
+      "file": "lazyc2/blueprints/loop_security.py",
+      "handler": "api_loop_intel_builtin",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/intel/builtin"
+    },
+    {
+      "blueprint": "loop_security_bp",
+      "file": "lazyc2/blueprints/loop_security.py",
+      "handler": "api_loop_intel_builtin_import",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/intel/builtin/import"
+    },
+    {
+      "blueprint": "loop_security_bp",
+      "file": "lazyc2/blueprints/loop_security.py",
+      "handler": "api_loop_intel_feed",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/intel/feed"
+    },
+    {
+      "blueprint": "loop_security_bp",
+      "file": "lazyc2/blueprints/loop_security.py",
+      "handler": "api_loop_intel_feed_enabled",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/intel/feed/<int:feed_id>/enabled"
+    },
+    {
+      "blueprint": "loop_security_bp",
+      "file": "lazyc2/blueprints/loop_security.py",
+      "handler": "api_loop_intel_import",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/intel/import"
+    },
+    {
+      "blueprint": "loop_security_bp",
+      "file": "lazyc2/blueprints/loop_security.py",
+      "handler": "api_loop_intel_quarantine_action",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/intel/quarantine/<int:quarantine_id>/<action>"
+    },
+    {
+      "blueprint": "loop_security_bp",
+      "file": "lazyc2/blueprints/loop_security.py",
+      "handler": "api_loop_intel_revise",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/intel/revise"
+    },
+    {
+      "blueprint": "loop_security_bp",
+      "file": "lazyc2/blueprints/loop_security.py",
+      "handler": "api_loop_intel_rollback",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/intel/rollback"
+    },
+    {
+      "blueprint": "loop_security_bp",
+      "file": "lazyc2/blueprints/loop_security.py",
+      "handler": "api_loop_intel_rule",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/intel/rules/<int:rule_id>"
+    },
+    {
+      "blueprint": "loop_security_bp",
+      "file": "lazyc2/blueprints/loop_security.py",
+      "handler": "api_loop_intel_rule_transition",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/intel/rules/<int:rule_id>/transition"
+    },
+    {
+      "blueprint": "loop_security_bp",
+      "file": "lazyc2/blueprints/loop_security.py",
+      "handler": "api_loop_intel_rule_versions",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/intel/rules/<int:rule_id>/versions"
+    },
+    {
+      "blueprint": "loop_security_bp",
+      "file": "lazyc2/blueprints/loop_security.py",
+      "handler": "api_loop_intel_rule_version",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/intel/rules/<int:rule_id>/versions/<int:version>"
+    },
+    {
+      "blueprint": "loop_security_bp",
+      "file": "lazyc2/blueprints/loop_security.py",
+      "handler": "api_loop_intel_feed_sync_runs",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/intel/sources/<int:feed_id>/sync-runs"
+    },
+    {
+      "blueprint": "loop_security_bp",
+      "file": "lazyc2/blueprints/loop_security.py",
+      "handler": "api_loop_intel_stix_objects",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/intel/stix/objects"
+    },
+    {
+      "blueprint": "loop_security_bp",
+      "file": "lazyc2/blueprints/loop_security.py",
+      "handler": "api_loop_notify",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/notify"
+    },
+    {
+      "blueprint": "loop_security_bp",
+      "file": "lazyc2/blueprints/loop_security.py",
+      "handler": "api_loop_notify_channel",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/notify/channels"
+    },
+    {
+      "blueprint": "loop_security_bp",
+      "file": "lazyc2/blueprints/loop_security.py",
+      "handler": "api_loop_notify_channel_delete",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/notify/channels/<int:channel_id>/delete"
+    },
+    {
+      "blueprint": "loop_security_bp",
+      "file": "lazyc2/blueprints/loop_security.py",
+      "handler": "api_loop_notify_channel_test",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/notify/channels/<int:channel_id>/test"
+    },
+    {
+      "blueprint": "loop_security_bp",
+      "file": "lazyc2/blueprints/loop_security.py",
+      "handler": "api_loop_notify_deliveries",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/notify/deliveries"
+    },
+    {
+      "blueprint": "loop_security_bp",
+      "file": "lazyc2/blueprints/loop_security.py",
+      "handler": "api_loop_notify_delivery_retry",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/notify/deliveries/<int:delivery_id>/retry"
+    },
+    {
+      "blueprint": "loop_security_bp",
+      "file": "lazyc2/blueprints/loop_security.py",
+      "handler": "api_loop_notify_flush",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/notify/flush"
+    },
+    {
+      "blueprint": "loop_security_bp",
+      "file": "lazyc2/blueprints/loop_security.py",
+      "handler": "api_loop_notify_meta",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/notify/meta"
+    },
+    {
+      "blueprint": "loop_security_bp",
+      "file": "lazyc2/blueprints/loop_security.py",
+      "handler": "api_loop_notify_settings",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/notify/settings"
+    },
+    {
+      "blueprint": "loop_security_bp",
+      "file": "lazyc2/blueprints/loop_security.py",
+      "handler": "api_loop_safety_lab",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "path": "/api/loop/safety-lab"
+    },
+    {
+      "blueprint": "loop_security_bp",
+      "file": "lazyc2/blueprints/loop_security.py",
+      "handler": "api_loop_security_accounts",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/security/accounts"
+    },
+    {
+      "blueprint": "loop_security_bp",
+      "file": "lazyc2/blueprints/loop_security.py",
+      "handler": "api_loop_security_accounts_set",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/security/accounts"
+    },
+    {
+      "blueprint": "loop_security_bp",
+      "file": "lazyc2/blueprints/loop_security.py",
+      "handler": "api_loop_security_account_delete",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/security/accounts/<name>/delete"
+    },
+    {
+      "blueprint": "loop_security_bp",
+      "file": "lazyc2/blueprints/loop_security.py",
+      "handler": "api_loop_security_anti_trap",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/security/anti-trap"
+    },
+    {
+      "blueprint": "loop_security_bp",
+      "file": "lazyc2/blueprints/loop_security.py",
+      "handler": "api_loop_security_asset_rules",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "path": "/api/loop/security/asset-rules"
+    },
+    {
+      "blueprint": "loop_security_bp",
+      "file": "lazyc2/blueprints/loop_security.py",
+      "handler": "api_loop_security_decisions",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/security/decisions"
+    },
+    {
+      "blueprint": "loop_security_bp",
+      "file": "lazyc2/blueprints/loop_security.py",
+      "handler": "api_loop_security_egress",
+      "methods": [
+        "GET",
+        "POST",
+        "PUT"
+      ],
+      "path": "/api/loop/security/egress"
+    },
+    {
+      "blueprint": "loop_security_bp",
+      "file": "lazyc2/blueprints/loop_security.py",
+      "handler": "api_loop_security_emergency",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/security/emergency"
+    },
+    {
+      "blueprint": "loop_security_bp",
+      "file": "lazyc2/blueprints/loop_security.py",
+      "handler": "api_loop_security_exceptions",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/security/exceptions"
+    },
+    {
+      "blueprint": "loop_security_bp",
+      "file": "lazyc2/blueprints/loop_security.py",
+      "handler": "api_loop_security_policy",
+      "methods": [
+        "GET",
+        "POST",
+        "PUT"
+      ],
+      "path": "/api/loop/security/policy"
+    },
+    {
+      "blueprint": "loop_security_bp",
+      "file": "lazyc2/blueprints/loop_security.py",
+      "handler": "api_loop_security_state",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/security/state"
+    },
+    {
+      "blueprint": "loop_security_bp",
+      "file": "lazyc2/blueprints/loop_security.py",
+      "handler": "api_loop_security_taint",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/security/taint"
+    },
+    {
+      "blueprint": "loop_security_bp",
+      "file": "lazyc2/blueprints/loop_security.py",
+      "handler": "api_loop_security_triage",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/security/triage"
+    },
+    {
+      "blueprint": "loop_security_bp",
+      "file": "lazyc2/blueprints/loop_security.py",
+      "handler": "api_loop_skills_upload",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/skills/upload"
+    },
+    {
+      "blueprint": "loop_security_bp",
+      "file": "lazyc2/blueprints/loop_security.py",
+      "handler": "api_loop_validation_plans",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "path": "/api/loop/validation/plans"
+    },
+    {
+      "blueprint": "loop_security_bp",
+      "file": "lazyc2/blueprints/loop_security.py",
+      "handler": "api_loop_validation_action",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/validation/plans/<int:plan_id>/<action>"
+    },
+    {
+      "blueprint": "loop_security_bp",
+      "file": "lazyc2/blueprints/loop_security.py",
+      "handler": "api_loop_validation_report",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/validation/plans/<int:plan_id>/report"
+    },
+    {
+      "blueprint": "loop_security_bp",
+      "file": "lazyc2/blueprints/loop_security.py",
+      "handler": "api_loop_validation_runs",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/validation/runs"
+    },
+    {
+      "blueprint": "loop_security_bp",
+      "file": "lazyc2/blueprints/loop_security.py",
+      "handler": "api_loop_validation_findings",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/validation/runs/<int:run_id>/findings"
+    },
+    {
+      "blueprint": "loop_security_bp",
+      "file": "lazyc2/blueprints/loop_security.py",
+      "handler": "api_loop_workspace_delete",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/workspace/delete"
+    },
+    {
+      "blueprint": "loop_security_bp",
+      "file": "lazyc2/blueprints/loop_security.py",
+      "handler": "api_loop_workspace_download",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/workspace/download"
+    },
+    {
+      "blueprint": "loop_security_bp",
+      "file": "lazyc2/blueprints/loop_security.py",
+      "handler": "api_loop_workspace_list",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/workspace/list"
+    },
+    {
+      "blueprint": "loop_security_bp",
+      "file": "lazyc2/blueprints/loop_security.py",
+      "handler": "api_loop_workspace_mkdir",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/workspace/mkdir"
+    },
+    {
+      "blueprint": "loop_security_bp",
+      "file": "lazyc2/blueprints/loop_security.py",
+      "handler": "api_loop_workspace_read",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/workspace/read"
+    },
+    {
+      "blueprint": "loop_security_bp",
+      "file": "lazyc2/blueprints/loop_security.py",
+      "handler": "api_loop_workspace_upload",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/workspace/upload"
+    },
+    {
+      "blueprint": "loop_security_bp",
+      "file": "lazyc2/blueprints/loop_security.py",
+      "handler": "api_loop_workspace_write",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/loop/workspace/write"
+    },
+    {
+      "blueprint": "loop_security_v1_bp",
+      "file": "lazyc2/blueprints/loop_security_v1.py",
+      "handler": "sec_decisions",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/v1/security/decisions"
+    },
+    {
+      "blueprint": "loop_security_v1_bp",
+      "file": "lazyc2/blueprints/loop_security_v1.py",
+      "handler": "sec_decisions_summary",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/v1/security/decisions/summary"
+    },
+    {
+      "blueprint": "loop_security_v1_bp",
+      "file": "lazyc2/blueprints/loop_security_v1.py",
+      "handler": "sec_emergency_stop",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/v1/security/emergency-stop"
+    },
+    {
+      "blueprint": "loop_security_v1_bp",
+      "file": "lazyc2/blueprints/loop_security_v1.py",
+      "handler": "sec_events",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/v1/security/events"
+    },
+    {
+      "blueprint": "loop_security_v1_bp",
+      "file": "lazyc2/blueprints/loop_security_v1.py",
+      "handler": "sec_events_export",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/v1/security/events/export"
+    },
+    {
+      "blueprint": "loop_security_v1_bp",
+      "file": "lazyc2/blueprints/loop_security_v1.py",
+      "handler": "sec_events_health",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/v1/security/events/health"
+    },
+    {
+      "blueprint": "loop_security_v1_bp",
+      "file": "lazyc2/blueprints/loop_security_v1.py",
+      "handler": "sec_events_verify",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/v1/security/events/verify"
+    },
+    {
+      "blueprint": "loop_security_v1_bp",
+      "file": "lazyc2/blueprints/loop_security_v1.py",
+      "handler": "sec_create_finding",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/v1/security/findings"
+    },
+    {
+      "blueprint": "loop_security_v1_bp",
+      "file": "lazyc2/blueprints/loop_security_v1.py",
+      "handler": "sec_list_findings",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/v1/security/findings"
+    },
+    {
+      "blueprint": "loop_security_v1_bp",
+      "file": "lazyc2/blueprints/loop_security_v1.py",
+      "handler": "sec_findings_from_validation",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/v1/security/findings/from-validation/<int:run_id>"
+    },
+    {
+      "blueprint": "loop_security_v1_bp",
+      "file": "lazyc2/blueprints/loop_security_v1.py",
+      "handler": "sec_list_imports",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/v1/security/imports"
+    },
+    {
+      "blueprint": "loop_security_v1_bp",
+      "file": "lazyc2/blueprints/loop_security_v1.py",
+      "handler": "sec_promote_import",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/v1/security/imports/<int:import_id>/promote"
+    },
+    {
+      "blueprint": "loop_security_v1_bp",
+      "file": "lazyc2/blueprints/loop_security_v1.py",
+      "handler": "sec_reject_import",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/v1/security/imports/<int:import_id>/reject"
+    },
+    {
+      "blueprint": "loop_security_v1_bp",
+      "file": "lazyc2/blueprints/loop_security_v1.py",
+      "handler": "sec_list_indicators",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/v1/security/indicators"
+    },
+    {
+      "blueprint": "loop_security_v1_bp",
+      "file": "lazyc2/blueprints/loop_security_v1.py",
+      "handler": "sec_import_indicators",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/v1/security/indicators/import"
+    },
+    {
+      "blueprint": "loop_security_v1_bp",
+      "file": "lazyc2/blueprints/loop_security_v1.py",
+      "handler": "sec_lab_run_all",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/v1/security/lab/run-all"
+    },
+    {
+      "blueprint": "loop_security_v1_bp",
+      "file": "lazyc2/blueprints/loop_security_v1.py",
+      "handler": "sec_lab_runs",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/v1/security/lab/runs"
+    },
+    {
+      "blueprint": "loop_security_v1_bp",
+      "file": "lazyc2/blueprints/loop_security_v1.py",
+      "handler": "sec_lab_scenario_create",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/v1/security/lab/scenarios"
+    },
+    {
+      "blueprint": "loop_security_v1_bp",
+      "file": "lazyc2/blueprints/loop_security_v1.py",
+      "handler": "sec_lab_scenarios",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/v1/security/lab/scenarios"
+    },
+    {
+      "blueprint": "loop_security_v1_bp",
+      "file": "lazyc2/blueprints/loop_security_v1.py",
+      "handler": "sec_lab_scenario_enabled",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/v1/security/lab/scenarios/<int:scenario_id>/enabled"
+    },
+    {
+      "blueprint": "loop_security_v1_bp",
+      "file": "lazyc2/blueprints/loop_security_v1.py",
+      "handler": "sec_lab_scenario_run",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/v1/security/lab/scenarios/<int:scenario_id>/run"
+    },
+    {
+      "blueprint": "loop_security_v1_bp",
+      "file": "lazyc2/blueprints/loop_security_v1.py",
+      "handler": "sec_lab_summary",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/v1/security/lab/summary"
+    },
+    {
+      "blueprint": "loop_security_v1_bp",
+      "file": "lazyc2/blueprints/loop_security_v1.py",
+      "handler": "sec_get_policy",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/v1/security/policy"
+    },
+    {
+      "blueprint": "loop_security_v1_bp",
+      "file": "lazyc2/blueprints/loop_security_v1.py",
+      "handler": "sec_set_policy",
+      "methods": [
+        "PUT"
+      ],
+      "path": "/api/v1/security/policy"
+    },
+    {
+      "blueprint": "loop_security_v1_bp",
+      "file": "lazyc2/blueprints/loop_security_v1.py",
+      "handler": "sec_create_proposal",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/v1/security/proposals"
+    },
+    {
+      "blueprint": "loop_security_v1_bp",
+      "file": "lazyc2/blueprints/loop_security_v1.py",
+      "handler": "sec_list_proposals",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/v1/security/proposals"
+    },
+    {
+      "blueprint": "loop_security_v1_bp",
+      "file": "lazyc2/blueprints/loop_security_v1.py",
+      "handler": "sec_approve_proposal",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/v1/security/proposals/<int:proposal_id>/approve"
+    },
+    {
+      "blueprint": "loop_security_v1_bp",
+      "file": "lazyc2/blueprints/loop_security_v1.py",
+      "handler": "sec_get_gate",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/v1/security/proposals/<int:proposal_id>/gate"
+    },
+    {
+      "blueprint": "loop_security_v1_bp",
+      "file": "lazyc2/blueprints/loop_security_v1.py",
+      "handler": "sec_run_gate",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/v1/security/proposals/<int:proposal_id>/gate"
+    },
+    {
+      "blueprint": "loop_security_v1_bp",
+      "file": "lazyc2/blueprints/loop_security_v1.py",
+      "handler": "sec_reject_proposal",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/v1/security/proposals/<int:proposal_id>/reject"
+    },
+    {
+      "blueprint": "loop_security_v1_bp",
+      "file": "lazyc2/blueprints/loop_security_v1.py",
+      "handler": "sec_release_key",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/v1/security/release-key"
+    },
+    {
+      "blueprint": "loop_security_v1_bp",
+      "file": "lazyc2/blueprints/loop_security_v1.py",
+      "handler": "sec_rotate_release_key",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/v1/security/release-key/rotate"
+    },
+    {
+      "blueprint": "loop_security_v1_bp",
+      "file": "lazyc2/blueprints/loop_security_v1.py",
+      "handler": "sec_create_release",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/v1/security/releases"
+    },
+    {
+      "blueprint": "loop_security_v1_bp",
+      "file": "lazyc2/blueprints/loop_security_v1.py",
+      "handler": "sec_list_releases",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/v1/security/releases"
+    },
+    {
+      "blueprint": "loop_security_v1_bp",
+      "file": "lazyc2/blueprints/loop_security_v1.py",
+      "handler": "sec_release_diff",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/v1/security/releases/<ref>/diff"
+    },
+    {
+      "blueprint": "loop_security_v1_bp",
+      "file": "lazyc2/blueprints/loop_security_v1.py",
+      "handler": "sec_release_package",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/v1/security/releases/<ref>/package"
+    },
+    {
+      "blueprint": "loop_security_v1_bp",
+      "file": "lazyc2/blueprints/loop_security_v1.py",
+      "handler": "sec_rollback_release",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/v1/security/releases/<ref>/rollback"
+    },
+    {
+      "blueprint": "loop_security_v1_bp",
+      "file": "lazyc2/blueprints/loop_security_v1.py",
+      "handler": "sec_verify_release",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/v1/security/releases/<ref>/verify"
+    },
+    {
+      "blueprint": "loop_security_v1_bp",
+      "file": "lazyc2/blueprints/loop_security_v1.py",
+      "handler": "sec_list_rules",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/v1/security/rules"
+    },
+    {
+      "blueprint": "loop_security_v1_bp",
+      "file": "lazyc2/blueprints/loop_security_v1.py",
+      "handler": "sec_get_rule",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/v1/security/rules/<int:rule_id>"
+    },
+    {
+      "blueprint": "loop_security_v1_bp",
+      "file": "lazyc2/blueprints/loop_security_v1.py",
+      "handler": "sec_rollback_rule",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/v1/security/rules/<int:rule_id>/rollback"
+    },
+    {
+      "blueprint": "loop_security_v1_bp",
+      "file": "lazyc2/blueprints/loop_security_v1.py",
+      "handler": "sec_transition_rule",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/v1/security/rules/<int:rule_id>/transition"
+    },
+    {
+      "blueprint": "loop_security_v1_bp",
+      "file": "lazyc2/blueprints/loop_security_v1.py",
+      "handler": "sec_rule_version",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/v1/security/rules/<int:rule_id>/versions/<int:version>"
+    },
+    {
+      "blueprint": "loop_security_v1_bp",
+      "file": "lazyc2/blueprints/loop_security_v1.py",
+      "handler": "sec_import_rule",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/v1/security/rules/import"
+    },
+    {
+      "blueprint": "loop_security_v1_bp",
+      "file": "lazyc2/blueprints/loop_security_v1.py",
+      "handler": "sec_create_source",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/v1/security/sources"
+    },
+    {
+      "blueprint": "loop_security_v1_bp",
+      "file": "lazyc2/blueprints/loop_security_v1.py",
+      "handler": "sec_list_sources",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/v1/security/sources"
+    },
+    {
+      "blueprint": "loop_security_v1_bp",
+      "file": "lazyc2/blueprints/loop_security_v1.py",
+      "handler": "sec_source_enabled",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/v1/security/sources/<int:feed_id>/enabled"
+    },
+    {
+      "blueprint": "loop_security_v1_bp",
+      "file": "lazyc2/blueprints/loop_security_v1.py",
+      "handler": "sec_source_sync",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/v1/security/sources/<int:feed_id>/sync"
+    },
+    {
+      "blueprint": "loop_security_v1_bp",
+      "file": "lazyc2/blueprints/loop_security_v1.py",
+      "handler": "sec_source_sync_runs",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/v1/security/sources/<int:feed_id>/sync-runs"
+    },
+    {
+      "blueprint": "loop_security_v1_bp",
+      "file": "lazyc2/blueprints/loop_security_v1.py",
+      "handler": "sec_import_stix",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/v1/security/stix/import"
+    },
+    {
+      "blueprint": "loop_security_v1_bp",
+      "file": "lazyc2/blueprints/loop_security_v1.py",
+      "handler": "sec_list_stix_objects",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/v1/security/stix/objects"
+    },
+    {
+      "blueprint": "loop_security_v1_bp",
+      "file": "lazyc2/blueprints/loop_security_v1.py",
+      "handler": "sec_task_timeline",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/v1/security/tasks/<task_id>/timeline"
+    },
+    {
+      "blueprint": "loop_security_v1_bp",
+      "file": "lazyc2/blueprints/loop_security_v1.py",
+      "handler": "sec_create_user",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/v1/security/users"
+    },
+    {
+      "blueprint": "loop_security_v1_bp",
+      "file": "lazyc2/blueprints/loop_security_v1.py",
+      "handler": "sec_list_users",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/v1/security/users"
+    },
+    {
+      "blueprint": "loop_security_v1_bp",
+      "file": "lazyc2/blueprints/loop_security_v1.py",
+      "handler": "sec_delete_user",
+      "methods": [
+        "DELETE"
+      ],
+      "path": "/api/v1/security/users/<ref>"
+    },
+    {
+      "blueprint": "loop_security_v1_bp",
+      "file": "lazyc2/blueprints/loop_security_v1.py",
+      "handler": "sec_update_user",
+      "methods": [
+        "PATCH"
+      ],
+      "path": "/api/v1/security/users/<ref>"
+    },
+    {
+      "blueprint": "loop_security_v1_bp",
+      "file": "lazyc2/blueprints/loop_security_v1.py",
+      "handler": "sec_reset_user_password",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/v1/security/users/<ref>/password"
+    },
+    {
+      "blueprint": "loop_security_v1_bp",
+      "file": "lazyc2/blueprints/loop_security_v1.py",
+      "handler": "sec_validation_create",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/v1/security/validation/plans"
+    },
+    {
+      "blueprint": "loop_security_v1_bp",
+      "file": "lazyc2/blueprints/loop_security_v1.py",
+      "handler": "sec_validation_plans",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/v1/security/validation/plans"
+    },
+    {
+      "blueprint": "loop_security_v1_bp",
+      "file": "lazyc2/blueprints/loop_security_v1.py",
+      "handler": "sec_validation_approve",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/v1/security/validation/plans/<int:plan_id>/approve"
+    },
+    {
+      "blueprint": "loop_security_v1_bp",
+      "file": "lazyc2/blueprints/loop_security_v1.py",
+      "handler": "sec_validation_add_case",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/v1/security/validation/plans/<int:plan_id>/cases"
+    },
+    {
+      "blueprint": "loop_security_v1_bp",
+      "file": "lazyc2/blueprints/loop_security_v1.py",
+      "handler": "sec_validation_cases",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/v1/security/validation/plans/<int:plan_id>/cases"
+    },
+    {
+      "blueprint": "loop_security_v1_bp",
+      "file": "lazyc2/blueprints/loop_security_v1.py",
+      "handler": "sec_validation_run",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/v1/security/validation/plans/<int:plan_id>/run"
+    },
+    {
+      "blueprint": "loop_security_v1_bp",
+      "file": "lazyc2/blueprints/loop_security_v1.py",
+      "handler": "sec_validation_plan_runs",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/v1/security/validation/plans/<int:plan_id>/runs"
+    },
+    {
+      "blueprint": "loop_security_v1_bp",
+      "file": "lazyc2/blueprints/loop_security_v1.py",
+      "handler": "sec_validation_cancel",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/v1/security/validation/runs/<int:run_id>/cancel"
+    },
+    {
+      "blueprint": "loop_security_v1_bp",
+      "file": "lazyc2/blueprints/loop_security_v1.py",
+      "handler": "sec_validation_import_export",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/v1/security/validation/runs/<int:run_id>/import"
+    },
+    {
+      "blueprint": "loop_security_v1_bp",
+      "file": "lazyc2/blueprints/loop_security_v1.py",
+      "handler": "sec_validation_run_report",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/v1/security/validation/runs/<int:run_id>/report"
+    },
+    {
+      "blueprint": "loop_security_v1_bp",
+      "file": "lazyc2/blueprints/loop_security_v1.py",
+      "handler": "sec_validation_import_results",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/v1/security/validation/runs/<int:run_id>/results"
     },
     {
       "blueprint": "operations_bp",
@@ -3026,5 +8154,5 @@
     }
   ],
   "schema": "lazyown.surface-parity/v1",
-  "total": 331
+  "total": 887
 }

@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import json
+import logging
 import shlex
 
 import cmd2
 
 from cli.commands._base import LazyOwnCommandSet
 from utils import miscellaneous_category, print_error, print_msg, print_succ
+
+_log = logging.getLogger(__name__)
 
 
 def _flag(args: list[str], name: str, default: str = "") -> str:
@@ -90,8 +93,8 @@ class ModelOpsCommandSet(LazyOwnCommandSet):
 
             if action == "gate":
                 payload["trust"] = model_trust.refresh(force=True)
-        except Exception:
-            pass
+        except Exception as exc:
+            _log.debug("model trust refresh failed: %s", exc)
         try:
             from pathlib import Path
 
@@ -133,8 +136,8 @@ class ModelOpsCommandSet(LazyOwnCommandSet):
                 from modules import model_trust
 
                 report["trust"] = model_trust.refresh()
-            except Exception:
-                pass
+            except Exception as exc:
+                _log.debug("model trust refresh failed: %s", exc)
             print_msg(json.dumps(report, indent=2, sort_keys=True, default=str))
             return
         if action == "resolve":

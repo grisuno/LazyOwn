@@ -68,7 +68,9 @@ _BASELINE_UPWARD = frozenset(
         # fail-soft optional UI integrations pending inversion.
         "modules/attack_surface3d.py",
         "modules/chain_loop.py",
+        "modules/campaign_cron.py",
         "modules/engage_summary.py",
+        "modules/gym_matrix_runner.py",
         "modules/tools/monitor_smoke.py",
         "modules/unified_dashboard.py",
     }

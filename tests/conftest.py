@@ -17,6 +17,23 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 
 @pytest.fixture(autouse=True)
+def _isolated_logging_state():
+    """Restore root logging handlers, level and disable threshold per test."""
+    import logging
+
+    root = logging.getLogger()
+    handlers = list(root.handlers)
+    level = root.level
+    disabled = logging.root.manager.disable
+    try:
+        yield
+    finally:
+        root.handlers[:] = handlers
+        root.setLevel(level)
+        logging.disable(disabled)
+
+
+@pytest.fixture(autouse=True)
 def _isolated_llm_health(tmp_path, monkeypatch):
     """Isolate the persisted LLM breaker and its shared registry per test.
 
@@ -62,17 +79,18 @@ def _fast_llm_connect_backoff(monkeypatch):
         return
 
 
-
 @pytest.fixture(autouse=True)
 def _isolated_config_caches() -> None:
     """Drop short-TTL config views between tests so payload overrides never leak."""
     try:
         from modules import orchestrator_config
+
         orchestrator_config.reload()
     except Exception:
         pass
     try:
         from modules import verb_catalog
+
         verb_catalog._CACHE.update({"at": 0.0, "path": None, "config_key": None, "entries": None})
     except Exception:
         pass

@@ -22,6 +22,7 @@ check MCTokenBudget TokenBudget.cfg
 check MCLeaseFencing LeaseFencing.cfg
 check MCPlanLedger BeaconPlanLedger.cfg
 check MCBeaconProtocol BeaconProtocol.cfg
+check MCBlackObsidianC2 BlackObsidianC2.cfg
 check MCBeaconMutation BeaconMutation.cfg
 check MCPolicyResolution PolicyResolution.cfg
 # Witness configs: these are expected to report a violation.
@@ -33,6 +34,9 @@ check MCTokenBudget TokenBudgetOvershoot.cfg
 check MCLeaseFencing LeaseFencingNoFence.cfg
 check MCPlanLedger BeaconPlanLedgerNoDedupe.cfg
 check MCBeaconProtocol BeaconProtocolNoReplayCheck.cfg
+check MCBlackObsidianC2 BlackObsidianC2NoBinding.cfg
+check MCBlackObsidianC2 BlackObsidianC2LegacyDowngrade.cfg
+check MCBlackObsidianC2 BlackObsidianC2NoReplay.cfg
 check MCBeaconMutation BeaconMutationLeaky.cfg
 check MCPolicyResolution PolicyResolutionNoShadow.cfg
 check MCPolicyResolution PolicyResolutionNoGuardError.cfg

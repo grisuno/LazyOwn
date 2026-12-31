@@ -195,11 +195,6 @@ class PaletteSuiteConfig:
         """Absolute path to the shared C2 base layout template."""
         return self.repo_root / "templates" / "base.html"
 
-    @property
-    def graphify_path(self) -> Path:
-        """Absolute path to the graphify export consumed by neighbour lookups."""
-        return self.repo_root / "graphify-out" / "graph_lazyown.json"
-
 
 @pytest.fixture(scope="session")
 def suite_config() -> PaletteSuiteConfig:
@@ -1551,16 +1546,16 @@ class TestPaletteGraphLoader:
 
         load_graph.cache_clear()
 
-    def test_load_graph_against_repo_artefact(self, suite_config: PaletteSuiteConfig) -> None:
-        """The committed graphify export resolves into a populated index."""
+    def test_load_graph_from_synthetic_file(self, tmp_path: Path, synthetic_graph: dict[str, Any]) -> None:
+        """The loader resolves a graphify-shaped document into a populated index."""
         from cli.palette_graph import load_graph
 
-        if not suite_config.graphify_path.exists():
-            pytest.skip(f"{suite_config.graphify_path} not present in this checkout")
-        graph = load_graph(str(suite_config.graphify_path))
+        path = tmp_path / "graph_lazyown.json"
+        path.write_text(json.dumps(synthetic_graph), encoding="utf-8")
+        graph = load_graph(str(path))
         assert graph.adjacency
         assert graph.command_to_node
-        assert any(name.startswith(suite_config.do_command_prefix) for name in graph.command_to_node)
+        assert any(name.startswith("do_") for name in graph.command_to_node)
 
     def test_missing_graph_raises_graph_index_error(self, tmp_path: Path) -> None:
         """A missing path raises :class:`GraphIndexError`."""

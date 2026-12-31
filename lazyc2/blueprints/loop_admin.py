@@ -54,10 +54,12 @@ def _int_arg(name: str, default: int, low: int = 1, high: int = 100000) -> int:
 
 def _error(exc: Exception, fallback: str = "request failed"):
     """Map common validation/storage exceptions to JSON responses."""
+    detail = str(exc).strip("'") or "not found"
     if isinstance(exc, KeyError):
-        return jsonify({"error": str(exc).strip("'") or "not found"}), 404
+        return jsonify({"error": detail}), 404
     if isinstance(exc, (ValueError, json.JSONDecodeError)):
-        return jsonify({"error": str(exc) or "invalid request"}), 400
+        detail = str(exc) or "invalid request"
+        return jsonify({"error": detail}), 400
     _log.warning("loop admin error: %s", exc)
     return jsonify({"error": fallback}), 500
 
@@ -110,7 +112,13 @@ def api_tasks_compat():
         for item in data.get("constraints", []) if isinstance(data.get("constraints"), list) else []:
             if isinstance(item, dict) and str(item.get("text", "")).strip():
                 try:
-                    engine.store.add_constraint(task_id, str(item.get("kind", item.get("type", "deny")) or "deny"), str(item.get("text")), str(item.get("scope", "both") or "both"), origin="human")
+                    engine.store.add_constraint(
+                        task_id,
+                        str(item.get("kind", item.get("type", "deny")) or "deny"),
+                        str(item.get("text")),
+                        str(item.get("scope", "both") or "both"),
+                        origin="human",
+                    )
                 except ValueError:
                     pass
         for item in data.get("intercept_rules", []) if isinstance(data.get("intercept_rules"), list) else []:
@@ -451,7 +459,15 @@ def api_intent_control(task_id: str, intent_id: int):
 
     data = _body()
     try:
-        return jsonify(task_admin.control_intent(task_id, intent_id, str(data.get("action", "") or ""), str(data.get("reason", "") or ""), str(data.get("mode", "soft") or "soft"))), 200
+        return jsonify(
+            task_admin.control_intent(
+                task_id,
+                intent_id,
+                str(data.get("action", "") or ""),
+                str(data.get("reason", "") or ""),
+                str(data.get("mode", "soft") or "soft"),
+            )
+        ), 200
     except Exception as exc:
         return _error(exc)
 
@@ -465,7 +481,11 @@ def api_intent_message(task_id: str, intent_id: int):
 
     data = _body()
     try:
-        return jsonify(task_admin.message_intent(task_id, intent_id, str(data.get("message", "") or ""), str(data.get("request_id", "") or ""))), 200
+        return jsonify(
+            task_admin.message_intent(
+                task_id, intent_id, str(data.get("message", "") or ""), str(data.get("request_id", "") or "")
+            )
+        ), 200
     except Exception as exc:
         return _error(exc)
 
@@ -607,7 +627,15 @@ def api_task_templates_compat(template_id: str | None = None):
         return jsonify({"templates": store.list()}), 200
     data = _body()
     try:
-        return jsonify({"template": store.add(str(data.get("name", "") or ""), str(data.get("goal", "") or ""), str(data.get("description", "") or ""))}), 201
+        return jsonify(
+            {
+                "template": store.add(
+                    str(data.get("name", "") or ""),
+                    str(data.get("goal", "") or ""),
+                    str(data.get("description", "") or ""),
+                )
+            }
+        ), 201
     except Exception as exc:
         return _error(exc)
 
@@ -619,7 +647,9 @@ def api_task_categories_compat():
 
     store = TaskCategory()
     if request.method == "GET":
-        return jsonify({"categories": store.named(), "assignments": store.list(str(request.args.get("category", "") or ""))}), 200
+        return jsonify(
+            {"categories": store.named(), "assignments": store.list(str(request.args.get("category", "") or ""))}
+        ), 200
     data = _body()
     try:
         return jsonify({"category": store.create(str(data.get("name", "") or ""))}), 201
@@ -733,7 +763,9 @@ def api_tasks_archive_batch():
     results = []
     for raw in ids:
         try:
-            results.append({"id": str(raw), "ok": True, "job": archives.submit("archive", task_id=str(raw), background=True)})
+            results.append(
+                {"id": str(raw), "ok": True, "job": archives.submit("archive", task_id=str(raw), background=True)}
+            )
         except Exception as exc:
             results.append({"id": str(raw), "ok": False, "error": str(exc)[:160]})
     return jsonify({"results": results}), 202
@@ -765,7 +797,9 @@ def api_task_archives_restore_batch():
     results = []
     for raw in ids:
         try:
-            results.append({"id": str(raw), "ok": True, "job": archives.submit("restore", archive_id=str(raw), background=True)})
+            results.append(
+                {"id": str(raw), "ok": True, "job": archives.submit("restore", archive_id=str(raw), background=True)}
+            )
         except Exception as exc:
             results.append({"id": str(raw), "ok": False, "error": str(exc)[:160]})
     return jsonify({"results": results}), 202
@@ -797,7 +831,9 @@ def api_task_archives_delete_batch():
     results = []
     for raw in ids:
         try:
-            results.append({"id": str(raw), "ok": True, "job": archives.submit("delete", archive_id=str(raw), background=True)})
+            results.append(
+                {"id": str(raw), "ok": True, "job": archives.submit("delete", archive_id=str(raw), background=True)}
+            )
         except Exception as exc:
             results.append({"id": str(raw), "ok": False, "error": str(exc)[:160]})
     return jsonify({"results": results}), 202
@@ -858,7 +894,9 @@ def api_findings_export():
 
     try:
         selected = [s for s in str(request.args.get("ids", "") or "").split(",") if s.strip()]
-        result = finding_workflow.export_findings(_filters(), fmt=str(request.args.get("format", "md") or "md"), selected=selected or None)
+        result = finding_workflow.export_findings(
+            _filters(), fmt=str(request.args.get("format", "md") or "md"), selected=selected or None
+        )
         return Response(
             result["body"],
             mimetype=result["content_type"],
@@ -883,7 +921,9 @@ def api_finding_global_detail(identifier: str):
     from modules.loop import finding_workflow
 
     try:
-        return jsonify({"finding": finding_workflow.get_finding(identifier, str(request.args.get("task", "") or ""))}), 200
+        return jsonify(
+            {"finding": finding_workflow.get_finding(identifier, str(request.args.get("task", "") or ""))}
+        ), 200
     except Exception as exc:
         return _error(exc)
 
@@ -896,7 +936,9 @@ def api_finding_global_patch(identifier: str):
     from modules.loop import finding_workflow
 
     try:
-        return jsonify({"finding": finding_workflow.patch_finding(identifier, _body(), str(request.args.get("task", "") or ""))}), 200
+        return jsonify(
+            {"finding": finding_workflow.patch_finding(identifier, _body(), str(request.args.get("task", "") or ""))}
+        ), 200
     except Exception as exc:
         return _error(exc)
 
@@ -936,7 +978,11 @@ def api_finding_global_deepen(identifier: str):
     from modules.loop import finding_workflow
 
     try:
-        return jsonify(finding_workflow.deepen(identifier, str(_body().get("description", "") or ""), str(request.args.get("task", "") or "")), ), 200
+        return jsonify(
+            finding_workflow.deepen(
+                identifier, str(_body().get("description", "") or ""), str(request.args.get("task", "") or "")
+            ),
+        ), 200
     except Exception as exc:
         return _error(exc)
 
@@ -980,14 +1026,18 @@ def _task_finding_action(task_id: str, finding_id: int, action: str):
         if action == "lineage":
             return jsonify(finding_workflow.lineage(task_id, finding_id)), 200
         if action == "deepen":
-            return jsonify(finding_workflow.deepen(f"{task_id}:{finding_id}", str(_body().get("description", "") or ""), task_id)), 200
+            return jsonify(
+                finding_workflow.deepen(f"{task_id}:{finding_id}", str(_body().get("description", "") or ""), task_id)
+            ), 200
         if action == "retests_get":
             return jsonify({"retests": finding_workflow.list_retests(task_id, finding_id)}), 200
         if action == "retests_post":
             notes = str(_body().get("notes", "") or "")
             return jsonify(finding_workflow.start_retest(task_id, finding_id, notes=notes)), 200
         if action == "patch":
-            return jsonify({"finding": finding_workflow.patch_finding(f"{task_id}:{finding_id}", _body(), task_id)}), 200
+            return jsonify(
+                {"finding": finding_workflow.patch_finding(f"{task_id}:{finding_id}", _body(), task_id)}
+            ), 200
         if action == "delete":
             finding_workflow.delete_finding(f"{task_id}:{finding_id}", task_id)
             return jsonify({"ok": True}), 200
@@ -1110,7 +1160,10 @@ def api_asset_intercept_rule_item(rule_id: int):
 
     try:
         if request.method == "DELETE":
-            return jsonify({"deleted": rule_id}), 200 if intercept_admin.delete_asset_rule("", rule_id) else (jsonify({"error": "asset rule not found"}), 404)
+            return jsonify({"deleted": rule_id}), 200 if intercept_admin.delete_asset_rule("", rule_id) else (
+                jsonify({"error": "asset rule not found"}),
+                404,
+            )
         return jsonify({"rule": intercept_admin.update_asset_rule("", rule_id, _body())}), 200
     except Exception as exc:
         return _error(exc)
@@ -1156,7 +1209,10 @@ def api_task_intercept_rule_item(task_id: str, rule_id: int):
 
     try:
         if request.method == "DELETE":
-            return jsonify({"deleted": rule_id}), 200 if intercept_admin.delete_asset_rule(task_id, rule_id) else (jsonify({"error": "task rule not found"}), 404)
+            return jsonify({"deleted": rule_id}), 200 if intercept_admin.delete_asset_rule(task_id, rule_id) else (
+                jsonify({"error": "task rule not found"}),
+                404,
+            )
         return jsonify({"rule": intercept_admin.update_asset_rule(task_id, rule_id, _body())}), 200
     except Exception as exc:
         return _error(exc)
@@ -1284,12 +1340,22 @@ def api_conversations():
 
     if request.method == "GET":
         try:
-            return jsonify({"conversations": conversation_admin.list_conversations(str(request.args.get("task", "") or ""))}), 200
+            return jsonify(
+                {"conversations": conversation_admin.list_conversations(str(request.args.get("task", "") or ""))}
+            ), 200
         except Exception as exc:
             return _error(exc)
     data = _body()
     try:
-        return jsonify({"conversation": conversation_admin.create_conversation(str(data.get("task_id", data.get("task", "")) or ""), str(data.get("session", "") or ""), str(data.get("title", "") or ""))}), 201
+        return jsonify(
+            {
+                "conversation": conversation_admin.create_conversation(
+                    str(data.get("task_id", data.get("task", "")) or ""),
+                    str(data.get("session", "") or ""),
+                    str(data.get("title", "") or ""),
+                )
+            }
+        ), 201
     except Exception as exc:
         return _error(exc)
 
@@ -1322,7 +1388,13 @@ def api_conversation_item(conversation_id: str):
             return jsonify({"deleted": conversation_admin.delete_conversation(conversation_id)}), 200
         data = _body()
         if "title" in data and "pinned" not in data and "profile" not in data:
-            return jsonify({"conversation": conversation_admin.rename_conversation(conversation_id, str(data.get("title", "") or ""))}), 200
+            return jsonify(
+                {
+                    "conversation": conversation_admin.rename_conversation(
+                        conversation_id, str(data.get("title", "") or "")
+                    )
+                }
+            ), 200
         return jsonify({"conversation": conversation_admin.update_conversation(conversation_id, data)}), 200
     except Exception as exc:
         return _error(exc)
@@ -1340,7 +1412,13 @@ def api_conversation_item_mutate(conversation_id: str):
             return jsonify({"deleted": conversation_admin.delete_conversation(conversation_id)}), 200
         data = _body()
         if "title" in data and "pinned" not in data and "profile" not in data and "description" not in data:
-            return jsonify({"conversation": conversation_admin.rename_conversation(conversation_id, str(data.get("title", "") or ""))}), 200
+            return jsonify(
+                {
+                    "conversation": conversation_admin.rename_conversation(
+                        conversation_id, str(data.get("title", "") or "")
+                    )
+                }
+            ), 200
         return jsonify({"conversation": conversation_admin.update_conversation(conversation_id, data)}), 200
     except Exception as exc:
         return _error(exc)
@@ -1361,7 +1439,9 @@ def api_conversation_messages(conversation_id: str):
             return _error(exc)
     data = _body()
     try:
-        return jsonify(conversation_admin.send_conversation_message(conversation_id, str(data.get("message", "") or ""))), 200
+        return jsonify(
+            conversation_admin.send_conversation_message(conversation_id, str(data.get("message", "") or ""))
+        ), 200
     except Exception as exc:
         return _error(exc)
 
@@ -1401,7 +1481,13 @@ def api_task_side_questions(task_id: str):
     if request.method == "GET":
         try:
             session = str(request.args.get("session", "") or "")
-            return jsonify({"questions": conversation_admin.side_question_history(task_id, session=session, limit=_int_arg("limit", 100, 1, 500))}), 200
+            return jsonify(
+                {
+                    "questions": conversation_admin.side_question_history(
+                        task_id, session=session, limit=_int_arg("limit", 100, 1, 500)
+                    )
+                }
+            ), 200
         except Exception as exc:
             return _error(exc)
     data = _body()
@@ -1415,7 +1501,15 @@ def api_task_side_questions(task_id: str):
             use_llm=bool(data.get("use_llm", False)),
             background=bool(data.get("background", False)) or bool(data.get("async", False)),
         )
-        return jsonify({"request": result, "answer": result.get("answer", ""), "id": result.get("id", ""), "request_id": result.get("request_id", result.get("id", "")), "status": result.get("status", "")}), 200
+        return jsonify(
+            {
+                "request": result,
+                "answer": result.get("answer", ""),
+                "id": result.get("id", ""),
+                "request_id": result.get("request_id", result.get("id", "")),
+                "status": result.get("status", ""),
+            }
+        ), 200
     except Exception as exc:
         return _error(exc)
 
@@ -1429,7 +1523,9 @@ def api_intent_side_questions(task_id: str, intent_id: int):
         from modules.loop import conversation_admin
 
         try:
-            return jsonify({"questions": conversation_admin.side_question_history(task_id, session=f"intent-{intent_id}")}), 200
+            return jsonify(
+                {"questions": conversation_admin.side_question_history(task_id, session=f"intent-{intent_id}")}
+            ), 200
         except Exception as exc:
             return _error(exc)
     data = _body()
@@ -1447,7 +1543,15 @@ def api_intent_side_questions(task_id: str, intent_id: int):
             use_llm=bool(data.get("use_llm", False)),
             background=bool(data.get("background", False)) or bool(data.get("async", False)),
         )
-        return jsonify({"request": result, "answer": result.get("answer", ""), "id": result.get("id", ""), "request_id": result.get("request_id", result.get("id", "")), "status": result.get("status", "")}), 200
+        return jsonify(
+            {
+                "request": result,
+                "answer": result.get("answer", ""),
+                "id": result.get("id", ""),
+                "request_id": result.get("request_id", result.get("id", "")),
+                "status": result.get("status", ""),
+            }
+        ), 200
     except Exception as exc:
         return _error(exc)
 
@@ -1475,7 +1579,15 @@ def api_conversation_side_questions(conversation_id: str):
             use_llm=bool(data.get("use_llm", False)),
             background=bool(data.get("background", False)) or bool(data.get("async", False)),
         )
-        return jsonify({"request": result, "answer": result.get("answer", ""), "id": result.get("id", ""), "request_id": result.get("request_id", result.get("id", "")), "status": result.get("status", "")}), 200
+        return jsonify(
+            {
+                "request": result,
+                "answer": result.get("answer", ""),
+                "id": result.get("id", ""),
+                "request_id": result.get("request_id", result.get("id", "")),
+                "status": result.get("status", ""),
+            }
+        ), 200
     except Exception as exc:
         return _error(exc)
 
@@ -1529,18 +1641,24 @@ def api_assets_admin():
 
     if request.method == "GET":
         try:
-            return jsonify(asset_admin.list_assets(
-                kind=str(request.args.get("kind", "") or ""),
-                query=str(request.args.get("q", "") or ""),
-                dsl=str(request.args.get("dsl", "") or ""),
-                limit=_int_arg("limit", 500, 1, 5000),
-            )), 200
+            return jsonify(
+                asset_admin.list_assets(
+                    kind=str(request.args.get("kind", "") or ""),
+                    query=str(request.args.get("q", "") or ""),
+                    dsl=str(request.args.get("dsl", "") or ""),
+                    limit=_int_arg("limit", 500, 1, 5000),
+                )
+            ), 200
         except Exception as exc:
             return _error(exc)
     data = _body()
     try:
         if request.method == "DELETE":
-            return jsonify(asset_admin.delete_assets(data.get("ids"), str(data.get("kind", "") or ""), str(data.get("q", "") or ""))), 200
+            return jsonify(
+                asset_admin.delete_assets(
+                    data.get("ids"), str(data.get("kind", "") or ""), str(data.get("q", "") or "")
+                )
+            ), 200
         items = data.get("assets") if isinstance(data.get("assets"), list) else [data]
         return jsonify(asset_admin.insert_assets(items, str(data.get("task_id", data.get("task", "")) or ""))), 200
     except Exception as exc:
@@ -1615,7 +1733,9 @@ def _sentry_call(action: str):
 
     try:
         if action == "status":
-            return jsonify(asset_admin.scopesentry_status(bool(request.args.get("probe", "") in ("1", "true", "yes")))), 200
+            return jsonify(
+                asset_admin.scopesentry_status(bool(request.args.get("probe", "") in ("1", "true", "yes")))
+            ), 200
         if action == "datasource_get":
             return jsonify(asset_admin.get_sentry_datasource()), 200
         if action == "datasource_save":
@@ -1626,7 +1746,8 @@ def _sentry_call(action: str):
         if action == "tasks":
             return jsonify(asset_admin.scopesentry_tasks(args)), 200
     except RuntimeError as exc:
-        return jsonify({"error": str(exc)[:300]}), 502
+        detail = str(exc)[:300]
+        return jsonify({"error": detail}), 502
     except Exception as exc:
         return _error(exc)
     return jsonify({"error": "unknown action"}), 400
@@ -1715,7 +1836,11 @@ def api_workspace_delete_alias():
     """Delete one workspace entry."""
     data = request.get_json(silent=True) or {}
     try:
-        return jsonify(_workspace_module().delete(str(data.get("path") or request.args.get("path") or ""), recursive=bool(data.get("recursive", False)))), 200
+        return jsonify(
+            _workspace_module().delete(
+                str(data.get("path") or request.args.get("path") or ""), recursive=bool(data.get("recursive", False))
+            )
+        ), 200
     except Exception as exc:
         return _error(exc)
 
@@ -1774,7 +1899,9 @@ def api_token_daily():
     from modules.loop import observability
 
     try:
-        return jsonify(observability.token_daily(_int_arg("days", 30, 1, 365), str(request.args.get("task", "") or ""))), 200
+        return jsonify(
+            observability.token_daily(_int_arg("days", 30, 1, 365), str(request.args.get("task", "") or ""))
+        ), 200
     except Exception as exc:
         return _error(exc)
 
@@ -1798,7 +1925,13 @@ def api_commands():
     from modules.loop import observability
 
     try:
-        return jsonify(observability.commands(str(request.args.get("task", "") or ""), limit=_int_arg("limit", 200, 1, 1000), query=str(request.args.get("q", "") or ""))), 200
+        return jsonify(
+            observability.commands(
+                str(request.args.get("task", "") or ""),
+                limit=_int_arg("limit", 200, 1, 1000),
+                query=str(request.args.get("q", "") or ""),
+            )
+        ), 200
     except Exception as exc:
         return _error(exc)
 
@@ -1895,7 +2028,9 @@ def api_llm_test():
     from modules.loop import observability
 
     data = _body()
-    return jsonify(observability.test_llm(str(data.get("prompt", data.get("message", "Reply with OK only.")) or ""))), 200
+    return jsonify(
+        observability.test_llm(str(data.get("prompt", data.get("message", "Reply with OK only.")) or ""))
+    ), 200
 
 
 @loop_admin_bp.route("/api/loop/llm/pool", methods=["GET"])

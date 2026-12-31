@@ -315,10 +315,14 @@ def _parse_text_tool(reply: str) -> dict | None:
             if isinstance(scope, dict):
                 scope = {str(k)[:60]: v for k, v in scope.items()}
             return (
-                {"tool": "record_fact", "text": text[:1200],
-                 "confidence": str(data.get("confidence") or "")[:20],
-                 **({"observation_scope": scope} if isinstance(scope, dict) else {})}
-                if text else None
+                {
+                    "tool": "record_fact",
+                    "text": text[:1200],
+                    "confidence": str(data.get("confidence") or "")[:20],
+                    **({"observation_scope": scope} if isinstance(scope, dict) else {}),
+                }
+                if text
+                else None
             )
         if tool in ("add_hint", "hint"):
             text = str(data.get("text") or data.get("summary") or data.get("reason") or "").strip()
@@ -517,6 +521,7 @@ def _looks_like_shell_command(line: str) -> bool:
         return True
     try:
         from modules.auto_registry import is_routable_command
+
         return bool(is_routable_command(str(line)))
     except Exception:
         return False
@@ -564,6 +569,7 @@ def _capable_member_chain(members: list) -> list[dict]:
         The capable subset, priority-ordered; empty when none qualify.
     """
     from modules.lazy_agent import CLIENT_BACKENDS
+
     out: list[dict] = []
     for member in members or []:
         if not isinstance(member, dict):
@@ -583,6 +589,7 @@ def _planner_temperature() -> float:
     """
     try:
         from modules.lazy_loop import planner_temperature
+
         return planner_temperature()
     except Exception:
         return 0.0
@@ -592,6 +599,7 @@ def _verb_of(command: str) -> str:
     """Return the leading verb of a command for attribution demotion."""
     try:
         from modules.outcome_attribution import verb_of
+
         return verb_of(command)
     except Exception:
         return ""
@@ -607,6 +615,7 @@ def _loop_deterministic() -> bool:
     """
     try:
         from core.config import load_payload
+
         return bool((load_payload() or {}).get("loop_deterministic", False))
     except Exception:
         return False
@@ -659,6 +668,7 @@ def _extract_llm_commands(reply: str) -> list[str]:
             return
         seen.add(command)
         commands.append(command)
+
     parsed = _try_json_commands(text)
     if parsed is not None:
         for item in parsed:
@@ -700,6 +710,7 @@ def _try_json_commands(text: str) -> list[str] | None:
             elif isinstance(item, str):
                 out.append(item)
         return out if out else None
+
     candidates = [text]
     if text.startswith("```"):
         stripped = re.sub(r"^```[a-zA-Z0-9]*\n?", "", text)
@@ -730,6 +741,7 @@ class WorkerAgenticMixin:
     def _agent_checkpoint(self, intent: ExplorationNode) -> str:
         """Return the stop reason for the agent loop, or empty to continue."""
         from modules.lazy_loop import Budget
+
         if getattr(self, "_execution_trip", ""):
             return "execution-guard"
         if (self.store.get(self.task_id) or {}).get("status") == "paused":
@@ -767,8 +779,10 @@ class WorkerAgenticMixin:
             Model-facing delivery message, or a rejection when disabled/empty.
         """
         from modules.loop import operator_questions
+
         try:
             from modules import orchestrator_config
+
             settings = orchestrator_config.loop_intel_config("ask_operator")
         except Exception:
             settings = {}
@@ -812,6 +826,7 @@ class WorkerAgenticMixin:
             return False
         try:
             from modules.loop.operator_questions import OperatorQuestionStore
+
             item = OperatorQuestionStore().get(question_id)
         except Exception:
             item = None
@@ -834,6 +849,7 @@ class WorkerAgenticMixin:
         steps; returns the refusal text or an empty string.
         """
         from modules.loop.command_pipeline import HELD_FOREGROUND_MESSAGE, CommandPipeline
+
         return CommandPipeline(self).preflight(
             intent,
             command,
@@ -858,6 +874,7 @@ class WorkerAgenticMixin:
             REMOTE_BEACON_SOURCE,
             CommandPipeline,
         )
+
         return CommandPipeline(self).preflight(
             intent,
             command,
@@ -884,6 +901,7 @@ class WorkerAgenticMixin:
             Deployment result mapping with ``started``, ``target`` and ``reason``.
         """
         from modules.loop import action_tools
+
         host = str(target or self._target_for(intent) or "").strip()
         if not host:
             return {"started": False, "target": "", "reason": "target required"}
@@ -975,6 +993,7 @@ class WorkerAgenticMixin:
                 limit: Page size, 1..50.
             """
             from modules.loop import intent_context
+
             wanted = int(intent_id or intent.node_id)
             try:
                 data = intent_context.references(self.graph, wanted, before=int(before or 0), limit=int(limit or 16))
@@ -990,6 +1009,7 @@ class WorkerAgenticMixin:
             if reason:
                 return f"[SYSTEM] stop requested: {reason}. Reply with your final summary now."
             from modules.loop.command_surface import resolve_tool_command
+
             decision = resolve_tool_command(command, surface)
             if not decision.ok:
                 return f"[SYSTEM] blocked by command surface: {decision.blocked}"
@@ -1035,20 +1055,30 @@ class WorkerAgenticMixin:
                     else "inferred"
                 )
             from modules.loop.observation_blindspots import derive_scope
+
             scope = derive_scope(raw, transcripts, observation_scope)
             node = self.graph.add_node(
                 "fact",
                 raw[:600],
                 state="done",
-                meta={"agent": True, "intent": intent.node_id, "confidence": level,
-                      **({"observation_scope": scope} if scope else {})},
+                meta={
+                    "agent": True,
+                    "intent": intent.node_id,
+                    "confidence": level,
+                    **({"observation_scope": scope} if scope else {}),
+                },
             )
             self.graph.add_edge(intent.node_id, node.node_id, "yields")
             self.activity.emit(self.name, "agent-fact", raw[:300], intent_id=intent.node_id)
             return f"fact recorded as #{node.node_id} [{level}]"
 
-        def report_finding(name: str = "", evidence: str = "", severity: str = "medium",
-                           poe_level: int = 0, evidence_quotes: list[str] | None = None) -> str:
+        def report_finding(
+            name: str = "",
+            evidence: str = "",
+            severity: str = "medium",
+            poe_level: int = 0,
+            evidence_quotes: list[str] | None = None,
+        ) -> str:
             """Record a verified vulnerability with the captured evidence."""
             proof = str(evidence or "").strip()
             if not proof:
@@ -1561,7 +1591,11 @@ class WorkerAgenticMixin:
                     "evidence": {"type": "string", "description": "Proof and output"},
                     "severity": {"type": "string", "description": "critical|high|medium|low"},
                     "poe_level": {"type": "integer", "description": "Proof-of-exploitation level 0-4"},
-                    "evidence_quotes": {"type": "array", "items": {"type": "string"}, "description": "Verbatim proof quotes"},
+                    "evidence_quotes": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "Verbatim proof quotes",
+                    },
                 },
                 "required": ["name", "evidence"],
             },
@@ -1690,7 +1724,10 @@ class WorkerAgenticMixin:
                 "description": "Read-only navigation over the full world model and campaign SQLite stores (world, hosts, services, vulns, creds, events, campaign, cron, triggers, sessions).",
                 "parameters": {
                     "query": {"type": "string", "description": "Keyword filter; empty returns an overview"},
-                    "source": {"type": "string", "description": "all|world|hosts|services|vulns|creds|events|campaign|cron|triggers|sessions"},
+                    "source": {
+                        "type": "string",
+                        "description": "all|world|hosts|services|vulns|creds|events|campaign|cron|triggers|sessions",
+                    },
                     "target": {"type": "string", "description": "Optional target host filter"},
                     "limit": {"type": "integer", "description": "Max lines, 1-40 (default 10)"},
                 },
@@ -1906,13 +1943,17 @@ class WorkerAgenticMixin:
             from modules.loop import noa
 
             if noa.enabled() or noa.list_archives(self.task_id, limit=1):
+
                 def noa_restore(archive_id: str = "", target: str = ""):
                     try:
                         result = noa.restore(self.task_id, str(archive_id), target=str(target or ""))
                         return json.dumps(
-                            {"id": archive_id, "summary": result["archive"].get("summary", ""),
-                             "messages": result["archive"].get("messages", [])[:20],
-                             "restored": result.get("restored", False)},
+                            {
+                                "id": archive_id,
+                                "summary": result["archive"].get("summary", ""),
+                                "messages": result["archive"].get("messages", [])[:20],
+                                "restored": result.get("restored", False),
+                            },
                             ensure_ascii=False,
                         )[:4000]
                     except Exception as exc:
@@ -1923,13 +1964,17 @@ class WorkerAgenticMixin:
                         if not str(text or "").strip():
                             return "execution failed: text is required"
                         result = noa.compress_text(self.task_id, str(text), session_id=str(session_id or "worker"))
-                        return json.dumps({"id": result.get("id"), "summary": result.get("summary")}, ensure_ascii=False)
+                        return json.dumps(
+                            {"id": result.get("id"), "summary": result.get("summary")}, ensure_ascii=False
+                        )
                     except Exception as exc:
                         return f"execution failed: NoA compress: {exc}"
 
                 def list_noa_archives(limit: int = 20):
                     try:
-                        return json.dumps(noa.list_archives(self.task_id, limit=max(1, min(100, int(limit or 20)))))[:4000]
+                        return json.dumps(noa.list_archives(self.task_id, limit=max(1, min(100, int(limit or 20)))))[
+                            :4000
+                        ]
                     except Exception as exc:
                         return f"execution failed: NoA list: {exc}"
 
@@ -1967,7 +2012,10 @@ class WorkerAgenticMixin:
 
             def inherited_blackboard(limit: int = 20):
                 try:
-                    return json.dumps(blackboard.view(self.task_id, self.store, max(1, min(100, int(limit or 20)))), ensure_ascii=False)[:4000]
+                    return json.dumps(
+                        blackboard.view(self.task_id, self.store, max(1, min(100, int(limit or 20)))),
+                        ensure_ascii=False,
+                    )[:4000]
                 except Exception as exc:
                     return f"execution failed: blackboard: {exc}"
 
@@ -2508,6 +2556,8 @@ class WorkerAgenticMixin:
             "- If the intent is initial access or lateral movement, one confirming scan is enough; "
             "then use known credentials/services to attempt the shell.\n"
             "- Do not repeat a full-port scan.\n"
+            "- Do not hard-prefer lazynmap; when sudo is unavailable the unattended scan "
+            "degrades to plain `nmap -sT` with the same artefact contract.\n"
             "\n"
             "# Previous steps\n"
             f"{prior}\n"
@@ -2708,13 +2758,18 @@ class WorkerAgenticMixin:
                             else "inferred"
                         )
                     from modules.loop.observation_blindspots import derive_scope
+
                     scope = derive_scope(text, transcripts, action.get("observation_scope"))
                     node = self.graph.add_node(
                         "fact",
                         text,
                         state="done",
-                        meta={"agent": "text-tool", "intent": intent.node_id, "confidence": level,
-                              **({"observation_scope": scope} if scope else {})},
+                        meta={
+                            "agent": "text-tool",
+                            "intent": intent.node_id,
+                            "confidence": level,
+                            **({"observation_scope": scope} if scope else {}),
+                        },
                     )
                     self.graph.add_edge(intent.node_id, node.node_id, "yields")
                     outcome["facts"] += 1
@@ -2908,7 +2963,9 @@ class WorkerAgenticMixin:
                     )
                     history.append(f"EXPERIMENT recorded: {row.get('id')} [{row.get('status')}]")
                     self.activity.emit(
-                        self.name, "experiment", f"{row.get('name', '')[:120]} [{row.get('status')}]",
+                        self.name,
+                        "experiment",
+                        f"{row.get('name', '')[:120]} [{row.get('status')}]",
                         intent_id=intent.node_id,
                     )
                 except Exception as exc:
@@ -3079,9 +3136,7 @@ class WorkerAgenticMixin:
             )
             retry_state["_surface"] = decision.surface
             try:
-                output, status, _detail = self._guard_step(
-                    intent, command, executor, budget, intercept, retry_state
-                )
+                output, status, _detail = self._guard_step(intent, command, executor, budget, intercept, retry_state)
             finally:
                 retry_state.pop("_surface", None)
             if getattr(self, "_execution_trip", ""):
@@ -3283,7 +3338,8 @@ class WorkerAgenticMixin:
                     members=capable_chain,
                     task_id=self.task_id,
                     on_delta=self._delta_sink(intent.node_id),
-                    temperature=temperature, intent_id=intent.node_id,
+                    temperature=temperature,
+                    intent_id=intent.node_id,
                     role="codegen",
                 )
                 or ""

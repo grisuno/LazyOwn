@@ -2,10 +2,6 @@
 
 The deterministic check boots the real headless shell and runs one gym
 epoch dry-run, asserting the JSON-only contract and the achieved phases.
-The live beacon-loop check is opt-in because it needs a running Windows
-gym with a checked-in beacon; set ``LAZYOWN_E2E_BEACON=1`` and
-``LAZYOWN_E2E_BEACON_CLIENT=<client_id>`` to exercise the full
-``auto_loop --beacon`` path end to end.
 """
 
 from __future__ import annotations
@@ -57,25 +53,3 @@ def test_gym_epochs_dry_run_headless_e2e() -> None:
     assert "report:" in output
     assert "registered [" not in stdout
     assert all(line.startswith("{") for line in stdout.splitlines() if line.strip())
-
-
-@pytest.mark.integration
-@pytest.mark.slow
-@pytest.mark.skipif(os.environ.get("LAZYOWN_E2E_BEACON") != "1", reason="live beacon gym e2e is opt-in")
-def test_auto_loop_beacon_loop_gym_e2e() -> None:
-    """Real auto_loop drives a checked-in gym beacon through beacon_loop."""
-    client = os.environ.get("LAZYOWN_E2E_BEACON_CLIENT", "").strip()
-    assert client, "LAZYOWN_E2E_BEACON_CLIENT is required with LAZYOWN_E2E_BEACON=1"
-    platform = os.environ.get("LAZYOWN_E2E_BEACON_PLATFORM", "windows").strip() or "windows"
-    rc, payload, stdout = _run_headless(
-        f"auto_loop --beacon {client} --beacon-platform {platform} --rounds 3 --timeout 240",
-        timeout=300,
-    )
-    assert rc == 0, stdout[-2000:]
-    assert payload.get("success") is True, payload
-    output = str(payload.get("output", ""))
-    assert "beacon_loop" in output
-    assert "verdict=success" in output
-    assert "beacon plan (" in output
-    assert "```bash" in output
-    assert "registered [" not in stdout

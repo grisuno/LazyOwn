@@ -160,22 +160,24 @@ class LazyHebbSpec(unittest.TestCase):
             self.assertLessEqual(self.hebb.stats()["edges"], 5 + 3)
 
     def test_remember_outcome_builds_content(self):
-        uid = lazy_hebb.remember_outcome(
-            {
-                "kind": "exploit",
-                "title": "root shell",
-                "host": "10.0.0.9",
-                "task_id": "t1",
-                "metadata": {"worker": "worker-7"},
-            }
-        )
+        with mock.patch.object(lazy_hebb, "shared_hebb", return_value=self.hebb):
+            uid = lazy_hebb.remember_outcome(
+                {
+                    "kind": "exploit",
+                    "title": "root shell",
+                    "host": "10.0.0.9",
+                    "task_id": "t1",
+                    "metadata": {"worker": "worker-7"},
+                }
+            )
         self.assertTrue(uid)
-        winners = lazy_hebb.shared_hebb().spark("root shell")
+        winners = self.hebb.spark("root shell")
         self.assertIn("worker-7", winners[0]["content"])
 
     def test_hebb_prompt_context_renders_line(self):
-        lazy_hebb.shared_hebb().store("valid creds admin on 10.0.0.5", phase="lateral", agent_id="w1")
-        text = lazy_hebb.hebb_prompt_context("valid creds admin")
+        with mock.patch.object(lazy_hebb, "shared_hebb", return_value=self.hebb):
+            self.hebb.store("valid creds admin on 10.0.0.5", phase="lateral", agent_id="w1")
+            text = lazy_hebb.hebb_prompt_context("valid creds admin")
         self.assertTrue(text.startswith("Hebb intel:"))
         self.assertIn("10.0.0.5", text)
 

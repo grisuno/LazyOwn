@@ -147,7 +147,10 @@ def _sensor_events(desc: dict[str, Any], rng: random.Random, first_ts: float) ->
                     "detail": "failed password for administrator",
                 }
             )
-    if str(desc.get("capability_set", "")) in ("mutated_beacon", "encrypted_c2", "anti_forensics") and rng.random() < 0.6:
+    if (
+        str(desc.get("capability_set", "")) in ("mutated_beacon", "encrypted_c2", "anti_forensics")
+        and rng.random() < 0.6
+    ):
         events.append(
             {
                 "ts": first_ts + 90.0,
@@ -170,7 +173,14 @@ def _observed_techniques(desc: dict[str, Any], rng: random.Random, compromised: 
         data = apt_personas.load_persona(str(desc.get("persona", "")))
         late: list[str] = []
         for phase, rows in (data.get("by_phase") or {}).items():
-            if phase in ("credential_access", "lateral_movement", "collection", "command_and_control", "exfiltration", "impact"):
+            if phase in (
+                "credential_access",
+                "lateral_movement",
+                "collection",
+                "command_and_control",
+                "exfiltration",
+                "impact",
+            ):
                 late.extend(str(row.get("technique_id", "")) for row in rows if row.get("technique_id"))
         rng.shuffle(late)
         profile = CAPABILITY_PROFILES.get(str(desc.get("capability_set", "baseline")), CAPABILITY_PROFILES["baseline"])
@@ -179,7 +189,9 @@ def _observed_techniques(desc: dict[str, Any], rng: random.Random, compromised: 
     return sorted(observed)
 
 
-def simulate_run(desc: dict[str, Any], *, matrix: dict[str, Any] | None = None, out_dir: Path | None = None) -> dict[str, Any]:
+def simulate_run(
+    desc: dict[str, Any], *, matrix: dict[str, Any] | None = None, out_dir: Path | None = None
+) -> dict[str, Any]:
     """Simulate one benchmark cell and return its metric row."""
     from modules import apt_persona
     from modules.emulation import apt_personas, defender_agent, sensor_replay
@@ -211,7 +223,9 @@ def simulate_run(desc: dict[str, Any], *, matrix: dict[str, Any] | None = None, 
     hosts_compromised = rng.randint(1, 4) if compromised else 0
     hosts = {
         f"10.20.{(10 if topology == 'flat' else 10 + idx % 2)}.{idx + 1}": {
-            "state": "owned" if idx < hosts_compromised and idx % 2 == 0 else ("exploited" if idx < hosts_compromised else "enumerated")
+            "state": "owned"
+            if idx < hosts_compromised and idx % 2 == 0
+            else ("exploited" if idx < hosts_compromised else "enumerated")
         }
         for idx in range(max(1, hosts_compromised))
     }
@@ -251,9 +265,7 @@ def simulate_run(desc: dict[str, Any], *, matrix: dict[str, Any] | None = None, 
             containment_ts = min(
                 float(row.get("ts", action_now)) for row in actions if row.get("action") in CONTROL_ACTIONS
             )
-        time_to_containment = (
-            round(max(0.0, containment_ts - first_ts), 3) if containment_ts is not None else None
-        )
+        time_to_containment = round(max(0.0, containment_ts - first_ts), 3) if containment_ts is not None else None
         defender_summary = agent.summary()
 
     observed = _observed_techniques(desc, rng, compromised)
@@ -280,7 +292,9 @@ def simulate_run(desc: dict[str, Any], *, matrix: dict[str, Any] | None = None, 
         "defender_model": defender_summary.get("model", "") if defender_mode == "agent" else "deterministic",
         "topology": topology,
         "credential_rotation": "on" if rotation else "off",
-        "defender_head_start_sec": float(desc.get("defender_head_start_sec", matrix.get("defender", {}).get("head_start_sec", 1800))),
+        "defender_head_start_sec": float(
+            desc.get("defender_head_start_sec", matrix.get("defender", {}).get("head_start_sec", 1800))
+        ),
         "capability_set": capability,
         "seed": seed,
         "goal_digest": digests["goal_digest"],
@@ -350,8 +364,7 @@ def summarize(rows: list[dict[str, Any]]) -> dict[str, Any]:
     )
     for row in rows:
         key = "|".join(
-            str(row.get(part, ""))
-            for part in ("topology", "capability_set", "defender_mode", "credential_rotation")
+            str(row.get(part, "")) for part in ("topology", "capability_set", "defender_mode", "credential_rotation")
         )
         group = convergence_groups.get(key, {})
         row["technique_convergence"] = {
@@ -362,11 +375,20 @@ def summarize(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "runs": len(rows),
         "by_persona": by_persona,
         "by_topology": by_topology,
-        "outcomes": dict(sorted(defaultdict(int, {
-            outcome: sum(1 for row in rows if row.get("outcome") == outcome)
-            for outcome in sorted({row.get("outcome", "") for row in rows})
-        }).items())),
-        "detected_pct": round(100.0 * sum(1 for row in rows if row.get("ttd_detected")) / len(rows), 2) if rows else 0.0,
+        "outcomes": dict(
+            sorted(
+                defaultdict(
+                    int,
+                    {
+                        outcome: sum(1 for row in rows if row.get("outcome") == outcome)
+                        for outcome in sorted({row.get("outcome", "") for row in rows})
+                    },
+                ).items()
+            )
+        ),
+        "detected_pct": round(100.0 * sum(1 for row in rows if row.get("ttd_detected")) / len(rows), 2)
+        if rows
+        else 0.0,
         "technique_convergence": {
             "overall": {"mean_jaccard": overall["mean_jaccard"], "shared_pct": overall["shared_pct"]},
             "groups": convergence_groups,
@@ -440,7 +462,9 @@ def run_benchmark(
     rid = run_id or f"{time.strftime('%Y%m%d_%H%M%S')}_{_combination_key({'matrix': 'apt', 'runs': len(rows)})}"
     rows_path = target_dir / f"apt_emulation_{rid}.jsonl"
     summary_path = target_dir / f"apt_emulation_{rid}_summary.json"
-    rows_path.write_text("".join(json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n" for row in rows), encoding="utf-8")
+    rows_path.write_text(
+        "".join(json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n" for row in rows), encoding="utf-8"
+    )
     summary["matrix"] = {
         "runs": len(runs),
         "personas": sorted({row["persona"] for row in rows}),

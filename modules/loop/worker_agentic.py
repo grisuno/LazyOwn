@@ -1559,8 +1559,8 @@ class WorkerAgenticMixin:
                 "name": "run_command",
                 "func": run_command,
                 "description": "Execute one command on the chosen surface: surface='lazyown' for a LazyOwn cmd2 "
-                "verb, surface='shell' for one external argv program (no shell operators). "
-                "All calls pass scope, guard and audit.",
+                "verb, surface='shell' for one external argv program run on the OPERATOR host "
+                "(no shell operators; not a remote target shell). All calls pass scope, guard and audit.",
                 "parameters": {
                     "command": {"type": "string", "description": "Command line to execute"},
                     "surface": {
@@ -1773,7 +1773,7 @@ class WorkerAgenticMixin:
             {
                 "name": "shell_open",
                 "func": shell_open,
-                "description": "Open a persistent bash session for multi-step work "
+                "description": "Open a persistent bash session on the OPERATOR host, not the target "
                 "(state survives between shell_send calls).",
                 "parameters": {},
                 "required": [],
@@ -1781,7 +1781,8 @@ class WorkerAgenticMixin:
             {
                 "name": "shell_send",
                 "func": shell_send,
-                "description": "Run one guarded command inside the persistent shell session.",
+                "description": "Run one guarded command inside the persistent OPERATOR-host shell "
+                "session, not on the target.",
                 "parameters": {"command": {"type": "string", "description": "Command line"}},
                 "required": ["command"],
             },
@@ -2134,7 +2135,16 @@ class WorkerAgenticMixin:
         except Exception:
             skills_block = ""
         os_hint = self._agent_os_hint(intent)
-        os_line = f"Target OS (inferred evidence): {os_hint}. Choose verbs compatible with it." if os_hint else ""
+        os_line = (
+            f"Target OS (inferred evidence): {os_hint}. Choose verbs compatible with it. "
+            "Local shell/shell_send/run_command surface='shell' execute on the OPERATOR host, not "
+            "the target: never send target-native commands (whoami, tasklist, ipconfig, systeminfo, "
+            "net, dir, reg, powershell) there; use beacon_task or a remote client (evil-winrm, nxc winrm, ssh)."
+            if os_hint
+            else "Local shell/shell_send/run_command surface='shell' execute on the OPERATOR host, not "
+            "the target: never send target-native commands (whoami, tasklist, ipconfig, systeminfo, "
+            "net, dir, reg, powershell) there; use beacon_task or a remote client (evil-winrm, nxc winrm, ssh)."
+        )
         verb_catalog = self._agent_verb_catalog()
         noise_block = ""
         try:

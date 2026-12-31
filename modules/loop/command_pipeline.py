@@ -67,6 +67,18 @@ class CommandPipeline:
         denied = worker._denied(command)
         if denied:
             return f"[SYSTEM] blocked by deny constraint '{denied}'."
+        if source != REMOTE_BEACON_SOURCE:
+            host_refusal_fn = getattr(worker, "_host_command_refusal", None)
+            if callable(host_refusal_fn):
+                host_refusal = str(host_refusal_fn(intent, command, resolved) or "")
+                if host_refusal:
+                    worker.activity.emit(
+                        worker.name,
+                        "host-exec",
+                        f"local-command guard: {host_refusal[:220]}",
+                        intent_id=intent.node_id,
+                    )
+                    return f"[SYSTEM] blocked by host-command guard: {host_refusal}"
         sudo_ok, _sudo_reason = worker._sudo_guard(intent, command)
         if not sudo_ok:
             return "[SYSTEM] skipped: sudo requires a terminal and this loop is unattended."

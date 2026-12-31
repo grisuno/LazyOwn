@@ -24,6 +24,16 @@ class ScopeBlocked(PermissionError, SdkError):
     """
 
 
+class HostCommandBlocked(PermissionError, SdkError):
+    """Raised when a target-native command would run on the operator host.
+
+    The local shell drives attack tooling (nmap, nxc, evil-winrm), not the
+    target. A command such as ``whoami`` or ``tasklist`` executed there
+    reports the operator workstation; callers must route it through a
+    remote channel instead.
+    """
+
+
 class ConfigValidationError(ValueError, SdkError):
     """Raised when a configuration write fails payload-schema validation."""
 

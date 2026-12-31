@@ -12,7 +12,7 @@ composes the lower layers (``core`` config and process primitives,
     lazy.world    read-only prior engagement state (services, no credentials)
     lazy.creds    host-bound credentials (explicit lazymode script helper)
     lazy.bof      catalog, stage, run and collect Beacon Object Files
-    lazy.sh       escape hatch: run one shell command, scope-checked
+    lazy.sh       escape hatch: run one shell command on the operator host
     lazy.search_exploits   searchsploit lookup
 
 The facade never imports the CLI shell or the Flask C2, so it boots in a
@@ -34,7 +34,7 @@ from typing import Any
 from core import config as _core_config
 from core.payload_schema import coerce_value, validate_value
 from core.process import is_binary_present, run_command
-from sdk.errors import ConfigValidationError, SessionPathError
+from sdk.errors import ConfigValidationError, HostCommandBlocked, SessionPathError
 
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 _DEFAULT_PAYLOAD_PATH = _REPO_ROOT / "payload.json"
@@ -676,13 +676,15 @@ class Lazy:
         self.bof = BofApi(self._sessions_dir, self._scope_check)
 
     def sh(self, command: str, timeout: float | None = _DEFAULT_SH_TIMEOUT) -> str:
-        """Run one shell command and return its combined output.
+        """Run one shell command on the operator host and return its output.
 
-        The escape hatch for operations without a dedicated namespace. The
-        command is passed through the scope check with an empty target; under
-        ``enforce`` posture network tools and opaque interpreter wrappers with
-        no resolvable target are refused (deny-by-default) and a child-side
-        egress sandbox bounds direct sockets.
+        This is the local attack-tooling escape hatch, not a remote target
+        shell: ``whoami``/``tasklist``/``ipconfig`` here describe the
+        operator workstation and are refused. The command is passed through
+        the scope check with an empty target; under ``enforce`` posture
+        network tools and opaque interpreter wrappers with no resolvable
+        target are refused (deny-by-default) and a child-side egress sandbox
+        bounds direct sockets.
 
         Args:
             command: Shell command line to execute.
@@ -690,19 +692,41 @@ class Lazy:
 
         Returns:
             The combined stdout and stderr output.
+
+        Raises:
+            HostCommandBlocked: When the line is a target-native command
+                that must go through a remote execution channel instead.
         """
+        payload: dict[str, Any] = {}
+        try:
+            payload = _core_config.load_payload(self._payload_path) or {}
+        except Exception:
+            payload = {}
         try:
             from modules.bloodhound_command import repair_command
 
             repaired = repair_command(
                 command,
-                payload=_core_config.load_payload(self._payload_path),
+                payload=payload,
                 sessions_dir=self._sessions_dir,
             )
             if repaired[0]:
                 command = repaired[0]
         except Exception as exc:
             _LOG.debug("bloodhound command repair skipped: %s", type(exc).__name__)
+        try:
+            from modules import lazy_osinfer
+            from modules.loop.host_command_guard import local_command_refusal
+
+            target = str(payload.get("rhost") or payload.get("target") or "").strip()
+            host_os = lazy_osinfer.host_os_for_target(target) if target else ""
+            refusal = local_command_refusal(command, host_os, remote_target=bool(target), target=target)
+            if refusal:
+                raise HostCommandBlocked(refusal)
+        except HostCommandBlocked:
+            raise
+        except Exception as exc:
+            _LOG.debug("host command guard skipped: %s", type(exc).__name__)
         self._scope_check(command, "")
         bounded = _cap_timeout(timeout) if timeout is not None else None
         return self._run(command, bounded)

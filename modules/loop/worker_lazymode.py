@@ -446,7 +446,7 @@ class WorkerLazymodeMixin:
             return "\n".join(lines)
         except Exception:
             return (
-                "lazy.sh(command) - run a shell command, returns output\n"
+                "lazy.sh(command) - run a shell command on the OPERATOR host, returns output\n"
                 "lazy.recon.nmap(target) / lazy.recon.ports(target) - nmap + parse\n"
                 "lazy.world.host(target) / lazy.world.services(target) - known host state\n"
                 "lazy.bof.catalog(query) / lazy.bof.stage(name) - BOF catalog and staging\n"

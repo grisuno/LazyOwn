@@ -2820,6 +2820,11 @@ def build_prompt_context(
             world_full_block = world_model_compact.render_full_block(target=state_target, budget=world_chars)
     except Exception:
         world_full_block = ""
+    digests = [n for n in graph.nodes.values() if n.meta.get("cold_digest")]
+    if digests:
+        digest_text = "Digests: " + " | ".join(n.text[:140] for n in digests[-4:])
+        parts.append(_cp_fence("digests", digest_text, boundary_on))
+
     try:
         from modules.loop.tokens import TerminationPolicy, shared_ledger
 
@@ -2842,10 +2847,6 @@ def build_prompt_context(
             parts.append(f"Allowed commands: {fit_text(str(allowed), allowed_cap)}")
     except Exception:
         pass
-    digests = [n for n in graph.nodes.values() if n.meta.get("cold_digest")]
-    if digests:
-        digest_text = "Digests: " + " | ".join(n.text[:140] for n in digests[-4:])
-        parts.append(_cp_fence("digests", digest_text, boundary_on))
     findings = graph.list("finding")
     if findings:
         finding_text = "Findings: " + " | ".join(

@@ -87,6 +87,32 @@ class WorkerGatingMixin:
         except Exception:
             return True, ""
 
+    def _host_command_refusal(self, intent, command: str, target: str = "") -> str:
+        """Refuse target-native commands that would run on the operator host.
+
+        Args:
+            intent: Owning intent (for target resolution).
+            command: Resolved shell command line.
+            target: Optional pre-resolved target.
+
+        Returns:
+            Refusal text, or an empty string when the local command is allowed.
+        """
+        try:
+            from modules import lazy_osinfer
+            from modules.loop.host_command_guard import local_command_refusal
+
+            resolved = str(target or self._target_for(intent) or "")
+            host_os = lazy_osinfer.host_os_for_target(resolved) if resolved else ""
+            return local_command_refusal(
+                command,
+                host_os,
+                remote_target=bool(resolved),
+                target=resolved,
+            )
+        except Exception:
+            return ""
+
     def _learn_os(self, intent, command: str, output: str) -> None:
         """Feed ping/TTL and banner evidence into host OS memory.
 

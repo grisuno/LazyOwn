@@ -19,6 +19,7 @@ from __future__ import annotations
 import re
 import shlex
 from collections.abc import Mapping
+from pathlib import Path
 
 _NAME_RE = re.compile(r"^[a-z_][a-z0-9_]{0,31}$")
 _DOUBLE_PLACEHOLDER_RE = re.compile(r"\{\{\s*([a-z_][a-z0-9_]*)\s*\}\}")
@@ -35,7 +36,36 @@ __all__ = [
     "extract_cli_args",
     "is_arg_name",
     "render_command",
+    "resolve_required_file",
 ]
+
+
+def resolve_required_file(required: str, install_path: str = "") -> Path:
+    """Resolve one addon ``requires_files`` entry for an existence check.
+
+    Addon artefacts are commonly declared relative to the addon's
+    ``install_path`` (e.g. ``../sessions/vulns_{rhost}.nmap`` from
+    ``modules/``), while the CLI wrapper checks them before changing
+    directory. Resolving against ``install_path`` keeps the check and the
+    eventual ``cd <install_path> && ...`` execution on the same file.
+
+    Args:
+        required: Declared template path after placeholder substitution.
+        install_path: Addon working directory, relative to cwd or absolute.
+
+    Returns:
+        Candidate path; absolute inputs are returned unchanged.
+    """
+    raw = str(required or "").strip()
+    if not raw:
+        return Path(raw)
+    candidate = Path(raw)
+    if candidate.is_absolute():
+        return candidate
+    base = str(install_path or "").strip()
+    if base:
+        return Path(base) / candidate
+    return candidate
 
 
 def is_arg_name(name: str) -> bool:

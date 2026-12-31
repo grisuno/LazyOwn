@@ -2698,17 +2698,20 @@ class LazyCommandSet(LazyOwnCommandSet):
             if ("{target}" in template or "{rhost}" in template) and not (target or "").strip():
                 print_error(f"Addon '{name}' needs a target: pass --target or assign rhost.")
                 return
+            install_path = str(tool.get("install_path", "") or "").strip()
+            from core.addon_args import resolve_required_file
+
             for template_path in (tool.get("requires_files") or [])[:8]:
                 required = str(template_path)
                 for key in ("target", "rhost", "lhost", "lport", "domain"):
                     required = required.replace("{" + key + "}", str(subs.get(key, "")))
-                if required and not _Path(required).is_file():
+                required_path = resolve_required_file(required, install_path)
+                if required and not required_path.is_file():
                     print_error(
                         f"Addon '{name}' skipped: required artefact missing: {required} "
-                        "(upstream step did not produce it)"
+                        f"(checked {required_path}; upstream step did not produce it)"
                     )
                     return
-            install_path = str(tool.get("install_path", "") or "").strip()
             if install_path and _Path(install_path).is_dir():
                 command = f"cd {shlex.quote(str(_Path(install_path).resolve()))} && {command}"
             print_msg(f"[*] lazy_addon run {name}: {command[:200]}")

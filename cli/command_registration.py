@@ -508,14 +508,17 @@ class CommandRegistrationMixin:
                             quote_classic=bool(plugin_data.get("quote_classic", False)),
                         ).strip()
                         merged_subs = {**self.params, **param_values}
+                        from core.addon_args import resolve_required_file
+
                         for template_path in (tool.get("requires_files") or [])[:8]:
                             required = str(template_path)
                             for key in ("target", "rhost", "lhost", "lport", "domain"):
                                 required = required.replace("{" + key + "}", str(merged_subs.get(key, "")))
-                            if required and not os.path.isfile(required):
+                            required_path = resolve_required_file(required, str(install_path or ""))
+                            if required and not required_path.is_file():
                                 print_error(
                                     f"Addon '{name}' skipped: required artefact missing: {required} "
-                                    "(upstream step did not produce it)"
+                                    f"(checked {required_path}; upstream step did not produce it)"
                                 )
                                 return
                         if install_path:

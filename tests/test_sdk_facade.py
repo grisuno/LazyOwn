@@ -184,3 +184,25 @@ def test_bof_run_and_results_delegate(tmp_path, monkeypatch):
     assert rows == [{"command": "bof:x"}]
     assert captured["run"] == ("whoami_linux", "beacon_1", ["-a"], 5, tmp_path / "sessions")
     assert captured["results"] == ("beacon_1", 3, tmp_path / "sessions")
+
+
+def test_sh_blocks_target_native_windows_command_on_operator_host(tmp_path, monkeypatch):
+    from modules import lazy_osinfer
+    from sdk import HostCommandBlocked
+
+    calls = []
+
+    def fake_runner(command, timeout):
+        calls.append(command)
+        return "operator output"
+
+    payload = _write_payload(tmp_path, {"rhost": "192.168.122.127"})
+    sessions = tmp_path / "sessions"
+    sessions.mkdir(exist_ok=True)
+    lazy = Lazy(payload_path=payload, sessions_dir=sessions, command_runner=fake_runner)
+    monkeypatch.setattr(lazy_osinfer, "host_os_for_target", lambda _target: "windows")
+    with pytest.raises(HostCommandBlocked) as excinfo:
+        lazy.sh("tasklist /svc")
+    assert "operator host" in str(excinfo.value)
+    assert calls == []
+    assert lazy.sh("nmap -sV 192.168.122.127") == "operator output"

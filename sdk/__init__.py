@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from sdk.errors import (
     ConfigValidationError,
+    HostCommandBlocked,
     ScopeBlocked,
     SdkError,
     SessionPathError,
@@ -19,6 +20,7 @@ __all__ = [
     "Lazy",
     "SdkError",
     "ScopeBlocked",
+    "HostCommandBlocked",
     "ConfigValidationError",
     "SessionPathError",
 ]

@@ -845,6 +845,16 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
             self._audit_blocked("listing", listing_reason, command, intent)
             return "", "blocked", "listing-policy"
         target = self._target_for(intent)
+        host_refusal = self._host_command_refusal(intent, command, target)
+        if host_refusal:
+            self.activity.emit(
+                self.name,
+                "host-exec",
+                f"local-command guard: {host_refusal[:220]}",
+                intent_id=intent.node_id,
+            )
+            self._audit_blocked("host-exec", host_refusal, command, intent)
+            return "", "blocked", "host-command"
         if target and _host()._is_host_like_target(target) and not self._scope_allows_target(target):
             self.activity.emit(
                 self.name,

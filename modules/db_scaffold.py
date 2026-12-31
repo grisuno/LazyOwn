@@ -328,13 +328,14 @@ def _table_meta(connection: sqlite3.Connection, table: str) -> dict[str, Any]:
     Raises:
         TableNotFound: When the table is not in the introspected allowlist.
     """
-    if table not in _table_names(connection):
+    canonical_name = next((name for name in _table_names(connection) if name == table), None)
+    if canonical_name is None:
         raise TableNotFound(f"unknown table: {str(table)[:MAX_MESSAGE_TEXT]}")
-    columns = _column_meta(connection, table)
+    columns = _column_meta(connection, canonical_name)
     pk_columns = [
         column["name"] for column in sorted(columns, key=lambda item: item["primary_key"]) if column["primary_key"] > 0
     ]
-    without_rowid = _without_rowid(connection, table)
+    without_rowid = _without_rowid(connection, canonical_name)
     if pk_columns:
         key_kind = "primary"
         key_columns = pk_columns
@@ -348,7 +349,7 @@ def _table_meta(connection: sqlite3.Connection, table: str) -> dict[str, Any]:
         key_columns = []
     column_by_name = {column["name"]: column for column in columns}
     return {
-        "name": table,
+        "name": canonical_name,
         "columns": columns,
         "column_by_name": column_by_name,
         "key_kind": key_kind,
@@ -583,14 +584,17 @@ def _build_filters(meta: dict[str, Any], filters: dict[str, Any] | None) -> tupl
         return "", []
     if not isinstance(filters, dict):
         raise ValidationError("filter must be a JSON object")
-    allowed = {column["name"] for column in meta["readable_columns"]}
-    allowed.update(meta["key_columns"])
+    allowed = [column["name"] for column in meta["readable_columns"]]
+    allowed.extend(name for name in meta["key_columns"] if name not in allowed)
     clauses: list[str] = []
     params: list[Any] = []
     for column_name, condition in filters.items():
-        if not isinstance(column_name, str) or column_name not in allowed:
+        canonical_column = (
+            next((name for name in allowed if name == column_name), None) if isinstance(column_name, str) else None
+        )
+        if canonical_column is None:
             raise ValidationError(f"unknown filter column: {str(column_name)[:MAX_MESSAGE_TEXT]}")
-        quoted = _quote_ident(column_name)
+        quoted = _quote_ident(canonical_column)
         if isinstance(condition, (dict, list)):
             if not isinstance(condition, dict) or len(condition) != 1:
                 raise ValidationError("filter condition must be a scalar or one operator object")
@@ -638,21 +642,25 @@ def _build_order(meta: dict[str, Any], order_by: str | None, order_dir: str | No
     direction = str(order_dir or "asc").strip().lower()
     if direction not in {"asc", "desc"}:
         raise ValidationError("order must be asc or desc")
-    allowed = {column["name"] for column in meta["readable_columns"]}
-    if meta["key_kind"] == "rowid":
-        allowed.add(meta["key_columns"][0])
+    direction_sql = "ASC" if direction == "asc" else "DESC"
+    allowed = [column["name"] for column in meta["readable_columns"]]
+    if meta["key_kind"] == "rowid" and meta["key_columns"][0] not in allowed:
+        allowed.append(meta["key_columns"][0])
     if order_by is None or order_by == "":
         order_columns = list(meta["key_columns"])
     else:
-        if not isinstance(order_by, str) or order_by not in allowed:
+        canonical_order = (
+            next((name for name in allowed if name == order_by), None) if isinstance(order_by, str) else None
+        )
+        if canonical_order is None:
             raise ValidationError(f"unknown order_by column: {str(order_by)[:MAX_MESSAGE_TEXT]}")
-        order_columns = [order_by]
+        order_columns = [canonical_order]
     for key_column in meta["key_columns"]:
         if key_column not in order_columns:
             order_columns.append(key_column)
     if not order_columns:
         raise ValidationError("table has no orderable key")
-    return " ORDER BY " + ", ".join(f"{_quote_ident(column)} {direction.upper()}" for column in order_columns)
+    return " ORDER BY " + ", ".join(f"{_quote_ident(column)} {direction_sql}" for column in order_columns)
 
 
 def _validate_write_data(
@@ -664,17 +672,20 @@ def _validate_write_data(
     """Validate column names and JSON scalar values for insert/update."""
     if not isinstance(data, dict) or not data:
         raise ValidationError("body must be a non-empty JSON object")
-    writable = {column["name"]: column for column in meta["writable_columns"]}
+    writable = [column["name"] for column in meta["writable_columns"]]
     key_columns = set(meta["key_columns"])
     columns: list[str] = []
     values: list[Any] = []
     for raw_name, raw_value in data.items():
-        if not isinstance(raw_name, str) or raw_name not in writable:
+        canonical_name = (
+            next((name for name in writable if name == raw_name), None) if isinstance(raw_name, str) else None
+        )
+        if canonical_name is None:
             raise ValidationError(f"unknown or read-only column: {str(raw_name)[:MAX_MESSAGE_TEXT]}")
-        if partial and raw_name in key_columns:
+        if partial and canonical_name in key_columns:
             raise ValidationError("primary key columns cannot be updated")
-        value = _decode_write_value(raw_name, raw_value)
-        columns.append(raw_name)
+        value = _decode_write_value(canonical_name, raw_value)
+        columns.append(canonical_name)
         values.append(value)
     return columns, values
 

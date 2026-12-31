@@ -484,3 +484,19 @@ def test_campaign_cli_command_prints_consolidated_and_ml_blocks(tmp_path, monkey
 
     command.do_campaign("consolidate missing_campaign")
     assert "unknown campaign" in capsys.readouterr().out
+
+
+def test_campaign_paths_reject_traversal_and_ignore_unsafe_manifest_tasks(tmp_path, monkeypatch):
+    from modules.loop import campaign_consolidator
+
+    _setup_campaign(tmp_path, monkeypatch)
+    with pytest.raises(ValueError):
+        campaign_consolidator._feedback_path("../escape")
+    with pytest.raises(ValueError):
+        campaign_consolidator._manifest_path("../escape")
+    manifest = campaign_consolidator._manifest_path("camp_new")
+    data = json.loads(manifest.read_text(encoding="utf-8"))
+    data["entries"].append({"task_id": "../../escape"})
+    manifest.write_text(json.dumps(data), encoding="utf-8")
+    payload = campaign_consolidator.consolidate("camp_new", max_chars=500)
+    assert "../../escape" not in [row.get("task_id") for row in payload["tasks"]]

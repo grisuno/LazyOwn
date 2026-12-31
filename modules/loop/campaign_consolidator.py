@@ -18,6 +18,7 @@ All reads are fail-soft; the consolidator never raises on missing files.
 from __future__ import annotations
 
 import json
+import os
 import re
 import time
 from collections import Counter
@@ -61,9 +62,13 @@ def _campaigns_dir() -> Path:
 
 
 def _read_json(path: Path, default: Any) -> Any:
-    """Read one JSON document or return a copy of default."""
+    """Read one JSON document under the campaigns directory or return default."""
     try:
-        return json.loads(Path(path).read_text(encoding="utf-8"))
+        allowed = os.path.realpath(str(_campaigns_dir()))
+        candidate = os.path.realpath(str(path))
+        if not candidate.startswith(allowed + os.sep):
+            return default
+        return json.loads(Path(candidate).read_text(encoding="utf-8"))
     except Exception:
         return default
 
@@ -122,9 +127,47 @@ def _normalize_signature(value: Any, limit: int = MAX_ERROR_CHARS) -> str:
     return text[:limit]
 
 
+def _confined_path(base: Path, name: str) -> Path:
+    """Resolve one filename strictly inside base after realpath checks.
+
+    Args:
+        base: Allowed root directory.
+        name: Relative filename to join under base.
+
+    Returns:
+        Canonical absolute path inside base.
+
+    Raises:
+        ValueError: When the resolved path escapes base.
+    """
+    allowed = os.path.realpath(str(base))
+    candidate = os.path.realpath(os.path.join(allowed, str(name)))
+    if not candidate.startswith(allowed + os.sep):
+        raise ValueError(f"path escapes campaign directory: {name!r}")
+    return Path(candidate)
+
+
+def _contained_path(base: Path, path: str | Path) -> Path | None:
+    """Return path when its realpath is confined under base, else None."""
+    allowed = os.path.realpath(str(base))
+    candidate = os.path.realpath(str(path))
+    if not candidate.startswith(allowed + os.sep):
+        return None
+    return Path(candidate)
+
+
+def _contained_exists(base: Path, path: str | Path) -> bool:
+    """Return True when path resolves inside base and exists."""
+    allowed = os.path.realpath(str(base))
+    candidate = os.path.realpath(str(path))
+    if not candidate.startswith(allowed + os.sep):
+        return False
+    return Path(candidate).exists()
+
+
 def _manifest_path(campaign_id: str) -> Path:
     """Return the manifest path for a validated campaign id."""
-    return _campaigns_dir() / f"{campaign_id}.json"
+    return _confined_path(_campaigns_dir(), f"{_safe_id(campaign_id)}.json")
 
 
 def list_campaigns(*, limit: int = 50) -> list[dict[str, Any]]:
@@ -174,8 +217,8 @@ def list_campaigns(*, limit: int = 50) -> list[dict[str, Any]]:
 
 
 def _feedback_path(name: str) -> Path:
-    """Return the feedback artifact path for a campaign or task id."""
-    return _campaigns_dir() / f"{name}{FEEDBACK_SUFFIX}"
+    """Return the feedback artifact path for a validated campaign or task id."""
+    return _confined_path(_campaigns_dir(), f"{_safe_id(name)}{FEEDBACK_SUFFIX}")
 
 
 def _load_manifest(campaign_id: str) -> dict[str, Any]:
@@ -254,7 +297,15 @@ def _resolve_scope(campaign_id: str = "", task_id: str = "") -> dict[str, Any]:
                 except ValueError:
                     tid = ""
     entries = [e for e in (manifest.get("entries") or []) if isinstance(e, Mapping)]
-    task_ids = [str(e.get("task_id", "") or "") for e in entries if str(e.get("task_id", "") or "")]
+    task_ids: list[str] = []
+    for entry in entries:
+        raw_task_id = str(entry.get("task_id", "") or "")
+        if not raw_task_id:
+            continue
+        try:
+            task_ids.append(_safe_id(raw_task_id))
+        except ValueError:
+            continue
     if tid:
         task_ids = [tid] if tid not in task_ids else task_ids
     if not task_ids and tid:
@@ -434,8 +485,9 @@ def _task_edr(
 def _task_artifact_paths(task_id: str, scoped: Mapping[str, Any]) -> list[Path]:
     """Return existing artifact paths for one task."""
     found: list[Path] = []
-    feedback = _feedback_path(task_id)
-    if feedback.exists():
+    campaigns = _campaigns_dir()
+    feedback = _contained_path(campaigns, _feedback_path(task_id))
+    if feedback is not None and _contained_exists(campaigns, feedback):
         found.append(feedback)
     try:
         from modules.loop import paths as loop_paths
@@ -447,14 +499,16 @@ def _task_artifact_paths(task_id: str, scoped: Mapping[str, Any]) -> list[Path]:
             f"guard_audit_{task_id}.jsonl",
             f"activity_{task_id}.jsonl",
         ):
-            candidate = store / name
-            if candidate.exists():
+            candidate = _contained_path(store, store / name)
+            if candidate is not None and _contained_exists(store, candidate):
                 found.append(candidate)
     except Exception:
         pass
     manifest_path = scoped.get("manifest_path")
-    if isinstance(manifest_path, Path) and manifest_path.exists():
-        found.append(manifest_path)
+    if isinstance(manifest_path, Path):
+        contained_manifest = _contained_path(campaigns, manifest_path)
+        if contained_manifest is not None and _contained_exists(campaigns, contained_manifest):
+            found.append(contained_manifest)
     return found
 
 
@@ -507,7 +561,7 @@ def _task_row(
         "commands_failed": failed,
         "blocked": sum(int(item.get("count", 0) or 0) for item in blocked),
         "edr": dict(edr),
-        "feedback_artifact": _feedback_path(task_id).exists(),
+        "feedback_artifact": _contained_exists(_campaigns_dir(), _feedback_path(task_id)),
     }
 
 
@@ -818,14 +872,17 @@ def consolidate(
         pass
     avoid, already_done = _build_avoid(errors, all_commands, findings)
     artifacts: list[str] = []
+    feedback_artifact_path: Path | None = None
+    campaigns = _campaigns_dir()
     if cid:
-        feedback_artifact = _feedback_path(cid)
-        if feedback_artifact.exists():
-            artifacts.append(str(feedback_artifact))
+        feedback_candidate = _contained_path(campaigns, _feedback_path(cid))
+        if feedback_candidate is not None and _contained_exists(campaigns, feedback_candidate):
+            feedback_artifact_path = feedback_candidate
+            artifacts.append(str(feedback_candidate))
     if scoped.get("manifest_path"):
         try:
             manifest_text = str(scoped["manifest_path"])
-            if manifest_text not in artifacts and Path(manifest_text).exists():
+            if manifest_text not in artifacts and _contained_exists(campaigns, manifest_text):
                 artifacts.append(manifest_text)
         except Exception:
             pass
@@ -870,7 +927,7 @@ def consolidate(
             "created": float(manifest.get("created", 0.0) or 0.0),
             "manifest": str(scoped.get("manifest_path") or ""),
             "feedback": {
-                "artifact": str(_feedback_path(cid)) if cid and _feedback_path(cid).exists() else "",
+                "artifact": str(feedback_artifact_path or ""),
                 "rows": len(feedback_rows),
                 "candidates": len(_campaign_feedback(cid).get("mutation_candidates") or []),
             },

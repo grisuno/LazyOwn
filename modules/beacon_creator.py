@@ -20,6 +20,7 @@ from __future__ import annotations
 import base64
 import copy
 import json
+import os
 import re
 import secrets
 from collections.abc import Mapping
@@ -411,11 +412,16 @@ def create_beacon(
     }
     if persist:
         base = Path(sessions_dir) if sessions_dir is not None else BASE_DIR / "sessions"
-        out_dir = (base / "beacon_creator").resolve()
+        try:
+            out_dir = Path(realpath_within_base(str(base), "beacon_creator"))
+        except SecurityViolation as exc:
+            raise BeaconCreationError("descriptor path escaped sessions directory") from exc
         out_dir.mkdir(parents=True, exist_ok=True)
-        target = out_dir / f"{beacon_id}_{client_id}.json"
-        if target.parent != out_dir:
+        allowed = os.path.realpath(str(out_dir))
+        candidate = os.path.realpath(os.path.join(allowed, f"{beacon_id}_{client_id}.json"))
+        if not candidate.startswith(allowed + os.sep):
             raise BeaconCreationError("descriptor path escaped sessions directory")
+        target = Path(candidate)
         try:
             from core.atomic_store import write_text_atomic
 

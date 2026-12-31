@@ -146,3 +146,28 @@ def test_remaining_identifier_hashes_use_sha256() -> None:
         source = inspect.getsource(module)
         assert "hashlib.sha1" not in source
         assert "hashlib.md5" not in source
+
+
+def test_atomic_store_normalises_relative_paths(tmp_path, monkeypatch):
+    from core.atomic_store import write_bytes_atomic
+
+    monkeypatch.chdir(tmp_path)
+    write_bytes_atomic(Path("nested") / "file.bin", b"data")
+    assert (tmp_path / "nested" / "file.bin").read_bytes() == b"data"
+
+
+def test_beacon_creator_persist_rejects_symlinked_descriptor_dir(tmp_path):
+    from modules.beacon_creator import BeaconCreationError, create_beacon
+
+    sessions = tmp_path / "sessions"
+    sessions.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (sessions / "beacon_creator").symlink_to(outside, target_is_directory=True)
+    with pytest.raises(BeaconCreationError):
+        create_beacon(
+            {"beacon_id": "go_linux", "client_id": "safe_c1"},
+            payload={"lhost": "192.0.2.10"},
+            sessions_dir=sessions,
+        )
+    assert not any(outside.iterdir())

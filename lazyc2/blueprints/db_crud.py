@@ -118,14 +118,40 @@ def _status_for(exc: Exception) -> int:
     return 500
 
 
+_SAFE_ERROR_MESSAGES: tuple[tuple[type[BaseException], str], ...] = (
+    (DatabaseNotFound, "database not found"),
+    (TableNotFound, "table not found"),
+    (RowNotFound, "row not found"),
+    (ValidationError, "invalid request"),
+    (ConflictError, "constraint violation"),
+    (StorageError, "database unavailable"),
+    (PermissionError, "permission denied"),
+)
+
+
+_STATIC_VALIDATION_MESSAGES: tuple[tuple[str, str], ...] = (
+    ("body must be a non-empty JSON object", "body must be a non-empty JSON object"),
+    ("filter must be a JSON object", "filter must be a JSON object"),
+    ("limit must be an integer", "limit must be an integer"),
+    ("offset must be a non-negative integer", "offset must be a non-negative integer"),
+    ("order must be asc or desc", "order must be asc or desc"),
+    ("primary key columns cannot be updated", "primary key columns cannot be updated"),
+    ("table has no usable key", "table has no usable key"),
+    ("table has no orderable key", "table has no orderable key"),
+)
+
+
 def _message_for(exc: Exception) -> str:
-    """Return a safe error message for an exception."""
-    if isinstance(exc, StorageError):
-        return "database unavailable"
-    if isinstance(exc, ScaffoldError):
-        return str(exc)
-    if isinstance(exc, PermissionError):
-        return str(exc)
+    """Return a fixed safe error message for an exception class."""
+    for error_type, message in _SAFE_ERROR_MESSAGES:
+        if isinstance(exc, error_type):
+            if isinstance(exc, ValidationError):
+                raw_message = str(exc)
+                for expected, public in _STATIC_VALIDATION_MESSAGES:
+                    if raw_message == expected:
+                        return public
+                return message
+            return message
     return "internal server error"
 
 
@@ -135,7 +161,8 @@ def _fail(exc: Exception):
         _log.exception("db crud unexpected failure")
     elif isinstance(exc, StorageError):
         _log.warning("db crud storage failure: %s", exc)
-    return jsonify({"error": _message_for(exc)}), _status_for(exc)
+    message = _message_for(exc)
+    return jsonify({"error": message}), _status_for(exc)
 
 
 def _error_page(exc: Exception):
@@ -145,12 +172,13 @@ def _error_page(exc: Exception):
     elif isinstance(exc, StorageError):
         _log.warning("db crud storage failure: %s", exc)
     status = _status_for(exc)
+    message = _message_for(exc)
     titles = {400: "Invalid request", 403: "Forbidden", 404: "Not found", 409: "Conflict", 503: "Unavailable"}
     return (
         render_template(
             "db_crud_error.html",
             title=titles.get(status, "Internal error"),
-            message=_message_for(exc),
+            message=message,
             status=status,
         ),
         status,

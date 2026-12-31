@@ -36,21 +36,24 @@ _tmp_counter = itertools.count()
 
 
 def _validated_path(path: Path) -> Path:
-    """Reject path expressions carrying NUL bytes or traversal segments.
+    """Reject unsafe path expressions and return an absolute normalised path.
 
     The store accepts paths from many subsystems, some of which derive the
     final component from untrusted data. A path containing ``..`` can escape
     the caller's intended directory even after joining, so it is refused
-    before any temporary sibling, lock file or file handle is created.
+    before any temporary sibling, lock file or file handle is created. The
+    remaining path is normalised to an absolute form so every subsequent
+    open/replace/chmod operates on the canonical path that was checked.
 
     Args:
         path: Candidate path.
 
     Returns:
-        The same path when every component is safe.
+        The absolute normalised path when every component is safe.
 
     Raises:
-        ValueError: When the path contains a NUL byte or a ``..`` segment.
+        ValueError: When the path contains a NUL byte, a ``..`` segment or
+            cannot be resolved to an absolute path.
     """
     candidate = Path(os.fspath(path))
     text = str(candidate)
@@ -58,7 +61,11 @@ def _validated_path(path: Path) -> Path:
         raise ValueError("path contains a NUL byte")
     if os.pardir in candidate.parts:
         raise ValueError(f"path traversal segment rejected: {text}")
-    return candidate
+    normalized = os.path.abspath(text)
+    root = os.path.abspath(os.path.sep)
+    if not normalized.startswith(root):
+        raise ValueError(f"path could not be resolved to an absolute path: {text}")
+    return Path(normalized)
 
 
 def _unique_tmp(path: Path) -> Path:

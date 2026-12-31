@@ -3195,8 +3195,9 @@ def api_loop_campaign_consolidated():
             max_findings=_int_query("findings", 30, 1, 200),
             max_chars=max_chars,
         )
-    except ValueError as exc:
-        return jsonify({"error": str(exc)}), 400
+    except ValueError:
+        _log.info("campaign consolidation rejected invalid identifiers")
+        return jsonify({"error": "invalid campaign or task identifier"}), 400
     except Exception as exc:
         _log.warning("campaign consolidation unavailable: %s", exc)
         return jsonify({"error": "campaign consolidation unavailable"}), 500
@@ -3226,8 +3227,9 @@ def api_loop_campaign_ml():
             history=_int_query("history", 12, 1, 50),
             max_chars=_int_query("max_chars", 1200, 120, 8000),
         )
-    except ValueError as exc:
-        return jsonify({"error": str(exc)}), 400
+    except ValueError:
+        _log.info("campaign ML rejected invalid identifiers")
+        return jsonify({"error": "invalid campaign or task identifier"}), 400
     except Exception as exc:
         _log.warning("campaign ML unavailable: %s", exc)
         return jsonify({"error": "campaign ML unavailable"}), 500

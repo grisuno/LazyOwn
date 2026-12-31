@@ -22,9 +22,14 @@ BUILD_HEADER = "X-LazyOwn-C2-Build"
 BUILD_FILES = (
     "lazyc2.py",
     "lazyc2/blueprints/beacon_creator.py",
+    "lazyc2/blueprints/loop_console.py",
+    "lazyc2/blueprints/loop_agents.py",
     "lazyc2/beacons/service.py",
     "modules/lazybeacon_server.py",
     "modules/beacon_protocol.py",
+    "templates/_loop_nav.html",
+    "templates/loop_agents.html",
+    "templates/loop_prompts.html",
 )
 
 

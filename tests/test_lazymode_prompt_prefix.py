@@ -46,6 +46,29 @@ def test_prompts_for_different_intents_and_targets_share_stable_prefix():
     assert "cheatsheet for alpha intent" in first
 
 
+def test_codemode_prompt_injects_campaign_consolidation_and_announces_it(monkeypatch):
+    from modules.loop import campaign_consolidator
+
+    events: list[tuple] = []
+
+    class _Activity:
+        def emit(self, *args, **kwargs):
+            events.append((args, kwargs))
+
+    worker = _Worker()
+    worker.task_id = "t1"
+    worker.name = "worker-1"
+    worker.activity = _Activity()
+    monkeypatch.setattr(
+        campaign_consolidator,
+        "prompt_block",
+        lambda task_id="", campaign_id="", max_chars=900: "[campaign c1]\navoid repeating:\n- blocked 3x",
+    )
+    prompt = worker._codemode_prompt(SimpleNamespace(text="enumerate web", node_id=4), "10.0.0.1")
+    assert "[campaign c1]" in prompt
+    assert any(args[1] == "campaign" for args, _kwargs in events)
+
+
 def test_repair_prompt_keeps_stable_prefix():
     worker = _Worker()
     base = worker._codemode_prompt(SimpleNamespace(text="enumerate web"), "10.0.0.1")

@@ -21,6 +21,7 @@ def test_loop_console_pages_are_mounted():
     rules = {rule.rule for rule in _app().url_map.iter_rules()}
     for page in (
         "/loop",
+        "/loop/campaign",
         "/loop/task/<task_id>",
         "/loop/findings",
         "/loop/traffic",
@@ -38,6 +39,9 @@ def test_loop_console_api_routes_are_mounted():
     rules = {rule.rule for rule in _app().url_map.iter_rules()}
     for route in (
         "/api/loop/console/overview",
+        "/api/loop/campaign/list",
+        "/api/loop/campaign/consolidated",
+        "/api/loop/campaign/ml",
         "/api/loop/config",
         "/api/loop/task/<task_id>/overview",
         "/api/loop/task/<task_id>/graph",

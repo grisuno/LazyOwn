@@ -239,6 +239,20 @@ def _resolve_scope(campaign_id: str = "", task_id: str = "") -> dict[str, Any]:
         if manifests:
             manifest, manifest_path = manifests[0]
             cid = str(manifest.get("campaign_id", "") or "")
+        else:
+            records = _tasks_records()
+            if records:
+                latest_id = max(
+                    records,
+                    key=lambda key: (
+                        float(records[key].get("updated", 0.0) or 0.0),
+                        float(records[key].get("created", 0.0) or 0.0),
+                    ),
+                )
+                try:
+                    tid = _safe_id(latest_id)
+                except ValueError:
+                    tid = ""
     entries = [e for e in (manifest.get("entries") or []) if isinstance(e, Mapping)]
     task_ids = [str(e.get("task_id", "") or "") for e in entries if str(e.get("task_id", "") or "")]
     if tid:

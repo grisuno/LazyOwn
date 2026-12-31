@@ -664,6 +664,35 @@ def _start_browser_sync(params: dict) -> None:
         print_warn(f"browser sync autostart skipped: {exc}")
 
 
+def ensure_c2_dashboard(params: dict | None = None) -> bool:
+    """Reconcile the local C2 dashboard with the current checkout on boot.
+
+    A previous LazyOwn session may leave a detached ``lazyc2.py`` process
+    running old code.  This entry point restarts it when the live build or
+    credentials no longer match, and starts it when the payload enables
+    ``loop_c2_autostart`` and nothing is listening.
+
+    Args:
+        params: Payload mapping; defaults to the current payload file.
+
+    Returns:
+        True when a current C2 dashboard is listening after reconciliation.
+    """
+    data = params if isinstance(params, dict) else {}
+    raw_flag = data.get(C2_AUTOSTART_FLAG, False)
+    if isinstance(raw_flag, str):
+        enabled = raw_flag.strip().lower() in ("1", "true", "yes", "on")
+    else:
+        enabled = bool(raw_flag)
+    if not enabled:
+        return False
+    try:
+        return _maybe_start_c2(data)
+    except Exception as exc:
+        print_warn(f"[!] c2 startup reconcile failed: {exc}")
+        return False
+
+
 def _maybe_start_c2(params: dict, force: bool = False) -> bool:
     """Spawn the C2 dashboard when the payload asks for it (fail-soft).
 

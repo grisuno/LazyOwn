@@ -126,7 +126,7 @@
     "cli/commands/winbox_gym.py"
   ],
   "source_sha256": {
-    "lazyown.py": "e68460bf60f258d212c6bf38d950bce915ba34b4040fdf2f4b3157d40c30fb64",
+    "lazyown.py": "bb5ffd2c825bb6d9977152c7aa40a7835adbf7ce33eaae8852177214e21fd7a8",
     "cli/commands/active_directory.py": "ce9005f612864c2cd2968611928317b8ac175a221d5b61cf8f4495a70dc440fd",
     "cli/commands/ai.py": "54f6f733d22e66240264bef9525d114a01bc5967ece7378698d4c26a0063ab09",
     "cli/commands/android.py": "dea78467f8aa4b2f1effcac6661d9a0da19120a4afd8d1ce78b9f7c460cadbc9",

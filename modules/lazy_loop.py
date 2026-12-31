@@ -2960,6 +2960,7 @@ def build_prompt_context(
             parts.append(_cp_fence("noa_context", noa_text, boundary_on))
     except Exception:
         pass
+    consolidated_block = ""
     try:
         from modules.loop import campaign_consolidator as _campaign_consolidator
 
@@ -2967,9 +2968,9 @@ def build_prompt_context(
             task_id=task_id, max_chars=min(900, max(240, limit // 3))
         )
         if consolidated_text:
-            parts.append(_cp_fence("campaign_consolidated", consolidated_text, boundary_on))
+            consolidated_block = _cp_fence("campaign_consolidated", consolidated_text, boundary_on)
     except Exception:
-        pass
+        consolidated_block = ""
     try:
         from modules.loop.prompt_extensions import extra_prompt_blocks
 
@@ -2980,10 +2981,18 @@ def build_prompt_context(
     if tail:
         tail_cap = max(120, limit // 3)
         tail = fit_text(tail, min(len(tail), tail_cap))
-        base_budget = max(100, limit - len(tail) - 1)
-        base = _mask_prompt_context(fit_text("\n".join(parts), base_budget))
+    base_budget = max(100, limit - (len(tail) + 1 if tail else 0))
+    reserved_block = ""
+    if consolidated_block:
+        block_cap = min(len(consolidated_block), max(120, limit // 3))
+        reserved_block = _mask_prompt_context(fit_text(consolidated_block, block_cap))
+        base_budget = max(100, base_budget - len(reserved_block) - 1)
+    base = _mask_prompt_context(fit_text("\n".join(parts), base_budget))
+    if reserved_block:
+        base = f"{base}\n{reserved_block}"
+    if tail:
         return fit_text(base + "\n" + tail, limit)
-    return _mask_prompt_context(fit_text("\n".join(parts), limit))
+    return fit_text(base, limit)
 
 
 def _boundary_enabled() -> bool:

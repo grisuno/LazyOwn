@@ -262,6 +262,25 @@ class TestMaybeStartC2:
         assert any("non-C2 service" in text for text in warnings)
 
 
+class TestEnsureC2Dashboard:
+    def test_normalizes_flag_and_delegates(self, runner, monkeypatch):
+        calls = []
+
+        monkeypatch.setattr(runner, "_maybe_start_c2", lambda params: calls.append(params) or True)
+        assert runner.ensure_c2_dashboard({"loop_c2_autostart": "True"}) is True
+        assert calls
+        assert runner.ensure_c2_dashboard({"loop_c2_autostart": "false"}) is False
+        assert runner.ensure_c2_dashboard({}) is False
+
+    def test_swallows_reconcile_error(self, runner, monkeypatch):
+        warnings = []
+
+        monkeypatch.setattr(runner, "_maybe_start_c2", lambda params: (_ for _ in ()).throw(OSError("boom")))
+        monkeypatch.setattr(runner, "print_warn", lambda text: warnings.append(text))
+        assert runner.ensure_c2_dashboard({"loop_c2_autostart": True}) is False
+        assert warnings and "reconcile failed" in warnings[0]
+
+
 class TestC2HealthProbe:
     def test_tcp_alone_is_not_enough(self, runner, monkeypatch):
         from modules.loop import launch as c2_startup

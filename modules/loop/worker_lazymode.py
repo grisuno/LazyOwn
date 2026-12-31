@@ -558,6 +558,22 @@ class WorkerLazymodeMixin:
             consolidated = _campaign_consolidator.prompt_block(task_id=self.task_id, max_chars=900)
         except Exception:
             consolidated = ""
+        if consolidated:
+            try:
+                from modules.loop.boundary import fence
+
+                consolidated = fence("campaign_consolidated", consolidated)
+            except Exception:
+                pass
+            try:
+                self.activity.emit(
+                    self.name,
+                    "campaign",
+                    f"campaign consolidation injected into code-mode prompt ({len(consolidated)} chars)",
+                    intent_id=getattr(intent, "node_id", None),
+                )
+            except Exception:
+                pass
         try:
             from modules.loop import loop_prompts
 

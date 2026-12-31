@@ -12,11 +12,16 @@ from modules import apt_campaign
 
 
 @pytest.fixture()
-def store_dir(tmp_path):
-    """Point the loop store at a clean temporary directory."""
+def store_dir(tmp_path, monkeypatch):
+    """Point the loop store and campaign artifacts at a temporary directory."""
     import modules.loop.paths as loop_paths
+    from modules import apt_feedback
 
-    loop_paths.STORE_DIR = tmp_path
+    campaigns = tmp_path / "campaigns"
+    campaigns.mkdir(exist_ok=True)
+    monkeypatch.setattr(loop_paths, "STORE_DIR", tmp_path)
+    monkeypatch.setattr(apt_campaign, "CAMPAIGNS_DIR", campaigns)
+    monkeypatch.setattr(apt_feedback, "_feedback_dir", lambda: campaigns)
     yield tmp_path
 
 

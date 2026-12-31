@@ -950,6 +950,12 @@ def agentic_plan(planner, goals, existing: set[str], triggers) -> list:
         )
     except Exception:
         context = ""
+    if "campaign_consolidated" in context and not getattr(planner, "_campaign_context_logged", False):
+        try:
+            planner._campaign_context_logged = True
+            planner.activity.emit("planner", "campaign", "campaign consolidation injected into planner prompt")
+        except Exception:
+            pass
     trigger_text = ", ".join(str(item.get("kind", "")) for item in (triggers or [])) or "heartbeat"
     goals_block = "\n".join(f"#{g.node_id} [{g.state}] {g.text[:160]}" for g in (goals or [])[:8]) or "(none)"
     try:

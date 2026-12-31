@@ -373,6 +373,55 @@ def test_build_prompt_context_injects_consolidated_campaign_block(tmp_path, monk
     assert "campaign camp_new" in context
 
 
+def test_prompt_context_reserves_campaign_block_under_tight_budget(tmp_path, monkeypatch):
+    import modules.lazy_loop as loop
+    from modules import world_model_compact
+    from modules.loop import campaign_state
+
+    ids = _setup_campaign(tmp_path, monkeypatch)
+    task_id = ids["current"]
+    monkeypatch.setattr(world_model_compact, "render_full_block", lambda **kwargs: "")
+    monkeypatch.setattr(campaign_state, "render_target_block", lambda *args, **kwargs: "")
+    context = loop.build_prompt_context(
+        task_id, loop.ExplorationGraph(task_id), loop.AssetGraph(), loop.TaskStore(), budget=560
+    )
+    assert len(context) <= 560
+    assert "campaign_consolidated" in context
+    assert "[campaign camp_new]" in context
+
+
+def test_prompt_block_works_for_task_without_campaign_manifest(tmp_path, monkeypatch):
+    from modules.lazy_loop import TaskStore
+    from modules.loop import campaign_consolidator
+
+    ids = _setup_campaign(tmp_path, monkeypatch)
+    standalone = TaskStore().create("standalone auto_loop target")
+    TaskStore().set_fields(standalone.task_id, {"status": "running", "scope": [{"kind": "ip", "value": "10.0.0.9"}]})
+    _write_jsonl(
+        _audit_path(tmp_path / "lazy", standalone.task_id),
+        [
+            {
+                "ts": time.time(),
+                "kind": "command",
+                "command": "nmap -sT 10.0.0.9",
+                "ok": True,
+                "output_tail": "445/tcp open smb",
+            },
+            {
+                "ts": time.time(),
+                "kind": "blocked",
+                "source": "runtime_guard",
+                "reason": "runtime risk: first_contact_write",
+                "command": "curl -s -o /dev/null http://10.0.0.9",
+            },
+        ],
+    )
+    block = campaign_consolidator.prompt_block(task_id=standalone.task_id, max_chars=800)
+    assert "nmap -sT 10.0.0.9" in block
+    assert "runtime_guard" in block
+    assert ids["current"] != standalone.task_id
+
+
 def test_list_campaigns_route_filters_feedback_and_orders_newest(tmp_path, monkeypatch, client):
     _setup_campaign(tmp_path, monkeypatch)
     response = client.get("/api/loop/campaign/list")

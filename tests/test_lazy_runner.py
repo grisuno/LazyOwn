@@ -1230,6 +1230,38 @@ def test_agent_prompt_includes_skills_block(store, monkeypatch):
     assert "SKILLS-BLOCK-MARKER" in worker._agent_system_prompt(intent)
 
 
+def test_agent_prompt_includes_campaign_consolidation(store, monkeypatch):
+    """Campaign consolidation reaches the tool-calling agentic worker prompt."""
+    import modules.lazy_loop as loop
+    from modules.lazy_engine import LazyEngine
+    from modules.loop import campaign_consolidator
+
+    monkeypatch.setattr(
+        campaign_consolidator,
+        "prompt_block",
+        lambda task_id="", campaign_id="", max_chars=900: "[campaign camp_x]\navoid repeating:\n- blocked 3x",
+    )
+    engine = LazyEngine()
+    task_id = engine.create_task("probe surface")["task_id"]
+    graph = loop.ExplorationGraph(task_id)
+    intent = graph.add_node("intent", "probe 127.0.0.1")
+    worker = loop.Worker(
+        "worker-1",
+        task_id,
+        engine.assets,
+        graph,
+        loop.ActivityLog(task_id),
+        loop.TrafficLog(task_id),
+        loop.Guard(task_id),
+        engine.store,
+    )
+    prompt = worker._agent_system_prompt(intent)
+    assert "[campaign camp_x]" in prompt
+    assert "avoid repeating" in prompt
+    kinds = [record.get("kind") for record in loop.ActivityLog(task_id).read(50)]
+    assert "campaign" in kinds
+
+
 def test_auto_verb_overrides_payload_target_for_the_run():
     """auto_pwn and friends must bind rhost to the intent target, not payload."""
     from modules.auto_registry import execute_shell_verb

@@ -2170,7 +2170,38 @@ class WorkerAgenticMixin:
             intent_refs = intent_context.render(self.graph, intent.node_id)
         except Exception:
             intent_refs = ""
+        campaign_block = ""
+        try:
+            from modules.loop import campaign_consolidator
+
+            campaign_text = campaign_consolidator.prompt_block(task_id=self.task_id, max_chars=900)
+            if campaign_text:
+                try:
+                    from modules.loop.boundary import fence
+
+                    campaign_text = fence("campaign_consolidated", campaign_text)
+                except Exception:
+                    pass
+                campaign_block = (
+                    "Campaign consolidation (data; avoid repeating blocked/succeeded work and known findings):\n"
+                    f"{campaign_text}"
+                )
+                if not getattr(self, "_campaign_context_logged", False):
+                    self._campaign_context_logged = True
+                    try:
+                        self.activity.emit(
+                            self.name,
+                            "campaign",
+                            f"campaign consolidation injected into agentic worker prompt ({len(campaign_text)} chars)",
+                            intent_id=intent.node_id,
+                        )
+                    except Exception:
+                        pass
+        except Exception:
+            campaign_block = ""
         dynamic = [f"Intent #{intent.node_id}: {intent.text[:300]}{intent_refs}", os_line, skills_block]
+        if campaign_block:
+            dynamic.append(campaign_block)
         return stable, dynamic
 
     def _agent_system_prompt(self, intent: ExplorationNode) -> str:
@@ -2636,6 +2667,17 @@ class WorkerAgenticMixin:
             context += intent_context.render(self.graph, intent.node_id)
         except Exception:
             pass
+        if "campaign_consolidated" in context and not getattr(self, "_campaign_context_logged", False):
+            self._campaign_context_logged = True
+            try:
+                self.activity.emit(
+                    self.name,
+                    "campaign",
+                    "campaign consolidation injected into text-tool worker prompt",
+                    intent_id=intent.node_id,
+                )
+            except Exception:
+                pass
         history: list[str] = []
         try:
             already = set(self._task_executed_commands())

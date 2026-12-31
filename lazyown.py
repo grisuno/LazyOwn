@@ -1522,6 +1522,13 @@ class LazyOwnShell(
             except Exception:
                 pass
 
+        try:
+            from modules.lazy_runner import ensure_c2_dashboard
+
+            ensure_c2_dashboard(self.params)
+        except Exception as exc:
+            _ux_debug("c2 startup reconcile failed", exc)
+
     def postparsing_precmd(self, statement):
         """Gate unauthenticated commands — anonymous operators can only
         run ``register``, ``login``, ``logout``, ``whoami``, ``help``, ``exit``, ``quit``,

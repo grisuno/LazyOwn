@@ -34,6 +34,7 @@ VERSIONS_NAME = "prompt_versions.jsonl"
 _LOCK = threading.Lock()
 _VERSION_LOCK = threading.Lock()
 _VERSION_HISTORY_LIMIT = 500
+MAX_PROMPT_TEXT_BYTES = 1_048_576
 
 
 def _key(agent: str) -> str | None:
@@ -158,10 +159,19 @@ def _record_version(
     source: str = "admin",
     note: str = "",
 ) -> dict[str, Any]:
-    """Append one immutable prompt revision and return its metadata."""
+    """Append one immutable prompt revision and return its metadata.
+
+    Raises:
+        OSError: The revision could not be persisted.
+    """
+    from core.atomic_store import file_lock
+
     key = str(prompt_id or "").strip()
     text = str(body or "")
-    with _VERSION_LOCK:
+    if len(text.encode("utf-8")) > MAX_PROMPT_TEXT_BYTES:
+        raise ValueError(f"prompt body exceeds {MAX_PROMPT_TEXT_BYTES} bytes")
+    path = _versions_path()
+    with _VERSION_LOCK, file_lock(path):
         rows = _read_versions()
         version = sum(1 for row in rows if str(row.get("prompt_id", "")) == key) + 1
         record = {
@@ -175,14 +185,26 @@ def _record_version(
             "sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(),
             "body": text,
         }
-        path = _versions_path()
-        try:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            with path.open("a", encoding="utf-8") as handle:
-                handle.write(json.dumps(record, ensure_ascii=False) + "\n")
-        except OSError:
-            return record
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(record, ensure_ascii=False) + "\n")
         return record
+
+
+def history_stats() -> dict[str, dict[str, int]]:
+    """Return revision count and latest version per prompt from the store."""
+    stats: dict[str, dict[str, int]] = {}
+    for row in _read_versions():
+        pid = str(row.get("prompt_id", ""))
+        if not pid:
+            continue
+        slot = stats.setdefault(pid, {"count": 0, "version": 0})
+        slot["count"] += 1
+        try:
+            slot["version"] = max(slot["version"], int(row.get("version", 0) or 0))
+        except (TypeError, ValueError):
+            continue
+    return stats
 
 
 def versions(prompt_id: str = "", limit: int = 100) -> list[dict[str, Any]]:
@@ -248,13 +270,17 @@ def set_override(agent: str, text: str, *, source: str = "admin", note: str = ""
     if key is None:
         raise ValueError(f"unknown agent lane: {agent!r}")
     body = str(text or "")
+    if body.strip():
+        from modules.loop import loop_prompts
+
+        loop_prompts.validate(key, body)
     payload = _load()
+    record = _record_version(key, body, action="set" if body.strip() else "clear", source=source, note=note)
     if body.strip():
         payload["prompts"][key] = body
     else:
         payload["prompts"].pop(key, None)
     _save(payload)
-    record = _record_version(key, body, action="set" if body.strip() else "clear", source=source, note=note)
     return {
         "agent": key,
         "text": body,
@@ -276,11 +302,12 @@ def clear_override(agent: str) -> bool:
     if key is None:
         return False
     payload = _load()
-    existed = payload["prompts"].pop(key, None) is not None
-    if existed:
-        _save(payload)
-        _record_version(key, "", action="clear", source="admin", note="")
-    return existed
+    if key not in payload["prompts"]:
+        return False
+    _record_version(key, "", action="clear", source="admin", note="")
+    payload["prompts"].pop(key, None)
+    _save(payload)
+    return True
 
 
 def wrapup_key(agent: str, family: str = "per_run") -> str:
@@ -316,11 +343,6 @@ def set_wrapup(agent: str, family: str, text: str, *, source: str = "admin", not
     body = str(text or "")
     payload = _load()
     compound = f"{key}|{kind}"
-    if body.strip():
-        payload["wrapups"][compound] = body
-    else:
-        payload["wrapups"].pop(compound, None)
-    _save(payload)
     record = _record_version(
         f"wrapup:{key}:{kind}",
         body,
@@ -328,6 +350,11 @@ def set_wrapup(agent: str, family: str, text: str, *, source: str = "admin", not
         source=source,
         note=note,
     )
+    if body.strip():
+        payload["wrapups"][compound] = body
+    else:
+        payload["wrapups"].pop(compound, None)
+    _save(payload)
     return {
         "agent": key,
         "family": kind,
@@ -349,11 +376,12 @@ def clear_wrapup(agent: str, family: str) -> bool:
     """
     payload = _load()
     compound = wrapup_key(agent, family)
-    existed = payload["wrapups"].pop(compound, None) is not None
-    if existed:
-        _save(payload)
-        _record_version(f"wrapup:{compound.replace('|', ':')}", "", action="clear", source="admin", note="")
-    return existed
+    if compound not in payload["wrapups"]:
+        return False
+    _record_version(f"wrapup:{compound.replace('|', ':')}", "", action="clear", source="admin", note="")
+    payload["wrapups"].pop(compound, None)
+    _save(payload)
+    return True
 
 
 def body_overrides() -> dict[str, str]:
@@ -386,12 +414,12 @@ def set_body(prompt_id: str, text: str, *, source: str = "admin", note: str = ""
         raise ValueError("prompt_id is required")
     body = str(text or "")
     payload = _load()
+    record = _record_version(key, body, action="set" if body.strip() else "clear", source=source, note=note)
     if body.strip():
         payload["bodies"][key] = body
     else:
         payload["bodies"].pop(key, None)
     _save(payload)
-    record = _record_version(key, body, action="set" if body.strip() else "clear", source=source, note=note)
     return {
         "prompt_id": key,
         "text": body,
@@ -411,11 +439,12 @@ def clear_body(prompt_id: str) -> bool:
     """
     key = str(prompt_id or "").strip()
     payload = _load()
-    existed = payload["bodies"].pop(key, None) is not None
-    if existed:
-        _save(payload)
-        _record_version(key, "", action="clear", source="admin", note="")
-    return existed
+    if key not in payload["bodies"]:
+        return False
+    _record_version(key, "", action="clear", source="admin", note="")
+    payload["bodies"].pop(key, None)
+    _save(payload)
+    return True
 
 
 def snapshot() -> dict[str, Any]:
@@ -436,6 +465,7 @@ __all__ = [
     "VERSIONS_NAME",
     "WRAPUP_FAMILIES",
     "current_version",
+    "history_stats",
     "body_override",
     "body_overrides",
     "clear_body",

@@ -562,7 +562,8 @@ class WorkerLazymodeMixin:
             try:
                 from modules.loop.boundary import fence
 
-                consolidated = fence("campaign_consolidated", consolidated)
+                if not consolidated.lstrip().startswith("<UNTRUSTED_DATA-"):
+                    consolidated = fence("campaign_consolidated", consolidated)
             except Exception:
                 pass
             try:
@@ -584,6 +585,15 @@ class WorkerLazymodeMixin:
                 f"\nSDK surface (call paths):\n{self._sdk_surface()}\n"
                 "Output ONLY a single ```python code block."
             )
+        boundary_tail = ""
+        try:
+            from modules.loop import boundary
+
+            boundary_tail = boundary.CODE_TAIL
+            if boundary_tail and stable.rstrip().endswith(boundary_tail):
+                stable = stable.rstrip()[: -len(boundary_tail)].rstrip()
+        except Exception:
+            boundary_tail = ""
         tail = (
             f"\n\nINTENT: {intent.text}\n"
             f"TARGET: {target or '(none; read from lazy.config)'}\n"
@@ -593,7 +603,10 @@ class WorkerLazymodeMixin:
             f"{consolidated + chr(10) + chr(10) if consolidated else ''}"
             f"{cheat}"
         )
-        return stable + tail
+        prompt = stable + tail
+        if boundary_tail and boundary_tail not in prompt:
+            prompt = f"{prompt}\n\n{boundary_tail}"
+        return prompt
 
     def _codemode_repair_prompt(
         self,

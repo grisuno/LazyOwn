@@ -565,12 +565,21 @@ def _task_row(
     }
 
 
-def _collect_commands(task_ids: Sequence[str], limit: int) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+def _collect_commands(
+    task_ids: Sequence[str],
+    limit: int,
+    cache: dict[str, dict[str, list[dict[str, Any]]]] | None = None,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Collect aggregated command rows and blocked rows."""
     stats: dict[str, dict[str, Any]] = {}
     blocked_groups: dict[str, dict[str, Any]] = {}
+    audit_cache = cache.setdefault("audit", {}) if cache is not None else {}
+    guard_cache = cache.setdefault("guard", {}) if cache is not None else {}
     for task_id in task_ids:
-        audit = _audit_rows(task_id)
+        audit = audit_cache.get(task_id)
+        if audit is None:
+            audit = _audit_rows(task_id)
+            audit_cache[task_id] = audit
         for row in audit:
             kind = str(row.get("kind", "") or "")
             if kind == "command":
@@ -623,7 +632,11 @@ def _collect_commands(task_ids: Sequence[str], limit: int) -> tuple[list[dict[st
                     item["tasks"].append(task_id)
                 item["last_ts"] = max(item["last_ts"], float(row.get("ts", 0.0) or 0.0))
         if not any(str(row.get("kind", "")) == "blocked" for row in audit):
-            for row in _guard_rows(task_id):
+            guard_rows = guard_cache.get(task_id)
+            if guard_rows is None:
+                guard_rows = _guard_rows(task_id)
+                guard_cache[task_id] = guard_rows
+            for row in guard_rows:
                 action = str(row.get("action", "") or "").strip().lower()
                 if action not in ("ask", "deny", "block", "veto"):
                     continue
@@ -826,6 +839,7 @@ def consolidate(
     entries_by_task = {
         str(e.get("task_id", "")): e for e in scoped["entries"] if isinstance(e, Mapping) and e.get("task_id")
     }
+    command_cache: dict[str, dict[str, list[dict[str, Any]]]] = {}
     for tid in task_ids:
         entry = entries_by_task.get(tid, {})
         record = records.get(tid, {})
@@ -835,7 +849,7 @@ def consolidate(
             feedback_row = dict(task_feedback["row"])
         outcome = _task_outcome(tid)
         task_findings = _task_graph_findings(tid)
-        commands, blocked = _collect_commands([tid], max_commands)
+        commands, blocked = _collect_commands([tid], max_commands, command_cache)
         edr = _task_edr(tid, feedback_row, alerts, task_feedback)
         tasks.append(
             _task_row(
@@ -853,7 +867,7 @@ def consolidate(
         )
         findings.extend(task_findings)
         edr_rows.append(edr)
-    all_commands, all_blocked = _collect_commands(task_ids, max_commands)
+    all_commands, all_blocked = _collect_commands(task_ids, max_commands, command_cache)
     all_commands = all_commands[: max(1, int(max_commands or 30))]
     all_blocked = all_blocked[: max(1, int(max_errors or 12))]
     errors = _repeated_errors(all_commands, all_blocked)[: max(1, int(max_errors or 12))]
@@ -1030,7 +1044,20 @@ def render_prompt_context(payload: Mapping[str, Any], *, max_chars: int = 1200) 
             lines.append(
                 f"- [{row.get('severity', '')}] {_clean_text(row.get('name', ''), 90)} ({row.get('status', '')})"
             )
-    return _fit_lines(lines, limit)
+    text = _fit_lines(lines, limit)
+    try:
+        from modules.loop.boundary import fence
+
+        fenced = fence("campaign_consolidated", text)
+        if fenced:
+            overhead = len(fenced) - len(text)
+            if overhead > 0 and len(fenced) > limit:
+                text = _fit_lines(lines, max(1, limit - overhead))
+                fenced = fence("campaign_consolidated", text) or text
+            return fenced
+    except Exception:
+        pass
+    return text
 
 
 def _fit_lines(lines: Sequence[str], limit: int) -> str:

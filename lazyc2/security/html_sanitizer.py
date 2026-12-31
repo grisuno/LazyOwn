@@ -26,7 +26,11 @@ from collections.abc import Iterable
 
 import bleach
 
-from lazyc2.security.constants import ALLOWED_HTML_ATTRIBUTES, ALLOWED_HTML_TAGS
+from lazyc2.security.constants import (
+    ALLOWED_HTML_ATTRIBUTES,
+    ALLOWED_HTML_TAGS,
+    MAX_HTML_SANITIZE_LENGTH,
+)
 
 _DEFAULT_PROTOCOL_ALLOWLIST = frozenset({"http", "https", "mailto"})
 
@@ -130,7 +134,8 @@ def sanitize_html(
     """
     if not raw_html:
         return ""
-    pre = _strip_dangerous_blocks(raw_html)
+    bounded = raw_html[:MAX_HTML_SANITIZE_LENGTH]
+    pre = _strip_dangerous_blocks(bounded)
     tags = set(allowed_tags) if allowed_tags is not None else set(ALLOWED_HTML_TAGS)
     attrs = dict(allowed_attributes) if allowed_attributes is not None else dict(ALLOWED_HTML_ATTRIBUTES)
     cleaned = bleach.clean(

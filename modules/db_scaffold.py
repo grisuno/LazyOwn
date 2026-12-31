@@ -41,6 +41,10 @@ _COMPARISON_SQL = {
 }
 _ROWID_ALIASES = ("rowid", "_rowid_", "oid")
 _WITHOUT_ROWID_RE = re.compile(r"\bWITHOUT\s+ROWID\b", re.IGNORECASE)
+_PROTECTED_TABLE_RE = re.compile(
+    r"(?:^|_)(?:rbac|audit|approval|approvals|lease|leases|account|accounts)(?:$|_)",
+    re.IGNORECASE,
+)
 _SENSITIVE_COLUMN_RE = re.compile(
     r"(?:^|_)(?:password|passwd|passphrase|secret|token|api_key|apikey|ciphertext|"
     r"credential|credentials|cookie|authorization|private_key|mfa_secret|recovery_codes)(?:$|_)",
@@ -247,6 +251,10 @@ def _connection(
         else:
             connection = sqlite3.connect(str(path), timeout=BUSY_TIMEOUT_MS / 1000.0)
             connection.execute("PRAGMA foreign_keys=ON")
+            try:
+                connection.execute("PRAGMA journal_mode=WAL")
+            except sqlite3.OperationalError:
+                pass
         connection.row_factory = sqlite3.Row
         connection.execute(f"PRAGMA busy_timeout={BUSY_TIMEOUT_MS}")
         yield connection
@@ -267,6 +275,7 @@ def _table_names(connection: sqlite3.Connection) -> list[str]:
             if str(row["schema"]) == "main"
             and str(row["type"]) == "table"
             and not str(row["name"]).startswith("sqlite_")
+            and not _is_protected_table(str(row["name"]))
         )
     except sqlite3.OperationalError:
         rows = connection.execute("SELECT name, sql FROM sqlite_master WHERE type = 'table'").fetchall()
@@ -282,8 +291,15 @@ def _table_names(connection: sqlite3.Connection) -> list[str]:
                 continue
             if any(name.startswith(prefix + "_") for prefix in virtual_names):
                 continue
+            if _is_protected_table(name):
+                continue
             names.append(name)
         return sorted(names)
+
+
+def _is_protected_table(name: str) -> bool:
+    """Return whether a table is security state excluded from generic CRUD."""
+    return bool(_PROTECTED_TABLE_RE.search(str(name or "")))
 
 
 def _is_sensitive_column(name: str) -> bool:
@@ -330,6 +346,8 @@ def _table_meta(connection: sqlite3.Connection, table: str) -> dict[str, Any]:
     """
     canonical_name = next((name for name in _table_names(connection) if name == table), None)
     if canonical_name is None:
+        raise TableNotFound(f"unknown table: {str(table)[:MAX_MESSAGE_TEXT]}")
+    if _is_protected_table(canonical_name):
         raise TableNotFound(f"unknown table: {str(table)[:MAX_MESSAGE_TEXT]}")
     columns = _column_meta(connection, canonical_name)
     pk_columns = [
@@ -578,6 +596,17 @@ def _escape_like(value: str) -> str:
     return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
+def _sensitive_column_names(meta: dict[str, Any]) -> set[str]:
+    """Return the column names whose values are redacted on read."""
+    return {column["name"] for column in meta["columns"] if column["sensitive"]}
+
+
+def _reject_sensitive_column(meta: dict[str, Any], name: str) -> None:
+    """Reject filtering or ordering on a redacted column."""
+    if name in _sensitive_column_names(meta):
+        raise ValidationError(f"sensitive column cannot be filtered or ordered: {name[:MAX_MESSAGE_TEXT]}")
+
+
 def _build_filters(meta: dict[str, Any], filters: dict[str, Any] | None) -> tuple[str, list[Any]]:
     """Validate filters and build a parameterized WHERE clause."""
     if not filters:
@@ -594,6 +623,7 @@ def _build_filters(meta: dict[str, Any], filters: dict[str, Any] | None) -> tupl
         )
         if canonical_column is None:
             raise ValidationError(f"unknown filter column: {str(column_name)[:MAX_MESSAGE_TEXT]}")
+        _reject_sensitive_column(meta, canonical_column)
         quoted = _quote_ident(canonical_column)
         if isinstance(condition, (dict, list)):
             if not isinstance(condition, dict) or len(condition) != 1:
@@ -643,7 +673,9 @@ def _build_order(meta: dict[str, Any], order_by: str | None, order_dir: str | No
     if direction not in {"asc", "desc"}:
         raise ValidationError("order must be asc or desc")
     direction_sql = "ASC" if direction == "asc" else "DESC"
-    allowed = [column["name"] for column in meta["readable_columns"]]
+    allowed = [
+        column["name"] for column in meta["readable_columns"] if not column["sensitive"]
+    ]
     if meta["key_kind"] == "rowid" and meta["key_columns"][0] not in allowed:
         allowed.append(meta["key_columns"][0])
     if order_by is None or order_by == "":
@@ -654,6 +686,7 @@ def _build_order(meta: dict[str, Any], order_by: str | None, order_dir: str | No
         )
         if canonical_order is None:
             raise ValidationError(f"unknown order_by column: {str(order_by)[:MAX_MESSAGE_TEXT]}")
+        _reject_sensitive_column(meta, canonical_order)
         order_columns = [canonical_order]
     for key_column in meta["key_columns"]:
         if key_column not in order_columns:
@@ -891,17 +924,25 @@ def update_row(
     with _connection(spec, sessions_root, readonly=False) as connection:
         meta = _table_meta(connection, table)
         key_values = _normalize_key(meta, key)
-        if _fetch_row(connection, meta, key_values) is None:
-            raise RowNotFound("row not found")
-        columns, values = _validate_write_data(meta, data, partial=True)
-        assignments = ", ".join(f"{_quote_ident(column)} = ?" for column in columns)
-        sql = f"UPDATE {_quote_ident(meta['name'])} SET {assignments} WHERE {_key_where(meta)}"
+        connection.execute("BEGIN IMMEDIATE")
         try:
+            if _fetch_row(connection, meta, key_values) is None:
+                connection.rollback()
+                raise RowNotFound("row not found")
+            columns, values = _validate_write_data(meta, data, partial=True)
+            assignments = ", ".join(f"{_quote_ident(column)} = ?" for column in columns)
+            sql = f"UPDATE {_quote_ident(meta['name'])} SET {assignments} WHERE {_key_where(meta)}"
             connection.execute(sql, [*values, *key_values])
             connection.commit()
         except sqlite3.IntegrityError as exc:
             connection.rollback()
             raise ConflictError("constraint violation") from exc
+        except sqlite3.Error:
+            connection.rollback()
+            raise
+        except Exception:
+            connection.rollback()
+            raise
         row = _fetch_row(connection, meta, key_values)
     return {
         "database": spec.name,
@@ -940,15 +981,23 @@ def delete_row(
     with _connection(spec, sessions_root, readonly=False) as connection:
         meta = _table_meta(connection, table)
         key_values = _normalize_key(meta, key)
-        if _fetch_row(connection, meta, key_values) is None:
-            raise RowNotFound("row not found")
-        sql = f"DELETE FROM {_quote_ident(meta['name'])} WHERE {_key_where(meta)}"
+        connection.execute("BEGIN IMMEDIATE")
         try:
+            if _fetch_row(connection, meta, key_values) is None:
+                connection.rollback()
+                raise RowNotFound("row not found")
+            sql = f"DELETE FROM {_quote_ident(meta['name'])} WHERE {_key_where(meta)}"
             connection.execute(sql, key_values)
             connection.commit()
         except sqlite3.IntegrityError as exc:
             connection.rollback()
             raise ConflictError("constraint violation") from exc
+        except sqlite3.Error:
+            connection.rollback()
+            raise
+        except Exception:
+            connection.rollback()
+            raise
     return {
         "database": spec.name,
         "table": meta["name"],

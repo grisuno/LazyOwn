@@ -2196,7 +2196,8 @@ class WorkerAgenticMixin:
                 try:
                     from modules.loop.boundary import fence
 
-                    campaign_text = fence("campaign_consolidated", campaign_text)
+                    if not campaign_text.lstrip().startswith("<UNTRUSTED_DATA-"):
+                        campaign_text = fence("campaign_consolidated", campaign_text)
                 except Exception:
                     pass
                 campaign_block = (

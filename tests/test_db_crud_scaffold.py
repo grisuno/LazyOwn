@@ -94,6 +94,10 @@ def client(sessions_root: Path, monkeypatch):
     app.config["TESTING"] = True
     app.secret_key = "test-secret"
     app.config["DB_CRUD_SESSIONS_ROOT"] = str(sessions_root)
+    from lazyc2.security.csrf import CSRFPolicy
+
+    app.config["LAZYOWN_CSRF_POLICY"] = CSRFPolicy()
+    app.config["LAZYOWN_CSRF_ENABLED_FN"] = lambda: False
 
     @app.route("/")
     def index():
@@ -279,6 +283,14 @@ def test_sql_injection_attempts_are_rejected_or_parameterized(client, sessions_r
     still_ok = client.get("/api/db/lazyown/people")
     assert still_ok.status_code == 200 and still_ok.get_json()["total"] == 2
     assert (sessions_root / "db" / "lazyown.db").is_file()
+
+
+def test_sensitive_columns_cannot_be_filtered_or_ordered(client) -> None:
+    condition = _encoded(json.dumps({"secret": {"gte": "a"}}))
+    assert client.get(f"/api/db/lazyown/people?filter={condition}").status_code == 400
+    contains = _encoded(json.dumps({"secret": {"like": "top"}}))
+    assert client.get(f"/api/db/lazyown/people?filter={contains}").status_code == 400
+    assert client.get("/api/db/lazyown/people?order_by=secret").status_code == 400
 
 
 def test_like_wildcards_are_literal_and_filters_validate(client) -> None:

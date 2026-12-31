@@ -69,6 +69,17 @@ research, provided you:
 This policy does not authorize testing against LazyOwn users, their targets or
 any third-party service.
 
+
+## Unpatched dependency advisories and mitigations
+
+Dependabot alerts without an upstream fix are tracked here with their reachability and compensating controls. Alerts are dismissed as `vulnerable_code_not_present` only while a regression test keeps the vulnerable path unreachable.
+
+| Advisory | Reachability in LazyOwn | Compensating control |
+|---|---|---|
+| Pillow `ImageMath` integer division/modulo crash (CVE pending) | No production code imports or evaluates `ImageMath`; Pillow is only used to open local operator images. | `tests/test_dependency_advisory_guards.py` fails if `ImageMath` is imported under production packages. |
+| Bleach `linkify(parse_email=True)` CPU exhaustion (CVE pending) | `sanitize_html` only calls `bleach.clean`; no `Linker`/`linkify`/`parse_email` call exists. | Regression test bans `Linker`/`linkify`/`parse_email`; `sanitize_html` bounds input to `MAX_HTML_SANITIZE_LENGTH` before sanitizing. |
+| `github.com/andybalholm/brotli` panic on malformed input | Indirect in `sessions/implant` (uTLS certificate decompression) and `external/.exploit/artex-ultra` (go-mitmproxy `Content-Encoding: br`). Base requirements moved to the latest release (`v1.3.0`). | Both modules pinned to `v1.3.0`; Dependabot `gomod` updates enabled; upgrade immediately when an advisory-fixed release ships. |
+
 ## Operational security note
 
 LazyOwn is an offensive red-team framework. Reports about the framework's

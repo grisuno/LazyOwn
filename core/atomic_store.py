@@ -39,11 +39,11 @@ def _validated_path(path: Path) -> Path:
     """Reject unsafe path expressions and return an absolute normalised path.
 
     The store accepts paths from many subsystems, some of which derive the
-    final component from untrusted data. A path containing ``..`` can escape
-    the caller's intended directory even after joining, so it is refused
-    before any temporary sibling, lock file or file handle is created. The
-    remaining path is normalised to an absolute form so every subsequent
-    open/replace/chmod operates on the canonical path that was checked.
+    final component from untrusted data. A path containing ``..`` or a NUL
+    byte is refused before any temporary sibling, lock file or file handle is
+    created. Callers that resolve untrusted identifiers must confine the path
+    with ``realpath_within_base`` or ``realpath_contained`` before calling
+    these primitives; this helper only normalises the caller path.
 
     Args:
         path: Candidate path.
@@ -62,9 +62,6 @@ def _validated_path(path: Path) -> Path:
     if os.pardir in candidate.parts:
         raise ValueError(f"path traversal segment rejected: {text}")
     normalized = os.path.abspath(text)
-    root = os.path.abspath(os.path.sep)
-    if not normalized.startswith(root):
-        raise ValueError(f"path could not be resolved to an absolute path: {text}")
     return Path(normalized)
 
 
@@ -85,10 +82,8 @@ def _open_owner_only(path: Path, mode: str) -> Any:
 def _ensure_parent(path: Path) -> None:
     """Create the parent directory, tightening its mode when possible."""
     parent = path.parent
-    # codeql[py/path-injection] parent is the validated directory of the caller path
     parent.mkdir(parents=True, exist_ok=True)
     try:
-        # codeql[py/path-injection] parent is the validated directory of the caller path
         os.chmod(parent, _DIRECTORY_MODE)
     except OSError:
         pass
@@ -97,7 +92,6 @@ def _ensure_parent(path: Path) -> None:
 def _fsync_directory(directory: Path) -> None:
     """Best-effort fsync of a directory after an atomic rename."""
     try:
-        # codeql[py/path-injection] directory is the validated parent of the caller path
         fd = os.open(str(directory), os.O_RDONLY)
     except OSError:
         return
@@ -125,20 +119,16 @@ def write_bytes_atomic(path: Path, data: bytes) -> None:
     tmp = _unique_tmp(path)
     try:
         flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW
-        # codeql[py/path-injection] tmp is a sibling of the validated destination path
         fd = os.open(str(tmp), flags, SECRET_FILE_MODE)
         with os.fdopen(fd, "wb") as handle:
-            # codeql[py/clear-text-storage-of-sensitive-information] temp file is created 0600 before writing
             handle.write(data)
             handle.flush()
             os.fsync(handle.fileno())
-        # codeql[py/path-injection] tmp and path are validated siblings under the caller parent
         os.replace(tmp, path)
         _restrict_file(path)
         _fsync_directory(path.parent)
     finally:
         try:
-            # codeql[py/path-injection] tmp is the unique sibling temp path derived above
             tmp.unlink()
         except OSError:
             pass
@@ -255,7 +245,6 @@ def update_json(path: Path, mutate: Callable[[dict], Any], default: dict | None 
     path = _validated_path(path)
     with file_lock(path):
         try:
-            # codeql[py/path-injection] path is validated by _validated_path before reading
             data = json.loads(path.read_text(encoding="utf-8"))
             if not isinstance(data, dict):
                 data = dict(default or {})
@@ -296,13 +285,10 @@ def save_json(path: Path, payload: dict) -> None:
     path = _validated_path(path)
     tmp = _unique_tmp(path)
     with _JSON_LOCK:
-        # codeql[py/path-injection] tmp is derived from a validated destination path
         with _open_owner_only(tmp, "w") as handle:
-            # codeql[py/clear-text-storage-of-sensitive-information] temp file is created 0600 before writing
             handle.write(json.dumps(payload, indent=2, ensure_ascii=False))
             handle.flush()
             os.fsync(handle.fileno())
-        # codeql[py/path-injection] tmp and path are validated siblings under the caller parent
         tmp.replace(path)
         _restrict_file(path)
 
@@ -324,9 +310,7 @@ def load_json(path: Path, default: dict) -> dict:
     """
     try:
         path = _validated_path(path)
-        # codeql[py/path-injection] path is validated by _validated_path before reading
         if path.exists():
-            # codeql[py/path-injection] path is validated by _validated_path before reading
             return json.loads(path.read_text())
     except Exception as exc:
         logging.getLogger(__name__).debug("corrupt or unreadable JSON store %s, using default: %s", path, exc)
@@ -348,9 +332,7 @@ def append_jsonl(path: Path, rows: list[dict]) -> int:
     try:
         path = _validated_path(path)
         _ensure_parent(path)
-        # codeql[py/path-injection] path is validated by _validated_path before appending
         with _open_owner_only(path, "a") as handle:
-            # codeql[py/clear-text-storage-of-sensitive-information] file is created 0600 before writing
             for row in rows:
                 handle.write(json.dumps(row, ensure_ascii=False) + "\n")
         _restrict_file(path)

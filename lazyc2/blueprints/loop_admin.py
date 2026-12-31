@@ -12,19 +12,35 @@ import json
 import logging
 
 from flask import Blueprint, Response, jsonify, request
+from werkzeug.exceptions import RequestEntityTooLarge
 
 from lazyc2.blueprints.session_auth import require_operator_session
+from lazyc2.blueprints.loop_security import permission_denied_response
+from lazyc2.security.route_permissions import permission_for_endpoint
 from lazyc2.security.csrf_flow import csrf_guard
 
 loop_admin_bp = Blueprint("loop_admin", __name__)
 
 require_operator_session(loop_admin_bp)
 
+
+@loop_admin_bp.before_request
+def _enforce_route_permission():
+    """Fail closed when a route has no RBAC permission decision."""
+    permission = permission_for_endpoint(request.endpoint, request.method)
+    if permission is None:
+        return jsonify({"error": "permission policy missing"}), 403
+    return permission_denied_response(permission)
+
 _log = logging.getLogger("lazyc2.loop_admin")
+MAX_REQUEST_JSON_BYTES = 2 * 1024 * 1024
 
 
 def _body() -> dict:
     """Return the JSON body as a mapping."""
+    length = request.content_length or 0
+    if length > MAX_REQUEST_JSON_BYTES:
+        raise RequestEntityTooLarge()
     data = request.get_json(silent=True)
     return data if isinstance(data, dict) else {}
 

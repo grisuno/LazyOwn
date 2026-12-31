@@ -157,6 +157,14 @@ def _isolated_loop_state_db(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _isolated_sessions_root(tmp_path, monkeypatch):
+    """Keep every sessions-root consumer inside the per-test temp tree."""
+    root = tmp_path / "sessions"
+    monkeypatch.setenv("LAZYOWN_SESSIONS_DIR", str(root))
+    yield root
+
+
+@pytest.fixture(autouse=True)
 def _isolated_loop_audit(tmp_path, monkeypatch):
     """Keep loop audit timelines inside the test temp tree.
 

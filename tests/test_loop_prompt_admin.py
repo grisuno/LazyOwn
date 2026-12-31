@@ -48,9 +48,10 @@ def test_extra_prompt_override_roundtrip_and_validation(isolated_prompt_store):
     assert loop_prompts.override("worker_agentic_rules") == ""
     loop_prompts.set_override("worker_agentic_rules", "CUSTOM RULES ONLY")
     assert loop_prompts.override("worker_agentic_rules") == "CUSTOM RULES ONLY"
-    assert loop_prompts.effective("worker_agentic_rules") == "CUSTOM RULES ONLY"
+    assert loop_prompts.effective("worker_agentic_rules").startswith("CUSTOM RULES ONLY")
+    assert "BOUNDARY RULE" in loop_prompts.effective("worker_agentic_rules")
     assert loop_prompts.clear_override("worker_agentic_rules") is True
-    assert loop_prompts.effective("worker_agentic_rules") == loop_prompts.default("worker_agentic_rules")
+    assert loop_prompts.effective("worker_agentic_rules").startswith(loop_prompts.default("worker_agentic_rules"))
     with pytest.raises(ValueError):
         loop_prompts.validate("does_not_exist", "x")
 
@@ -122,4 +123,4 @@ def test_orchestrator_restores_previous_prompt_revision(isolated_prompt_store):
     assert [row["version"] for row in app.list_loop_prompt_versions("judge_command")] == [2, 1]
     restored = app.restore_loop_prompt("judge_command", 1)
     assert restored["version"] == 3
-    assert loop_prompts.effective("judge_command") == "FIRST JUDGE"
+    assert loop_prompts.effective("judge_command").startswith("FIRST JUDGE")

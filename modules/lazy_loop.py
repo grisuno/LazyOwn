@@ -2969,7 +2969,10 @@ def build_prompt_context(
             task_id=task_id, max_chars=min(900, max(240, limit // 3))
         )
         if consolidated_text:
-            consolidated_block = _cp_fence("campaign_consolidated", consolidated_text, boundary_on)
+            if consolidated_text.lstrip().startswith("<UNTRUSTED_DATA-"):
+                consolidated_block = consolidated_text
+            else:
+                consolidated_block = _cp_fence("campaign_consolidated", consolidated_text, boundary_on)
     except Exception:
         consolidated_block = ""
     try:

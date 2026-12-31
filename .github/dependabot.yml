@@ -26,3 +26,15 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 3
+
+  - package-ecosystem: gomod
+    directory: "/sessions/implant"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: gomod
+    directory: "/external/.exploit/artex-ultra"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5

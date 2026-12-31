@@ -32,6 +32,7 @@ def _metadata(prompt_id: str) -> dict[str, Any]:
             "lane": str(spec.get("lane", "")),
             "group": str(spec.get("group", "extra")),
             "description": str(spec.get("description", "")),
+            "required_vars": list(spec.get("required_vars") or []),
             "default": str(spec.get("body", "")),
         }
     if prompt_id in prompt_store.AGENT_KEYS:
@@ -41,6 +42,7 @@ def _metadata(prompt_id: str) -> dict[str, Any]:
             "lane": prompt_id,
             "group": "harness",
             "description": f"Editable body for the {prompt_id} harness lane; code tails stay appended.",
+            "required_vars": sorted(set(TEMPLATE_RE.findall(harness_prompts.render_default(prompt_id)))),
             "default": harness_prompts.render_default(prompt_id),
         }
     wrap = _wrapup_meta(prompt_id)
@@ -52,6 +54,7 @@ def _metadata(prompt_id: str) -> dict[str, Any]:
             "lane": agent,
             "group": "wrapup",
             "description": f"Settlement prompt for {agent} ({family}).",
+            "required_vars": [],
             "default": harness_prompts.wrapup_prompt(agent, family),
         }
     return {
@@ -60,6 +63,7 @@ def _metadata(prompt_id: str) -> dict[str, Any]:
         "lane": "",
         "group": "extra",
         "description": "",
+        "required_vars": [],
         "default": prompt_doc.body(prompt_id),
     }
 
@@ -109,20 +113,34 @@ def _extra_defaults() -> dict[str, dict[str, Any]]:
     return out
 
 
-EXTRA_DEFAULTS: dict[str, dict[str, Any]] = _extra_defaults()
+def _extra_defaults_public() -> dict[str, dict[str, Any]]:
+    """Return the legacy extra-default snapshot on demand (no import-time I/O)."""
+    return _extra_defaults()
+
+
+def __getattr__(name: str) -> Any:
+    """Resolve the legacy ``EXTRA_DEFAULTS`` export lazily."""
+    if name == "EXTRA_DEFAULTS":
+        return _extra_defaults_public()
+    raise AttributeError(name)
 
 
 def _variables(body: str) -> list[str]:
     return sorted(set(TEMPLATE_RE.findall(str(body or ""))))
 
 
+def _safe_value(value: object) -> str:
+    """Return one template value with nested braces neutralised."""
+    return str(value).replace("{{", "{ {").replace("}}", "} }")
+
+
 def _render(body: str, values: dict[str, Any] | None = None) -> str:
-    text = str(body or "")
-    for key, value in (values or {}).items():
-        token = "{{" + str(key) + "}}"
-        if token in text:
-            text = text.replace(token, str(value))
-    return text
+    """Render a template in one pass without re-expanding inserted values."""
+    resolved = {str(key): _safe_value(value) for key, value in (values or {}).items()}
+    return TEMPLATE_RE.sub(
+        lambda match: resolved.get(match.group(1), match.group(0)),
+        str(body or ""),
+    )
 
 
 def _is_wrapup(prompt_id: str) -> bool:
@@ -152,7 +170,7 @@ def override(prompt_id: str) -> str:
     wrap = _wrapup_meta(key)
     if wrap is not None:
         return prompt_store.wrapup_override(wrap[0], wrap[1])
-    if prompt_doc.spec(key) or key in EXTRA_DEFAULTS:
+    if prompt_doc.spec(key):
         return prompt_store.body_override(key)
     return ""
 
@@ -175,28 +193,75 @@ def validate(prompt_id: str, text: str) -> list[str]:
     if not key or (key not in known and not _is_wrapup(key)):
         raise ValueError(f"unknown prompt id: {key!r}")
     allowed = set(_variables(default(key)))
-    unknown = sorted(set(_variables(text)) - allowed)
+    used = set(_variables(text))
+    unknown = sorted(used - allowed)
     if unknown:
         raise ValueError(f"unknown template variable(s): {', '.join(unknown)}")
-    return sorted(set(_variables(text)))
+    required = set(_metadata(key).get("required_vars") or [])
+    missing = sorted(required - used)
+    if missing:
+        raise ValueError(f"missing required template variable(s): {', '.join(missing)}")
+    return sorted(used)
+
+
+def _system_tail() -> str:
+    """Return the code-owned boundary tail for system prompts."""
+    try:
+        from modules.loop import boundary
+
+        return boundary.CODE_TAIL
+    except Exception:
+        return ""
+
+
+def effective_meta(prompt_id: str, values: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Return the effective prompt plus the real source/revision metadata."""
+    key = str(prompt_id or "").strip()
+    if key in prompt_store.AGENT_KEYS:
+        result = harness_prompts.effective_meta(key, values)
+        return {
+            "text": result["text"],
+            "source": result["source"],
+            "version": result["version"],
+            "sha256": result["sha256"],
+        }
+    wrap = _wrapup_meta(key)
+    if wrap is not None:
+        result = harness_prompts.effective_wrapup_meta(wrap[0], wrap[1])
+        return {
+            "text": result["text"],
+            "source": result["source"],
+            "version": result["version"],
+            "sha256": result["sha256"],
+        }
+    body = override(key)
+    fallback = default(key)
+    source = "default"
+    if body.strip():
+        unknown = set(_variables(body)) - set(_variables(fallback))
+        if not unknown:
+            source = "override"
+        else:
+            body = ""
+    raw = body.strip() and body or fallback
+    text = _render(raw, values)
+    meta = _metadata(key)
+    if meta.get("kind") == "system":
+        tail = _system_tail()
+        if tail and tail not in text:
+            text = f"{text}\n\n{tail}"
+    version = int(prompt_store.current_version(key) or 0) if source == "override" else 0
+    return {
+        "text": text,
+        "source": source,
+        "version": version,
+        "sha256": hashlib.sha256(text.encode("utf-8")).hexdigest()[:16],
+    }
 
 
 def effective(prompt_id: str, values: dict[str, Any] | None = None) -> str:
     """Return the effective prompt body with an override applied and rendered."""
-    key = str(prompt_id or "").strip()
-    if key in prompt_store.AGENT_KEYS:
-        return harness_prompts.effective(key, values)
-    wrap = _wrapup_meta(key)
-    if wrap is not None:
-        return harness_prompts.effective_wrapup(wrap[0], wrap[1])
-    body = override(key)
-    fallback = default(key)
-    if body.strip():
-        unknown = set(_variables(body)) - set(_variables(fallback))
-        if unknown:
-            body = ""
-    text = body.strip() and body or fallback
-    return _render(text, values)
+    return str(effective_meta(prompt_id, values)["text"])
 
 
 def set_override(prompt_id: str, text: str, *, source: str = "admin", note: str = "") -> dict[str, Any]:
@@ -273,15 +338,18 @@ def active_manifest() -> dict[str, Any]:
     prompt revisions).
     """
     overrides: dict[str, dict[str, Any]] = {}
+    ignored: list[str] = []
     for prompt_id in _known_ids():
-        body = override(prompt_id)
-        if not body.strip():
-            continue
-        overrides[prompt_id] = {
-            "version": prompt_store.current_version(prompt_id),
-            "sha256": hashlib.sha256(body.encode("utf-8")).hexdigest()[:16],
-            "chars": len(body),
-        }
+        meta = effective_meta(prompt_id)
+        if meta["source"] == "override":
+            overrides[prompt_id] = {
+                "source": "override",
+                "version": meta["version"],
+                "sha256": meta["sha256"],
+                "chars": len(str(meta["text"])),
+            }
+        elif override(prompt_id).strip():
+            ignored.append(prompt_id)
     # Include overrides for ids not in the document (legacy store entries).
     try:
         snap = prompt_store.snapshot()
@@ -311,6 +379,7 @@ def active_manifest() -> dict[str, Any]:
         "document_version": doc["version"],
         "document_fingerprint": str(doc["fingerprint"])[:16],
         "overrides": overrides,
+        "ignored_overrides": sorted(set(ignored)),
     }
 
 
@@ -338,20 +407,9 @@ def _entry(prompt_id: str, *, meta: dict[str, Any], stored: str, history: dict[s
 def catalog() -> list[dict[str, Any]]:
     """Return every editable auto-loop prompt entry."""
     try:
-        rows = prompt_store.versions(limit=500)
+        history = prompt_store.history_stats()
     except Exception:
-        rows = []
-    history: dict[str, dict[str, int]] = {}
-    for row in rows:
-        pid = str(row.get("prompt_id", ""))
-        if not pid:
-            continue
-        slot = history.setdefault(pid, {"version": 0, "count": 0})
-        slot["count"] += 1
-        try:
-            slot["version"] = max(slot["version"], int(row.get("version", 0) or 0))
-        except (TypeError, ValueError):
-            continue
+        history = {}
     entries: list[dict[str, Any]] = []
     for prompt_id in _known_ids():
         meta = _metadata(prompt_id)
@@ -364,10 +422,16 @@ def catalog() -> list[dict[str, Any]]:
 def preview(prompt_id: str, values: dict[str, Any] | None = None) -> dict[str, Any]:
     """Render one prompt with supplied values and return metadata."""
     key = str(prompt_id or "").strip()
-    for entry in catalog():
-        if entry["id"] == key:
-            return {**entry, "preview": effective(key, values)}
-    raise ValueError(f"unknown prompt id: {key!r}")
+    known = set(_known_ids()) | set(prompt_store.AGENT_KEYS)
+    if not key or (key not in known and not _is_wrapup(key)):
+        raise ValueError(f"unknown prompt id: {key!r}")
+    meta = _metadata(key)
+    try:
+        history = prompt_store.history_stats().get(key, {})
+    except Exception:
+        history = {}
+    entry = _entry(key, meta=meta, stored=override(key), history={key: history})
+    return {**entry, "preview": effective(key, values)}
 
 
 __all__ = [
@@ -378,6 +442,7 @@ __all__ = [
     "default",
     "document_info",
     "effective",
+    "effective_meta",
     "override",
     "preview",
     "restore_version",

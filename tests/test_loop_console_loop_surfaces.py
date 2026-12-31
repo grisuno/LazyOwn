@@ -29,6 +29,10 @@ def client(monkeypatch):
     monkeypatch.setattr(session_auth, "current_user", types.SimpleNamespace(is_authenticated=True))
     app = _app()
     app.config["TESTING"] = True
+    from lazyc2.security.csrf import CSRFPolicy
+
+    app.config["LAZYOWN_CSRF_POLICY"] = CSRFPolicy()
+    app.config["LAZYOWN_CSRF_ENABLED_FN"] = lambda: False
     return app.test_client()
 
 

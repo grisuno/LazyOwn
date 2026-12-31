@@ -84,6 +84,22 @@ def _require(permission: str) -> str:
     return name
 
 
+def permission_denied_response(permission: str):
+    """Return a JSON 403 response when the caller lacks ``permission``.
+
+    Args:
+        permission: Required recycle permission name.
+
+    Returns:
+        A Flask response tuple on denial, otherwise ``None``.
+    """
+    try:
+        _require(permission)
+    except PermissionError as exc:
+        return _error(exc)
+    return None
+
+
 def perm(permission: str):
     """Route decorator enforcing one loop RBAC permission."""
 
@@ -108,18 +124,9 @@ def _body() -> dict[str, Any]:
 
 def _check_csrf():
     """Enforce the shared CSRF policy on a mutating branch of a mixed route."""
-    from flask import current_app, session
+    from lazyc2.security.csrf_flow import csrf_denied_response_for_app
 
-    from lazyc2.security.csrf_flow import request_session_id
-
-    policy = current_app.config.get("LAZYOWN_CSRF_POLICY")
-    enabled = current_app.config.get("LAZYOWN_CSRF_ENABLED_FN")
-    if policy is None or enabled is None or not enabled():
-        return None
-    session_id = request_session_id(policy, request, session)
-    if not policy.check_request(session_id, request):
-        return jsonify({"error": "csrf token missing or invalid"}), 403
-    return None
+    return csrf_denied_response_for_app()
 
 
 def _error(exc: Exception):

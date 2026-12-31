@@ -91,16 +91,34 @@ def _principal() -> str:
 
 
 def _audit(action: str, db_name: str, table: str, key: Any = None) -> None:
-    """Record one successful mutation in the shared audit trail."""
+    """Record one mutation in the hash-chained audit and RBAC trails.
+
+    Raises:
+        RuntimeError: The hash-chained audit could not persist the event.
+    """
+    from modules.loop_audit import LoopAudit
+
+    actor = _principal()
+    detail = f"database={db_name} table={table}"
+    if key is not None:
+        detail += f" key={str(key)[:_AUDIT_KEY_LIMIT]}"
+    event = LoopAudit("db_crud").record(
+        "db_crud",
+        actor=actor[:80],
+        action=f"db_crud.{action}",
+        database=db_name,
+        table=table,
+        key="" if key is None else str(key)[:_AUDIT_KEY_LIMIT],
+        detail=detail[:300],
+    )
+    if event is None:
+        raise RuntimeError("audit unavailable")
     try:
         from modules.loop.rbac import record_audit
 
-        detail = f"database={db_name} table={table}"
-        if key is not None:
-            detail += f" key={str(key)[:_AUDIT_KEY_LIMIT]}"
-        record_audit(_principal(), f"db_crud.{action}", f"{db_name}.{table}", detail[:300])
+        record_audit(actor, f"db_crud.{action}", f"{db_name}.{table}", detail[:300])
     except Exception as exc:
-        _log.debug("db crud audit failed: %s", exc)
+        _log.debug("db crud rbac audit failed: %s", exc)
 
 
 def _status_for(exc: Exception) -> int:
@@ -351,14 +369,10 @@ def _payload_from_form(schema: dict[str, Any], form: Any, *, partial: bool) -> d
             continue
         if _is_blob_column(column):
             if raw.strip() == "":
-                if partial:
-                    payload[name] = None
                 continue
             payload[name] = {"__blob__": raw.strip()}
             continue
         if raw == "":
-            if partial:
-                payload[name] = None if _is_numeric_column(column) else ""
             continue
         payload[name] = raw
     return payload

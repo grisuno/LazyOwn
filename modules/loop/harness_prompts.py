@@ -12,6 +12,7 @@ examples in the body keep their single braces untouched.
 
 from __future__ import annotations
 
+import hashlib
 import re
 
 from modules.loop import prompt_doc
@@ -47,13 +48,18 @@ def template_variables(body: str) -> set[str]:
     return set(TEMPLATE_RE.findall(str(body or "")))
 
 
+def _safe_value(value: object) -> str:
+    """Return one template value with nested braces neutralised."""
+    return str(value).replace("{{", "{ {").replace("}}", "} }")
+
+
 def _render(body: str, values: dict[str, str]) -> str:
-    text = str(body or "")
-    for key, value in values.items():
-        token = "{{" + str(key) + "}}"
-        if token in text:
-            text = text.replace(token, str(value))
-    return text
+    """Render a template in one pass without re-expanding inserted values."""
+    resolved = {str(key): _safe_value(value) for key, value in (values or {}).items()}
+    return TEMPLATE_RE.sub(
+        lambda match: resolved.get(match.group(1), match.group(0)),
+        str(body or ""),
+    )
 
 
 def goals_scope_tail() -> str:
@@ -98,8 +104,10 @@ def unknown_variables(agent: str, body: str, values: dict[str, str] | None = Non
     return sorted(template_variables(body) - catalogue)
 
 
-def resolve(agent: str, override: str = "", values: dict[str, str] | None = None) -> str:
-    """Return the effective prompt, preferring a non-empty override.
+def resolve_with_source(
+    agent: str, override: str = "", values: dict[str, str] | None = None
+) -> tuple[str, str]:
+    """Return the rendered prompt plus whether the override or default won.
 
     Args:
         agent: Lane key.
@@ -107,31 +115,27 @@ def resolve(agent: str, override: str = "", values: dict[str, str] | None = None
         values: Template values.
 
     Returns:
-        The rendered prompt, falling back to default when the override is
-        blank, references a variable outside the lane catalogue, or renders
-        empty.
+        ``(text, source)`` where ``source`` is ``"override"`` or ``"default"``.
     """
     text = str(override or "").strip()
     if text and unknown_variables(agent, text, values):
         text = ""
-    body = text or str(render_default(agent, values) or "").strip()
-    return _render(body, values or {})
+    if text:
+        body = text
+        source = "override"
+    else:
+        body = str(render_default(agent, values) or "").strip()
+        source = "default"
+    return _render(body, values or {}), source
 
 
-def effective(agent: str, values: dict[str, str] | None = None) -> str:
-    """Return the prompt body honouring an operator override.
+def resolve(agent: str, override: str = "", values: dict[str, str] | None = None) -> str:
+    """Return the effective prompt, preferring a non-empty override."""
+    return resolve_with_source(agent, override, values)[0]
 
-    The override is read from :mod:`modules.loop.prompt_store` at call time
-    so edits take effect on the next round without a restart. A missing
-    store degrades to the document default.
 
-    Args:
-        agent: Lane key.
-        values: Template values.
-
-    Returns:
-        The effective rendered prompt body.
-    """
+def effective_meta(agent: str, values: dict[str, str] | None = None) -> dict[str, object]:
+    """Return the effective prompt with its real source and revision metadata."""
     body = ""
     try:
         from modules.loop import prompt_store
@@ -139,7 +143,53 @@ def effective(agent: str, values: dict[str, str] | None = None) -> str:
         body = prompt_store.override(agent)
     except Exception:
         body = ""
-    return resolve(agent, body, values)
+    text, source = resolve_with_source(agent, body, values)
+    version = 0
+    if source == "override":
+        try:
+            from modules.loop import prompt_store
+
+            version = int(prompt_store.current_version(agent) or 0)
+        except Exception:
+            version = 0
+    return {
+        "text": text,
+        "source": source,
+        "version": version,
+        "sha256": hashlib.sha256(text.encode("utf-8")).hexdigest()[:16],
+    }
+
+
+def effective(agent: str, values: dict[str, str] | None = None) -> str:
+    """Return the prompt body honouring an operator override."""
+    return str(effective_meta(agent, values)["text"])
+
+
+def effective_wrapup_meta(agent: str, family: str = "per_run") -> dict[str, object]:
+    """Return the effective wrap-up prompt with source/revision metadata."""
+    body = ""
+    try:
+        from modules.loop import prompt_store
+
+        body = prompt_store.wrapup_override(agent, family)
+    except Exception:
+        body = ""
+    text = body or wrapup_prompt(agent, family)
+    source = "override" if body.strip() else "default"
+    version = 0
+    if source == "override":
+        try:
+            from modules.loop import prompt_store
+
+            version = int(prompt_store.current_version(f"wrapup:{agent}:{family}") or 0)
+        except Exception:
+            version = 0
+    return {
+        "text": text,
+        "source": source,
+        "version": version,
+        "sha256": hashlib.sha256(text.encode("utf-8")).hexdigest()[:16],
+    }
 
 
 def artifact_tail(work_dir: str) -> str:
@@ -172,23 +222,8 @@ def wrapup_prompt(agent: str, family: str = "per_run") -> str:
 
 
 def effective_wrapup(agent: str, family: str = "per_run") -> str:
-    """Return the wrap-up prompt honouring an operator override.
-
-    Args:
-        agent: Lane key.
-        family: ``per_run`` or ``task_timeout``.
-
-    Returns:
-        The override when set, otherwise the document wrap-up prompt.
-    """
-    body = ""
-    try:
-        from modules.loop import prompt_store
-
-        body = prompt_store.wrapup_override(agent, family)
-    except Exception:
-        body = ""
-    return body or wrapup_prompt(agent, family)
+    """Return the wrap-up prompt honouring an operator override."""
+    return str(effective_wrapup_meta(agent, family)["text"])
 
 
 __all__ = [
@@ -208,7 +243,10 @@ __all__ = [
     "WRAPUP_TASK_TIMEOUT",
     "artifact_tail",
     "effective",
+    "effective_meta",
     "effective_wrapup",
+    "effective_wrapup_meta",
+    "resolve_with_source",
     "goals_scope_tail",
     "render_default",
     "resolve",

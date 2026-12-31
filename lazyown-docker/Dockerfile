@@ -31,7 +31,7 @@ RUN git clone "${REPO_URL}" LazyOwn && \
         sed -i '/^certipy-ad==/d' requirements.txt && \
         grep -v '^#' requirements.txt | grep -v '^$' | xargs -r -n 50 pip install --no-cache-dir --no-deps && \
         pip install --no-cache-dir --no-deps certipy-ad==5.0.4 && \
-        pip install --no-cache-dir bleach; \
+        pip install --no-cache-dir bleach==6.4.0; \
     fi && \
     if [ -f go.mod ]; then go mod download; fi
 

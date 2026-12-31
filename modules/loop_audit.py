@@ -244,7 +244,8 @@ class LoopAudit:
         event["hash"] = self._event_digest(event)
         if self._append(event):
             self._last_hash = event["hash"]
-        return event
+            return event
+        return None
 
     def run_start(
         self,

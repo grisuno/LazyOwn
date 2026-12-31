@@ -9,6 +9,10 @@ refuses those target-native invocations at the local execution boundary
 and points the model at a real remote channel: ``beacon_task`` for a
 checked-in beacon, or a remote client such as ``evil-winrm``,
 ``nxc winrm`` or ``ssh``.
+
+This is a UX guard for weak models, not a security boundary: it matches the
+head token of shell segments and can be bypassed by arbitrary interpreters or
+wrappers. Real enforcement stays in the scope/guard/judge layers.
 """
 
 from __future__ import annotations
@@ -119,12 +123,14 @@ def _head_token(command: str) -> str:
         head = tokens[index].replace("\\", "/").rsplit("/", 1)[-1].lower()
         if head in _SHELL_WRAPPERS:
             inner = ""
-            for marker in ("-c", "/c", "-Command", "-command"):
-                if marker in tokens[index + 1 :]:
-                    pos = tokens.index(marker, index + 1)
-                    if pos + 1 < len(tokens):
-                        inner = tokens[pos + 1]
-                        break
+            tail = tokens[index + 1 :]
+            for pos, token in enumerate(tail):
+                if token in ("-c", "/c", "-Command", "-command"):
+                    if pos + 1 < len(tail):
+                        inner = tail[pos + 1]
+                    break
+                if not token.startswith("-"):
+                    break
             if not inner:
                 return head
             text = inner
@@ -133,24 +139,41 @@ def _head_token(command: str) -> str:
     return ""
 
 
-def is_local_target_command(command: str, host_os: str = "") -> bool:
+def _block_kind(command: str, host_os: str, remote_target: bool) -> tuple[bool, str]:
+    """Return whether one command segment is blocked and its user-facing kind."""
+    head = _head_token(command)
+    if not head:
+        return False, ""
+    if head in _WINDOWS_ONLY_HEADS:
+        return True, "Windows target-native"
+    if _POWERSHELL_CMDLET_RE.match(head):
+        return True, "PowerShell cmdlet"
+    if remote_target and head in _UNIX_IDENTITY_HEADS:
+        return True, "target identity"
+    if str(host_os or "").strip().lower() == "windows" and head in _WINDOWS_AMBIGUOUS_HEADS:
+        return True, "Windows target-native"
+    return False, ""
+
+
+def _segments(command: str) -> list[str]:
+    """Split a shell command line on the common operators for head checks."""
+    return [part for part in re.split(r"\s*(?:&&|\|\||;|\|)\s*", str(command or "").strip()) if part]
+
+
+def is_local_target_command(
+    command: str, host_os: str = "", *, remote_target: bool = True
+) -> bool:
     """Return whether *command* is target-native and must not run locally.
 
     Args:
         command: Command line proposed for the operator-local shell.
         host_os: Inferred target OS (``windows``/``linux``/empty).
+        remote_target: True when the intent acts on a remote host.
 
     Returns:
-        True when the command belongs to the target, not the operator host.
+        True when any command segment belongs to the target, not the operator host.
     """
-    head = _head_token(command)
-    if not head:
-        return False
-    if head in _WINDOWS_ONLY_HEADS:
-        return True
-    if _POWERSHELL_CMDLET_RE.match(head):
-        return True
-    return str(host_os or "").strip().lower() == "windows" and head in _WINDOWS_AMBIGUOUS_HEADS
+    return any(_block_kind(part, host_os, remote_target)[0] for part in _segments(command))
 
 
 def local_command_refusal(
@@ -174,32 +197,17 @@ def local_command_refusal(
     text = str(command or "").strip()
     if not text:
         return ""
-    head = _head_token(text)
-    if not head:
-        return ""
-    normalized_os = str(host_os or "").strip().lower()
-    blocked = False
-    kind = "target-native"
-    if head in _WINDOWS_ONLY_HEADS:
-        blocked = True
-        kind = "Windows target-native"
-    elif _POWERSHELL_CMDLET_RE.match(head):
-        blocked = True
-        kind = "PowerShell cmdlet"
-    elif remote_target and head in _UNIX_IDENTITY_HEADS:
-        blocked = True
-        kind = "target identity"
-    elif normalized_os == "windows" and head in _WINDOWS_AMBIGUOUS_HEADS:
-        blocked = True
-        kind = "Windows target-native"
-    if not blocked:
-        return ""
-    where = str(target or "").strip() or "the target"
-    return (
-        f"{kind} command '{head}' would execute on the operator host, not on {where}. "
-        "Use a remote execution channel: beacon_task for a checked-in beacon, "
-        "or run a remote client from the local shell (evil-winrm, nxc winrm, ssh)."
-    )
+    for part in _segments(text):
+        blocked, kind = _block_kind(part, host_os, remote_target)
+        if blocked:
+            head = _head_token(part)
+            where = str(target or "").strip() or "the target"
+            return (
+                f"{kind} command '{head}' would execute on the operator host, not on {where}. "
+                "Use a remote execution channel: beacon_task for a checked-in beacon, "
+                "or run a remote client from the local shell (evil-winrm, nxc winrm, ssh)."
+            )
+    return ""
 
 
 __all__ = [

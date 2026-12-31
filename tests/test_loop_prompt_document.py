@@ -33,7 +33,8 @@ def test_document_is_the_default_source_and_covers_catalog(isolated_prompt_store
     prompt_doc.reset_cache()
     assert prompt_doc.document_version() == 7
     assert loop_prompts.default("worker_agentic_rules") == "YAML RULES ONLY"
-    assert loop_prompts.effective("worker_agentic_rules") == "YAML RULES ONLY"
+    assert loop_prompts.effective("worker_agentic_rules").startswith("YAML RULES ONLY")
+    assert "BOUNDARY RULE" in loop_prompts.effective("worker_agentic_rules")
 
 
 def test_override_versions_restore_and_active_manifest(isolated_prompt_store):
@@ -91,6 +92,10 @@ def test_flask_prompt_catalog_versions_and_restore(isolated_prompt_store, monkey
         return "ok"
 
     app.config["TESTING"] = True
+    from lazyc2.security.csrf import CSRFPolicy
+
+    app.config["LAZYOWN_CSRF_POLICY"] = CSRFPolicy()
+    app.config["LAZYOWN_CSRF_ENABLED_FN"] = lambda: False
     client = app.test_client()
     rules = {rule.rule for rule in app.url_map.iter_rules()}
     assert "/loop/prompts" in rules

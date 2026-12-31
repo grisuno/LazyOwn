@@ -79,6 +79,50 @@ def request_session_id(policy: CSRFPolicy, request: Request, session: dict[str, 
     return request.headers.get(_HEADER_FALLBACK, "")
 
 
+def _csrf_violation(
+    policy: CSRFPolicy | None,
+    enabled_fn: Callable[[], bool] | None,
+    basic_authenticated_fn: Callable[[], bool] | None = None,
+) -> Any:
+    """Return a 403 response when the CSRF gate must deny, else ``None``.
+
+    Missing policy or enabled callback is a misconfigured boot: fail closed
+    and log instead of silently disabling CSRF for every route.
+    """
+    logger = logging.getLogger(__name__)
+    if policy is None or enabled_fn is None:
+        logger.error("CSRF policy not configured; denying mutating request")
+        return jsonify({"error": "csrf policy unavailable"}), 403
+    try:
+        enabled = bool(enabled_fn())
+    except Exception as exc:
+        logger.error("CSRF enabled callback failed; denying request: %s", exc)
+        return jsonify({"error": "csrf policy unavailable"}), 403
+    if not enabled:
+        return None
+    if basic_authenticated_fn is not None:
+        try:
+            if basic_authenticated_fn():
+                return None
+        except Exception as exc:
+            logger.error("CSRF basic-auth callback failed; denying request: %s", exc)
+            return jsonify({"error": "csrf policy unavailable"}), 403
+    session_id = request_session_id(policy, request, session)
+    if not policy.check_request(session_id, request):
+        return jsonify({"error": "csrf token missing or invalid"}), 403
+    return None
+
+
+def csrf_denied_response_for_app() -> Any:
+    """Run the shared CSRF check against the current Flask app config."""
+    config = current_app.config
+    return _csrf_violation(
+        config.get("LAZYOWN_CSRF_POLICY"),
+        config.get("LAZYOWN_CSRF_ENABLED_FN"),
+        config.get("LAZYOWN_CSRF_BASIC_AUTH_FN"),
+    )
+
+
 def make_csrf_protect(
     policy: CSRFPolicy,
     enabled_fn: Callable[[], bool],
@@ -100,13 +144,9 @@ def make_csrf_protect(
     def csrf_protect(view):
         @wraps(view)
         def wrapper(*args, **kwargs):
-            if not enabled_fn():
-                return view(*args, **kwargs)
-            if basic_authenticated_fn is not None and basic_authenticated_fn():
-                return view(*args, **kwargs)
-            session_id = request_session_id(policy, request, session)
-            if not policy.check_request(session_id, request):
-                return jsonify({"error": "csrf token missing or invalid"}), 403
+            denied = _csrf_violation(policy, enabled_fn, basic_authenticated_fn)
+            if denied is not None:
+                return denied
             return view(*args, **kwargs)
 
         return wrapper
@@ -130,13 +170,9 @@ def csrf_guard(view):
 
     @wraps(view)
     def wrapper(*args, **kwargs):
-        policy = current_app.config.get("LAZYOWN_CSRF_POLICY")
-        enabled_fn = current_app.config.get("LAZYOWN_CSRF_ENABLED_FN")
-        if policy is None or enabled_fn is None or not enabled_fn():
-            return view(*args, **kwargs)
-        session_id = request_session_id(policy, request, session)
-        if not policy.check_request(session_id, request):
-            return jsonify({"error": "csrf token missing or invalid"}), 403
+        denied = csrf_denied_response_for_app()
+        if denied is not None:
+            return denied
         return view(*args, **kwargs)
 
     return wrapper
@@ -225,6 +261,7 @@ def token_cookie_name() -> str:
 
 __all__ = [
     "SESSION_KEY",
+    "csrf_denied_response_for_app",
     "ensure_session_key",
     "make_csrf_protect",
     "register_csrf_flow",

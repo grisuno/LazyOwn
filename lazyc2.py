@@ -1281,6 +1281,7 @@ app = Flask(__name__, static_folder="static")
 _register_csrf_flow(app, _csrf_policy, _csrf_enabled, secure_fn=_csrf_cookie_secure)
 app.config["LAZYOWN_CSRF_POLICY"] = _csrf_policy
 app.config["LAZYOWN_CSRF_ENABLED_FN"] = _csrf_enabled
+app.config["LAZYOWN_CSRF_BASIC_AUTH_FN"] = _basic_authenticated
 
 limiter = Limiter(
     app=app,

@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% from "_db_crud_macros.html" import render_value %}
+{% block content %}
+<link rel="stylesheet" href="/static/css/loop_console.css">
+<link rel="stylesheet" href="/static/css/db_crud.css">
+<div class="lz">
+  <nav class="dbcrud-breadcrumb">
+    <a href="{{ url_for('db_crud.database_index') }}">Databases</a>
+    <span>/</span>
+    <a href="{{ url_for('db_crud.database_tables', db_name=db_name) }}">{{ db_label }}</a>
+    <span>/</span>
+    <span>{{ table_name }}</span>
+  </nav>
+  <div class="lz-hero">
+    <div>
+      <div class="lz-eyebrow">Table rows</div>
+      <h1>{{ table_name }}</h1>
+      <p class="lz-lead">{{ total }} rows. Key: <code>{{ schema.key_columns|join(', ') }}</code> ({{ schema.key_kind }}).</p>
+    </div>
+    <div class="lz-hero-actions">
+      {% if can_write %}
+      <a class="lz-subnav-link" href="{{ url_for('db_crud.row_create_form', db_name=db_name, table_name=table_name) }}">New row</a>
+      {% endif %}
+    </div>
+  </div>
+  <div class="lz-panel">
+    <div class="lz-panel-head">
+      <h2>Rows</h2>
+      <span class="muted">
+        {% if total %}
+        Showing {{ offset + 1 }}-{{ offset + rows|length }} of {{ total }}
+        {% else %}
+        No rows
+        {% endif %}
+      </span>
+    </div>
+    {% if rows %}
+    <div class="lz-table-wrap">
+      <table class="lz-table">
+        <thead>
+          <tr>
+            {% for column in columns %}
+            <th>{{ column.name }}{% if column.generated %} <span class="lz-badge">generated</span>{% endif %}</th>
+            {% endfor %}
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in rows %}
+          <tr>
+            {% for column in columns %}
+            <td class="dbcrud-cell">{{ render_value(row.get(column.name)) }}</td>
+            {% endfor %}
+            <td class="dbcrud-actions">
+              <a href="{{ url_for('db_crud.row_detail', db_name=db_name, table_name=table_name, key=row['_scaffold_key']) }}">View</a>
+              {% if can_write %}
+              <a href="{{ url_for('db_crud.row_edit_form', db_name=db_name, table_name=table_name, key=row['_scaffold_key']) }}">Edit</a>
+              <form class="dbcrud-inline" method="post" action="{{ url_for('db_crud.row_delete', db_name=db_name, table_name=table_name, key=row['_scaffold_key']) }}" onsubmit="return confirm('Delete this row?');">
+                <input type="hidden" name="xsrf_token" value="{{ csrf_token }}">
+                <button class="danger" type="submit">Delete</button>
+              </form>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="dbcrud-empty">No rows in this table.</div>
+    {% endif %}
+    <div class="lz-row">
+      {% if prev_offset is not none %}
+      <a class="lz-subnav-link" href="{{ url_for('db_crud.table_rows', db_name=db_name, table_name=table_name, limit=limit, offset=prev_offset) }}">Previous</a>
+      {% endif %}
+      {% if next_offset is not none %}
+      <a class="lz-subnav-link" href="{{ url_for('db_crud.table_rows', db_name=db_name, table_name=table_name, limit=limit, offset=next_offset) }}">Next</a>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

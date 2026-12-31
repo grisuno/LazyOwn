@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block content %}
+<link rel="stylesheet" href="/static/css/loop_console.css">
+<link rel="stylesheet" href="/static/css/db_crud.css">
+<div class="lz">
+  <nav class="dbcrud-breadcrumb">
+    <a href="{{ url_for('db_crud.database_index') }}">Databases</a>
+    <span>/</span>
+    <a href="{{ url_for('db_crud.database_tables', db_name=db_name) }}">{{ db_label }}</a>
+    <span>/</span>
+    <a href="{{ url_for('db_crud.table_rows', db_name=db_name, table_name=table_name) }}">{{ table_name }}</a>
+    <span>/</span>
+    <span>{% if mode == 'create' %}new{% else %}edit{% endif %}</span>
+  </nav>
+  <div class="lz-hero">
+    <div>
+      <div class="lz-eyebrow">{% if mode == 'create' %}Create row{% else %}Edit row{% endif %}</div>
+      <h1>{{ table_name }}</h1>
+      <p class="lz-lead">{% if mode == 'create' %}Leave a field blank to let the database default apply.{% else %}Secret fields stay blank unless you type a replacement value.{% endif %}</p>
+    </div>
+  </div>
+  {% if error %}
+  <div class="lz-panel dbcrud-error"><strong>Error:</strong> {{ error }}</div>
+  {% endif %}
+  {% if mode == 'edit' %}
+  <div class="dbcrud-key">
+    Key: <code>{{ key_value }}</code> (key columns are read-only on update)
+  </div>
+  {% endif %}
+  <form class="lz-panel" method="post" action="{% if mode == 'create' %}{{ url_for('db_crud.row_create', db_name=db_name, table_name=table_name) }}{% else %}{{ url_for('db_crud.row_update', db_name=db_name, table_name=table_name, key=key_value) }}{% endif %}">
+    <input type="hidden" name="xsrf_token" value="{{ csrf_token }}">
+    <div class="dbcrud-form-grid">
+      {% for column in columns %}
+      <label class="lz-field{% if is_long_text(column) %} dbcrud-form-wide{% endif %}">
+        <span>
+          {{ column.name }}
+          <span class="muted">{{ column.type }}{% if column.notnull %} NOT NULL{% endif %}</span>
+          {% if column.sensitive %}<span class="lz-badge warn">secret</span>{% endif %}
+        </span>
+        {% set value = values.get(column.name, '') %}
+        {% if is_blob(column) %}
+        <input type="text" name="{{ column.name }}" value="{{ value }}" placeholder="base64 bytes">
+        {% elif column.sensitive %}
+        <input type="password" name="{{ column.name }}" value="" autocomplete="new-password" placeholder="{% if mode == 'edit' %}leave blank to keep current{% else %}optional{% endif %}">
+        {% elif is_long_text(column) %}
+        <textarea name="{{ column.name }}" rows="4">{{ value }}</textarea>
+        {% else %}
+        <input type="text" name="{{ column.name }}" value="{{ value }}">
+        {% endif %}
+      </label>
+      {% endfor %}
+    </div>
+    <div class="lz-row">
+      <button class="primary" type="submit">{% if mode == 'create' %}Create row{% else %}Save changes{% endif %}</button>
+      <a class="lz-subnav-link" href="{% if mode == 'create' %}{{ url_for('db_crud.table_rows', db_name=db_name, table_name=table_name) }}{% else %}{{ url_for('db_crud.row_detail', db_name=db_name, table_name=table_name, key=key_value) }}{% endif %}">Cancel</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

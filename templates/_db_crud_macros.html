@@ -1,0 +1,11 @@
+{% macro render_value(value) -%}
+{% if value is mapping and value.get('__blob__') is not none -%}
+<span class="lz-badge">BLOB</span> <span class="muted">{{ value.get('__blob__')|string|truncate(48, True, '...') }}</span>
+{% elif value is none -%}
+<span class="muted">NULL</span>
+{% elif value == '' -%}
+<span class="muted">empty</span>
+{% else -%}
+{{ value|string|truncate(180, True, '...') }}
+{% endif %}
+{%- endmacro %}

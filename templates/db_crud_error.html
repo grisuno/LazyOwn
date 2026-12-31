@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block content %}
+<link rel="stylesheet" href="/static/css/loop_console.css">
+<link rel="stylesheet" href="/static/css/db_crud.css">
+<div class="lz">
+  <div class="lz-hero">
+    <div>
+      <div class="lz-eyebrow">Database CRUD · {{ status }}</div>
+      <h1>{{ title }}</h1>
+      <p class="lz-lead">{{ message }}</p>
+    </div>
+  </div>
+  <div class="lz-row">
+    <a class="lz-subnav-link" href="{{ url_for('db_crud.database_index') }}">Back to databases</a>
+  </div>
+</div>
+{% endblock %}

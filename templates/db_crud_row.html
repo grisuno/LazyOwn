@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% from "_db_crud_macros.html" import render_value %}
+{% block content %}
+<link rel="stylesheet" href="/static/css/loop_console.css">
+<link rel="stylesheet" href="/static/css/db_crud.css">
+<div class="lz">
+  <nav class="dbcrud-breadcrumb">
+    <a href="{{ url_for('db_crud.database_index') }}">Databases</a>
+    <span>/</span>
+    <a href="{{ url_for('db_crud.database_tables', db_name=db_name) }}">{{ db_label }}</a>
+    <span>/</span>
+    <a href="{{ url_for('db_crud.table_rows', db_name=db_name, table_name=table_name) }}">{{ table_name }}</a>
+    <span>/</span>
+    <span>row</span>
+  </nav>
+  <div class="lz-hero">
+    <div>
+      <div class="lz-eyebrow">Row detail</div>
+      <h1>{{ table_name }}</h1>
+      <p class="lz-lead">Key: <code>{{ key_value }}</code></p>
+    </div>
+    <div class="lz-hero-actions">
+      {% if can_write %}
+      <a class="lz-subnav-link" href="{{ url_for('db_crud.row_edit_form', db_name=db_name, table_name=table_name, key=key_value) }}">Edit row</a>
+      <form class="dbcrud-inline" method="post" action="{{ url_for('db_crud.row_delete', db_name=db_name, table_name=table_name, key=key_value) }}" onsubmit="return confirm('Delete this row?');">
+        <input type="hidden" name="xsrf_token" value="{{ csrf_token }}">
+        <button class="danger" type="submit">Delete</button>
+      </form>
+      {% endif %}
+    </div>
+  </div>
+  <div class="lz-panel">
+    <div class="lz-panel-head">
+      <h2>Columns</h2>
+      <span class="muted">{{ schema.key_columns|join(', ') }}</span>
+    </div>
+    <div class="lz-kv">
+      {% for column in columns %}
+      <div class="k">
+        {{ column.name }}
+        <span class="muted">{{ column.type }}</span>
+        {% if column.sensitive %}<span class="lz-badge warn">secret</span>{% endif %}
+        {% if column.generated %}<span class="lz-badge">generated</span>{% endif %}
+      </div>
+      <div class="dbcrud-cell">{{ render_value(row.get(column.name)) }}</div>
+      {% endfor %}
+    </div>
+  </div>
+  <div class="lz-row">
+    <a class="lz-subnav-link" href="{{ url_for('db_crud.table_rows', db_name=db_name, table_name=table_name) }}">Back to rows</a>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block content %}
+<link rel="stylesheet" href="/static/css/loop_console.css">
+<link rel="stylesheet" href="/static/css/db_crud.css">
+<div class="lz">
+  <div class="lz-hero">
+    <div>
+      <div class="lz-eyebrow">Scaffolded CRUD</div>
+      <h1>Databases</h1>
+      <p class="lz-lead">Every framework SQLite database, its tables and rows. Select a database to inspect its tables, then create, read, update or delete rows from the generated forms.</p>
+    </div>
+  </div>
+  <div class="lz-panel">
+    <div class="lz-panel-head">
+      <h2>Registered databases</h2>
+      <span class="muted">{{ databases|length }} databases</span>
+    </div>
+    <div class="lz-table-wrap">
+      <table class="lz-table">
+        <thead>
+          <tr>
+            <th>Database</th>
+            <th>Description</th>
+            <th>Tables</th>
+            <th>Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for db in databases %}
+          <tr>
+            <td>
+              <strong>{{ db.label }}</strong>
+              <div class="muted"><code>{{ db.name }}</code></div>
+            </td>
+            <td class="dbcrud-cell">{{ db.description }}</td>
+            <td>{{ db.tables }}</td>
+            <td>
+              {% if db.available %}
+              <span class="lz-badge ok">available</span>
+              {% else %}
+              <span class="lz-badge">empty</span>
+              {% endif %}
+            </td>
+            <td class="dbcrud-actions">
+              {% if db.available %}
+              <a href="{{ url_for('db_crud.database_tables', db_name=db.name) }}">Browse tables</a>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

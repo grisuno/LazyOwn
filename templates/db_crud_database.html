@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block content %}
+<link rel="stylesheet" href="/static/css/loop_console.css">
+<link rel="stylesheet" href="/static/css/db_crud.css">
+<div class="lz">
+  <nav class="dbcrud-breadcrumb">
+    <a href="{{ url_for('db_crud.database_index') }}">Databases</a>
+    <span>/</span>
+    <span>{{ database.name }}</span>
+  </nav>
+  <div class="lz-hero">
+    <div>
+      <div class="lz-eyebrow">Database</div>
+      <h1>{{ database.label }}</h1>
+      <p class="lz-lead">{{ database.description }} <code>{{ database.name }}</code></p>
+    </div>
+  </div>
+  <div class="lz-panel">
+    <div class="lz-panel-head">
+      <h2>Tables</h2>
+      <span class="muted">{{ database.tables|length }} tables</span>
+    </div>
+    {% if database.tables %}
+    <div class="lz-table-wrap">
+      <table class="lz-table">
+        <thead>
+          <tr>
+            <th>Table</th>
+            <th>Columns</th>
+            <th>Key</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for table in database.tables %}
+          <tr>
+            <td><code>{{ table.name }}</code></td>
+            <td>{{ table.columns|length }}</td>
+            <td>
+              <span class="lz-badge">{{ table.key_kind }}</span>
+              <code>{{ table.key_columns|join(', ') }}</code>
+            </td>
+            <td class="dbcrud-actions">
+              <a href="{{ url_for('db_crud.table_rows', db_name=database.name, table_name=table.name) }}">Open rows</a>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="dbcrud-empty">This database has no user tables yet.</div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

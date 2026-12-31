@@ -72,6 +72,7 @@ PERMISSIONS: dict[str, frozenset[str]] = {
             "audit_export",
             "edit_prompt",
             "manage_releases",
+            "manage_database",
         }
     ),
     "security_admin": frozenset(
@@ -84,6 +85,7 @@ PERMISSIONS: dict[str, frozenset[str]] = {
             "revoke_sessions",
             "audit_export",
             "manage_releases",
+            "manage_database",
         }
     ),
     "security_operator": frozenset({"read", "run_task", "manage_intel", "audit_export"}),
@@ -155,6 +157,18 @@ def _audit(actor: str, action: str, subject: str = "", detail: str = "") -> None
         conn.commit()
     except Exception:
         pass
+
+
+def record_audit(actor: str, action: str, subject: str = "", detail: str = "") -> None:
+    """Append one audit row to the shared RBAC audit trail.
+
+    Args:
+        actor: Principal performing the action.
+        action: Short action identifier.
+        subject: Affected resource identifier.
+        detail: Bounded non-secret detail text.
+    """
+    _audit(actor, action, subject, detail)
 
 
 def register_account(name: str, role: str, *, active: bool = True, password: str | None = None) -> dict[str, Any]:
@@ -477,6 +491,7 @@ __all__ = [
     "delete_account",
     "list_accounts",
     "list_users",
+    "record_audit",
     "register_account",
     "resolve_user",
     "set_password",

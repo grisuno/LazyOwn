@@ -11,6 +11,7 @@
     "campaign_bp": 14,
     "compliance_bp": 5,
     "configurator_bp": 8,
+    "db_crud_bp": 16,
     "emulation_bp": 6,
     "graphs_bp": 9,
     "gym_bp": 4,
@@ -1383,6 +1384,151 @@
         "GET"
       ],
       "path": "/loop/skills"
+    },
+    {
+      "blueprint": "db_crud_bp",
+      "file": "lazyc2/blueprints/db_crud.py",
+      "handler": "list_databases",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/db"
+    },
+    {
+      "blueprint": "db_crud_bp",
+      "file": "lazyc2/blueprints/db_crud.py",
+      "handler": "inspect_database",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/db/<db_name>"
+    },
+    {
+      "blueprint": "db_crud_bp",
+      "file": "lazyc2/blueprints/db_crud.py",
+      "handler": "create_row",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/db/<db_name>/<table>"
+    },
+    {
+      "blueprint": "db_crud_bp",
+      "file": "lazyc2/blueprints/db_crud.py",
+      "handler": "list_rows",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/db/<db_name>/<table>"
+    },
+    {
+      "blueprint": "db_crud_bp",
+      "file": "lazyc2/blueprints/db_crud.py",
+      "handler": "delete_row",
+      "methods": [
+        "DELETE"
+      ],
+      "path": "/api/db/<db_name>/<table>/<path:key>"
+    },
+    {
+      "blueprint": "db_crud_bp",
+      "file": "lazyc2/blueprints/db_crud.py",
+      "handler": "get_row",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/db/<db_name>/<table>/<path:key>"
+    },
+    {
+      "blueprint": "db_crud_bp",
+      "file": "lazyc2/blueprints/db_crud.py",
+      "handler": "update_row",
+      "methods": [
+        "PATCH",
+        "PUT"
+      ],
+      "path": "/api/db/<db_name>/<table>/<path:key>"
+    },
+    {
+      "blueprint": "db_crud_bp",
+      "file": "lazyc2/blueprints/db_crud.py",
+      "handler": "database_index",
+      "methods": [
+        "GET"
+      ],
+      "path": "/db"
+    },
+    {
+      "blueprint": "db_crud_bp",
+      "file": "lazyc2/blueprints/db_crud.py",
+      "handler": "database_tables",
+      "methods": [
+        "GET"
+      ],
+      "path": "/db/<db_name>"
+    },
+    {
+      "blueprint": "db_crud_bp",
+      "file": "lazyc2/blueprints/db_crud.py",
+      "handler": "table_rows",
+      "methods": [
+        "GET"
+      ],
+      "path": "/db/<db_name>/<table_name>"
+    },
+    {
+      "blueprint": "db_crud_bp",
+      "file": "lazyc2/blueprints/db_crud.py",
+      "handler": "row_detail",
+      "methods": [
+        "GET"
+      ],
+      "path": "/db/<db_name>/<table_name>/<path:key>"
+    },
+    {
+      "blueprint": "db_crud_bp",
+      "file": "lazyc2/blueprints/db_crud.py",
+      "handler": "row_delete",
+      "methods": [
+        "POST"
+      ],
+      "path": "/db/<db_name>/<table_name>/<path:key>/delete"
+    },
+    {
+      "blueprint": "db_crud_bp",
+      "file": "lazyc2/blueprints/db_crud.py",
+      "handler": "row_edit_form",
+      "methods": [
+        "GET"
+      ],
+      "path": "/db/<db_name>/<table_name>/<path:key>/edit"
+    },
+    {
+      "blueprint": "db_crud_bp",
+      "file": "lazyc2/blueprints/db_crud.py",
+      "handler": "row_update",
+      "methods": [
+        "POST"
+      ],
+      "path": "/db/<db_name>/<table_name>/<path:key>/edit"
+    },
+    {
+      "blueprint": "db_crud_bp",
+      "file": "lazyc2/blueprints/db_crud.py",
+      "handler": "row_create",
+      "methods": [
+        "POST"
+      ],
+      "path": "/db/<db_name>/<table_name>/new"
+    },
+    {
+      "blueprint": "db_crud_bp",
+      "file": "lazyc2/blueprints/db_crud.py",
+      "handler": "row_create_form",
+      "methods": [
+        "GET"
+      ],
+      "path": "/db/<db_name>/<table_name>/new"
     },
     {
       "blueprint": "emulation_bp",
@@ -8208,5 +8354,5 @@
     }
   ],
   "schema": "lazyown.surface-parity/v1",
-  "total": 893
+  "total": 909
 }

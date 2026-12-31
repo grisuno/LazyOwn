@@ -97,7 +97,7 @@ def test_wrappers_respect_extra_prompt_overrides(isolated_prompt_store):
 
 
 def test_lazy_role_prompt_override(isolated_prompt_store):
-    loop_prompts.set_override("role:sage", "CUSTOM SAGE")
+    loop_prompts.set_override("role:sage", "CUSTOM SAGE {{Goal}}")
     assert lazy_roles.role_prompt("sage").startswith("CUSTOM SAGE")
     assert loop_prompts.clear_override("role:sage") is True
 

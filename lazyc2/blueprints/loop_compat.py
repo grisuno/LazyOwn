@@ -17,12 +17,23 @@ from typing import Any
 
 from flask import Blueprint, Response, jsonify, request, stream_with_context
 
+from lazyc2.blueprints.loop_security import permission_denied_response
 from lazyc2.blueprints.session_auth import require_operator_session
 from lazyc2.security.csrf_flow import csrf_guard
+from lazyc2.security.route_permissions import permission_for_endpoint
 
 loop_compat_bp = Blueprint("loop_compat", __name__)
 _log = logging.getLogger("lazyc2.loop_compat")
 require_operator_session(loop_compat_bp)
+
+
+@loop_compat_bp.before_request
+def _enforce_route_permission():
+    """Fail closed when a route has no RBAC permission decision."""
+    permission = permission_for_endpoint(request.endpoint, request.method)
+    if permission is None:
+        return jsonify({"error": "permission policy missing"}), 403
+    return permission_denied_response(permission)
 
 
 def _body() -> dict[str, Any]:

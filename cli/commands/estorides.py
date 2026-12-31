@@ -24,11 +24,14 @@ from modules.estorides_importer import (
     EstoridesToLazyOwnBridge,
     FeedbackLoop,
     LanBundleReader,
+    entities_as_lazyown_document,
     extract_seeds_from_db,
     extract_seeds_from_hosts_file,
     extract_seeds_from_scope,
     extract_seeds_from_world_model,
+    parse_pivot_document,
     run_estorides_discover,
+    run_estorides_pivot,
 )
 from utils import (
     GREEN,
@@ -180,6 +183,120 @@ class EstoridesCommandSet(LazyOwnCommandSet):
         print_msg(f"  Total entities seen:       {total_entities}")
         if cases_created:
             print_msg(f"  Run 'estorides_import --from case {cases_created[0]}' to import into LazyOwn.")
+
+    # ------------------------------------------------------------------
+    # estorides_plate
+    # ------------------------------------------------------------------
+
+    @cmd2.with_category(recon_category)
+    def do_estorides_plate(self, line: str) -> None:
+        """Autonomous OSINT loop from a vehicle plate into LazyOwn.
+
+        Usage:
+            estorides_plate <plate> [--depth N] [--steps N] [--deadline S]
+                                   [--cli PATH] [--no-world]
+
+        Runs Estorides' recursive pivot (plate -> owner name -> phone/email/
+        username/web -> ...), imports hosts into DB/scope and feeds the intel
+        graph plus the ``osint`` section of ``sessions/world_model.json``.
+        """
+        from pathlib import Path as _Path
+
+        args = (line or "").strip().split()
+        if not args:
+            print_warn("Usage: estorides_plate <plate> [--depth N] [--steps N] [--deadline S]")
+            return
+        plate = ""
+        depth, steps, deadline = 3, 60, 120.0
+        cli_path: str | None = None
+        write_world = True
+        i = 0
+        while i < len(args):
+            token = args[i]
+            if token == "--depth" and i + 1 < len(args):
+                try:
+                    depth = max(1, min(int(args[i + 1]), 4))
+                except ValueError:
+                    pass
+                i += 2
+            elif token == "--steps" and i + 1 < len(args):
+                try:
+                    steps = max(1, min(int(args[i + 1]), 200))
+                except ValueError:
+                    pass
+                i += 2
+            elif token == "--deadline" and i + 1 < len(args):
+                try:
+                    deadline = max(1.0, min(float(args[i + 1]), 120.0))
+                except ValueError:
+                    pass
+                i += 2
+            elif token == "--cli" and i + 1 < len(args):
+                cli_path = args[i + 1]
+                i += 2
+            elif token == "--no-world":
+                write_world = False
+                i += 1
+            else:
+                if not plate:
+                    plate = token
+                i += 1
+        if not plate:
+            print_warn("No plate given.")
+            return
+        print_msg(f"{_green('Pivot')} {plate} (depth={depth}, steps={steps})...")
+        safe = "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in plate)[:80]
+        out_json = str(_Path("sessions") / f"estorides_pivot_{safe}.json")
+        _Path("sessions").mkdir(parents=True, exist_ok=True)
+        document = run_estorides_pivot(
+            plate, out_json=out_json, depth=depth, steps=steps, deadline=deadline,
+            timeout=max(deadline + 30.0, 30.0), cli_path=cli_path,
+        )
+        if document is None:
+            print_warn("Estorides pivot produced no output. Check ESTORIDES_DIR/--cli and source keys.")
+            return
+        entities, links = parse_pivot_document(document)
+        if not entities:
+            print_warn("No entities discovered for this plate.")
+            return
+        counts: dict[str, int] = {}
+        for ent in entities:
+            counts[ent.entity_type] = counts.get(ent.entity_type, 0) + 1
+        for etype in sorted(counts):
+            sample = ", ".join(e.value for e in entities if e.entity_type == etype)[:100]
+            print_msg(f"  {etype:<12} {counts[etype]:>4}  {sample}")
+        bridge = EstoridesToLazyOwnBridge()
+        imported = bridge.import_entities(entities, add_to_scope=True, add_to_db=True)
+        print_msg(
+            f"DB/scope: +{imported.hosts_added} host(s), +{imported.scope_entries_added} scope, "
+            f"{imported.entities_total} entities"
+        )
+        if write_world:
+            try:
+                from modules.surface_ops import write_world_model_hosts, write_world_model_intel
+
+                sessions = "sessions"
+                _Path(sessions).mkdir(parents=True, exist_ok=True)
+                lazy_doc = entities_as_lazyown_document(entities, links)
+                hosts_added = write_world_model_hosts(lazy_doc, sessions)
+                intel_stats = write_world_model_intel(lazy_doc, sessions)
+                print_msg(
+                    f"world_model.json: +{hosts_added} host(s), "
+                    f"+{intel_stats['entities_added']} osint entities, {intel_stats['edges']} edges"
+                )
+            except OSError as exc:
+                print_warn(f"world_model update failed: {exc}")
+        try:
+            from modules.attack_surface3d import build_attack_graph, refresh_summary
+            from modules.estorides_fusion import merge_export_file
+
+            merge_export_file(lazy_doc if write_world else entities_as_lazyown_document(entities, links),
+                              "sessions")
+            attack = build_attack_graph("sessions")
+            refresh_summary(attack, "sessions")
+            print_msg(f"intel graph refreshed: {len(attack['nodes'])} nodes, {len(attack['edges'])} edges")
+        except Exception as exc:
+            print_warn(f"graph refresh skipped: {exc}")
 
     # ------------------------------------------------------------------
     # estorides_import

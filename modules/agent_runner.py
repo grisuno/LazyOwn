@@ -533,14 +533,18 @@ If you already have the information, answer the user."""
 def _fence_tool_result(result: str) -> str:
     """Wrap a tool output in the untrusted boundary when enabled."""
     try:
-        from modules import orchestrator_config as oc
-        from modules.loop.boundary import fence_result
+        from modules.loop.boundary import enabled as boundary_enabled, fence_result
 
-        if oc.boundary_config().get("enabled", True):
+        if boundary_enabled():
             return fence_result(str(result or ""))
-    except Exception:
         return str(result or "")
-    return str(result or "")
+    except Exception:
+        try:
+            from modules.loop.boundary import fence_result
+
+            return fence_result(str(result or ""))
+        except Exception:
+            return str(result or "")
 
 
 # ===== SHELL WRAPPER WITH TIMEOUT =====

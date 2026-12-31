@@ -10,34 +10,44 @@ from types import SimpleNamespace
 import pytest
 from flask import Blueprint, Flask
 
-from lazyc2.security.route_permissions import ENDPOINT_PERMISSIONS, permission_for_endpoint
+from lazyc2.security.route_permissions import (
+    ENDPOINT_PERMISSIONS,
+    SAFE_METHODS,
+    permission_for_endpoint,
+)
 from modules.loop import rbac
 
 _ROOT = Path(__file__).resolve().parent.parent
-_MUTATING_BLUEPRINTS = (
-    _ROOT / "lazyc2" / "blueprints" / "loop_console.py",
-    _ROOT / "lazyc2" / "blueprints" / "loop_admin.py",
+_MUTATING_BLUEPRINT_NAMES = frozenset({"loop_console", "loop_admin", "loop_compat", "loop_security_v1"})
+_MUTATING_BLUEPRINT_FILES = tuple(
+    _ROOT / "lazyc2" / "blueprints" / f"{name}.py" for name in sorted(_MUTATING_BLUEPRINT_NAMES)
 )
 
 
-def _mutating_routes() -> list[tuple[str, str, str]]:
-    rows: list[tuple[str, str, str]] = []
-    for file in _MUTATING_BLUEPRINTS:
+def _perm_decorated_functions() -> set[str]:
+    names: set[str] = set()
+    for file in _MUTATING_BLUEPRINT_FILES:
         tree = ast.parse(file.read_text(encoding="utf-8"))
         for node in ast.walk(tree):
             if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 continue
             for dec in node.decorator_list:
-                if not (isinstance(dec, ast.Call) and isinstance(dec.func, ast.Attribute) and dec.func.attr == "route"):
-                    continue
-                path = dec.args[0].value if dec.args and isinstance(dec.args[0], ast.Constant) else ""
-                declared = ["GET"]
-                for kw in dec.keywords:
-                    if kw.arg == "methods" and isinstance(kw.value, (ast.List, ast.Tuple)):
-                        declared = [elt.value for elt in kw.value.elts if isinstance(elt, ast.Constant)]
-                for method in declared:
-                    if str(method).upper() not in {"GET", "HEAD", "OPTIONS"}:
-                        rows.append((node.name, str(method).upper(), str(path)))
+                if isinstance(dec, ast.Call) and isinstance(dec.func, ast.Name) and dec.func.id == "perm":
+                    names.add(node.name)
+    return names
+
+
+def _mutating_routes(app: Flask) -> list[tuple[str, str, str, str]]:
+    rows: list[tuple[str, str, str, str]] = []
+    for rule in app.url_map.iter_rules():
+        blueprint_name = rule.endpoint.rsplit(".", 1)[0]
+        if blueprint_name not in _MUTATING_BLUEPRINT_NAMES:
+            continue
+        endpoint = rule.endpoint.rsplit(".", 1)[-1]
+        for method in sorted(rule.methods or ()):
+            if str(method).upper() in SAFE_METHODS:
+                continue
+            rows.append((endpoint, str(method).upper(), rule.rule, blueprint_name))
     return rows
 
 
@@ -48,13 +58,17 @@ def _concrete(path: str) -> str:
     return path
 
 
-def test_every_mutating_loop_endpoint_declares_a_permission() -> None:
+def test_every_mutating_loop_endpoint_declares_a_permission(client_app_viewer) -> None:
+    app = client_app_viewer.application
+    decorated = _perm_decorated_functions()
     missing: list[str] = []
-    for name, _method, _path in _mutating_routes():
-        if name not in ENDPOINT_PERMISSIONS:
-            missing.append(name)
-        else:
+    for name, _method, _path, blueprint_name in _mutating_routes(app):
+        if name in ENDPOINT_PERMISSIONS:
             assert permission_for_endpoint(name, "POST") == ENDPOINT_PERMISSIONS[name]
+        elif blueprint_name == "loop_security_v1" and name in decorated:
+            continue
+        else:
+            missing.append(f"{blueprint_name}.{name}")
     assert not missing, f"mutating endpoints without a declared permission: {sorted(set(missing))}"
 
 
@@ -76,13 +90,28 @@ def test_read_only_roles_lack_every_mutating_permission(role: str) -> None:
     assert weak
 
 
-def test_unknown_mutating_endpoint_fails_closed(client_app_viewer) -> None:
-    app = client_app_viewer
+def test_unknown_mutating_endpoint_fails_closed() -> None:
+    from lazyc2.blueprints.loop_compat import _enforce_route_permission as compat_gate
+    from lazyc2.blueprints.loop_console import _enforce_route_permission as console_gate
+
     assert permission_for_endpoint("some_new_route", "POST") is None
+    for gate in (console_gate, compat_gate):
+        app = Flask(__name__)
+        app.add_url_rule("/probe", endpoint="some_new_route", view_func=lambda: "ok", methods=["POST"])
+        app.before_request(gate)
+        response = app.test_client().post("/probe")
+        assert response.status_code == 403
 
 
 def _viewer_app(monkeypatch) -> Flask:
-    from lazyc2.blueprints import loop_admin, loop_console, loop_security, session_auth
+    from lazyc2.blueprints import (
+        loop_admin,
+        loop_compat,
+        loop_console,
+        loop_security,
+        loop_security_v1,
+        session_auth,
+    )
 
     monkeypatch.setattr(session_auth, "current_user", SimpleNamespace(is_authenticated=True))
     monkeypatch.setattr(loop_security, "_identity", lambda: ("viewer", "viewer"))
@@ -99,6 +128,8 @@ def _viewer_app(monkeypatch) -> Flask:
     app.register_blueprint(auth)
     app.register_blueprint(loop_console.loop_console_bp)
     app.register_blueprint(loop_admin.loop_admin_bp)
+    app.register_blueprint(loop_compat.loop_compat_bp)
+    app.register_blueprint(loop_security_v1.loop_security_v1_bp)
     return app
 
 
@@ -110,7 +141,7 @@ def client_app_viewer(monkeypatch):
 def test_viewer_is_denied_on_every_mutating_loop_route(client_app_viewer) -> None:
     client = client_app_viewer
     failures: list[str] = []
-    for name, method, path in _mutating_routes():
+    for name, method, path, _blueprint in _mutating_routes(client.application):
         response = client.open(_concrete(path), method=method, json={})
         if response.status_code != 403:
             failures.append(f"{name} {method} {path} -> {response.status_code}")
@@ -263,7 +294,7 @@ def test_version_history_failure_aborts_override(prompt_store_isolated, monkeypa
 
     monkeypatch.setattr(atomic_store, "file_lock", _boom)
     with pytest.raises(OSError):
-        loop_prompts.set_override("role:sage", "CUSTOM SAGE")
+        loop_prompts.set_override("role:sage", "CUSTOM SAGE {{Goal}}")
     assert loop_prompts.override("role:sage") == ""
 
 
@@ -326,3 +357,96 @@ def test_conftest_sessions_root_is_isolated() -> None:
     root = os.environ.get("LAZYOWN_SESSIONS_DIR", "")
     assert root and "pytest" in root
     assert Path(root).name == "sessions"
+
+
+def test_boundary_enabled_fails_closed_on_config_error(monkeypatch) -> None:
+    import modules.lazy_loop as loop
+    from modules import orchestrator_config
+    from modules.loop import boundary
+
+    def _boom():
+        raise RuntimeError("config unavailable")
+
+    monkeypatch.setattr(orchestrator_config, "boundary_config", _boom)
+    assert boundary.enabled() is True
+    assert loop._boundary_enabled() is True
+
+
+def test_prompt_document_corrupt_fails_closed_and_is_not_cached(tmp_path, monkeypatch) -> None:
+    from modules.loop import prompt_doc
+
+    doc = tmp_path / "loop_prompts.yaml"
+    doc.write_text(
+        "version: 1\nprompts:\n  worker_agentic_rules:\n    body: OK\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("LAZYOWN_PROMPT_DOCUMENT", str(doc))
+    prompt_doc.reset_cache()
+    try:
+        assert prompt_doc.document_version() == 1
+        doc.write_text("not: [valid", encoding="utf-8")
+        with pytest.raises(prompt_doc.PromptDocumentError):
+            prompt_doc.load_document(force=True)
+        doc.write_text(
+            "version: 2\nprompts:\n  worker_agentic_rules:\n    body: OK2\n",
+            encoding="utf-8",
+        )
+        assert prompt_doc.document_version() == 2
+    finally:
+        prompt_doc.reset_cache()
+
+
+def test_wrapup_override_validates_template_via_store(prompt_store_isolated) -> None:
+    from modules.loop import loop_prompts, prompt_store
+
+    with pytest.raises(ValueError):
+        prompt_store.set_wrapup("worker", "per_run", "BAD {{UnknownVar}}")
+    with pytest.raises(ValueError):
+        prompt_store.set_wrapup("worker", "task_timeout", "BAD {{UnknownVar}}")
+    assert loop_prompts.override("wrapup:worker:per_run") == ""
+    loop_prompts.set_override("wrapup:worker:per_run", "WRAP BODY")
+    assert loop_prompts.override("wrapup:worker:per_run") == "WRAP BODY"
+
+
+def test_worker_and_roles_require_context_variables(prompt_store_isolated) -> None:
+    from modules.loop import loop_prompts
+
+    with pytest.raises(ValueError):
+        loop_prompts.validate("worker", "CUSTOM WORKER")
+    with pytest.raises(ValueError):
+        loop_prompts.validate("role:sage", "CUSTOM SAGE")
+    assert loop_prompts.validate("worker", "{{Goal}} {{Scope}} {{WorkDir}}")
+    assert loop_prompts.validate("role:sage", "CUSTOM SAGE {{Goal}}")
+
+
+def test_run_command_observers_receive_redacted_and_bounded_output(monkeypatch) -> None:
+    from core import process
+
+    seen: list[tuple[str, int | None, str]] = []
+    unsubscribe = process.register_execution_observer(lambda cmd, code, out: seen.append((cmd, code, out)))
+    try:
+        process._notify_execution_observers(
+            "curl -u alice:secret https://example.test",
+            0,
+            "password=supersecret\n" + "x" * 100,
+        )
+    finally:
+        unsubscribe()
+    assert seen and "secret" not in seen[0][0] and "alice:***" in seen[0][0]
+    assert "password=***" in seen[0][2]
+
+    monkeypatch.setattr(process, "RUN_COMMAND_MAX_OUTPUT_CHARS", 16)
+    output = process.run_command("printf 'abcdefghijklmnopqrstuvwxyz'")
+    assert "output truncated" in output
+    assert output.startswith("abcdefghijklmnop")
+
+
+def test_file_lock_raises_when_sidecar_cannot_be_opened(tmp_path) -> None:
+    from core.atomic_store import file_lock
+
+    target = tmp_path / "state.json"
+    sidecar = target.with_name(f".{target.name}.lock")
+    sidecar.symlink_to(tmp_path / "missing-target")
+    with pytest.raises(OSError):
+        with file_lock(target):
+            pass

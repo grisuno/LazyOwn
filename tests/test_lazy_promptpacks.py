@@ -114,8 +114,8 @@ def test_loop_prompt_pack_feeds_prompt_store(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(prompt_store, "store_path", lambda name: tmp_path / name)
     monkeypatch.setattr(oc, "prompt_packs_config", lambda: {"targets": [str(target)]})
     assert prompt_store.override("planner") == "planner body from pack"
-    prompt_store.set_override("planner", "explicit wins")
-    assert prompt_store.override("planner") == "explicit wins"
+    prompt_store.set_override("planner", "explicit wins {{Goal}}")
+    assert prompt_store.override("planner") == "explicit wins {{Goal}}"
 
 
 def test_block_body_round_trip() -> None:

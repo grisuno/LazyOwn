@@ -28,6 +28,7 @@ from core.console import (
 )
 from core.hardening import terminal_env
 from core.safe_exec import needs_shell
+from core.text import redact_command_line
 from core.validators import check_rhost
 
 
@@ -119,6 +120,8 @@ def is_package_installed(package_name: str) -> bool:
 
 RUN_COMMAND_STATUS_MIN_SECONDS = 1.0
 _RUN_COMMAND_MAX_DISPLAY = 80
+RUN_COMMAND_MAX_OUTPUT_CHARS = 1_048_576
+_RUN_COMMAND_TRUNCATION_NOTE = "\n[... output truncated ...]\n"
 
 
 def _print_run_command_status(command: str, elapsed: float, exit_code: int | None) -> None:
@@ -192,10 +195,23 @@ def run_command(command: str, timeout: float | None = None) -> str:
 
     combined: list[str] = []
     combined_lock = threading.Lock()
+    capture_state = {"chars": 0, "truncated": False}
 
     def _record(line: str) -> None:
         with combined_lock:
-            combined.append(line)
+            if not capture_state["truncated"]:
+                room = RUN_COMMAND_MAX_OUTPUT_CHARS - capture_state["chars"]
+                if room <= 0:
+                    combined.append(_RUN_COMMAND_TRUNCATION_NOTE)
+                    capture_state["truncated"] = True
+                elif len(line) > room:
+                    combined.append(line[:room])
+                    combined.append(_RUN_COMMAND_TRUNCATION_NOTE)
+                    capture_state["chars"] = RUN_COMMAND_MAX_OUTPUT_CHARS
+                    capture_state["truncated"] = True
+                else:
+                    combined.append(line)
+                    capture_state["chars"] += len(line)
         sys.stdout.write(line)
 
     def _drain_stderr() -> None:
@@ -269,9 +285,10 @@ def _notify_command_observers(command: str, exit_code: int | None) -> None:
         command: Command line that ran.
         exit_code: Exit status of the process.
     """
+    safe_command = redact_command_line(command)
     for observer in list(_COMMAND_OBSERVERS):
         try:
-            observer(command, exit_code)
+            observer(safe_command, exit_code)
         except Exception as exc:
             logging.getLogger(__name__).debug("command observer skipped: %s", exc)
 
@@ -309,9 +326,11 @@ def _notify_execution_observers(command: str, exit_code: int | None, output: str
         exit_code: Exit status of the process.
         output: Captured combined output.
     """
+    safe_command = redact_command_line(command)
+    safe_output = redact_command_line(output)[:RUN_COMMAND_MAX_OUTPUT_CHARS]
     for observer in list(_EXECUTION_OBSERVERS):
         try:
-            observer(command, exit_code, output)
+            observer(safe_command, exit_code, safe_output)
         except Exception as exc:
             logging.getLogger(__name__).debug("execution observer skipped: %s", exc)
 

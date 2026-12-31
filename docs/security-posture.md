@@ -17,6 +17,7 @@ shipped when its code, workflow or test is in this repository.
 | SBOM generation | `scripts/generate_sbom.py`, `.github/workflows/ci.yml`, `.github/workflows/publish-pypi.yml` | Build/release artifact |
 | Keyless artifact signing (cosign) | `.github/workflows/publish-pypi.yml`, [verification guide](#verifying-signed-release-artifacts) | Release workflow and operator verification |
 | Secret and dependency scans | `.github/workflows/security.yml`, `.github/workflows/security-scan.yml` | CI/security workflow |
+| Unpatched dependency advisories (accepted risk, compensating guard) | `tests/test_dependency_advisory_guards.py` (`test_no_imagemath_usage_in_production`, `test_no_bleach_linkify_or_email_parsing_in_production`, `test_sanitize_html_bounds_input_before_bleach`) | Nine advisories (8 moderate, 1 low) remain open in third-party packages; reachable only through `PIL.ImageMath` and `bleach` `linkify`/`Linker`/`parse_email` paths LazyOwn does not use, guarded by AST tests and bounded input before bleach |
 | MCP permission gate and audit | `skills/lazyown_permissions.py`, `skills/lazyown_mcp.py`, `tests/test_permissions_audit_chain.py` | Per-tool allow/deny/ask rules with SHA-256 hash-chained audit log |
 | MCP group authorization | `skills/lazyown_permissions.py`, `skills/mcp_tools/manage_permissions.py`, `tests/test_permissions_audit_chain.py` | Opt-in `recon-read|C2|exploit|admin` surface partitioning |
 | Loop/beacon audit hash chain | `modules/loop_audit.py`, `tests/test_loop_audit_chain.py` | Tamper-evident operator/beacon timeline linkage |
@@ -51,6 +52,15 @@ These are priorities, not shipped claims:
    and offline OIDC RS256/JWKS verification plus mTLS certificate pinning
    helpers exist with tests. The Flask/C2 auth middleware still uses the
    existing boot/RBAC path until these helpers are wired there.
+4. **Unpatched dependency advisories (accepted risk, path unreachable).** Nine
+   advisories (8 moderate, 1 low) remain open in the dependency tree. The
+   vulnerable APIs (`PIL.ImageMath` division/modulo and Bleach
+   `linkify`/`Linker`/`parse_email`) are not used by LazyOwn;
+   `tests/test_dependency_advisory_guards.py` is the compensating guard and
+   fails closed (`test_no_imagemath_usage_in_production`,
+   `test_no_bleach_linkify_or_email_parsing_in_production`) if those paths are
+   reintroduced, while `test_sanitize_html_bounds_input_before_bleach` bounds
+   input before bleach. Patch when upstream releases are available.
 
 ## Verifying signed release artifacts
 

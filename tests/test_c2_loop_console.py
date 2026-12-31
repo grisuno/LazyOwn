@@ -105,8 +105,8 @@ def test_prompt_override_roundtrip(tmp_path, monkeypatch):
 
     monkeypatch.setattr(paths, "STORE_DIR", tmp_path)
     assert prompt_store.override("planner") == ""
-    prompt_store.set_override("planner", "custom planner body")
-    assert prompt_store.override("planner") == "custom planner body"
+    prompt_store.set_override("planner", "custom planner body {{Goal}}")
+    assert prompt_store.override("planner") == "custom planner body {{Goal}}"
     assert prompt_store.clear_override("planner") is True
     assert prompt_store.override("planner") == ""
 
@@ -137,8 +137,8 @@ def test_effective_prompt_honours_override(tmp_path, monkeypatch):
     monkeypatch.setattr(paths, "STORE_DIR", tmp_path)
     default = harness_prompts.effective("worker")
     assert default
-    prompt_store.set_override("worker", "operator body")
-    assert harness_prompts.effective("worker") == "operator body"
+    prompt_store.set_override("worker", "operator {{Goal}} {{Scope}} {{WorkDir}}")
+    assert harness_prompts.effective("worker", {"Goal": "g", "Scope": "s", "WorkDir": "w"}) == "operator g s w"
 
 
 def test_loop_engine_mode_defaults_to_harness(monkeypatch):

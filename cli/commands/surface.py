@@ -30,6 +30,7 @@ from modules.surface_ops import (  # noqa: E402
     discovery_targets,
     parse_confirm,
     write_world_model_hosts,
+    write_world_model_intel,
 )
 
 
@@ -131,10 +132,14 @@ class SurfaceCommandSet(LazyOwnCommandSet):
         if write_world:
             try:
                 added = write_world_model_hosts(document, sessions)
+                osint = write_world_model_intel(document, sessions)
             except OSError as exc:
                 print_error(f"cannot write world_model.json: {exc}")
                 return
-            print_msg(f"world_model.json: {added} new host(s) from estorides.")
+            print_msg(
+                f"world_model.json: {added} new host(s), +{osint['entities_added']} osint "
+                f"entities, {osint['edges']} edges from estorides."
+            )
         try:
             from modules.attack_surface3d import build_attack_graph, refresh_summary
         except ImportError as exc:

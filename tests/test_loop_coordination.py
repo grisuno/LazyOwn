@@ -258,7 +258,7 @@ def test_planner_system_prompt_carries_data_rule_once(tmp_path, monkeypatch):
     graph = loop.ExplorationGraph(task_id)
     planner = loop.Planner(task_id, engine.assets, graph, loop.ActivityLog(task_id), engine.store)
     assert planner._planner_system_prompt().count("UNTRUSTED DATA RULE") == 1
-    prompt_store.set_override("planner", "body\n" + boundary.DATA_RULES)
+    prompt_store.set_override("planner", "Goal: {{Goal}}\nbody\n" + boundary.DATA_RULES)
     try:
         assert planner._planner_system_prompt().count("UNTRUSTED DATA RULE") == 1
     finally:

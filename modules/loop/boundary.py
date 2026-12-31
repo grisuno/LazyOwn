@@ -49,6 +49,21 @@ NONCE_BYTES = 8
 _MAX_FENCED_CHARS = 60000
 
 
+def enabled() -> bool:
+    """Return whether the untrusted boundary is enabled, failing closed.
+
+    A configuration read failure applies the boundary instead of silently
+    disabling it. The toggle remains a policy setting; untrusted data is
+    fenced by default.
+    """
+    try:
+        from modules import orchestrator_config as _oc
+
+        return bool(_oc.boundary_config().get("enabled", True))
+    except Exception:
+        return True
+
+
 def fence_result(content: str) -> str:
     """Fence one tool result and append the short code-owned tail.
 

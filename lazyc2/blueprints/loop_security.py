@@ -53,6 +53,10 @@ def _identity() -> tuple[str, str]:
     if role:
         return name, role
     if not rbac.list_accounts(active_only=False):
+        try:
+            rbac.register_account(name, "admin")
+        except Exception as exc:
+            _log.warning("admin bootstrap failed for %s: %s", name, exc)
         return name, "admin"
     raw = ""
     try:

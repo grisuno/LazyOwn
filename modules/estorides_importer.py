@@ -383,6 +383,140 @@ def run_estorides_run(
         return None
 
 
+def _estorides_cli(cli_path: str | Path | None) -> tuple[Path, Path] | None:
+    """Resolve (cli_file, checkout_dir) from an explicit path or ESTORIDES_CLI."""
+    candidates: list[Path] = []
+    if cli_path:
+        raw = Path(str(cli_path))
+        candidates.append(raw if raw.name == "estorides_cli.py" else raw / "estorides_cli.py")
+    candidates.append(ESTORIDES_CLI)
+    for candidate in candidates:
+        try:
+            if candidate.is_file():
+                return candidate, candidate.parent
+        except OSError:
+            continue
+    return None
+
+
+def run_estorides_pivot(
+    query: str,
+    *,
+    out_json: str | None = None,
+    depth: int = 3,
+    steps: int = 60,
+    max_entities: int = 2000,
+    deadline: float = 120.0,
+    timeout: float = 300.0,
+    cli_path: str | Path | None = None,
+    extra_args: list[str] | None = None,
+) -> dict[str, Any] | None:
+    """Run ``estorides pivot`` (recursive OSINT) and return its JSON document."""
+    resolved = _estorides_cli(cli_path)
+    if resolved is None:
+        log.error("estorides CLI not found")
+        return None
+    cli_file, checkout = resolved
+    wanted = query.strip()
+    if not wanted:
+        return None
+    safe = "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in wanted)[:80]
+    out_path = Path(out_json) if out_json else ESTORIDES_DATA / f"pivot_{safe}.json"
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    cmd = [
+        sys.executable, str(cli_file), "pivot", wanted,
+        "--max-depth", str(max(1, min(int(depth), 4))),
+        "--max-steps", str(max(1, min(int(steps), 200))),
+        "--max-entities", str(max(1, min(int(max_entities), 20000))),
+        "--deadline", str(max(1.0, min(float(deadline), 120.0))),
+        "--out-json", str(out_path),
+    ]
+    if extra_args:
+        cmd.extend(str(a) for a in extra_args)
+    try:
+        proc = subprocess.run(  # noqa: S603 - argument list, no shell, operator input
+            cmd, capture_output=True, text=True, timeout=timeout, cwd=str(checkout), check=False,
+        )
+        if not out_path.is_file():
+            log.warning("estorides pivot produced no output (rc=%s): %s", proc.returncode,
+                        (proc.stderr or "")[-300:])
+            return None
+        data = json.loads(out_path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else None
+    except (OSError, subprocess.SubprocessError, ValueError) as exc:
+        log.warning("estorides pivot failed: %s", exc)
+        return None
+
+
+def parse_pivot_document(
+    document: dict[str, Any],
+) -> tuple[list[EstoridesEntity], list[dict[str, str]]]:
+    """Turn ``estorides pivot`` events into entities + provenance links."""
+    by_key: dict[tuple[str, str], EstoridesEntity] = {}
+    links: list[dict[str, str]] = []
+    seen_links: set[tuple[str, str, str, str]] = set()
+    events = document.get("events")
+    if not isinstance(events, list):
+        return [], []
+    for event in events:
+        if not isinstance(event, dict) or event.get("type") != "entity":
+            continue
+        ent = event.get("entity")
+        if not isinstance(ent, dict):
+            continue
+        etype = str(ent.get("type") or "").strip()
+        value = str(ent.get("value") or "").strip()
+        if not etype or not value:
+            continue
+        source = str(ent.get("source") or "").strip()
+        key = (etype, value.lower())
+        existing = by_key.get(key)
+        if existing is None:
+            by_key[key] = EstoridesEntity(
+                entity_type=etype, value=value, source=source,
+                sources=[source] if source else [], case_id="",
+            )
+        elif source and source not in existing.sources:
+            existing.sources.append(source)
+        parent = event.get("from")
+        if isinstance(parent, dict):
+            ptype = str(parent.get("type") or "").strip()
+            pval = str(parent.get("value") or "").strip()
+            link_key = (ptype, pval.lower(), etype, value.lower())
+            if ptype and pval and link_key not in seen_links:
+                seen_links.add(link_key)
+                links.append({
+                    "source_type": ptype, "source_value": pval,
+                    "target_type": etype, "target_value": value,
+                    "relation": "pivot_from", "evidence": "estorides:pivot",
+                })
+    return list(by_key.values()), links
+
+
+def entities_as_lazyown_document(
+    entities: Iterable[EstoridesEntity], links: list[dict[str, str]] | None = None,
+) -> dict[str, Any]:
+    """Project pivot entities/links into the ``--export lazyown`` shape."""
+    kind_map = {
+        "ipv4": "host", "ipv6": "host", "domain": "domain", "url": "url",
+        "email": "email", "asn": "asn", "mac": "mac", "cve": "finding",
+        "ghsa": "finding", "plate": "vehicle", "person": "person",
+        "org": "org", "phone": "phone", "phone_e164": "phone",
+    }
+    nodes = []
+    for ent in entities:
+        sources = list(ent.sources) if ent.sources else ([ent.source] if ent.source else [])
+        nodes.append({
+            "kind": kind_map.get(ent.entity_type, "intel"),
+            "etype": ent.entity_type,
+            "value": ent.value,
+            "label": ent.value,
+            "sources": sources or ["estorides"],
+            "attrs": {},
+        })
+    return {"source": "estorides", "nodes": nodes, "edges": list(links or [])}
+
+
 class EstoridesCaseReader:
     """Read entities from the estorides case store (SQLite)."""
 

@@ -109,9 +109,10 @@ def _safe_id(value: Any) -> str:
 
 def _clean_text(value: Any, limit: int = 200) -> str:
     """Collapse one untrusted text value into a bounded line."""
+    from core.text import sanitize_untrusted_text
+
     text = BOX_RE.sub(" ", str(value or ""))
-    text = SPACE_RE.sub(" ", text).strip()
-    return text[: max(1, int(limit))]
+    return sanitize_untrusted_text(text, max(1, int(limit)))
 
 
 def _chat(value: Any) -> str:
@@ -1011,17 +1012,17 @@ def render_prompt_context(payload: Mapping[str, Any], *, max_chars: int = 1200) 
     limit = max(120, int(max_chars or 1200))
     counts = payload.get("counts") or {}
     metrics = payload.get("metrics") or {}
-    lines: list[str] = [f"[campaign {payload.get('campaign_id', '')}]"]
+    data_lines: list[str] = [f"[campaign {payload.get('campaign_id', '')}]"]
     tasks = payload.get("tasks") or []
     task_line = ", ".join(
         f"{row.get('task_id', '')}:{row.get('persona', '') or '?'}:{row.get('status', '?')}" for row in tasks[:8]
     )
     if task_line:
-        lines.append(f"tasks({len(tasks)}): {task_line}")
+        data_lines.append(f"tasks({len(tasks)}): {task_line}")
     findings = payload.get("findings") or {}
     by_sev = findings.get("by_severity") or {}
     sev_text = ", ".join(f"{key}={value}" for key, value in list(by_sev.items())[:5])
-    lines.append(
+    data_lines.append(
         f"findings={counts.get('findings', 0)}"
         + (f" ({sev_text})" if sev_text else "")
         + f" commands={counts.get('commands', 0)} failed={counts.get('command_failures', 0)} "
@@ -1029,35 +1030,45 @@ def render_prompt_context(payload: Mapping[str, Any], *, max_chars: int = 1200) 
     )
     edr = payload.get("edr") or {}
     if edr.get("detected") or edr.get("alerts"):
-        lines.append(
+        data_lines.append(
             f"edr: detected={edr.get('detected', 0)}/{edr.get('tasks', 0)} alerts={edr.get('alerts', 0)} "
             f"mean_ttd={edr.get('mean_ttd_sec')} containment={edr.get('containment', {})}"
         )
+    directives: list[str] = []
     avoid = payload.get("avoid") or []
     if avoid:
-        lines.append("avoid repeating:")
-        lines.extend(f"- {_clean_text(item, 190)}" for item in avoid[:8])
+        directives.append("avoid repeating:")
+        data_lines.append("avoid_items:")
+        data_lines.extend(f"- {_clean_text(item, 190)}" for item in avoid[:8])
     finding_items = findings.get("items") or []
     if finding_items:
-        lines.append("known findings (do not report twice):")
+        directives.append("known findings (do not report twice):")
+        data_lines.append("known_findings:")
         for row in finding_items[:5]:
-            lines.append(
+            data_lines.append(
                 f"- [{row.get('severity', '')}] {_clean_text(row.get('name', ''), 90)} ({row.get('status', '')})"
             )
-    text = _fit_lines(lines, limit)
-    try:
-        from modules.loop.boundary import fence
+    prefix = "\n".join(directives)
 
-        fenced = fence("campaign_consolidated", text)
-        if fenced:
-            overhead = len(fenced) - len(text)
-            if overhead > 0 and len(fenced) > limit:
-                text = _fit_lines(lines, max(1, limit - overhead))
-                fenced = fence("campaign_consolidated", text) or text
-            return fenced
-    except Exception:
-        pass
-    return text
+    def _render(data_limit: int, with_prefix: bool) -> str:
+        text = _fit_lines(data_lines, max(1, data_limit))
+        try:
+            from modules.loop.boundary import fence
+
+            fenced = fence("campaign_consolidated", text) or text
+        except Exception:
+            fenced = text
+        return f"{fenced}\n{prefix}" if prefix and with_prefix else fenced
+
+    for with_prefix in ((True, False) if prefix else (False,)):
+        base_limit = max(1, limit - (len(prefix) + 1 if prefix and with_prefix else 0))
+        result = _render(base_limit, with_prefix)
+        for _ in range(4):
+            if len(result) <= limit:
+                return result
+            base_limit = max(1, base_limit - (len(result) - limit) - 1)
+            result = _render(base_limit, with_prefix)
+    return result[:limit]
 
 
 def _fit_lines(lines: Sequence[str], limit: int) -> str:

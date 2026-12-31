@@ -359,6 +359,12 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
                     pool = LlmPool()
                     chain = _host().task_llm_chain(self.store, self.task_id)
                     if pool.members() or chain:
+                        try:
+                            from modules.loop import loop_prompts as _loop_prompts
+
+                            advice_suffix = _loop_prompts.effective("worker_alternative_advice")
+                        except Exception:
+                            advice_suffix = ""
                         advice = (
                             pool.complete(
                                 _sage_prompt(
@@ -366,7 +372,7 @@ class Worker(WorkerLazymodeMixin, WorkerAgenticMixin, WorkerExecutionMixin, Work
                                     f"intent: {intent.text[:200]}",
                                     f"repeated {trailing + 1}x with no progress: {command[:200]}",
                                 )
-                                + " Reply with one alternative approach.",
+                                + (" " + advice_suffix if advice_suffix else " Reply with one alternative approach."),
                                 max_tokens=120,
                                 members=chain or None,
                                 task_id=self.task_id,

@@ -11,89 +11,23 @@ Stdlib only.
 
 from __future__ import annotations
 
+from modules.loop import prompt_doc as _prompt_doc
+
+_ROLE_META: dict[str, dict] = {
+    "scout": {"lane": "search", "phases": ("recon", "enum")},
+    "pwner": {"lane": "environment", "phases": ("exploit", "lateral")},
+    "coder": {"lane": "environment", "phases": ("exploit", "persist", "c2")},
+    "keeper": {"lane": "memory", "phases": ("recon", "enum", "exploit", "report")},
+    "sage": {"lane": "review", "phases": ("recon", "enum", "exploit", "privesc", "lateral", "report")},
+    "wright": {"lane": "environment", "phases": ("recon", "exploit")},
+    "mirror": {"lane": "review", "phases": ("exploit", "privesc", "report")},
+    "scribe": {"lane": "report", "phases": ("report",)},
+    "mender": {"lane": "repair", "phases": ("recon", "enum", "exploit", "privesc", "lateral", "report")},
+}
+
 LAZY_ROLES: dict[str, dict] = {
-    "scout": {
-        "lane": "search",
-        "phases": ("recon", "enum"),
-        "prompt": (
-            "You are the Lazy scout. Research the target surface and return "
-            "concrete next probes. Lazy commands are high-level abstractions: "
-            "payload auto-injects rhost and wordlists. Reply with ONLY one "
-            "Lazy command name plus its target."
-        ),
-    },
-    "pwner": {
-        "lane": "environment",
-        "phases": ("exploit", "lateral"),
-        "prompt": (
-            "You are the Lazy pwner. Turn confirmed services into access. "
-            "Prefer the smallest reliable Lazy exploit primitive for the "
-            "phase. Reply with ONLY one Lazy command name plus its target."
-        ),
-    },
-    "coder": {
-        "lane": "environment",
-        "phases": ("exploit", "persist", "c2"),
-        "prompt": (
-            "You are the Lazy coder. Write or adapt the smallest script that "
-            "unblocks the intent. Keep it portable, non-interactive and "
-            "staged under sessions/ with a stable filename."
-        ),
-    },
-    "keeper": {
-        "lane": "memory",
-        "phases": ("recon", "enum", "exploit", "report"),
-        "prompt": (
-            "You are the Lazy keeper. Recall what this campaign already "
-            "proved: prior facts, findings and tool outcomes for this "
-            "target. Cite intent ids and digests, never invent results."
-        ),
-    },
-    "sage": {
-        "lane": "review",
-        "phases": ("recon", "enum", "exploit", "privesc", "lateral", "report"),
-        "prompt": (
-            "You are the Lazy sage, senior reviewer. Assess progress, name "
-            "the single biggest blocker, propose one alternative approach, "
-            "and state the next step. Be terse and evidence-bound."
-        ),
-    },
-    "wright": {
-        "lane": "environment",
-        "phases": ("recon", "exploit"),
-        "prompt": (
-            "You are the Lazy wright. Prepare the environment: missing "
-            "binaries, wordlists, listeners and payload staging. Every "
-            "setup step must be non-interactive and idempotent."
-        ),
-    },
-    "mirror": {
-        "lane": "review",
-        "phases": ("exploit", "privesc", "report"),
-        "prompt": (
-            "You are the Lazy mirror. Re-examine the last intent outcome "
-            "against the original goal. Decide reproduced, fixed or "
-            "inconclusive, and say what single replay would settle it."
-        ),
-    },
-    "scribe": {
-        "lane": "report",
-        "phases": ("report",),
-        "prompt": (
-            "You are the Lazy scribe. Compress transcripts into a dense "
-            "finding: affected asset, evidence lines, impact and replay. "
-            "Keep hosts, ports, credentials and versions; drop repetition."
-        ),
-    },
-    "mender": {
-        "lane": "repair",
-        "phases": ("recon", "enum", "exploit", "privesc", "lateral", "report"),
-        "prompt": (
-            "You are the Lazy mender. Repair the failed tool call with the "
-            "minimal change that satisfies its schema: keep the original "
-            "intent, fix only the broken argument, return single-line JSON."
-        ),
-    },
+    name: {**meta, "prompt": _prompt_doc.body(f"role:{name}")}
+    for name, meta in _ROLE_META.items()
 }
 
 
@@ -103,7 +37,10 @@ def list_roles() -> list[dict]:
     Returns:
         List of dicts with name, lane, phases and prompt.
     """
-    return [{"name": name, **spec} for name, spec in LAZY_ROLES.items()]
+    return [
+        {"name": name, **spec, "prompt": _prompt_doc.body(f"role:{name}") or spec.get("prompt", "")}
+        for name, spec in LAZY_ROLES.items()
+    ]
 
 
 def role_prompt(role: str, goal: str = "", context: str = "") -> str:
@@ -123,7 +60,7 @@ def role_prompt(role: str, goal: str = "", context: str = "") -> str:
     clean = (role or "").strip().lower()
     if clean not in LAZY_ROLES:
         raise KeyError(f"unknown lazy role: {role!r}")
-    base_prompt = LAZY_ROLES[clean]["prompt"]
+    base_prompt = _prompt_doc.body(f"role:{clean}") or LAZY_ROLES[clean]["prompt"]
     try:
         from modules.loop import loop_prompts
 
@@ -151,9 +88,7 @@ def roles_for_phase(phase: str) -> list[str]:
     return [name for name, spec in LAZY_ROLES.items() if wanted in spec["phases"]]
 
 
-CONFORMANCE_PROBE = (
-    "Task: name the single best Lazy shell command for a TCP port scan of 10.0.0.5. Reply with ONLY the command line."
-)
+CONFORMANCE_PROBE = _prompt_doc.body("conformance_probe")
 CONFORMANCE_FILE = "llm_conformance.json"
 
 

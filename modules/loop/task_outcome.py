@@ -78,6 +78,12 @@ def build(task_id: str) -> dict:
     except Exception:
         lesson_count = 0
     activity = ActivityLog(task_id)
+    try:
+        from modules.loop import loop_prompts
+
+        prompts = loop_prompts.active_manifest()
+    except Exception:
+        prompts = {}
     created = float(record.get("created", 0.0) or 0.0)
     updated = float(record.get("updated", 0.0) or 0.0)
     budget = Budget(store)
@@ -105,6 +111,7 @@ def build(task_id: str) -> dict:
         "traffic_records": _traffic_count(task_id),
         "skills": {"calls": skills.get("calls", 0), "misses": skills.get("misses", 0), "top_gaps": gaps},
         "lessons": lesson_count,
+        "prompts": prompts,
     }
 
 

@@ -111,3 +111,15 @@ def test_orchestrator_exposes_prompt_methods(isolated_prompt_store):
     assert prompt_store.body_override("judge_command") == "CUSTOM JUDGE"
     assert app.clear_loop_prompt("judge_command") is True
     assert prompt_store.body_override("judge_command") == ""
+
+
+def test_orchestrator_restores_previous_prompt_revision(isolated_prompt_store):
+    from cli.lazy_orchestrator import LazyOrchestratorApp
+
+    app = LazyOrchestratorApp()
+    app.set_loop_prompt("judge_command", "FIRST JUDGE", note="one")
+    app.set_loop_prompt("judge_command", "SECOND JUDGE", note="two")
+    assert [row["version"] for row in app.list_loop_prompt_versions("judge_command")] == [2, 1]
+    restored = app.restore_loop_prompt("judge_command", 1)
+    assert restored["version"] == 3
+    assert loop_prompts.effective("judge_command") == "FIRST JUDGE"

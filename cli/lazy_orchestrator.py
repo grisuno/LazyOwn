@@ -240,6 +240,7 @@ class LazyOrchestratorApp(OrchestratorAssetsMixin, App[None]):
                     )
                     with Horizontal():
                         yield Button("Edit prompt", id="prompts-edit", variant="primary")
+                        yield Button("Restore previous", id="prompts-restore", variant="default")
                         yield Button("Clear override", id="prompts-clear", variant="warning")
             with TabPane("Pacing", id="tab-pacing"):
                 with VerticalScroll():
@@ -538,6 +539,9 @@ class LazyOrchestratorApp(OrchestratorAssetsMixin, App[None]):
         if event.button.id == "prompts-edit":
             self._edit_selected_prompt()
             return
+        if event.button.id == "prompts-restore":
+            self._restore_selected_prompt()
+            return
         if event.button.id == "prompts-clear":
             self._clear_selected_prompt()
             return
@@ -767,11 +771,11 @@ class LazyOrchestratorApp(OrchestratorAssetsMixin, App[None]):
 
         return loop_prompts.catalog()
 
-    def set_loop_prompt(self, prompt_id: str, text: str) -> dict:
+    def set_loop_prompt(self, prompt_id: str, text: str, note: str = "") -> dict:
         """Validate and persist one prompt override, then refresh the table."""
         from modules.loop import loop_prompts
 
-        result = loop_prompts.set_override(prompt_id, text)
+        result = loop_prompts.set_override(prompt_id, text, source="lazy_orchestrator", note=note)
         self._refresh_prompts()
         return result
 
@@ -783,6 +787,20 @@ class LazyOrchestratorApp(OrchestratorAssetsMixin, App[None]):
         self._refresh_prompts()
         return cleared
 
+    def list_loop_prompt_versions(self, prompt_id: str, limit: int = 50) -> list[dict]:
+        """Return stored prompt revisions newest first."""
+        from modules.loop import loop_prompts
+
+        return loop_prompts.versions(prompt_id, limit=limit)
+
+    def restore_loop_prompt(self, prompt_id: str, version: int) -> dict:
+        """Reactivate one stored prompt revision and refresh the table."""
+        from modules.loop import loop_prompts
+
+        result = loop_prompts.restore_version(prompt_id, version)
+        self._refresh_prompts()
+        return result
+
     def _refresh_prompts(self) -> None:
         """Render the prompt catalogue table."""
         try:
@@ -790,15 +808,16 @@ class LazyOrchestratorApp(OrchestratorAssetsMixin, App[None]):
         except Exception:
             return
         table.clear(columns=True)
-        table.add_columns("id", "kind", "lane", "group", "overridden", "label")
+        table.add_columns("id", "group", "lane", "kind", "overridden", "version", "label")
         try:
             for entry in self.list_loop_prompts():
                 table.add_row(
                     entry["id"],
-                    entry["kind"],
-                    entry["lane"],
                     entry["group"],
+                    entry["lane"],
+                    entry["kind"],
                     "yes" if entry.get("overridden") else "no",
+                    f"{entry.get('version', 0)}/{entry.get('versions', 0)}",
                     str(entry.get("label", ""))[:60],
                     key=entry["id"],
                 )
@@ -838,6 +857,25 @@ class LazyOrchestratorApp(OrchestratorAssetsMixin, App[None]):
             ),
             _done,
         )
+
+    def _restore_selected_prompt(self) -> None:
+        """Reactivate the revision before the current one, if any."""
+        prompt_id = self._selected_row("prompts-table")
+        if not prompt_id:
+            return
+        try:
+            from modules.loop import loop_prompts, prompt_store
+
+            current = prompt_store.current_version(prompt_id)
+            rows = [row for row in loop_prompts.versions(prompt_id, limit=50) if int(row.get("version", 0)) != current]
+            if not rows:
+                self.notify(f"prompt {prompt_id} has no previous version")
+                return
+            target = rows[0]
+            self.restore_loop_prompt(prompt_id, int(target.get("version", 0)))
+            self.notify(f"prompt {prompt_id} restored to version {target.get('version')}")
+        except Exception as exc:
+            self.notify(f"restore rejected: {exc}", severity="error")
 
     def _clear_selected_prompt(self) -> None:
         """Restore the default body for the selected prompt."""

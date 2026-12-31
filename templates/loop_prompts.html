@@ -1,0 +1,149 @@
+{% extends "base.html" %}
+{% block content %}
+<link rel="stylesheet" href="/static/css/loop_console.css">
+<div class="lz">
+{% include "_loop_nav.html" %}
+<h1>Auto-loop prompts</h1>
+<p class="muted">Source document: <code id="lz-doc-info">loading...</code>. Overrides are versioned; an empty editor restores the YAML default.</p>
+<div class="lz-panel">
+  <div class="lz-row">
+    <input id="lz-prompt-search" class="lz-fill" placeholder="filter by id, group, lane or label">
+    <select id="lz-prompt-group"><option value="">all groups</option></select>
+    <button id="lz-prompt-refresh">Refresh</button>
+    <span class="muted" id="lz-prompt-count"></span>
+  </div>
+  <div style="max-height: 280px; overflow: auto;">
+    <table><thead><tr><th>ID</th><th>Group</th><th>Lane</th><th>Kind</th><th>Override</th><th>Version</th><th>Label</th></tr></thead>
+      <tbody id="lz-prompt-rows"><tr><td colspan="7" class="muted">Loading...</td></tr></tbody></table>
+  </div>
+</div>
+<div class="lz-panel">
+  <h2 id="lz-edit-title">Select a prompt</h2>
+  <div class="lz-row">
+    <input id="lz-note" class="lz-fill" placeholder="change note (for experiment history) e.g. no-local-shell-v2">
+    <button class="primary" id="lz-save">Save override</button>
+    <button id="lz-clear">Restore default</button>
+    <button id="lz-preview">Preview</button>
+    <span class="muted" id="lz-msg"></span>
+  </div>
+  <textarea id="lz-text" style="min-height: 280px;" placeholder="Override body; leave empty to use the YAML default"></textarea>
+  <details class="lz-panel" open><summary>YAML default</summary><div class="lz-pre" id="lz-default"></div></details>
+  <details class="lz-panel"><summary>Rendered preview</summary><div class="lz-pre" id="lz-preview-out"></div></details>
+  <details class="lz-panel" open><summary>Version history</summary>
+    <table><thead><tr><th>Version</th><th>When</th><th>Action</th><th>Source</th><th>Chars</th><th>Hash</th><th>Note</th><th></th></tr></thead>
+      <tbody id="lz-versions"><tr><td colspan="8" class="muted">Select a prompt.</td></tr></tbody></table>
+  </details>
+</div>
+</div>
+<script src="/static/js/loop_console/common.js"></script>
+<script>
+(function () {
+  "use strict";
+  var data = { catalog: [] };
+  var selected = "";
+  function entry() {
+    return (data.catalog || []).filter(function (e) { return e.id === selected; })[0] || null;
+  }
+  function renderRows() {
+    var q = (document.getElementById("lz-prompt-search").value || "").toLowerCase();
+    var group = document.getElementById("lz-prompt-group").value;
+    var rows = (data.catalog || []).filter(function (e) {
+      if (group && e.group !== group) return false;
+      if (!q) return true;
+      return [e.id, e.group, e.lane, e.label, e.kind].join(" ").toLowerCase().indexOf(q) >= 0;
+    }).map(function (e) {
+      return "<tr data-prompt='" + LZ.esc(e.id) + "' style='cursor:pointer'><td>" + LZ.esc(e.id) +
+        "</td><td>" + LZ.esc(e.group) + "</td><td>" + LZ.esc(e.lane) + "</td><td>" + LZ.esc(e.kind) +
+        "</td><td>" + (e.overridden ? "yes" : "no") + "</td><td>" + LZ.esc(e.version || 0) +
+        "/" + LZ.esc(e.versions || 0) + "</td><td>" + LZ.esc(e.label) + "</td></tr>";
+    }).join("");
+    LZ.show("lz-prompt-rows", rows || "<tr><td colspan='7' class='muted'>No prompts match.</td></tr>");
+    document.getElementById("lz-prompt-count").textContent = (data.catalog || []).length + " prompts";
+  }
+  function selectPrompt(id) {
+    selected = id || "";
+    var e = entry();
+    if (!e) return;
+    document.getElementById("lz-edit-title").textContent = e.id + " - " + e.label;
+    document.getElementById("lz-text").value = e.override || "";
+    document.getElementById("lz-default").textContent = e.default || "";
+    document.getElementById("lz-preview-out").textContent = "";
+    LZ.setText("lz-msg", "");
+    loadVersions();
+  }
+  function loadVersions() {
+    if (!selected) return;
+    LZ.get("/api/loop/prompts/versions?prompt_id=" + encodeURIComponent(selected) + "&limit=50").then(function (d) {
+      var rows = (d.versions || []).map(function (v) {
+        return "<tr><td>" + LZ.esc(v.version) + "</td><td>" + LZ.esc(new Date((v.ts || 0) * 1000).toLocaleString()) +
+          "</td><td>" + LZ.esc(v.action) + "</td><td>" + LZ.esc(v.source || "") + "</td><td>" + LZ.esc(v.chars || 0) +
+          "</td><td><code>" + LZ.esc((v.sha256 || "").slice(0, 12)) + "</code></td><td>" + LZ.esc(v.note || "") +
+          "</td><td><button data-restore='" + LZ.esc(v.version) + "'>Restore</button></td></tr>";
+      }).join("");
+      LZ.show("lz-versions", rows || "<tr><td colspan='8' class='muted'>No saved versions yet.</td></tr>");
+    }).catch(function (e) { LZ.setText("lz-msg", e.message); });
+  }
+  function load() {
+    LZ.get("/api/loop/prompts").then(function (d) {
+      data = d;
+      var doc = d.document || {};
+      document.getElementById("lz-doc-info").textContent = (doc.path || "") + " v" + (doc.version || 0) +
+        " fp=" + String(doc.fingerprint || "").slice(0, 12);
+      var groups = {};
+      (d.catalog || []).forEach(function (e) { groups[e.group || "extra"] = true; });
+      var sel = document.getElementById("lz-prompt-group");
+      var cur = sel.value;
+      sel.innerHTML = "<option value=''>all groups</option>" + Object.keys(groups).sort().map(function (g) {
+        return "<option value='" + LZ.esc(g) + "'>" + LZ.esc(g) + "</option>";
+      }).join("");
+      sel.value = cur;
+      renderRows();
+      if (selected) selectPrompt(selected);
+    }).catch(function (e) { LZ.setText("lz-msg", e.message); });
+  }
+  function save() {
+    if (!selected) return;
+    LZ.post("/api/loop/prompts", {
+      prompt_id: selected,
+      action: "set",
+      source: "flask",
+      note: document.getElementById("lz-note").value || "",
+      text: document.getElementById("lz-text").value
+    }).then(function (r) {
+      LZ.setText("lz-msg", "saved version " + (r.version || "") + (r.stored ? "" : " (cleared)"));
+      load();
+    }).catch(function (e) { LZ.setText("lz-msg", e.message); });
+  }
+  function clearOverride() {
+    if (!selected) return;
+    LZ.post("/api/loop/prompts", { prompt_id: selected, action: "clear" }).then(function () {
+      LZ.setText("lz-msg", "restored YAML default");
+      load();
+    }).catch(function (e) { LZ.setText("lz-msg", e.message); });
+  }
+  function preview() {
+    if (!selected) return;
+    LZ.post("/api/loop/prompts", { prompt_id: selected, action: "preview" }).then(function (r) {
+      document.getElementById("lz-preview-out").textContent = r.preview || "";
+    }).catch(function (e) { LZ.setText("lz-msg", e.message); });
+  }
+  document.getElementById("lz-prompt-refresh").addEventListener("click", load);
+  document.getElementById("lz-prompt-search").addEventListener("input", renderRows);
+  document.getElementById("lz-prompt-group").addEventListener("change", renderRows);
+  document.getElementById("lz-save").addEventListener("click", save);
+  document.getElementById("lz-clear").addEventListener("click", clearOverride);
+  document.getElementById("lz-preview").addEventListener("click", preview);
+  document.addEventListener("click", function (ev) {
+    var row = ev.target.closest("tr[data-prompt]");
+    if (row) { selectPrompt(row.getAttribute("data-prompt")); return; }
+    var restore = ev.target.closest("button[data-restore]");
+    if (restore && selected) {
+      LZ.post("/api/loop/prompts", { prompt_id: selected, action: "restore", version: Number(restore.getAttribute("data-restore")) })
+        .then(function () { LZ.setText("lz-msg", "restored version"); load(); })
+        .catch(function (e) { LZ.setText("lz-msg", e.message); });
+    }
+  });
+  load();
+})();
+</script>
+{% endblock %}

@@ -414,11 +414,18 @@ def _model_summary(task_id: str, text: str, limit: int, pool=None, session_id: s
         members = pool.members() if hasattr(pool, "members") else []
         if not members:
             return deterministic_summary(text, limit), ""
-        prompt = (
-            "Compress this agent context into a dense handoff summary. Keep hosts, ports, "
-            "credentials, commands, findings, open threads and constraints; drop repetition. "
-            f"Reply in plain text, at most {max(200, int(limit))} characters.\n\nContext:\n{text[:60000]}"
-        )
+        prompt = ""
+        try:
+            from modules.loop import loop_prompts
+
+            prompt = loop_prompts.effective(
+                "noa_handoff_summary",
+                {"Limit": max(200, int(limit)), "Context": text[:60000]},
+            )
+        except Exception:
+            prompt = ""
+        if not prompt.strip():
+            return deterministic_summary(text, limit), ""
         reply = pool.complete(prompt, max_tokens=max(256, int(limit // 3)), task_id=task_id) or ""
         reply = str(reply).strip()
         if reply:

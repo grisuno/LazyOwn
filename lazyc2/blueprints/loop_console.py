@@ -208,6 +208,12 @@ def loop_agents_page():
     return render_template("loop_agents.html")
 
 
+@loop_console_bp.route("/loop/prompts", methods=["GET"])
+def loop_prompts_page():
+    """Render the full auto-loop prompt document editor and version history."""
+    return render_template("loop_prompts.html")
+
+
 @loop_console_bp.route("/loop/llm", methods=["GET"])
 def loop_llm_page():
     """Render the LLM pool health and retry page."""
@@ -2267,7 +2273,44 @@ def api_prompts():
             preview = loop_prompts.preview(preview_id)
         except ValueError:
             return jsonify({"error": "unknown prompt id"}), 404
-    return jsonify({"agents": agents, "wrapups": wrapups, "catalog": catalog, "preview": preview, "store": snap}), 200
+    return (
+        jsonify(
+            {
+                "agents": agents,
+                "wrapups": wrapups,
+                "catalog": catalog,
+                "preview": preview,
+                "store": snap,
+                "document": loop_prompts.document_info(),
+                "manifest": loop_prompts.active_manifest(),
+            }
+        ),
+        200,
+    )
+
+
+@loop_console_bp.route("/api/loop/prompts/versions", methods=["GET"])
+def api_prompt_versions():
+    """Return immutable prompt revisions for one id or the whole catalog."""
+    from modules.loop import loop_prompts, prompt_store
+
+    prompt_id = str(request.args.get("prompt_id", "") or "").strip()
+    try:
+        limit = int(request.args.get("limit", 50) or 50)
+    except (TypeError, ValueError):
+        limit = 50
+    rows = loop_prompts.versions(prompt_id, limit=limit)
+    return (
+        jsonify(
+            {
+                "prompt_id": prompt_id,
+                "versions": rows,
+                "current_version": prompt_store.current_version(prompt_id) if prompt_id else 0,
+                "document": loop_prompts.document_info(),
+            }
+        ),
+        200,
+    )
 
 
 @loop_console_bp.route("/api/loop/prompts", methods=["POST"])
@@ -2290,8 +2333,19 @@ def api_prompts_set():
                 return jsonify(loop_prompts.preview(prompt_id)), 200
             if action == "clear":
                 return jsonify({"prompt_id": prompt_id, "cleared": loop_prompts.clear_override(prompt_id)}), 200
-            result = loop_prompts.set_override(prompt_id, str(data.get("text", "") or ""))
-        except ValueError as exc:
+            if action == "restore":
+                version_number = int(data.get("version", 0) or 0)
+                result = loop_prompts.restore_version(prompt_id, version_number)
+                return jsonify(result), 200
+            source = str(data.get("source", "flask") or "flask")[:120]
+            note = str(data.get("note", "") or "")[:240]
+            result = loop_prompts.set_override(
+                prompt_id,
+                str(data.get("text", "") or ""),
+                source=source,
+                note=note,
+            )
+        except (ValueError, TypeError) as exc:
             detail = str(exc)[:240]
             return jsonify({"error": detail}), 400
         return jsonify(result), 200
@@ -2300,12 +2354,20 @@ def api_prompts_set():
         return jsonify({"error": "agent or prompt_id is required"}), 400
     kind = str(data.get("kind", "prompt") or "prompt")
     try:
+        source = str(data.get("source", "flask") or "flask")[:120]
+        note = str(data.get("note", "") or "")[:240]
         if kind == "wrapup":
             result = prompt_store.set_wrapup(
-                agent, str(data.get("family", "per_run") or "per_run"), str(data.get("text", "") or "")
+                agent,
+                str(data.get("family", "per_run") or "per_run"),
+                str(data.get("text", "") or ""),
+                source=source,
+                note=note,
             )
         else:
-            result = prompt_store.set_override(agent, str(data.get("text", "") or ""))
+            result = prompt_store.set_override(
+                agent, str(data.get("text", "") or ""), source=source, note=note
+            )
     except ValueError:
         return jsonify({"error": "invalid prompt payload"}), 400
     return jsonify(result), 200

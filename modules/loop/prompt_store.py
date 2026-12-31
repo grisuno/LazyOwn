@@ -17,7 +17,11 @@ Store layout (``sessions/lazy/prompt_overrides.json``)::
 
 from __future__ import annotations
 
+import hashlib
+import json
 import threading
+import time
+from pathlib import Path
 from typing import Any
 
 from modules.loop.paths import load_json, save_json, store_path
@@ -25,8 +29,11 @@ from modules.loop.paths import load_json, save_json, store_path
 AGENT_KEYS = ("goals", "planner", "worker", "mainagent", "reporter", "retester")
 WRAPUP_FAMILIES = ("per_run", "task_timeout")
 STORE_NAME = "prompt_overrides.json"
+VERSIONS_NAME = "prompt_versions.jsonl"
 
 _LOCK = threading.Lock()
+_VERSION_LOCK = threading.Lock()
+_VERSION_HISTORY_LIMIT = 500
 
 
 def _key(agent: str) -> str | None:
@@ -117,15 +124,122 @@ def override(agent: str) -> str:
     return stored or _pack_body(key)
 
 
-def set_override(agent: str, text: str) -> dict:
-    """Store one agent body override.
+def _versions_path() -> Path:
+    """Return the append-only prompt version history path."""
+    return store_path(VERSIONS_NAME)
+
+
+def _read_versions() -> list[dict[str, Any]]:
+    """Read every version record, ignoring malformed lines."""
+    path = _versions_path()
+    rows: list[dict[str, Any]] = []
+    try:
+        with path.open(encoding="utf-8") as handle:
+            for line in handle:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    row = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(row, dict) and row.get("prompt_id"):
+                    rows.append(row)
+    except OSError:
+        return []
+    return rows
+
+
+def _record_version(
+    prompt_id: str,
+    body: str,
+    *,
+    action: str = "set",
+    source: str = "admin",
+    note: str = "",
+) -> dict[str, Any]:
+    """Append one immutable prompt revision and return its metadata."""
+    key = str(prompt_id or "").strip()
+    text = str(body or "")
+    with _VERSION_LOCK:
+        rows = _read_versions()
+        version = sum(1 for row in rows if str(row.get("prompt_id", "")) == key) + 1
+        record = {
+            "prompt_id": key,
+            "version": version,
+            "ts": time.time(),
+            "action": str(action or "set"),
+            "source": str(source or "admin")[:120],
+            "note": str(note or "")[:240],
+            "chars": len(text),
+            "sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(),
+            "body": text,
+        }
+        path = _versions_path()
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with path.open("a", encoding="utf-8") as handle:
+                handle.write(json.dumps(record, ensure_ascii=False) + "\n")
+        except OSError:
+            return record
+        return record
+
+
+def versions(prompt_id: str = "", limit: int = 100) -> list[dict[str, Any]]:
+    """Return stored prompt revisions newest first.
+
+    Args:
+        prompt_id: Optional prompt id filter (empty returns all prompts).
+        limit: Maximum rows returned (clamped to 1..500).
+
+    Returns:
+        Version records including body, hash, action, source and note.
+    """
+    wanted = str(prompt_id or "").strip()
+    bound = max(1, min(int(limit or 100), _VERSION_HISTORY_LIMIT))
+    rows = _read_versions()
+    if wanted:
+        rows = [row for row in rows if str(row.get("prompt_id", "")) == wanted]
+    return list(reversed(rows[-bound:]))
+
+
+def version(prompt_id: str, version_number: int) -> dict[str, Any]:
+    """Return one stored revision for a prompt (empty when absent)."""
+    wanted = str(prompt_id or "").strip()
+    try:
+        target = int(version_number)
+    except (TypeError, ValueError):
+        return {}
+    for row in _read_versions():
+        if str(row.get("prompt_id", "")) == wanted and int(row.get("version", 0) or 0) == target:
+            return dict(row)
+    return {}
+
+
+def current_version(prompt_id: str) -> int:
+    """Return the latest recorded revision number for one prompt (0 if none)."""
+    wanted = str(prompt_id or "").strip()
+    latest = 0
+    for row in _read_versions():
+        if str(row.get("prompt_id", "")) == wanted:
+            try:
+                latest = max(latest, int(row.get("version", 0) or 0))
+            except (TypeError, ValueError):
+                continue
+    return latest
+
+
+def set_override(agent: str, text: str, *, source: str = "admin", note: str = "") -> dict:
+    """Store one agent body override and append a prompt revision.
 
     Args:
         agent: Lane key (``goals``, ``planner``, ``worker``, ...).
         text: Prompt body; blank removes the override.
+        source: Who/what changed the prompt (operator, experiment, restore).
+        note: Optional experiment/change note kept in version history.
 
     Returns:
-        ``{"agent", "text", "stored": bool}``.
+        ``{"agent", "text", "stored": bool, "version": int}``.
 
     Raises:
         ValueError: Unknown lane key.
@@ -140,7 +254,13 @@ def set_override(agent: str, text: str) -> dict:
     else:
         payload["prompts"].pop(key, None)
     _save(payload)
-    return {"agent": key, "text": body, "stored": bool(body.strip())}
+    record = _record_version(key, body, action="set" if body.strip() else "clear", source=source, note=note)
+    return {
+        "agent": key,
+        "text": body,
+        "stored": bool(body.strip()),
+        "version": int(record.get("version", 0) or 0),
+    }
 
 
 def clear_override(agent: str) -> bool:
@@ -159,6 +279,7 @@ def clear_override(agent: str) -> bool:
     existed = payload["prompts"].pop(key, None) is not None
     if existed:
         _save(payload)
+        _record_version(key, "", action="clear", source="admin", note="")
     return existed
 
 
@@ -177,16 +298,18 @@ def wrapup_override(agent: str, family: str = "per_run") -> str:
     return str(_load().get("wrapups", {}).get(wrapup_key(agent, family), "") or "")
 
 
-def set_wrapup(agent: str, family: str, text: str) -> dict:
-    """Store one wrap-up body override.
+def set_wrapup(agent: str, family: str, text: str, *, source: str = "admin", note: str = "") -> dict:
+    """Store one wrap-up body override and append a prompt revision.
 
     Args:
         agent: Lane key.
         family: ``per_run`` or ``task_timeout``.
         text: Prompt body; blank removes the override.
+        source: Who/what changed the prompt.
+        note: Optional experiment/change note.
 
     Returns:
-        ``{"agent", "family", "text", "stored"}``.
+        ``{"agent", "family", "text", "stored", "version"}``.
     """
     key = _key(agent) or str(agent or "").strip().lower()
     kind = _family(family)
@@ -198,7 +321,20 @@ def set_wrapup(agent: str, family: str, text: str) -> dict:
     else:
         payload["wrapups"].pop(compound, None)
     _save(payload)
-    return {"agent": key, "family": kind, "text": body, "stored": bool(body.strip())}
+    record = _record_version(
+        f"wrapup:{key}:{kind}",
+        body,
+        action="set" if body.strip() else "clear",
+        source=source,
+        note=note,
+    )
+    return {
+        "agent": key,
+        "family": kind,
+        "text": body,
+        "stored": bool(body.strip()),
+        "version": int(record.get("version", 0) or 0),
+    }
 
 
 def clear_wrapup(agent: str, family: str) -> bool:
@@ -212,9 +348,11 @@ def clear_wrapup(agent: str, family: str) -> bool:
         True when an override existed and was removed.
     """
     payload = _load()
-    existed = payload["wrapups"].pop(wrapup_key(agent, family), None) is not None
+    compound = wrapup_key(agent, family)
+    existed = payload["wrapups"].pop(compound, None) is not None
     if existed:
         _save(payload)
+        _record_version(f"wrapup:{compound.replace('|', ':')}", "", action="clear", source="admin", note="")
     return existed
 
 
@@ -228,15 +366,17 @@ def body_override(prompt_id: str) -> str:
     return str(_load().get("bodies", {}).get(str(prompt_id or "").strip(), "") or "")
 
 
-def set_body(prompt_id: str, text: str) -> dict[str, Any]:
-    """Store or clear one catalog prompt body override.
+def set_body(prompt_id: str, text: str, *, source: str = "admin", note: str = "") -> dict[str, Any]:
+    """Store or clear one catalog prompt body override and record a revision.
 
     Args:
         prompt_id: Stable prompt-catalog id.
         text: Prompt template body; blank removes the override.
+        source: Who/what changed the prompt.
+        note: Optional experiment/change note.
 
     Returns:
-        ``{"prompt_id", "text", "stored"}``.
+        ``{"prompt_id", "text", "stored", "version"}``.
 
     Raises:
         ValueError: The prompt id is empty.
@@ -251,7 +391,13 @@ def set_body(prompt_id: str, text: str) -> dict[str, Any]:
     else:
         payload["bodies"].pop(key, None)
     _save(payload)
-    return {"prompt_id": key, "text": body, "stored": bool(body.strip())}
+    record = _record_version(key, body, action="set" if body.strip() else "clear", source=source, note=note)
+    return {
+        "prompt_id": key,
+        "text": body,
+        "stored": bool(body.strip()),
+        "version": int(record.get("version", 0) or 0),
+    }
 
 
 def clear_body(prompt_id: str) -> bool:
@@ -268,6 +414,7 @@ def clear_body(prompt_id: str) -> bool:
     existed = payload["bodies"].pop(key, None) is not None
     if existed:
         _save(payload)
+        _record_version(key, "", action="clear", source="admin", note="")
     return existed
 
 
@@ -286,7 +433,9 @@ def snapshot() -> dict[str, Any]:
 __all__ = [
     "AGENT_KEYS",
     "STORE_NAME",
+    "VERSIONS_NAME",
     "WRAPUP_FAMILIES",
+    "current_version",
     "body_override",
     "body_overrides",
     "clear_body",
@@ -298,6 +447,8 @@ __all__ = [
     "set_override",
     "set_wrapup",
     "snapshot",
+    "version",
+    "versions",
     "wrapup_key",
     "wrapup_override",
     "wrapup_overrides",

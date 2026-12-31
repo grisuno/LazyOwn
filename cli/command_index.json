@@ -199,7 +199,7 @@
     "cli/commands/lazy_scan.py": "28f54dc11ac71a2ad286fe89123a9330acaf06512d93c146340b7c36ffc0d810",
     "cli/commands/lazyloop.py": "661aafd0c89b4580f05b378dbdc04ee5521009e21634bac7480a7bf2bf141f86",
     "cli/commands/lazymode.py": "04bae970fadef06c94f5969a443ab1d1c094208db64679d9893502f3f43d2b0f",
-    "cli/commands/lazyops.py": "9fc7835229cba6692d4e5d37951a31768e63a905fe7487fdfa645027cc88186b",
+    "cli/commands/lazyops.py": "15a6bffd877b7e62843caff0428cece7e3280c1a44883268c5a2bffd9089b95e",
     "cli/commands/loop_audit.py": "23573e02ef4c2e8e24ccffd4781bcb856cc79a49b49f2033b1ac8bdd085120b5",
     "cli/commands/marketplace.py": "368573cd71b61825ecbae968f2000bad5e75055ac2f72bcaa611b685ed8b0d51",
     "cli/commands/masquerade.py": "fff936a04e7bd6f4cb2bca38cd2a240b2c63252eb90a1b497552942df3ece5b4",
@@ -7875,7 +7875,7 @@
     },
     {
       "name": "do_lazy_notify",
-      "line": 2725,
+      "line": 2728,
       "summary": "Notify channels: list|add <log|webhook|file|slack|email> <target> [--min S] [--to a] [--from f] [--user u] [--pass p] [--no-tls]|remove <n>|test [severity]. Us…",
       "category": null,
       "phase": "uncategorized",
@@ -7886,7 +7886,7 @@
     },
     {
       "name": "do_lazy_trigger",
-      "line": 2773,
+      "line": 2776,
       "summary": "Scheduler triggers: list|add <kind> [every_sec]|remove <id>|on <id>|off <id>|seed|policy|addons|sync. Usage: lazy_trigger add <kind> [every_sec] [--agent ROLE]…",
       "category": null,
       "phase": "uncategorized",
@@ -7897,7 +7897,7 @@
     },
     {
       "name": "do_lazy_llm",
-      "line": 2872,
+      "line": 2875,
       "summary": "LLM chain: list|add <name> [model] [--priority N]|priority <name> <N>|remove <name>|usage|health|reset [name]|context [N]|record [on|off]|raw [--limit N]|confo…",
       "category": null,
       "phase": "uncategorized",
@@ -7908,7 +7908,7 @@
     },
     {
       "name": "do_lazy_compact",
-      "line": 3084,
+      "line": 3087,
       "summary": "Compaction: minor|major [--threshold N]|unfolded [--limit N]|overview|noa|expand <digest>. Usage: lazy_compact ... [--task T]",
       "category": null,
       "phase": "uncategorized",
@@ -7919,7 +7919,7 @@
     },
     {
       "name": "do_lazy_status",
-      "line": 3156,
+      "line": 3159,
       "summary": "Full task status. Usage: lazy_status [--task T]",
       "category": null,
       "phase": "uncategorized",
@@ -7930,7 +7930,7 @@
     },
     {
       "name": "do_lazy_overview",
-      "line": 3180,
+      "line": 3183,
       "summary": "Alias of lazy_graph. Usage: lazy_overview [--task T]",
       "category": null,
       "phase": "uncategorized",
@@ -7941,7 +7941,7 @@
     },
     {
       "name": "do_lazy_archive",
-      "line": 3185,
+      "line": 3188,
       "summary": "Task snapshots: save [--task T]|list|stats|restore <path>. Usage: lazy_archive ...",
       "category": null,
       "phase": "uncategorized",
@@ -7952,7 +7952,7 @@
     },
     {
       "name": "do_lazy_template",
-      "line": 3216,
+      "line": 3219,
       "summary": "Goal templates: list|add <name> <goal>|use <name>|remove <name>. Usage: lazy_template ...",
       "category": null,
       "phase": "uncategorized",
@@ -7963,7 +7963,7 @@
     },
     {
       "name": "do_lazy_category",
-      "line": 3247,
+      "line": 3250,
       "summary": "Task labels: set <name> [--task T]|list [name]. Usage: lazy_category ...",
       "category": null,
       "phase": "uncategorized",
@@ -7974,7 +7974,7 @@
     },
     {
       "name": "do_lazy_chat",
-      "line": 3268,
+      "line": 3271,
       "summary": "Task conversation: say <text>|log|clear|sessions. Usage: lazy_chat ... [--task T] [--session S]",
       "category": null,
       "phase": "uncategorized",
@@ -7985,7 +7985,7 @@
     },
     {
       "name": "do_lazy_scheduler",
-      "line": 3301,
+      "line": 3304,
       "summary": "Scheduler state: show|run. Usage: lazy_scheduler ... [--task T]",
       "category": null,
       "phase": "uncategorized",
@@ -7996,7 +7996,7 @@
     },
     {
       "name": "do_lazy_gate",
-      "line": 3328,
+      "line": 3331,
       "summary": "Asset gate: list|check <target>|block-add <kind> <pattern> [note]|block-del <id>|allow-add <kind> <pattern> [note]|allow-del <id>. Usage: lazy_gate ... [--task…",
       "category": null,
       "phase": "uncategorized",
@@ -8007,7 +8007,7 @@
     },
     {
       "name": "do_lazy_loop",
-      "line": 3373,
+      "line": 3376,
       "summary": "Run the single orchestrator: auto-invokes scope/asset/enrich/planner/frontier/worker/guard/traffic/finding/retest/compact/trace. Usage: lazy_loop [--target T] …",
       "category": null,
       "phase": "uncategorized",
@@ -8018,7 +8018,7 @@
     },
     {
       "name": "do_lazy_sandbox",
-      "line": 3380,
+      "line": 3383,
       "summary": "Per-task Docker sandbox: status [--task T]|up --task T [--image I]|down --task T|build|exec --task T <verb...>. Usage: lazy_sandbox ...",
       "category": null,
       "phase": "uncategorized",
@@ -8029,7 +8029,7 @@
     },
     {
       "name": "do_lazy_install",
-      "line": 3443,
+      "line": 3446,
       "summary": "Capability installer: <tool> [--dry-run]|on|off|list. Usage: lazy_install ...",
       "category": null,
       "phase": "uncategorized",
@@ -8040,7 +8040,7 @@
     },
     {
       "name": "do_lazy_pacing",
-      "line": 3481,
+      "line": 3484,
       "summary": "Show or set loop pacing knobs. Usage: lazy_pacing [list|set <key> <value>]",
       "category": null,
       "phase": "uncategorized",
@@ -8051,7 +8051,7 @@
     },
     {
       "name": "do_loop_trace",
-      "line": 3528,
+      "line": 3531,
       "summary": "Standalone interactive HTML trace of one autonomous run.",
       "category": null,
       "phase": "uncategorized",

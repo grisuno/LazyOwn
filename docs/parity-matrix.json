@@ -19,7 +19,7 @@
     "loop_agents_bp": 34,
     "loop_api_bp": 12,
     "loop_compat_bp": 80,
-    "loop_console_bp": 165,
+    "loop_console_bp": 169,
     "loop_security_bp": 65,
     "loop_security_v1_bp": 68,
     "operations_bp": 13,
@@ -5175,6 +5175,33 @@
     {
       "blueprint": "loop_console_bp",
       "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "api_loop_campaign_consolidated",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/campaign/consolidated"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "api_loop_campaign_list",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/campaign/list"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "api_loop_campaign_ml",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/loop/campaign/ml"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
       "handler": "api_catalog",
       "methods": [
         "GET"
@@ -6388,6 +6415,15 @@
         "GET"
       ],
       "path": "/loop/assets"
+    },
+    {
+      "blueprint": "loop_console_bp",
+      "file": "lazyc2/blueprints/loop_console.py",
+      "handler": "loop_campaign_page",
+      "methods": [
+        "GET"
+      ],
+      "path": "/loop/campaign"
     },
     {
       "blueprint": "loop_console_bp",
@@ -8154,5 +8190,5 @@
     }
   ],
   "schema": "lazyown.surface-parity/v1",
-  "total": 887
+  "total": 891
 }

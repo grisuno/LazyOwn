@@ -143,7 +143,7 @@
     "cli/commands/c2_profile.py": "7dabe5e299e81deaf6ceab5930e7c5ca22302f7edfe07906bc9d059c72294b07",
     "cli/commands/c2_session.py": "35d615ef833e84fdfe057c7dc58c87facec234103bd0a4c06b82f764125f7a08",
     "cli/commands/caldera.py": "a87ddd1ab46a4fc0c0b074cf1fe72f217773ad0afdd2fd9bbe7eb09ba1827b9b",
-    "cli/commands/campaign.py": "af881f3da098ffbb50181380abb4f8e9a93043910586e8bc14c1862c9a343cd1",
+    "cli/commands/campaign.py": "eb4dfdd5687f5ae198f911e17b016ae7777ec32b0c0e50558265fcb6a676a9d4",
     "cli/commands/campaign_cron.py": "9d1273f2370c7439a0bdf06d3179d624c01c3bee9f0cc5b57b7e12856e798049",
     "cli/commands/capabilities.py": "d3629afbcfbeeb7591a6045a0572684a97dcbc0f008a2efe22e1fdbd9b12fb26",
     "cli/commands/catalog.py": "4ceddffc526e753495dfa1fc25e3bb858cb2579121630c6ef6c6bde5f7571ce6",
@@ -3541,7 +3541,7 @@
     },
     {
       "name": "do_campaign",
-      "line": 45,
+      "line": 46,
       "summary": "Export or import an entire campaign as a portable package.",
       "category": "12. Miscellaneous",
       "phase": "misc",
@@ -3552,7 +3552,7 @@
     },
     {
       "name": "do_lazy_campaign",
-      "line": 356,
+      "line": 512,
       "summary": "Index and query the campaign timeline spine.",
       "category": "12. Miscellaneous",
       "phase": "misc",
@@ -3563,7 +3563,7 @@
     },
     {
       "name": "do_lazy_cortex",
-      "line": 461,
+      "line": 617,
       "summary": "Catalogue and fuse the campaign evidence into memory.",
       "category": "12. Miscellaneous",
       "phase": "misc",

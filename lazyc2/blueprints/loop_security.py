@@ -309,6 +309,7 @@ def api_loop_intel_rollback():
 
 
 @loop_security_bp.route("/api/loop/safety-lab", methods=["GET", "POST"])
+@csrf_guard
 @perm("read")
 def api_loop_safety_lab():
     """Run or inspect the adversarial safety lab."""
@@ -324,6 +325,7 @@ def api_loop_safety_lab():
 
 
 @loop_security_bp.route("/api/loop/validation/plans", methods=["GET", "POST"])
+@csrf_guard
 @perm("read")
 def api_loop_validation_plans():
     """List or create detection validation plans."""
@@ -395,6 +397,7 @@ def api_loop_evolution_releases():
 
 
 @loop_security_bp.route("/api/loop/evolution/proposals", methods=["GET", "POST"])
+@csrf_guard
 @perm("read")
 def api_loop_evolution_proposals():
     """List or create evolution proposals."""

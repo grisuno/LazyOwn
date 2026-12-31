@@ -8,6 +8,7 @@ into a new workspace so engagements can be shared, archived, or replayed.
 from __future__ import annotations
 
 import json
+import shlex
 import shutil
 import tempfile
 import zipfile
@@ -50,6 +51,14 @@ class CampaignCommandSet(LazyOwnCommandSet):
             campaign import <file>     — restore a campaign from a package
             campaign list              — list exported campaign packages
             campaign status            — show live shared campaign state
+            campaign consolidate [campaign_id] [--task T] [--ml] [--max-chars N] [--json]
+            campaign ml [campaign_id] [--task T] [--history N] [--max-chars N] [--json]
+
+        ``consolidate`` aggregates tasks, findings, commands, repeated errors,
+        blocked patterns, EDR/TTD and artifacts into the compact prompt block
+        injected into planner/worker prompts. ``--ml`` (or ``campaign ml``)
+        adds similar-campaign comparisons, trends, regressions, projections
+        and threat/defense models.
 
         Export packages include:
           - SQLite database dump (all workspaces, hosts, services, vulns,
@@ -64,18 +73,25 @@ class CampaignCommandSet(LazyOwnCommandSet):
             campaign import sessions/exports/htb_machine_name_20260730.zip
             campaign list
         """
-        args = line.strip().split()
+        try:
+            args = shlex.split(line or "")
+        except ValueError as exc:
+            print_error(f"campaign: {exc}")
+            return
         if not args:
-            print_msg("Usage: campaign [export|import|list|status] [name|file]")
+            print_msg("Usage: campaign [export|import|list|status|consolidate|ml] [args]")
             print_msg("Examples:")
             print_msg("  campaign export htb_machine")
             print_msg("  campaign import sessions/exports/htb_machine_20260730.zip")
             print_msg("  campaign list")
             print_msg("  campaign status")
+            print_msg("  campaign consolidate camp_20261231 --ml")
+            print_msg("  campaign ml camp_20261231 --history 10 --json")
             return
 
         action = args[0].lower()
-        arg = args[1] if len(args) > 1 else ""
+        rest = args[1:]
+        arg = rest[0] if rest else ""
 
         if action == "export":
             self._campaign_export(arg)
@@ -88,8 +104,148 @@ class CampaignCommandSet(LazyOwnCommandSet):
             self._campaign_list()
         elif action == "status":
             self._campaign_status()
+        elif action == "consolidate":
+            self._campaign_consolidate(rest)
+        elif action == "ml":
+            self._campaign_ml(rest)
         else:
-            print_error(f"Unknown action: {action}. Use export, import, list, or status.")
+            print_error(f"Unknown action: {action}. Use export, import, list, status, consolidate, or ml.")
+
+    def _parse_campaign_view_args(self, args: list[str]) -> dict:
+        """Parse shared consolidator/ML flags and one optional campaign id."""
+        options = {
+            "campaign_id": "",
+            "task_id": "",
+            "as_json": False,
+            "with_ml": False,
+            "max_chars": 1600,
+            "history": 12,
+            "max_commands": 30,
+            "max_errors": 12,
+            "max_findings": 30,
+        }
+        value_flags = {
+            "--campaign": "campaign_id",
+            "--task": "task_id",
+            "--max-chars": "max_chars",
+            "--history": "history",
+            "--commands": "max_commands",
+            "--errors": "max_errors",
+            "--findings": "max_findings",
+        }
+        positional: list[str] = []
+        index = 0
+        while index < len(args):
+            token = args[index]
+            if token == "--json":
+                options["as_json"] = True
+            elif token == "--ml":
+                options["with_ml"] = True
+            elif token in value_flags and index + 1 < len(args):
+                key = value_flags[token]
+                value: object = args[index + 1]
+                if key != "campaign_id" and key != "task_id":
+                    try:
+                        value = int(str(args[index + 1]))
+                    except ValueError as exc:
+                        raise ValueError(f"{token} expects an integer") from exc
+                options[key] = value
+                index += 2
+                continue
+            elif token.startswith("--"):
+                raise ValueError(f"unknown option: {token}")
+            else:
+                positional.append(token)
+            index += 1
+        if positional and not options["campaign_id"]:
+            options["campaign_id"] = positional[0]
+        options["max_chars"] = max(120, min(8000, int(options["max_chars"])))
+        options["history"] = max(1, min(50, int(options["history"])))
+        options["max_commands"] = max(1, min(200, int(options["max_commands"])))
+        options["max_errors"] = max(1, min(100, int(options["max_errors"])))
+        options["max_findings"] = max(1, min(200, int(options["max_findings"])))
+        return options
+
+    def _campaign_consolidate(self, args: list[str]) -> None:
+        """Run the campaign consolidator and print its prompt block."""
+        from modules.loop import campaign_consolidator
+
+        try:
+            options = self._parse_campaign_view_args(args)
+            payload = campaign_consolidator.consolidate(
+                options["campaign_id"],
+                options["task_id"],
+                max_commands=options["max_commands"],
+                max_errors=options["max_errors"],
+                max_findings=options["max_findings"],
+                max_chars=options["max_chars"],
+            )
+            if options["campaign_id"] and not payload.get("found"):
+                print_error(f"unknown campaign: {options['campaign_id']}")
+                return
+            if options["with_ml"]:
+                try:
+                    payload["ml"] = campaign_consolidator.ml_report(
+                        options["campaign_id"],
+                        options["task_id"],
+                        history=options["history"],
+                        max_chars=options["max_chars"],
+                    )
+                except Exception:
+                    payload["ml"] = {}
+        except ValueError as exc:
+            print_error(f"campaign consolidate: {exc}")
+            return
+        except Exception as exc:
+            print_error(f"campaign consolidate failed: {exc}")
+            return
+        if options["as_json"]:
+            print(json.dumps(payload, indent=2, default=str)[:40000])
+            return
+        if not payload.get("found"):
+            print_warn("no campaign artifacts found")
+            return
+        counts = payload.get("counts") or {}
+        print_msg(
+            f"campaign={payload.get('campaign_id') or '(latest)'} tasks={counts.get('tasks', 0)} "
+            f"findings={counts.get('findings', 0)} commands={counts.get('commands', 0)} "
+            f"blocked={counts.get('blocked', 0)} errors={counts.get('errors', 0)}"
+        )
+        print_msg("--- consolidated prompt block ---")
+        print_msg(str(payload.get("prompt_context", "") or "(empty)"))
+        ml = payload.get("ml") or {}
+        if ml.get("prompt_context"):
+            print_msg("--- ML prompt block ---")
+            print_msg(str(ml.get("prompt_context")))
+
+    def _campaign_ml(self, args: list[str]) -> None:
+        """Run the campaign ML report and print its prompt block."""
+        from modules.loop import campaign_consolidator
+
+        try:
+            options = self._parse_campaign_view_args(args)
+            payload = campaign_consolidator.ml_report(
+                options["campaign_id"],
+                options["task_id"],
+                history=options["history"],
+                max_chars=options["max_chars"],
+            )
+        except ValueError as exc:
+            print_error(f"campaign ml: {exc}")
+            return
+        except Exception as exc:
+            print_error(f"campaign ml failed: {exc}")
+            return
+        if options["campaign_id"] and not payload.get("found"):
+            print_error(f"unknown campaign: {options['campaign_id']}")
+            return
+        if options["as_json"]:
+            print(json.dumps(payload, indent=2, default=str)[:40000])
+            return
+        if not payload.get("found"):
+            print_warn("no campaign artifacts found")
+            return
+        print_msg(str(payload.get("prompt_context", "") or "(empty)"))
 
     def _gather_campaign_manifest(self, name: str) -> dict:
         """Build a manifest describing the current campaign state."""

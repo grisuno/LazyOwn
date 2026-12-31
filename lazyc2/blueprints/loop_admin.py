@@ -641,6 +641,7 @@ def api_task_templates_compat(template_id: str | None = None):
 
 
 @loop_admin_bp.route("/api/task-categories", methods=["GET", "POST"])
+@csrf_guard
 def api_task_categories_compat():
     """List or create named task categories."""
     from modules.loop.stores import TaskCategory
@@ -2013,6 +2014,7 @@ def api_skill_usage(name: str):
 
 @loop_admin_bp.route("/api/loop/llm/models", methods=["GET", "POST"])
 @loop_admin_bp.route("/api/llm/models", methods=["GET", "POST"])
+@csrf_guard
 def api_llm_models():
     """Return available LLM models/members."""
     from modules.loop import observability

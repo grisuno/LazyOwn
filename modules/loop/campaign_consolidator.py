@@ -127,6 +127,52 @@ def _manifest_path(campaign_id: str) -> Path:
     return _campaigns_dir() / f"{campaign_id}.json"
 
 
+def list_campaigns(*, limit: int = 50) -> list[dict[str, Any]]:
+    """List campaign manifests newest first without mutating state.
+
+    Args:
+        limit: Maximum number of campaign summaries returned (clamped to 200).
+
+    Returns:
+        Campaign summary mappings with id, goal, target, task count and timestamps.
+    """
+    base = _campaigns_dir()
+    if not base.is_dir():
+        return []
+    rows: list[dict[str, Any]] = []
+    for path in sorted(base.glob("*.json")):
+        if path.is_symlink() or not path.is_file() or path.stem.endswith("_feedback"):
+            continue
+        if not SAFE_ID_RE.match(path.stem) or ".." in path.stem:
+            continue
+        data = _read_json(path, {})
+        if not isinstance(data, Mapping) or not data:
+            continue
+        raw_id = str(data.get("campaign_id") or path.stem)
+        try:
+            campaign_id = _safe_id(raw_id)
+        except ValueError:
+            continue
+        if not campaign_id or campaign_id.endswith("_feedback"):
+            continue
+        entries = data.get("entries")
+        entry_count = len(entries) if isinstance(entries, list) else 0
+        mtime = path.stat().st_mtime
+        rows.append(
+            {
+                "campaign_id": campaign_id,
+                "created": float(data.get("created", mtime) or mtime),
+                "updated": mtime,
+                "goal": _clean_text(data.get("goal", ""), 160),
+                "target": _clean_text(data.get("target", ""), 120),
+                "tasks": entry_count,
+            }
+        )
+    rows.sort(key=lambda row: (row["created"], row["updated"]), reverse=True)
+    rows = [{key: row[key] for key in ("campaign_id", "created", "updated", "goal", "target", "tasks")} for row in rows]
+    return rows[: max(1, min(int(limit or 50), 200))]
+
+
 def _feedback_path(name: str) -> Path:
     """Return the feedback artifact path for a campaign or task id."""
     return _campaigns_dir() / f"{name}{FEEDBACK_SUFFIX}"
@@ -312,12 +358,19 @@ def _task_graph_findings(task_id: str) -> list[dict[str, Any]]:
 
 
 def _task_outcome(task_id: str) -> dict[str, Any]:
-    """Return a task outcome snapshot, preferring the persisted row."""
+    """Return the persisted task outcome or a lightweight token snapshot."""
     try:
         from modules.loop import task_outcome
 
         outcome = task_outcome.latest(task_id)
-        return outcome if isinstance(outcome, dict) and outcome else task_outcome.build(task_id)
+        if isinstance(outcome, dict) and outcome:
+            return outcome
+    except Exception:
+        pass
+    try:
+        from modules.loop.tokens import TokenLedger
+
+        return {"tokens": TokenLedger().usage(task_id)}
     except Exception:
         return {}
 
@@ -1312,6 +1365,7 @@ def prompt_ml_block(task_id: str = "", campaign_id: str = "", *, max_chars: int 
 __all__ = [
     "CAMPAIGN_DIR",
     "consolidate",
+    "list_campaigns",
     "ml_report",
     "prompt_block",
     "prompt_ml_block",

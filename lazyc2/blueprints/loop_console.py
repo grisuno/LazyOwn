@@ -160,6 +160,12 @@ def loop_console_page():
     return render_template("loop_console.html")
 
 
+@loop_console_bp.route("/loop/campaign", methods=["GET"])
+def loop_campaign_page():
+    """Render the campaign consolidator and ML report console."""
+    return render_template("loop_campaign.html")
+
+
 @loop_console_bp.route("/loop/task/<task_id>", methods=["GET"])
 def loop_task_page(task_id: str):
     """Render the task detail console for one loop task."""
@@ -3100,6 +3106,14 @@ def api_loop_world_query():
     limit = _int_query("limit", 10, 1, 40)
     text = campaign_query.query(query_text, source=source, target=target, limit=limit)
     return jsonify({"source": source, "text": text}), 200
+
+
+@loop_console_bp.route("/api/loop/campaign/list", methods=["GET"])
+def api_loop_campaign_list():
+    """List known campaign manifests for the operator console."""
+    from modules.loop import campaign_consolidator
+
+    return jsonify({"campaigns": campaign_consolidator.list_campaigns(limit=_int_query("limit", 50, 1, 200))}), 200
 
 
 @loop_console_bp.route("/api/loop/campaign/consolidated", methods=["GET"])

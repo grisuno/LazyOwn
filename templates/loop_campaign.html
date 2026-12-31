@@ -1,0 +1,212 @@
+{% extends "base.html" %}
+{% block content %}
+<link rel="stylesheet" href="/static/css/loop_console.css">
+<div class="lz">
+{% include "_loop_nav.html" %}
+<h1>Campaign consolidator &amp; ML</h1>
+<div class="lz-row">
+  <select id="lz-campaign"><option value="">(latest campaign)</option></select>
+  <input id="lz-task" placeholder="task id (optional)">
+  <input id="lz-max-chars" type="number" min="120" max="8000" value="1600">
+  <label class="lz-row"><input id="lz-ml" type="checkbox" checked> ML</label>
+  <button class="primary" id="lz-load">Load</button>
+  <button id="lz-copy">Copy prompt</button>
+  <span class="muted" id="lz-msg"></span>
+</div>
+
+<div class="lz-panel">
+  <h2>Consolidated prompt block</h2>
+  <div class="lz-row"><span class="lz-badge" id="lz-meta">no data</span></div>
+  <pre class="lz-pre" id="lz-prompt"></pre>
+</div>
+
+<div class="lz-panel" id="lz-ml-panel" style="display:none">
+  <h2>ML report</h2>
+  <div class="lz-row"><span class="lz-badge" id="lz-ml-meta"></span></div>
+  <pre class="lz-pre" id="lz-ml-prompt"></pre>
+  <h3>Similar campaigns</h3>
+  <div class="lz-table-wrap"><table class="lz-table">
+    <thead><tr><th>Campaign</th><th>Tasks</th><th>Success</th><th>Findings</th><th>Detections</th><th>TTD</th><th>Tokens</th></tr></thead>
+    <tbody id="lz-comparisons"></tbody>
+  </table></div>
+  <h3>Metric trends</h3>
+  <div class="lz-table-wrap"><table class="lz-table">
+    <thead><tr><th>Metric</th><th>Verdict</th><th>Slope</th><th>R2</th><th>Next</th><th>N</th></tr></thead>
+    <tbody id="lz-trends"></tbody>
+  </table></div>
+  <h3>Threat model</h3>
+  <pre class="lz-pre" id="lz-threat"></pre>
+  <h3>Defense model</h3>
+  <pre class="lz-pre" id="lz-defense"></pre>
+</div>
+
+<div class="lz-panel">
+  <h2>Tasks</h2>
+  <div class="lz-table-wrap"><table class="lz-table">
+    <thead><tr><th>Task</th><th>Persona</th><th>Status</th><th>Goal</th><th>Findings</th><th>Commands</th><th>Failed</th><th>Blocked</th><th>EDR</th><th>TTD</th></tr></thead>
+    <tbody id="lz-tasks"><tr><td colspan="10" class="muted">Load a campaign.</td></tr></tbody>
+  </table></div>
+</div>
+
+<div class="lz-panel">
+  <h2>Findings</h2>
+  <div class="lz-table-wrap"><table class="lz-table">
+    <thead><tr><th>Severity</th><th>Status</th><th>Task</th><th>Technique</th><th>Name / summary</th></tr></thead>
+    <tbody id="lz-findings"><tr><td colspan="5" class="muted">No findings.</td></tr></tbody>
+  </table></div>
+</div>
+
+<div class="lz-panel">
+  <h2>Repeated errors and blocked patterns</h2>
+  <div class="lz-table-wrap"><table class="lz-table">
+    <thead><tr><th>Kind</th><th>Count</th><th>Source</th><th>Message / commands</th><th>Tasks</th></tr></thead>
+    <tbody id="lz-errors"><tr><td colspan="5" class="muted">No errors or blocked patterns.</td></tr></tbody>
+  </table></div>
+</div>
+
+<div class="lz-panel">
+  <h2>EDR and artifacts</h2>
+  <div class="lz-table-wrap"><table class="lz-table">
+    <thead><tr><th>Task</th><th>Vendor</th><th>Alerts</th><th>TTD</th><th>Containment</th><th>Trigger</th></tr></thead>
+    <tbody id="lz-edr"><tr><td colspan="6" class="muted">No EDR rows.</td></tr></tbody>
+  </table></div>
+  <h3>Artifacts</h3>
+  <pre class="lz-pre" id="lz-artifacts"></pre>
+</div>
+</div>
+<script src="/static/js/loop_console/common.js"></script>
+<script>
+(function () {
+  "use strict";
+  var lastPrompt = "";
+
+  function pad(value) {
+    return LZ.esc(value === undefined || value === null || value === "" ? "-" : value);
+  }
+
+  function loadCampaigns() {
+    return LZ.get("/api/loop/campaign/list").then(function (d) {
+      var sel = document.getElementById("lz-campaign");
+      var current = sel.value || LZ.param("campaign", "");
+      var rows = d.campaigns || [];
+      sel.innerHTML = '<option value="">(latest campaign)</option>' + rows.map(function (c) {
+        var label = c.campaign_id + (c.tasks ? " (" + c.tasks + " tasks)" : "") + (c.target ? " · " + c.target : "");
+        return '<option value="' + LZ.esc(c.campaign_id) + '">' + LZ.esc(label) + "</option>";
+      }).join("");
+      if (current) { sel.value = current; }
+    }).catch(function () {});
+  }
+
+  function buildQuery() {
+    var p = new URLSearchParams();
+    var campaign = document.getElementById("lz-campaign").value.trim();
+    var task = document.getElementById("lz-task").value.trim();
+    var maxChars = document.getElementById("lz-max-chars").value || "1600";
+    if (campaign) { p.set("campaign_id", campaign); }
+    if (task) { p.set("task", task); }
+    if (document.getElementById("lz-ml").checked) { p.set("ml", "1"); }
+    p.set("max_chars", maxChars);
+    return p.toString();
+  }
+
+  function render(d) {
+    var counts = d.counts || {};
+    LZ.setText("lz-meta", "campaign=" + (d.campaign_id || "-") + " found=" + String(!!d.found) +
+      " tasks=" + (counts.tasks || 0) + " findings=" + (counts.findings || 0) +
+      " commands=" + (counts.commands || 0) + " failed=" + (counts.command_failures || 0) +
+      " blocked=" + (counts.blocked || 0) + " errors=" + (counts.errors || 0));
+    lastPrompt = d.prompt_context || "";
+    LZ.setText("lz-prompt", lastPrompt || "(empty)");
+
+    var tasks = d.tasks || [];
+    LZ.show("lz-tasks", tasks.map(function (t) {
+      var edr = t.edr || {};
+      return "<tr><td><a href='/loop/task/" + encodeURIComponent(t.task_id || "") + "'>" + pad(t.task_id) +
+        "</a></td><td>" + pad(t.persona) + "</td><td>" + pad(t.status) + "</td><td>" + pad((t.goal || "").slice(0, 120)) +
+        "</td><td>" + pad(t.findings_total) + "</td><td>" + pad(t.commands) + "</td><td>" + pad(t.commands_failed) +
+        "</td><td>" + pad(t.blocked) + "</td><td>" + pad(edr.vendor || edr.alert_count) + "</td><td>" + pad(edr.ttd_sec) + "</td></tr>";
+    }).join("") || "<tr><td colspan='10' class='muted'>No tasks in scope.</td></tr>");
+
+    var findings = (d.findings && d.findings.items) || [];
+    LZ.show("lz-findings", findings.map(function (f) {
+      return "<tr><td><span class='lz-badge " + LZ.sevClass(f.severity) + "'>" + pad(f.severity) + "</span></td><td>" +
+        pad(f.status) + "</td><td>" + pad(f.task_id) + "</td><td>" + pad(f.technique_id || f.vulnclass) + "</td><td>" +
+        pad(f.name || f.summary) + "</td></tr>";
+    }).join("") || "<tr><td colspan='5' class='muted'>No findings.</td></tr>");
+
+    var errors = (d.repeated_errors || []).map(function (e) {
+      var detail = (e.message || "") + (e.commands && e.commands.length ? " :: " + e.commands.slice(0, 3).join(" ; ") : "");
+      return "<tr><td><code>" + pad(e.kind) + "</code></td><td>" + pad(e.count) + "</td><td>" + pad(e.source) +
+        "</td><td>" + LZ.esc(detail) + "</td><td>" + pad((e.tasks || []).join(", ")) + "</td></tr>";
+    });
+    (d.blocked || []).forEach(function (b) {
+      var detail = (b.reason || "") + (b.commands && b.commands.length ? " :: " + b.commands.slice(0, 3).join(" ; ") : (b.command ? " :: " + b.command : ""));
+      errors.push("<tr><td><code>blocked</code></td><td>" + pad(b.count) + "</td><td>" + pad(b.source) +
+        "</td><td>" + LZ.esc(detail) + "</td><td>" + pad((b.tasks || []).join(", ")) + "</td></tr>");
+    });
+    LZ.show("lz-errors", errors.join("") || "<tr><td colspan='5' class='muted'>No errors or blocked patterns.</td></tr>");
+
+    var edrRows = (d.edr && d.edr.rows) || [];
+    LZ.show("lz-edr", edrRows.map(function (r) {
+      return "<tr><td>" + pad(r.task_id) + "</td><td>" + pad(r.vendor) + "</td><td>" + pad(r.alert_count) +
+        "</td><td>" + pad(r.ttd_sec) + "</td><td>" + pad(r.containment) + "</td><td>" + pad(r.detection_trigger) +
+        "</td></tr>";
+    }).join("") || "<tr><td colspan='6' class='muted'>No EDR rows.</td></tr>");
+    LZ.setText("lz-artifacts", (d.artifacts || []).join("\n") || "(none)");
+
+    var ml = d.ml || null;
+    var panel = document.getElementById("lz-ml-panel");
+    if (!ml || !ml.found) {
+      panel.style.display = "none";
+      return;
+    }
+    panel.style.display = "";
+    LZ.setText("lz-ml-meta", "basis=" + (ml.basis || "-") + " comparisons=" + (ml.comparisons || []).length);
+    LZ.setText("lz-ml-prompt", ml.prompt_context || "(empty)");
+    LZ.show("lz-comparisons", (ml.comparisons || []).map(function (c) {
+      var m = c.metrics || c;
+      return "<tr><td>" + pad(c.campaign_id || c.campaign) + "</td><td>" + pad(c.tasks) + "</td><td>" +
+        pad(m.success_rate !== undefined ? m.success_rate : m.success) + "</td><td>" +
+        pad(m.findings) + "</td><td>" + pad(m.detections) + "</td><td>" + pad(m.ttd_sec) + "</td><td>" +
+        pad(m.tokens) + "</td></tr>";
+    }).join("") || "<tr><td colspan='7' class='muted'>No comparisons.</td></tr>");
+    var trends = ml.trends || {};
+    LZ.show("lz-trends", Object.keys(trends).map(function (name) {
+      var t = trends[name] || {};
+      return "<tr><td>" + pad(name) + "</td><td><span class='lz-badge " +
+        (t.verdict === "worsening" ? "bad" : (t.verdict === "improving" ? "ok" : "")) + "'>" + pad(t.verdict) +
+        "</span></td><td>" + pad(t.slope) + "</td><td>" + pad(t.r2) + "</td><td>" + pad(t.next) + "</td><td>" +
+        pad(t.n) + "</td></tr>";
+    }).join("") || "<tr><td colspan='6' class='muted'>No trends.</td></tr>");
+    LZ.setText("lz-threat", JSON.stringify(ml.threat_model || {}, null, 2));
+    LZ.setText("lz-defense", JSON.stringify(ml.defense_model || {}, null, 2));
+  }
+
+  function load() {
+    LZ.setText("lz-msg", "Loading...");
+    LZ.get("/api/loop/campaign/consolidated?" + buildQuery()).then(function (d) {
+      render(d);
+      LZ.setText("lz-msg", "loaded");
+    }).catch(function (e) {
+      render({});
+      LZ.setText("lz-msg", e.message);
+      LZ.show("lz-tasks", "<tr><td colspan='10' class='text-danger'>" + LZ.esc(e.message) + "</td></tr>");
+    });
+  }
+
+  document.getElementById("lz-load").addEventListener("click", load);
+  document.getElementById("lz-copy").addEventListener("click", function () {
+    if (!lastPrompt) { return; }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(lastPrompt).then(function () { LZ.setText("lz-msg", "prompt copied"); });
+    }
+  });
+  document.getElementById("lz-task").value = LZ.param("task", "");
+  loadCampaigns().then(function () {
+    var initial = LZ.param("campaign", "");
+    if (initial) { document.getElementById("lz-campaign").value = initial; }
+    load();
+  });
+})();
+</script>
+{% endblock %}

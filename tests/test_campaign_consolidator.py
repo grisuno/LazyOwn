@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import time
 import types
+from pathlib import Path
 
 import pytest
 from flask import Flask
@@ -370,3 +371,67 @@ def test_build_prompt_context_injects_consolidated_campaign_block(tmp_path, monk
     assert "campaign_consolidated" in context
     assert "avoid repeating" in context
     assert "campaign camp_new" in context
+
+
+def test_list_campaigns_route_filters_feedback_and_orders_newest(tmp_path, monkeypatch, client):
+    _setup_campaign(tmp_path, monkeypatch)
+    response = client.get("/api/loop/campaign/list")
+    assert response.status_code == 200
+    ids = [row["campaign_id"] for row in response.get_json()["campaigns"]]
+    assert ids == ["camp_new", "camp_old"]
+    assert all(not item.startswith("camp_") or not item.endswith("_feedback") for item in ids)
+
+
+def test_campaign_console_page_renders_for_operator(tmp_path, monkeypatch, client):
+    import lazyc2.blueprints.loop_console as loop_console
+
+    templates: list[str] = []
+    monkeypatch.setattr(loop_console, "render_template", lambda name: templates.append(name) or name)
+    response = client.get("/loop/campaign")
+    assert response.status_code == 200
+    assert templates == ["loop_campaign.html"]
+    template = (Path(__file__).resolve().parent.parent / "templates" / "loop_campaign.html").read_text(encoding="utf-8")
+    assert "Campaign consolidator" in template
+    assert "/api/loop/campaign/list" in template
+    assert 'LZ.get("/api/loop/campaign/consolidated?"' in template
+
+
+def test_campaign_endpoints_require_operator_session(tmp_path, monkeypatch):
+    import lazyc2.blueprints.session_auth as session_auth
+
+    monkeypatch.setattr(session_auth, "current_user", types.SimpleNamespace(is_authenticated=False))
+    app = Flask(__name__)
+    app.register_blueprint(loop_console_bp)
+    app.add_url_rule("/login", endpoint="auth.login", view_func=lambda: "login")
+    app.config["TESTING"] = True
+    probe = app.test_client()
+    for path in (
+        "/api/loop/campaign/list",
+        "/api/loop/campaign/consolidated",
+        "/api/loop/campaign/ml",
+        "/loop/campaign",
+    ):
+        response = probe.get(path)
+        assert response.status_code == 302, path
+        assert "/login" in response.headers.get("Location", "")
+
+
+def test_campaign_cli_command_prints_consolidated_and_ml_blocks(tmp_path, monkeypatch, capsys):
+    from cli.commands.campaign import CampaignCommandSet
+
+    _setup_campaign(tmp_path, monkeypatch)
+    command = CampaignCommandSet()
+    command.do_campaign("consolidate camp_new --ml --max-chars 900")
+    out = capsys.readouterr().out
+    assert "campaign=camp_new" in out
+    assert "consolidated prompt block" in out
+    assert "avoid repeating" in out
+    assert "ML prompt block" in out
+
+    command.do_campaign("ml camp_new --json")
+    payload = json.loads(capsys.readouterr().out.strip())
+    assert payload["campaign_id"] == "camp_new"
+    assert payload["trends"]["success"]["verdict"] == "worsening"
+
+    command.do_campaign("consolidate missing_campaign")
+    assert "unknown campaign" in capsys.readouterr().out

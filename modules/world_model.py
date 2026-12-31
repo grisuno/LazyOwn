@@ -890,12 +890,35 @@ class WorldModel:
     # ── Host management ───────────────────────────────────────────────────────
 
     def add_host(self, ip: str) -> HostEntry:
+        """Register a host key, rejecting non-host slugs before persistence.
+
+        The host map accepts IP literals and dotted hostnames only. A bare
+        slug (beacon client id, ``sandbox``, a task id) or a malformed
+        numeric quad is logged and returned detached so it is never
+        persisted nor pollutes the surface diff.
+
+        Args:
+            ip: Candidate host key.
+
+        Returns:
+            The stored entry, or a detached entry when the key was rejected.
+        """
+        key = str(ip or "").strip()
+        try:
+            from core.host_policy import is_world_host
+
+            valid = is_world_host(key)
+        except Exception:
+            valid = bool(key)
+        if not valid:
+            log.warning("WorldModel: rejected invalid host key %r", ip)
+            return HostEntry(ip=key)
         with self._lock:
-            if ip not in self._hosts:
-                self._hosts[ip] = HostEntry(ip=ip)
-                log.debug("WorldModel: new host %s", ip)
+            if key not in self._hosts:
+                self._hosts[key] = HostEntry(ip=key)
+                log.debug("WorldModel: new host %s", key)
                 self._save()
-            return self._hosts[ip]
+            return self._hosts[key]
 
     def reset_host(self, ip: str) -> None:
         """Clear a single host's state back to UNSCANNED for a fresh scan. Retains other hosts.
@@ -1490,7 +1513,15 @@ class WorldModel:
             self._load_failed = not readable
             if not readable:
                 return
-            self._hosts = {ip: HostEntry.from_dict(h) for ip, h in data.get("hosts", {}).items()}
+            from core.host_policy import is_world_host as _is_world_host
+
+            loaded_hosts = {ip: HostEntry.from_dict(h) for ip, h in data.get("hosts", {}).items()}
+            rejected = [key for key in loaded_hosts if not _is_world_host(key)]
+            for key in rejected:
+                loaded_hosts.pop(key, None)
+            if rejected:
+                log.warning("WorldModel: dropped %d invalid host key(s): %s", len(rejected), rejected[:8])
+            self._hosts = loaded_hosts
             self._creds = [CredentialEntry(**c) for c in data.get("credentials", [])]
             self._vulns = [VulnerabilityEntry(**v) for v in data.get("vulnerabilities", [])]
             self._emails = [EmailEntry(**e) for e in data.get("emails", [])]

@@ -64,6 +64,34 @@ def _run_campaign_cron(shell: Any = None) -> list[dict]:
     return campaign_cron.run_due(shell=shell)
 
 
+def _valid_loop_target(kind: str, target: str) -> bool:
+    """Return True when target is a syntactically valid asset for its kind."""
+    text = str(target or "").strip()
+    if not text:
+        return False
+    kind = str(kind or "ip").lower()
+    try:
+        if kind == "ip":
+            from core.host_policy import is_ingestible_ip
+
+            return is_ingestible_ip(text)
+        if kind == "cidr":
+            import ipaddress
+
+            ipaddress.ip_network(text, strict=False)
+            return True
+        if kind in ("url", "subdomain", "root_domain"):
+            from core.host_policy import is_valid_host
+
+            host = text
+            if "://" in host:
+                host = host.split("://", 1)[1].split("/", 1)[0].split(":", 1)[0]
+            return is_valid_host(host)
+    except Exception:
+        return False
+    return True
+
+
 class LazyLoopEngine(
     EngineTaskMixin,
     EngineGoalsMixin,
@@ -361,6 +389,11 @@ class LazyLoopEngine(
             kind = "url"
         elif "." in target and not any(ch.isdigit() for ch in target.replace(".", "")):
             kind = "subdomain"
+        if not _valid_loop_target(kind, target):
+            _host().ActivityLog(task_id).emit(
+                "engine", "block", f"invalid target rejected: {target[:120]}", intent_id=0
+            )
+            return {}
         item = None
         if not any(s.get("value") == target for s in record.get("scope", [])):
             item = self.store.add_scope(task_id, kind, target, reason or "loop target")
@@ -531,6 +564,22 @@ class LazyLoopEngine(
             f"findings and objectives mirrored",
             intent_id=0,
         )
+        try:
+            from modules import apt_feedback
+
+            record = self.store.get(task_id) or {}
+            persona = str(record.get("apt_persona", "") or "")
+            polled = apt_feedback.poll_loop_alerts(task_id, persona=persona, force=False)
+            if polled.get("total") or polled.get("errors"):
+                activity.emit(
+                    "edr",
+                    "poll",
+                    f"EDR alerts={polled.get('total', 0)} vendors={','.join(polled.get('vendors', []))}",
+                    intent_id=0,
+                )
+                summary["edr"] = polled
+        except Exception:
+            pass
         try:
             from modules.lazy_timeline import record_quiet as _round_snapshot
 

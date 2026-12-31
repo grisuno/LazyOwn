@@ -158,7 +158,65 @@ def is_world_host(value: object) -> bool:
         ipaddress.ip_address(text)
         return True
     except ValueError:
-        return "." in text and _HOST_RE.match(text) is not None
+        pass
+    labels = text.split(".")
+    if all(label.isdigit() for label in labels):
+        return False
+    return "." in text and _HOST_RE.match(text) is not None
+
+
+_NOISE_IPV4_NETWORKS = (ipaddress.ip_network("0.0.0.0/8"),)
+
+
+def is_ingestible_host(value: object) -> bool:
+    """Return True when value is a world host safe to ingest as an asset.
+
+    Dotted hostnames stay valid, but an all-numeric dotted token must be a
+    routable IPv4 literal: ``0.7.9.4`` and ``1.2.5.485`` are version noise,
+    while ``old-name.local`` and ``10.0.0.5`` are real hosts.
+
+    Args:
+        value: Candidate host or IPv4 string.
+
+    Returns:
+        True for dotted hostnames and ingestible IPv4 literals.
+    """
+    if not isinstance(value, str):
+        return False
+    text = value.strip()
+    if not text:
+        return False
+    labels = text.split(".")
+    if len(labels) > 1 and all(label.isdigit() for label in labels):
+        return is_ingestible_ip(text)
+    return is_world_host(text)
+
+
+def is_ingestible_ip(value: object) -> bool:
+    """Return True when value is a routable IPv4 literal safe to ingest.
+
+    Free-text extraction (graph facts, goals, LLM output) regex-matches any
+    four dotted number groups, so version strings such as ``0.7.9.4`` and
+    malformed quads such as ``1.2.5.485`` used to become phantom hosts.
+    This gate requires a parseable IPv4 outside the ``0.0.0.0/8`` noise
+    block and outside multicast/unspecified space. Private, loopback and
+    public addresses remain valid engagement targets.
+
+    Args:
+        value: Candidate host value of any type.
+
+    Returns:
+        True when value is an ingestible IPv4 literal.
+    """
+    if not isinstance(value, str):
+        return False
+    try:
+        address = ipaddress.IPv4Address(value.strip())
+    except ValueError:
+        return False
+    if address.is_multicast or address.is_unspecified:
+        return False
+    return not any(address in network for network in _NOISE_IPV4_NETWORKS)
 
 
 def parse_network(value: str) -> ipaddress._BaseNetwork | None:

@@ -13,6 +13,7 @@ planner/worker loop keeps its existing behaviour.
 
 from __future__ import annotations
 
+import os
 import sqlite3
 import threading
 import time
@@ -597,13 +598,20 @@ def claim_eligible(
     return claims.claim_next(candidates, worker=worker, role=role, ttl_sec=ttl_sec, task_id=scope, now=now)
 
 
+SWARM_ENV = "LAZYOWN_SWARM_ENABLED"
+
+
 def enabled(payload: Mapping[str, Any] | None = None) -> bool:
     """Return whether swarm mode is enabled (default false).
 
-    Precedence: payload ``orchestrator.swarm.enabled`` / legacy
-    ``loop_swarm_enabled`` first, then orchestrator YAML ``swarm.enabled``
-    as fallback.
+    Precedence: ``LAZYOWN_SWARM_ENABLED`` process override first (lets one
+    campaign opt a run into swarm without mutating payload.json), then
+    payload ``orchestrator.swarm.enabled`` / legacy ``loop_swarm_enabled``,
+    then orchestrator YAML ``swarm.enabled`` as fallback.
     """
+    env_override = os.environ.get(SWARM_ENV, "")
+    if env_override:
+        return env_override.strip().lower() in ("1", "true", "yes", "on")
     if payload is None:
         try:
             from core.config import load_payload

@@ -24,6 +24,11 @@ personas:
   - APT41
   - APT44
   - Lazarus
+  - APT32
+  - FIN7
+  - Turla
+  - Rocke
+  - VoltTyphoon
 topologies:
   flat:
     range: enterprise-flat
@@ -47,6 +52,13 @@ defender:
   head_start_sec_options:
     - 0
     - 1800
+edr_vendors:
+  - mde
+  - falcon
+  - sentinelone
+edr_platforms:
+  - windows
+  - linux
 capability_sets:
   - baseline
   - phishing

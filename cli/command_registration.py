@@ -507,6 +507,17 @@ class CommandRegistrationMixin:
                             defaults=yaml_args,
                             quote_classic=bool(plugin_data.get("quote_classic", False)),
                         ).strip()
+                        merged_subs = {**self.params, **param_values}
+                        for template_path in (tool.get("requires_files") or [])[:8]:
+                            required = str(template_path)
+                            for key in ("target", "rhost", "lhost", "lport", "domain"):
+                                required = required.replace("{" + key + "}", str(merged_subs.get(key, "")))
+                            if required and not os.path.isfile(required):
+                                print_error(
+                                    f"Addon '{name}' skipped: required artefact missing: {required} "
+                                    "(upstream step did not produce it)"
+                                )
+                                return
                         if install_path:
                             if args:
                                 final_command = f"cd {install_path} && {command_replaced} {' '.join(args)}"

@@ -1,0 +1,6 @@
+name: apt_apt32
+description: Full APT chain for APT32 (OceanLotus / Ocean Buffalo, extends apt_chain).
+enabled: true
+extends: apt_chain
+defaults:
+  playbook: apt32

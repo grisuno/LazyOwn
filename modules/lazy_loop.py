@@ -1653,6 +1653,16 @@ def _payload_scope_items() -> list[dict]:
     return items
 
 
+def _is_ingestible_scope_ip(value: str) -> bool:
+    """Return True when a goal-text IP candidate is a valid routable IPv4."""
+    try:
+        from core.host_policy import is_ingestible_ip
+
+        return is_ingestible_ip(value)
+    except Exception:
+        return False
+
+
 def extract_scope_items(goal_text: str, description: str = "") -> list[dict]:
     """Lift explicit asset scope from goal like the planner goalsScopeTail.
 
@@ -1662,9 +1672,11 @@ def extract_scope_items(goal_text: str, description: str = "") -> list[dict]:
     text = f"{goal_text or ''} {description or ''}"
     items: list[dict] = []
     seen: set[tuple[str, str]] = set()
-    for match in re.finditer(r"\b(?:\d{1,3}\.){3}\d{1,3}(?:/\d{1,2})?\b", text):
+    for match in re.finditer(r"(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?:/\d{1,2})?(?![\w.])", text):
         value = match.group(0)
         kind = "cidr" if "/" in value else "ip"
+        if kind == "ip" and not _is_ingestible_scope_ip(value):
+            continue
         if (kind, value) not in seen:
             seen.add((kind, value))
             items.append({"kind": kind, "value": value, "reason": "explicit in goal"})

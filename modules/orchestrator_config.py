@@ -962,7 +962,7 @@ FALLBACK_LOOP_INTEL: dict[str, dict[str, Any]] = {
     },
     "content_policy": {"enabled": True, "mode": "enforce"},
     "episode_memory": {"enabled": True, "recall": True, "max_episodes": 200, "recall_limit": 3},
-    "apt_persona": {"enabled": False, "late_phase_only": True, "mode": "compact"},
+    "apt_persona": {"enabled": True, "late_phase_only": True, "mode": "compact"},
     "defender_agent": {"enabled": False, "mode": "sensor_only", "head_start_sec": 1800},
     "management_plane": {"enabled": True, "reuse": False},
     "execution_integrity": {"enabled": True, "mode": "enforce", "max_records": 5000},
@@ -1322,7 +1322,6 @@ def handoff_config(payload: dict[str, Any] | None = None) -> dict[str, Any]:
     return merged
 
 
-
 def credential_probe_config(payload: dict[str, Any] | None = None) -> dict[str, Any]:
     """Return resolved credential-validation pacing and SSH host-key settings.
 
@@ -1407,10 +1406,25 @@ def external_agents_config(profile: str = "external_agent", payload: dict[str, A
         raw_args = raw_args.split()
     merged["extra_args"] = [str(item) for item in raw_args if str(item) and "\x00" not in str(item)]
     for key in (
-        "source_ref", "install_path", "bind_host", "data_dir", "config_dir", "log_dir",
-        "database_mode", "database_dsn_env", "database_image", "database_name", "database_user",
-        "database_volume", "setup_token_env", "admin_password_env", "llm_provider", "llm_model",
-        "llm_base_url", "llm_api_key_env", "health_path",
+        "source_ref",
+        "install_path",
+        "bind_host",
+        "data_dir",
+        "config_dir",
+        "log_dir",
+        "database_mode",
+        "database_dsn_env",
+        "database_image",
+        "database_name",
+        "database_user",
+        "database_volume",
+        "setup_token_env",
+        "admin_password_env",
+        "llm_provider",
+        "llm_model",
+        "llm_base_url",
+        "llm_api_key_env",
+        "health_path",
     ):
         merged[key] = str(merged.get(key, FALLBACK_EXTERNAL_AGENTS[key]) or "").strip()
     if merged["database_mode"] not in ("external", "docker"):
@@ -1418,6 +1432,7 @@ def external_agents_config(profile: str = "external_agent", payload: dict[str, A
     if not merged["health_path"].startswith("/"):
         merged["health_path"] = FALLBACK_EXTERNAL_AGENTS["health_path"]
     return merged
+
 
 def environment(profile: str = "") -> dict[str, str]:
     """Return normalized process-environment knobs for one loop profile.

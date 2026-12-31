@@ -48,8 +48,15 @@ def _probe_flags_denied(head: str, args: list[str]) -> bool:
         True when a denied flag (or bundled short form) is present.
     """
     denied = PROBE_DENIED_FLAGS.get(head, ())
-    for arg in args:
-        token = str(arg).split("=", 1)[0]
+    for index, raw_arg in enumerate(args):
+        arg = str(raw_arg)
+        token = arg.split("=", 1)[0]
+        if token in ("-o", "--output"):
+            value = arg.split("=", 1)[1] if "=" in arg else (str(args[index + 1]) if index + 1 < len(args) else "")
+            if value.strip() == "/dev/null":
+                continue
+        if arg in ("-o/dev/null", "--output=/dev/null"):
+            continue
         if token in denied:
             return True
         for flag in denied:
@@ -344,7 +351,9 @@ class WorkerExecutionMixin:
         try:
             from modules import lazy_taint
 
-            signals = lazy_taint.scan_and_taint(str(getattr(self, "task_id", "") or ""), str(output or ""), "worker_output")
+            signals = lazy_taint.scan_and_taint(
+                str(getattr(self, "task_id", "") or ""), str(output or ""), "worker_output"
+            )
             if signals:
                 self.activity.emit(
                     self.name,
@@ -359,7 +368,9 @@ class WorkerExecutionMixin:
 
             target = ""
             try:
-                target = str(self._target_for(self._active_intent) or "") if getattr(self, "_active_intent", None) else ""
+                target = (
+                    str(self._target_for(self._active_intent) or "") if getattr(self, "_active_intent", None) else ""
+                )
             except Exception:
                 target = ""
             execution_integrity.record_execution(

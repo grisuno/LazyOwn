@@ -119,3 +119,20 @@ events:
       action: hint
       tools: [graph_overview, list_findings, list_facts, node_detail, search_traces, world_model_query, add_hint]
       window_sec: 300
+
+  - id: apt.matrix_complete
+    kind: apt_matrix_complete
+    description: An APT emulation campaign finished its full persona x EDR matrix.
+    severity: low
+    match:
+      kind: apt_matrix_complete
+      success: true
+    trigger:
+      agent: planner
+      message: >-
+        An APT emulation campaign completed its persona x EDR matrix. Review
+        the per-vendor detection scores, TTD and the mutation candidates, then
+        propose the next campaign or the most promising beacon mutation.
+      action: hint
+      tools: [graph_overview, list_findings, list_facts, world_model_query, add_hint]
+      window_sec: 300

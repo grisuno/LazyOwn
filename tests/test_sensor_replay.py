@@ -69,3 +69,32 @@ def test_load_rules_reads_detection_kit_generic_family():
     assert len(ids) >= 11
     assert any("Generic Agent SYN/ACK" in rule["title"] for rule in rules)
     assert any("Management Plane Abuse" in rule["title"] for rule in rules)
+
+
+def test_evaluate_events_applies_attribution_tags():
+    events = [{"event_type": "auth_failure", "host": "WS1", "action": "failed", "message": "auth failure"} for _ in range(6)]
+    detections = sensor_replay.evaluate_events(events, attribution={"task_id": "t0001", "persona": "APT28"})
+    assert detections
+    for detection in detections:
+        assert detection["task_id"] == "t0001"
+        assert detection["persona"] == "APT28"
+
+
+def test_evaluate_events_no_attribution_leaves_tags_absent():
+    events = [{"event_type": "auth_failure", "host": "WS1", "action": "failed", "message": "auth failure"} for _ in range(6)]
+    detections = sensor_replay.evaluate_events(events)
+    assert detections
+    for detection in detections:
+        assert "task_id" not in detection
+        assert "persona" not in detection
+
+
+def test_replay_persists_attribution(tmp_path, monkeypatch):
+    monkeypatch.setattr(paths, "STORE_DIR", tmp_path)
+    monkeypatch.setattr(paths, "store_path", lambda name: tmp_path / name)
+    events = [{"event_type": "auth_failure", "host": "WS1", "action": "failed", "message": "auth failure"} for _ in range(6)]
+    sensor_replay.replay(events, attribution={"task_id": "t0002", "persona": "FIN7"})
+    loaded = sensor_replay.read_events()
+    assert loaded
+    assert all(row.get("task_id") == "t0002" for row in loaded)
+    assert all(row.get("persona") == "FIN7" for row in loaded)

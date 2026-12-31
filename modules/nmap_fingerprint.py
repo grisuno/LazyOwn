@@ -206,4 +206,46 @@ def find_nmap_xml(rhost: str, sessions_dir: str = "sessions", include_vulns: boo
     return files
 
 
-__all__ = ["FALLBACK_COMMANDS", "SERVICE_NEXT_COMMANDS", "ServiceInfo", "find_nmap_xml", "parse_nmap_xml"]
+def scan_artifacts_present(rhost: str, sessions_dir: str = "sessions") -> bool:
+    """Return True when at least one non-empty scan artefact exists for rhost.
+
+    Downstream steps (vulnbot, report) must never run over a target whose
+    nmap scan aborted or produced nothing: check the XML and text artefacts
+    before chaining them.
+
+    Args:
+        rhost: Target host/IP.
+        sessions_dir: Sessions directory holding the scan artefacts.
+
+    Returns:
+        True when a non-empty ``scan_<rhost>*`` or ``vulns_<rhost>*`` file
+        (XML or nmap text) is present.
+    """
+    target = str(rhost or "").strip()
+    if not target:
+        return False
+    candidates = []
+    for pattern in (
+        f"{sessions_dir}/scan_{target}*.nmap.xml",
+        f"{sessions_dir}/vulns_{target}*.nmap.xml",
+        f"{sessions_dir}/scan_{target}*.nmap",
+        f"{sessions_dir}/vulns_{target}*.nmap",
+    ):
+        candidates.extend(glob.glob(pattern))
+    for path in candidates:
+        try:
+            if os.path.isfile(path) and os.path.getsize(path) > 0:
+                return True
+        except OSError:
+            continue
+    return False
+
+
+__all__ = [
+    "FALLBACK_COMMANDS",
+    "SERVICE_NEXT_COMMANDS",
+    "ServiceInfo",
+    "find_nmap_xml",
+    "parse_nmap_xml",
+    "scan_artifacts_present",
+]

@@ -359,13 +359,18 @@ def first_checkin(rt: BeaconRuntime, client_id: str) -> None:
             raw_ips = str(records[-1].get("ips", ""))
             primary_ip = raw_ips.split(",")[0].strip().strip("[]'\"") if raw_ips else ""
         if not primary_ip:
-            primary_ip = str(client_id)
-        from modules.world_model import HostState as HS
-        from modules.world_model import get_world_model as get_wm
+            primary_ip = ""
+        from core.host_policy import is_world_host as _is_world_host
 
-        wm = get_wm()
-        wm.advance_host(primary_ip, HS.EXPLOITED)
-        wm.add_note(primary_ip, f"Foothold via beacon {client_id}")
+        if not _is_world_host(primary_ip):
+            primary_ip = ""
+        if primary_ip:
+            from modules.world_model import HostState as HS
+            from modules.world_model import get_world_model as get_wm
+
+            wm = get_wm()
+            wm.advance_host(primary_ip, HS.EXPLOITED)
+            wm.add_note(primary_ip, f"Foothold via beacon {client_id}")
         from modules.killchain import KillChain as KC
 
         KC.advance_phase("exploit", host=primary_ip)

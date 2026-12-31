@@ -273,6 +273,18 @@ class AssetGraph:
         value = (value or "").strip()
         if not value:
             raise ValueError("asset value is required")
+        if kind == "ip":
+            from core.host_policy import is_ingestible_host
+
+            if not is_ingestible_host(value):
+                raise ValueError(f"invalid host asset value: {value!r}")
+        elif kind == "cidr":
+            import ipaddress
+
+            try:
+                ipaddress.ip_network(value, strict=False)
+            except ValueError as exc:
+                raise ValueError(f"invalid CIDR asset value: {value!r}") from exc
         gate = AssetGate(task_id) if task_id else AssetGate()
         verdict = gate.evaluate(value)
         if not verdict["allowed"]:

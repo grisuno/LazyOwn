@@ -15,12 +15,15 @@ from pathlib import Path
 import cmd2
 
 from cli.commands._base import LazyOwnCommandSet
-from modules import edr_catalog, edr_targets, orchestrator_config
+from modules import edr_alerts, edr_catalog, edr_correlation, edr_targets, orchestrator_config
+from modules.edr_alerts import _PROFILE_TO_VENDOR  # noqa: N814 - shared vendor map
+from modules.lazy_loop import TaskStore
 from utils import exploitation_category, print_error, print_msg, print_succ, print_warn
 
 EDR_INSTALL_DIR = Path("sessions") / "edr"
 EDR_DOWNLOAD_TIMEOUT_SEC = 300
 EDR_EXEC_TIMEOUT_SEC = 600
+EDR_ALERT_TIMEOUT_SEC = 60
 
 
 class EdrCommandSet(LazyOwnCommandSet):
@@ -87,6 +90,8 @@ class EdrCommandSet(LazyOwnCommandSet):
             edr status [name] [machine] [--machine NAME]
             edr stop <name> [machine] [--machine NAME]
             edr uninstall <name> [machine] [--machine NAME]
+            edr alerts [vendor] [--limit N] [--task TASK] [--persona NAME]
+            edr correlate [--tasks t1,t2,...] [--alerts PATH]
 
         The catalogue is ``edrs/<name>.yaml`` — add one file, no code.
         ``start``/``install`` filters by the profile platform and targets the
@@ -95,6 +100,11 @@ class EdrCommandSet(LazyOwnCommandSet):
         ``php2shell56``). Linux Docker gyms use ``docker exec``/``docker cp``.
         ``--host`` remains the EDR manager/enrolment address for profiles
         using the ``{manager_host}`` placeholder.
+        ``edr alerts`` polls the Big-3 vendor REST APIs (MDE, Falcon,
+        SentinelOne) and appends normalized alerts to
+        ``detection_events.jsonl`` with vendor + task/persona attribution.
+        Credentials live in ``orchestrator.edr.apis.<vendor>`` or the
+        matching ``LAZYOWN_*`` environment variables.
         """
         try:
             parts = shlex.split((line or "").strip())
@@ -109,6 +119,11 @@ class EdrCommandSet(LazyOwnCommandSet):
         action = parts[0].lower()
         manager_host = ""
         machine_override = ""
+        limit = edr_alerts.DEFAULT_LIMIT
+        task_id = ""
+        persona = ""
+        task_list = ""
+        alerts_path = ""
         positional: list[str] = []
         index = 1
         while index < len(parts):
@@ -119,6 +134,30 @@ class EdrCommandSet(LazyOwnCommandSet):
                 continue
             if token in ("--machine", "--target", "-m") and index + 1 < len(parts):
                 machine_override = parts[index + 1]
+                index += 2
+                continue
+            if token == "--limit" and index + 1 < len(parts):
+                try:
+                    limit = max(1, int(parts[index + 1]))
+                except ValueError:
+                    print_error(f"bad --limit value: {parts[index + 1]}")
+                    return
+                index += 2
+                continue
+            if token in ("--task", "--task-id") and index + 1 < len(parts):
+                task_id = parts[index + 1]
+                index += 2
+                continue
+            if token == "--persona" and index + 1 < len(parts):
+                persona = parts[index + 1]
+                index += 2
+                continue
+            if token == "--tasks" and index + 1 < len(parts):
+                task_list = parts[index + 1]
+                index += 2
+                continue
+            if token == "--alerts" and index + 1 < len(parts):
+                alerts_path = parts[index + 1]
                 index += 2
                 continue
             positional.append(token)
@@ -132,6 +171,12 @@ class EdrCommandSet(LazyOwnCommandSet):
         name = positional[0] if positional else ""
         if len(positional) > 1 and not machine_override:
             machine_override = positional[1]
+        if action == "alerts":
+            self._alerts(name, limit, task_id, persona)
+            return
+        if action == "correlate":
+            self._correlate(task_list or "", alerts_path or "")
+            return
         if action in ("manager", "start", "install", "status", "stop", "uninstall"):
             self._dispatch(action, name, manager_host, machine_override)
             return
@@ -174,6 +219,66 @@ class EdrCommandSet(LazyOwnCommandSet):
             return None
         print_msg(f"Target machine: {machine.name} ({machine.ip}, {machine.transport})")
         return machine
+
+    def _alerts(self, name: str, limit: int, task_id: str, persona: str) -> None:
+        """Poll one Big-3 vendor API and append attributed alerts."""
+        if not name:
+            active = str(orchestrator_config.edr_config().get("active", "") or "")
+            name = _PROFILE_TO_VENDOR.get(active, "")
+            if not name:
+                print_error("edr alerts needs a vendor (mde/falcon/sentinelone) or an active EDR profile")
+                return
+        vendor = _PROFILE_TO_VENDOR.get(str(name).lower(), str(name).lower())
+        if vendor not in edr_alerts._VENDORS:
+            print_error(f"Unknown EDR alerts vendor '{name}' (expected mde, falcon or sentinelone)")
+            return
+        attribution = {}
+        if task_id:
+            attribution["task_id"] = task_id
+        if persona:
+            attribution["persona"] = persona
+        try:
+            result = edr_alerts.ingest(
+                vendor,
+                limit=limit,
+                timeout_sec=EDR_ALERT_TIMEOUT_SEC,
+                attribution=attribution,
+            )
+        except edr_alerts.EdrAlertsError as exc:
+            print_error(str(exc))
+            return
+        print_succ(f"edr alerts {vendor}: {result['count']} alert(s) -> {result['path']}")
+        if attribution:
+            print_msg(
+                f"  attribution: task_id={attribution.get('task_id', '-')} persona={attribution.get('persona', '-')}"
+            )
+
+    def _correlate(self, task_list: str, alerts_path: str) -> None:
+        """Correlate campaign tasks against the EDR alert stream."""
+        if task_list:
+            task_ids = [t.strip() for t in task_list.split(",") if t.strip()]
+        else:
+            task_ids = [str(t.get("task_id", "")) for t in TaskStore().list() if t.get("task_id")]
+        if not task_ids:
+            print_error("no tasks to correlate (pass --tasks or have running loop tasks)")
+            return
+        result = edr_correlation.correlate_campaign(task_ids, alerts_path=alerts_path or None)
+        summary = result["summary"]
+        print_succ(f"edr correlate: {summary['detected']}/{summary['tasks']} task(s) detected by EDR")
+        if summary["mean_ttd_sec"] is not None:
+            print_msg(
+                f"  mean TTD: {summary['mean_ttd_sec']}s  min={summary['min_ttd_sec']}s  max={summary['max_ttd_sec']}s"
+            )
+        containment = summary["containment"]
+        print_msg(
+            f"  containment: blocked={containment['blocked']} alerted={containment['alerted']} missed={containment['missed']}"
+        )
+        for row in result["rows"]:
+            ttd = f"{row['ttd_sec']}s" if row["ttd_sec"] is not None else "missed"
+            print_msg(
+                f"  {row['task_id']:<10} persona={row['persona'] or '-':<14} vendor={row['vendor'] or '-':<14} "
+                f"TTD={ttd:<10} trigger={row['detection_trigger'] or '-'} containment={row['containment']}"
+            )
 
     def _dispatch(self, action: str, name: str, manager_host: str, machine_selector: str) -> None:
         """Route one catalogue-backed action."""

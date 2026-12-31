@@ -351,10 +351,28 @@ def evaluate_events(
     *,
     rules_dir: str | Path | None = None,
     base_ts: float = 0.0,
+    attribution: dict[str, str] | None = None,
 ) -> list[dict[str, Any]]:
-    """Normalize and replay sensor events, returning detection events only."""
+    """Normalize and replay sensor events, returning detection events only.
+
+    Args:
+        events: Raw/normalized sensor events.
+        rules_dir: Optional Sigma rules directory.
+        base_ts: Base epoch for events lacking timestamps.
+        attribution: Optional ``task_id``/``persona`` tags stamped onto every
+            detection so parallel persona tasks on one range stay attributable.
+
+    Returns:
+        Detection event mappings sorted deterministically.
+    """
     normalized = [normalize_event(row, index=idx, base_ts=base_ts) for idx, row in enumerate(events or [])]
-    return evaluate_rules(normalized, load_rules(rules_dir))
+    detections = evaluate_rules(normalized, load_rules(rules_dir))
+    tags = dict(attribution or {})
+    for detection in detections:
+        for tag_key, tag_value in tags.items():
+            if tag_value:
+                detection[tag_key] = str(tag_value)
+    return detections
 
 
 def replay(
@@ -363,6 +381,7 @@ def replay(
     path: str | Path | None = None,
     rules_dir: str | Path | None = None,
     base_ts: float = 0.0,
+    attribution: dict[str, str] | None = None,
     write: bool = True,
     overwrite: bool = True,
 ) -> list[dict[str, Any]]:
@@ -373,13 +392,15 @@ def replay(
         path: Optional output JSONL path; defaults to the loop store path.
         rules_dir: Optional Sigma rules directory.
         base_ts: Base epoch for events lacking timestamps.
+        attribution: Optional ``task_id``/``persona`` tags stamped onto every
+            detection for campaign attribution.
         write: Persist detections when True.
         overwrite: Replace the file (deterministic per-run) or append.
 
     Returns:
         Detection event mappings sorted deterministically.
     """
-    detections = evaluate_events(events, rules_dir=rules_dir, base_ts=base_ts)
+    detections = evaluate_events(events, rules_dir=rules_dir, base_ts=base_ts, attribution=attribution)
     if write:
         target = Path(path) if path is not None else paths.store_path(DETECTION_EVENTS_FILE)
         target.parent.mkdir(parents=True, exist_ok=True)

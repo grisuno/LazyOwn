@@ -1,0 +1,6 @@
+name: apt_volt_typhoon
+description: Full APT chain for Volt Typhoon (Vanguard Panda, extends apt_chain).
+enabled: true
+extends: apt_chain
+defaults:
+  playbook: volt_typhoon

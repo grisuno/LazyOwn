@@ -21,6 +21,13 @@ def apply(event: OutcomeEvent) -> bool:
     host = event.host_value
     if not host:
         return False
+    try:
+        from core.host_policy import is_world_host
+
+        if not is_world_host(host):
+            return False
+    except Exception:
+        pass
     world = get_world_model()
     world.add_host(host)
     findings: list[Finding] = []

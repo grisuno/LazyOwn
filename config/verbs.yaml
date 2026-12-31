@@ -2732,6 +2732,12 @@ verbs:
     description: Search for commands matching the given parameter in the cmd interface
       and optionally extend the search using the system's `apropos` command.
     source: cli
+  apt_campaign:
+    enabled: false
+    phase: misc
+    risk: safe
+    description: Launch one loop task per APT persona in parallel on a shared range.
+    source: cli
   apt_chain:
     enabled: true
     phase: c2

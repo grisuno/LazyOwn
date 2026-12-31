@@ -166,6 +166,9 @@ class LoopRunConfig:
     skills: tuple[str, ...] = ()
     lab: str = ""
     experiment: str = ""
+    persona: str = ""
+    personas: tuple[str, ...] = ()
+    campaign: bool = False
     dry_run: bool = False
     confirm_destructive: bool | None = None
     beacon_client_id: str = ""
@@ -205,6 +208,8 @@ FLAG_VALUES = (
     "--experiment",
     "--beacon",
     "--beacon-platform",
+    "--persona",
+    "--personas",
 )
 FLAG_TOGGLES = (
     "--no-bootstrap",
@@ -220,6 +225,7 @@ FLAG_TOGGLES = (
     "--dry-run",
     "--confirm-destructive",
     "--no-confirm-destructive",
+    "--campaign",
 )
 _BUDGET_KEYS = _BUDGET_KEYS_SPEC
 _BUDGET_TO_ENGINE = _BUDGET_TO_ENGINE
@@ -289,6 +295,9 @@ def parse_loop_line(line: str) -> LoopRunConfig:
         skills=tuple(options.get("skills", ()) or ()),
         lab=str(options.get("lab", "") or ""),
         experiment=str(options.get("experiment", "") or ""),
+        persona=str(options.get("persona", "") or ""),
+        personas=tuple(str(item) for item in (options.get("personas", ()) or ())),
+        campaign=bool(options.get("campaign", False)),
         dry_run=bool(options.get("dry_run", False)),
         confirm_destructive=options.get("confirm_destructive"),
     )
@@ -1736,6 +1745,142 @@ def _arm_honeytokens() -> list:
         return []
 
 
+def _bind_task_persona(config: LoopRunConfig) -> str:
+    """Bind an APT persona to the run's task when conditioning is enabled.
+
+    Args:
+        config: Parsed loop invocation with ``task_id`` already set.
+
+    Returns:
+        The bound persona name, or an empty string when disabled.
+    """
+    task_id = str(getattr(config, "task_id", "") or "")
+    if not task_id:
+        return ""
+    try:
+        from modules import apt_persona
+
+        persona = apt_persona.ensure_task_persona(task_id, explicit=str(getattr(config, "persona", "") or ""))
+        if not persona:
+            return ""
+        try:
+            from modules.lazy_loop import ActivityLog
+
+            ActivityLog(task_id).emit("engine", "persona", f"APT persona bound: {persona}", intent_id=0)
+        except Exception:
+            pass
+        print_msg(f"[*] APT persona: {persona} (task {task_id})")
+        return persona
+    except Exception:
+        return ""
+
+
+def _close_loop_feedback(config: LoopRunConfig, result: dict) -> dict:
+    """Poll EDR, correlate and persist the loop feedback artifact at run end.
+
+    Args:
+        config: Parsed loop invocation.
+        result: Engine summary.
+
+    Returns:
+        The :func:`modules.apt_feedback.finalize_task` summary (empty on error).
+    """
+    if not isinstance(result, dict) or not result:
+        return {}
+    task_id = str(result.get("task_id") or getattr(config, "task_id", "") or "")
+    if not task_id:
+        return {}
+    try:
+        from modules import apt_feedback
+
+        record: dict = {}
+        try:
+            from modules.loop.stores import TaskStore
+
+            record = TaskStore().get(task_id) or {}
+        except Exception:
+            record = {}
+        persona = str(record.get("apt_persona", "") or getattr(config, "persona", "") or "")
+        target = str(result.get("target") or getattr(config, "target", "") or "")
+        summary = apt_feedback.finalize_task(task_id, result, persona=persona, target=target, poll=True)
+        result["feedback"] = {key: summary.get(key) for key in ("row", "curve", "candidates", "artifact")}
+        try:
+            from modules.lazy_loop import ActivityLog
+
+            row = summary.get("row") or {}
+            ActivityLog(task_id).emit(
+                "feedback",
+                "apt_feedback",
+                f"outcome={row.get('outcome', '')} detections={row.get('detections', 0)} "
+                f"ttd={row.get('ttd_sec')} artifact={summary.get('artifact', '')}",
+                intent_id=0,
+            )
+        except Exception:
+            pass
+        if summary.get("artifact"):
+            print_msg(f"[*] feedback: {summary['artifact']}")
+        return summary
+    except Exception:
+        return {}
+
+
+def _run_persona_campaign(shell, params: dict, config: LoopRunConfig) -> dict:
+    """Run the loop as a parallel multi-persona APT campaign.
+
+    Args:
+        shell: Live LazyOwn shell.
+        params: Payload mapping.
+        config: Parsed invocation carrying ``personas``/``campaign``.
+
+    Returns:
+        Campaign summary from :func:`modules.apt_campaign.run_campaign`.
+    """
+    from modules import apt_campaign
+
+    names = list(config.personas or ())
+    all_requested = bool(config.campaign) or any(str(name).lower() in ("all", "*") for name in names)
+    try:
+        personas = apt_campaign.resolve_personas(None if all_requested else names)
+    except Exception as exc:
+        print_error(f"apt_campaign: {exc}")
+        return {"error": str(exc)}
+    target = str(config.target or (params or {}).get("rhost", "") or "")
+    goal = str(config.goal or (f"gain initial access on {target}" if target else "compromise the target"))
+    try:
+        from modules.lazy_engine import LazyEngine
+
+        engine = LazyEngine()
+        try:
+            engine.apply_profile(config.profile)
+        except Exception:
+            pass
+    except Exception as exc:
+        print_error(f"apt_campaign: engine unavailable ({exc})")
+        return {"error": str(exc)}
+    entries = apt_campaign.create_persona_tasks(goal, target, personas, engine=engine)
+    concurrency = int(config.max_concurrent or apt_campaign.DEFAULT_CONCURRENCY)
+    summary = apt_campaign.run_campaign(
+        shell,
+        dict(params or {}),
+        entries,
+        goal,
+        target,
+        rounds=config.rounds if config.rounds_set else 0,
+        workers=config.workers if config.workers_set else 0,
+        concurrency=concurrency,
+        swarm=True,
+        dry_run=bool(config.dry_run),
+    )
+    print_msg(
+        f"[+] apt campaign {summary.get('campaign_id', '')}: "
+        f"ok={summary.get('ok', 0)}/{summary.get('personas', len(entries))}"
+    )
+    feedback = summary.get("feedback") or {}
+    if feedback.get("artifact"):
+        print_msg(f"[*] campaign feedback: {feedback['artifact']}")
+    return summary
+
+
 def _run_loop(shell, params: dict, config: LoopRunConfig) -> dict:
     """Execute one complete loop run and return its summary.
 
@@ -1750,6 +1895,8 @@ def _run_loop(shell, params: dict, config: LoopRunConfig) -> dict:
     resolve_loop_defaults(config)
     config.clamped()
     _arm_honeytokens()
+    if (config.campaign or config.personas) and not config.task_id and not config.replay:
+        return _run_persona_campaign(shell, params, config)
     if config.replay:
         config.no_bootstrap = True
         config.no_preflight = True
@@ -1842,6 +1989,7 @@ def _run_loop(shell, params: dict, config: LoopRunConfig) -> dict:
                         print_msg(f"[*] task {config.task_id} ready; starting the campaign")
                     else:
                         print_msg(f"[*] resuming task {config.task_id}")
+                    _bind_task_persona(config)
                     try:
                         from modules import loop_audit
 
@@ -1921,6 +2069,7 @@ def _run_loop(shell, params: dict, config: LoopRunConfig) -> dict:
                 pass
     write_loop_result(config, result)
     if not config.replay:
+        _close_loop_feedback(config, result)
         _autogenerate_report(result)
         autonomous_exit_gate(result)
     return result

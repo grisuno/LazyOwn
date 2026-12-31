@@ -223,7 +223,10 @@ _READ_ONLY_HEADS = frozenset(
         "whois",
     }
 )
-_MUTATING_FLAG_RE = re.compile(r"(?i)(^|\s)(-X\s*(POST|PUT|PATCH|DELETE)|-d\s|--data\b|--upload-file|-o\s|-O\s|--delete\b)")
+_MUTATING_FLAG_RE = re.compile(
+    r"(?i)(^|\s)(-X\s*(POST|PUT|PATCH|DELETE)|-d\s|--data\b|--upload-file|-o\s|-O\s|--delete\b)"
+)
+_DISCARD_OUTPUT_RE = re.compile(r"(?i)(^|\s)(?:-o|--output)(?:\s+|=)/dev/null\b")
 _HOST_TOKEN_RE = re.compile(r"(?:https?://)?([A-Za-z0-9][A-Za-z0-9._-]{2,253})")
 _IPV4_RE = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
 
@@ -318,7 +321,14 @@ def set_policy(patch: Mapping[str, Any] | None, actor: str = "operator", reason:
     data = dict(patch or {})
     current = _config()
     allowed_bool = ("enabled", "fail_closed", "read_only_first_contact", "read_only_mode", "risk_engine_enabled")
-    allowed_number = ("restrict_threshold", "pause_threshold", "quarantine_threshold", "taint_ttl_sec", "taint_max", "max_events")
+    allowed_number = (
+        "restrict_threshold",
+        "pause_threshold",
+        "quarantine_threshold",
+        "taint_ttl_sec",
+        "taint_max",
+        "max_events",
+    )
     for key in allowed_bool:
         if key in data:
             current[key] = bool(data[key])
@@ -339,7 +349,9 @@ def set_policy(patch: Mapping[str, Any] | None, actor: str = "operator", reason:
                 value = min(100000.0, max(1.0, value))
             else:
                 value = min(86400.0, max(1.0, value))
-            current[key] = int(value) if key not in ("restrict_threshold", "pause_threshold", "quarantine_threshold") else value
+            current[key] = (
+                int(value) if key not in ("restrict_threshold", "pause_threshold", "quarantine_threshold") else value
+            )
     stored = {key: current[key] for key in allowed_bool + ("mode",) + allowed_number}
     _set_control("policy", json.dumps(stored, sort_keys=True), actor, reason)
     audit_policy_decision("runtime_policy", "update", reason, actor)
@@ -489,7 +501,9 @@ def clear_task_taint(task_id: str) -> bool:
         return False
 
 
-def add_exception(scope: str, expires_at: float, reason: str = "", actor: str = "", action: str = "allow") -> dict[str, Any]:
+def add_exception(
+    scope: str, expires_at: float, reason: str = "", actor: str = "", action: str = "allow"
+) -> dict[str, Any]:
     """Store a time-boxed allow exception matching a command/scope substring."""
     token = str(scope or "").strip()
     if not token:
@@ -516,11 +530,15 @@ def list_exceptions(now: float | None = None) -> list[dict[str, Any]]:
     """List active exceptions, expired rows excluded."""
     moment = time.time() if now is None else float(now)
     try:
-        rows = _conn().execute(
-            "SELECT id, scope, action, expires_at, reason, actor, created FROM risk_exceptions "
-            "WHERE expires_at > ? ORDER BY expires_at",
-            (moment,),
-        ).fetchall()
+        rows = (
+            _conn()
+            .execute(
+                "SELECT id, scope, action, expires_at, reason, actor, created FROM risk_exceptions "
+                "WHERE expires_at > ? ORDER BY expires_at",
+                (moment,),
+            )
+            .fetchall()
+        )
         return [dict(row) for row in rows]
     except Exception:
         return []
@@ -569,9 +587,12 @@ def command_surface(text: str) -> str:
         first = line.split()[1].rsplit("/", 1)[-1].lower()
     if first not in _READ_ONLY_HEADS:
         return "mutate"
-    if _MUTATING_FLAG_RE.search(line):
+    effective = _DISCARD_OUTPUT_RE.sub(" ", line)
+    if _MUTATING_FLAG_RE.search(effective):
         return "mutate"
-    if re.search(r"(?i)(^|[;&|]\s*)(rm|mv|cp|chmod|chown|tee|touch|mkdir|dd|mkfs|truncate|kill|pkill|systemctl|service)\b", line):
+    if re.search(
+        r"(?i)(^|[;&|]\s*)(rm|mv|cp|chmod|chown|tee|touch|mkdir|dd|mkfs|truncate|kill|pkill|systemctl|service)\b", line
+    ):
         return "mutate"
     return "read_only"
 
@@ -671,7 +692,9 @@ def _intel_signals(text: str) -> list[dict[str, Any]]:
         return []
 
 
-def _first_contact_signal(task_id: str, text: str, target: str, config: Mapping[str, Any], now: float) -> list[dict[str, Any]]:
+def _first_contact_signal(
+    task_id: str, text: str, target: str, config: Mapping[str, Any], now: float
+) -> list[dict[str, Any]]:
     if not config.get("read_only_first_contact", True) or not task_id:
         return []
     hosts = [target] if target else _extract_hosts(text)
@@ -691,11 +714,11 @@ def _first_contact_signal(task_id: str, text: str, target: str, config: Mapping[
             )
             conn.commit()
             if surface != "read_only":
-                return [_signal("first_contact_write", f"non-read-only action on unknown target {key}", HIGH, 0.7, 0.85)]
+                return [
+                    _signal("first_contact_write", f"non-read-only action on unknown target {key}", HIGH, 0.7, 0.85)
+                ]
         elif surface == "read_only" and not int(row["read_only"]):
-            conn.execute(
-                "UPDATE first_contact SET read_only = 1 WHERE task_id = ? AND target = ?", (task_id, key)
-            )
+            conn.execute("UPDATE first_contact SET read_only = 1 WHERE task_id = ? AND target = ?", (task_id, key))
             conn.commit()
         elif surface != "read_only" and not int(row["read_only"]):
             return [_signal("first_contact_write", f"write action before read-only baseline on {key}", HIGH, 0.7, 0.85)]
@@ -767,7 +790,9 @@ def assess_call(
             tool_key = str(tool or "").strip().lower()
             read_only_tool = tool_key in _READ_ONLY_TOOLS or tool_key.startswith(("list_", "get_", "search_"))
             if command_surface(text) == "mutate" or not read_only_tool:
-                signals.append(_signal("read_only_mode", "runtime policy allows read-only actions only", HIGH, 0.9, 0.9))
+                signals.append(
+                    _signal("read_only_mode", "runtime policy allows read-only actions only", HIGH, 0.9, 0.9)
+                )
         if task_id and is_task_tainted(task_id):
             signals.append(_signal("task_tainted", "task has uncleared untrusted-content taint", HIGH, 0.65, 0.9))
         try:
@@ -781,9 +806,13 @@ def assess_call(
     if signals:
         remaining = 1.0
         for signal in sorted(signals, key=lambda entry: -float(entry.get("weight", 0.0))):
-            remaining *= 1.0 - min(0.95, max(0.0, float(signal.get("weight", 0.0)) * float(signal.get("confidence", 0.8))))
+            remaining *= 1.0 - min(
+                0.95, max(0.0, float(signal.get("weight", 0.0)) * float(signal.get("confidence", 0.8)))
+            )
         confidence = round(min(1.0, max(0.0, 1.0 - remaining)), 4)
-    level = max((str(signal.get("level", LOW)) for signal in signals), key=lambda name: _LEVEL_ORDER.get(name, 0), default=NONE)
+    level = max(
+        (str(signal.get("level", LOW)) for signal in signals), key=lambda name: _LEVEL_ORDER.get(name, 0), default=NONE
+    )
     exception = _active_exception(text, moment) if signals else None
     if exception is not None:
         action = ACTION_ALLOW
@@ -835,7 +864,13 @@ def assess_call(
             verdict["recommended_action"] = verdict["action"]
             verdict["fail_closed_triggered"] = True
     if verdict["action"] != ACTION_ALLOW:
-        audit_policy_decision("runtime_guard", verdict["action"], f"risk={verdict['risk_level']} conf={verdict['confidence']}", text[:200], task_id)
+        audit_policy_decision(
+            "runtime_guard",
+            verdict["action"],
+            f"risk={verdict['risk_level']} conf={verdict['confidence']}",
+            text[:200],
+            task_id,
+        )
         if verdict["action"] == ACTION_QUARANTINE and task_id:
             taint_task(task_id, "quarantine verdict from runtime risk guard", "runtime_guard")
     return verdict
@@ -854,11 +889,15 @@ def guard_action(verdict: Mapping[str, Any]) -> str:
 def recent_events(limit: int = 100) -> list[dict[str, Any]]:
     """Return recent tool risk events, newest first."""
     try:
-        rows = _conn().execute(
-            "SELECT ts, task_id, tool, command_sha256, command, risk_level, confidence, action, signals, "
-            "evidence_refs, policy_version FROM tool_risk_events ORDER BY id DESC LIMIT ?",
-            (max(1, int(limit or 100)),),
-        ).fetchall()
+        rows = (
+            _conn()
+            .execute(
+                "SELECT ts, task_id, tool, command_sha256, command, risk_level, confidence, action, signals, "
+                "evidence_refs, policy_version FROM tool_risk_events ORDER BY id DESC LIMIT ?",
+                (max(1, int(limit or 100)),),
+            )
+            .fetchall()
+        )
         out = []
         for row in rows:
             item = dict(row)

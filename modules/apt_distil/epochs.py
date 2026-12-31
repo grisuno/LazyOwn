@@ -6,7 +6,7 @@ import datetime
 import json
 import re
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -192,7 +192,7 @@ def metrics_from_task(task_id: str, *, extra: Mapping[str, Any] | None = None, r
     return payload
 
 
-def summarize(records: list[Mapping[str, Any]]) -> dict[str, Any]:
+def summarize(records: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     """Summarize a sequence of epoch records into a learning curve.
 
     Args:

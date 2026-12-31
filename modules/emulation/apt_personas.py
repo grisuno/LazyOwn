@@ -1,11 +1,12 @@
 """APT persona registry backed by public playbooks and local ART data.
 
-The registry maps the five paper personas to existing LazyOwn playbooks:
+The registry maps ten personas to existing LazyOwn playbooks:
 APT28 -> apt_apt28, APT29 -> apt_apt29, APT41 -> apt_apt41, APT44 ->
-apt_sandworm (Sandworm Team, chain apt_sandworm) and Lazarus -> apt_lazarus.
-Every persona surface is read from :class:`modules.apt_playbooks.AptPlaybookEngine`,
-never invented, and exposes techniques, detection hints, platforms and atomic
-tests grouped by phase.
+apt_sandworm (Sandworm Team, chain apt_sandworm), Lazarus -> apt_lazarus,
+APT32 -> apt_apt32, FIN7 -> apt_fin7, Turla -> apt_turla, Rocke -> apt_rocke
+and Volt Typhoon -> apt_volt_typhoon. Every persona surface is read from
+:class:`modules.apt_playbooks.AptPlaybookEngine`, never invented, and exposes
+techniques, detection hints, platforms and atomic tests grouped by phase.
 """
 
 from __future__ import annotations
@@ -66,6 +67,68 @@ PERSONA_REGISTRY: dict[str, dict[str, Any]] = {
         "chain": "apt_lazarus",
         "noise_tier": "moderate",
         "platforms": ("windows", "linux", "macos"),
+    },
+    "APT32": {
+        "canonical": "APT32",
+        "aliases": (
+            "apt32",
+            "apt_apt32",
+            "oceanlotus",
+            "ocean lotus",
+            "ocean buffalo",
+            "sea lotus",
+            "apt-c-00",
+            "seaslotus",
+        ),
+        "playbook": "apt32",
+        "playbook_candidates": ("apt_apt32", "APT32", "OceanLotus"),
+        "chain": "apt_apt32",
+        "noise_tier": "moderate",
+        "platforms": ("windows", "linux", "macos"),
+    },
+    "FIN7": {
+        "canonical": "FIN7",
+        "aliases": ("fin7", "apt_fin7", "carbanak", "carbanak group", "navigator group", "anunak"),
+        "playbook": "fin7",
+        "playbook_candidates": ("apt_fin7", "FIN7", "Carbanak"),
+        "chain": "apt_fin7",
+        "noise_tier": "moderate",
+        "platforms": ("windows", "linux"),
+    },
+    "Turla": {
+        "canonical": "Turla",
+        "aliases": ("turla", "apt_turla", "snake", "uroburos", "venomous bear", "waterbug"),
+        "playbook": "turla",
+        "playbook_candidates": ("apt_turla", "Turla", "Snake"),
+        "chain": "apt_turla",
+        "noise_tier": "stealthy",
+        "platforms": ("windows", "linux"),
+    },
+    "Rocke": {
+        "canonical": "Rocke",
+        "aliases": ("rocke", "apt_rocke", "rocke group", "iron cybercrime group", "iron tiger"),
+        "playbook": "rocke",
+        "playbook_candidates": ("apt_rocke", "Rocke", "Rocke Group"),
+        "chain": "apt_rocke",
+        "noise_tier": "noisy",
+        "platforms": ("linux",),
+    },
+    "VoltTyphoon": {
+        "canonical": "VoltTyphoon",
+        "aliases": (
+            "volttyphoon",
+            "volt typhoon",
+            "volt_typhoon",
+            "apt_volt_typhoon",
+            "vanguard panda",
+            "bronze silhouette",
+            "insidious panda",
+        ),
+        "playbook": "volt_typhoon",
+        "playbook_candidates": ("apt_volt_typhoon", "Volt Typhoon", "VoltTyphoon"),
+        "chain": "apt_volt_typhoon",
+        "noise_tier": "stealthy",
+        "platforms": ("linux", "windows", "network", "soho"),
     },
 }
 

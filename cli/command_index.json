@@ -7,6 +7,7 @@
     "cli/commands/android.py",
     "cli/commands/anti_forensics.py",
     "cli/commands/applocker_bypass.py",
+    "cli/commands/apt_campaign.py",
     "cli/commands/apt_distil.py",
     "cli/commands/audit.py",
     "cli/commands/automation.py",
@@ -131,6 +132,7 @@
     "cli/commands/android.py": "dea78467f8aa4b2f1effcac6661d9a0da19120a4afd8d1ce78b9f7c460cadbc9",
     "cli/commands/anti_forensics.py": "8aa4e0ceaa3c58c24f884dc828edd4557288108825331c600f1143074591b791",
     "cli/commands/applocker_bypass.py": "b8338d5a39be0d9424409d9e5e2dc83f966a1ec4bf829bdf380c471fcea7ec40",
+    "cli/commands/apt_campaign.py": "fd4ddfb644621cfcf0aff3c5d90f9448a3db2854af066f06f6a0e8fab6077aab",
     "cli/commands/apt_distil.py": "c1747ad26fff3e9f9aaa16707c13bcaf9bce2d44b2750332eca2d5a113cc47d6",
     "cli/commands/audit.py": "14c827d8cedb5d8993f7c02f2dc85fb62161a511bfdc926e15a5ab500f79b0aa",
     "cli/commands/automation.py": "5b973734c0da676a6b21ac6d5367816dc1c2a19aa7da4275f121d543cde89988",
@@ -163,7 +165,7 @@
     "cli/commands/diagnostics.py": "8174252e4dbf185cf78a4b9184a4d6cf6ed8d4273c9eaa8e7eac2a5c165d1a56",
     "cli/commands/dns_exfil.py": "7abc320df3aba2fdabc1601e4ee5f473b5e71d226f5561c8afb190de69d4dc89",
     "cli/commands/dpapi.py": "77336f297f732a628c6f7f1b116632b0108d4fc914e8a23b1e9cb4225ba21ba8",
-    "cli/commands/edr.py": "cdf05066bbb39d5ba21dd03104a4ded85df3575a6713a83b2486d08913de3b61",
+    "cli/commands/edr.py": "5aad6310092c4501425e66a387d42360d75262c8b52fd22aad495330cc95cedd",
     "cli/commands/edr_detect.py": "bf4950ddb62228f63fed84fee5b5662051f1230229dfea642ec03269a85775e6",
     "cli/commands/encoding.py": "030b4a1bd068bc161e7685d1011bdc420d116ec0f025a36dad7c9d4a2fa0a7f1",
     "cli/commands/enum.py": "87d2d1fc4abcfb4483a0e87827ecee632bba9574cfe3306a35d4c863c234760d",
@@ -222,7 +224,7 @@
     "cli/commands/prompt_packs.py": "0840ddd1313256cfb56c0cc18d375078c977d405772166f92d300d582c29ee52",
     "cli/commands/purple_team.py": "164d6a35e28736c290ec99388bda7c1d5c9c729259dbb0f1cd46947aa7dbf990",
     "cli/commands/pwn.py": "a8b2a9da16f51acf753cc5bfdbb821abdc38ca09ef38717ad73c6eed2d8ba49b",
-    "cli/commands/recon.py": "0cc2ab0cd53f67959c6d1bcd506c303ecee712eac21bdb3606fedb8d791fbb82",
+    "cli/commands/recon.py": "413b653694750e75efbd1888a7a66446d84b6cc324cef8aed795f170fbaa65bf",
     "cli/commands/redteam_gym.py": "739b7ccff8d9401f19325db11d98d47e13d5325352fd172d792201e6df3ce9c2",
     "cli/commands/reference_corpus.py": "bba7cb4af513e78da2fe406c568320036dc8a477218659b94ce62efc03549685",
     "cli/commands/reference_corpus_bench.py": "78d82e176de1c8da30f283cb32556a4622ae9ea65f8519ad1e7671f0183f2752",
@@ -249,8 +251,8 @@
     "cli/commands/winbox_gym.py": "bd6b05d1ccb2d3c9a00121193e3ad3139db7aadbfff0fa04572c563065d4eaea"
   },
   "totals": {
-    "method_definitions": 1176,
-    "unique_commands": 1176,
+    "method_definitions": 1177,
+    "unique_commands": 1177,
     "duplicates": 0,
     "phases": 15,
     "categories": 30
@@ -540,6 +542,7 @@
       "do_addalias",
       "do_addhosts",
       "do_aliass",
+      "do_apt_campaign",
       "do_apt_distil",
       "do_assign",
       "do_back",
@@ -1477,6 +1480,7 @@
       "do_addalias",
       "do_addhosts",
       "do_aliass",
+      "do_apt_campaign",
       "do_apt_distil",
       "do_assign",
       "do_back",
@@ -2817,6 +2821,17 @@
       "phase": "uncategorized",
       "source_file": "cli/commands/applocker_bypass.py",
       "class_name": "AppLockerBypassCommandSet",
+      "community": null,
+      "duplicate_of": null
+    },
+    {
+      "name": "do_apt_campaign",
+      "line": 29,
+      "summary": "Launch one loop task per APT persona in parallel on a shared range.",
+      "category": "12. Miscellaneous",
+      "phase": "misc",
+      "source_file": "cli/commands/apt_campaign.py",
+      "class_name": "AptCampaignCommandSet",
       "community": null,
       "duplicate_of": null
     },
@@ -5077,7 +5092,7 @@
     },
     {
       "name": "do_edr",
-      "line": 78,
+      "line": 81,
       "summary": "Manage YAML-catalogued EDRs on any Windows or Docker gym machine.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -10291,7 +10306,7 @@
     },
     {
       "name": "do_dig",
-      "line": 167,
+      "line": 173,
       "summary": "Executes the `dig` command to query DNS information.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10302,7 +10317,7 @@
     },
     {
       "name": "do_dnsenum",
-      "line": 202,
+      "line": 208,
       "summary": "Performs DNS enumeration using `dnsenum` to identify subdomains for a given domain.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10313,7 +10328,7 @@
     },
     {
       "name": "do_dnsmap",
-      "line": 238,
+      "line": 244,
       "summary": "Performs DNS enumeration using `dnsmap` to discover subdomains for a specified domain.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10324,7 +10339,7 @@
     },
     {
       "name": "do_whatweb",
-      "line": 271,
+      "line": 277,
       "summary": "Performs a web technology fingerprinting scan using `whatweb`.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10335,7 +10350,7 @@
     },
     {
       "name": "do_nbtscan",
-      "line": 308,
+      "line": 314,
       "summary": "Performs network scanning using `nbtscan` to discover NetBIOS names and addresses in a specified range.",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -10346,7 +10361,7 @@
     },
     {
       "name": "do_nikto",
-      "line": 336,
+      "line": 342,
       "summary": "Runs the `nikto` tool to perform a web server vulnerability scan against the specified target host.",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -10357,7 +10372,7 @@
     },
     {
       "name": "do_finalrecon",
-      "line": 445,
+      "line": 451,
       "summary": "Runs the `finalrecon` tool to perform a web server vulnerability scan against the specified target host.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10368,7 +10383,7 @@
     },
     {
       "name": "do_openssl_sclient",
-      "line": 477,
+      "line": 483,
       "summary": "Uses `openssl s_client` to connect to a specified host and port, allowing for testing and debugging of SSL/TLS connections.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10379,7 +10394,7 @@
     },
     {
       "name": "do_ss",
-      "line": 507,
+      "line": 513,
       "summary": "Search all exploit sources and map findings to the next LazyOwn command.",
       "category": "03. Exploitation",
       "phase": "exploit",
@@ -10390,7 +10405,7 @@
     },
     {
       "name": "do_wfuzz",
-      "line": 732,
+      "line": 738,
       "summary": "Uses `wfuzz` to perform fuzzing based on provided parameters. This function supports various options for directory and file fuzzing.",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -10401,7 +10416,7 @@
     },
     {
       "name": "do_surface",
-      "line": 849,
+      "line": 855,
       "summary": "Render the network surface graph in the terminal.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10412,7 +10427,7 @@
     },
     {
       "name": "do_getcap",
-      "line": 903,
+      "line": 909,
       "summary": "Retrieve and display file capabilities on the system.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10423,7 +10438,7 @@
     },
     {
       "name": "do_launchpad",
-      "line": 937,
+      "line": 943,
       "summary": "Searches for packages on Launchpad based on the provided search term and extracts codenames from the results. The distribution is extracted from the search ter…",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10434,7 +10449,7 @@
     },
     {
       "name": "do_ping",
-      "line": 983,
+      "line": 989,
       "summary": "Perform a ping to check host availability and infer the operating system based on TTL values.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10445,7 +10460,7 @@
     },
     {
       "name": "do_gospider",
-      "line": 1073,
+      "line": 1079,
       "summary": "Try gospider for web spidering.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10456,7 +10471,7 @@
     },
     {
       "name": "do_proxy",
-      "line": 1155,
+      "line": 1161,
       "summary": "Runs a small proxy server to modify HTTP requests on the fly.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10467,7 +10482,7 @@
     },
     {
       "name": "do_ports",
-      "line": 1190,
+      "line": 1196,
       "summary": "Lists all open TCP and UDP ports on the local system.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10478,7 +10493,7 @@
     },
     {
       "name": "do_tcpdump_icmp",
-      "line": 1232,
+      "line": 1238,
       "summary": "Starts `tcpdump` to capture ICMP traffic on the specified interface.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10489,7 +10504,7 @@
     },
     {
       "name": "do_tcpdump_capture",
-      "line": 1263,
+      "line": 1269,
       "summary": "Starts packet capture using `tcpdump` on the specified interface.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10500,7 +10515,7 @@
     },
     {
       "name": "do_tshark_analyze",
-      "line": 1304,
+      "line": 1310,
       "summary": "Analyzes a packet capture file using `tshark` based on the provided remote host IP.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10511,7 +10526,7 @@
     },
     {
       "name": "do_waybackmachine",
-      "line": 1369,
+      "line": 1375,
       "summary": "Fetch URLs from the Wayback Machine for a given website.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10522,7 +10537,7 @@
     },
     {
       "name": "do_sslscan",
-      "line": 1403,
+      "line": 1409,
       "summary": "Run an SSL scan on the specified remote host.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10533,7 +10548,7 @@
     },
     {
       "name": "do_graudit",
-      "line": 1444,
+      "line": 1450,
       "summary": "Executes the graudit command to perform a static code analysis with the specified options.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10544,7 +10559,7 @@
     },
     {
       "name": "do_sherlock",
-      "line": 1475,
+      "line": 1481,
       "summary": "Executes the Sherlock tool to find usernames across social networks.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10555,7 +10570,7 @@
     },
     {
       "name": "do_trufflehog",
-      "line": 1516,
+      "line": 1522,
       "summary": "Executes trufflehog to search for secrets in a given Git repository URL.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10566,7 +10581,7 @@
     },
     {
       "name": "do_apache_users",
-      "line": 1554,
+      "line": 1560,
       "summary": "Performs enumeration of users from a target system using `apache-users`.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10577,7 +10592,7 @@
     },
     {
       "name": "do_trace",
-      "line": 1603,
+      "line": 1609,
       "summary": "Traces the DNS information for a given self.params['domain'] using the FreeDNS service. (using freedns IP Not your IP)",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10588,7 +10603,7 @@
     },
     {
       "name": "do_alterx",
-      "line": 1646,
+      "line": 1652,
       "summary": "Executes the 'alterx' command for subdomain enumeration on the provided self.params['domain']. If 'alterx'",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10599,7 +10614,7 @@
     },
     {
       "name": "do_windapsearchscrapeusers",
-      "line": 1727,
+      "line": 1733,
       "summary": "Extracts usernames from a JSON output generated by go-windapsearch and appends them",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10610,7 +10625,7 @@
     },
     {
       "name": "do_cve",
-      "line": 1763,
+      "line": 1769,
       "summary": "Search for a CVE using the CIRCL API.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10621,7 +10636,7 @@
     },
     {
       "name": "do_serveralive2",
-      "line": 1812,
+      "line": 1818,
       "summary": "Command serveralive2: Uses Impacket to connect to a remote MSRPC interface and retrieves the server bindings.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10632,7 +10647,7 @@
     },
     {
       "name": "do_binarycheck",
-      "line": 1850,
+      "line": 1856,
       "summary": "Performs various checks on a selected binary to gather information and protections.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10643,7 +10658,7 @@
     },
     {
       "name": "do_dnstool_py",
-      "line": 1894,
+      "line": 1900,
       "summary": "Executes the dnstool.py tool to modify Active Directory-integrated DNS records.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10654,7 +10669,7 @@
     },
     {
       "name": "do_metabigor",
-      "line": 1939,
+      "line": 1945,
       "summary": "Executes Metabigor commands for OSINT and scanning tasks with guided input or predefined arguments.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10665,7 +10680,7 @@
     },
     {
       "name": "do_httprobe",
-      "line": 2018,
+      "line": 2024,
       "summary": "Executes the httprobe tool to probe domains for working HTTP and HTTPS servers.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10676,7 +10691,7 @@
     },
     {
       "name": "do_recon",
-      "line": 2061,
+      "line": 2067,
       "summary": "Performs reconnaissance on a specified self.params['domain'] using crt.sh (the target must be visible on internet), pup, httprobe, and EyeWitness.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10687,7 +10702,7 @@
     },
     {
       "name": "do_dnschef",
-      "line": 2121,
+      "line": 2127,
       "summary": "Executes the DNSChef tool to monitor DNS queries and intercept responses.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -10698,7 +10713,7 @@
     },
     {
       "name": "do_ipinfo",
-      "line": 2156,
+      "line": 2162,
       "summary": "Retrieves detailed information about an IP address using the ARIN API.",
       "category": "01. Reconnaissance",
       "phase": "recon",

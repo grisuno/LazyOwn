@@ -8,13 +8,72 @@
 # Licencia: GPL v3
 ################################################################################
 
-if command -v gum &> /dev/null; then
+NMAP_PRIV=""
+SCAN_SYN="-sS"
+NMAP_AGGR="-A"
+SUDO_KEEPALIVE_PID=""
+if [ "$(id -u)" -eq 0 ]; then
+    :
+elif command -v sudo >/dev/null 2>&1 && sudo -n -v 2>/dev/null; then
+    NMAP_PRIV="sudo -n"
+elif [ "${LAZYOWN_AUTONOMOUS:-0}" = "1" ]; then
+    SCAN_SYN="-sT"
+    NMAP_AGGR="-sV"
+    echo "[!] LazyNmap: no passwordless sudo in unattended mode; degrading to unprivileged TCP connect scan (-sT)." >&2
+elif [ "${LAZYOWN_SUDO_GRAPHICAL:-0}" = "1" ]; then
+    echo "[!] LazyNmap needs sudo. A graphical password dialog will appear."
+    if ! sudo -A -v; then
+        echo "[x] sudo authentication failed. Aborting." >&2
+        exit 1
+    fi
+    NMAP_PRIV="sudo -n"
+else
+    echo "[!] LazyNmap needs sudo. Type your password below (input hidden)."
+    if ! sudo -v; then
+        echo "[x] sudo authentication failed. Aborting." >&2
+        exit 1
+    fi
+    NMAP_PRIV="sudo -n"
+fi
+
+if [ -n "$NMAP_PRIV" ]; then
+    ( while true; do sudo -n -v 2>/dev/null || exit; sleep 60; done ) &
+    SUDO_KEEPALIVE_PID=$!
+fi
+
+if command -v gum >/dev/null 2>&1; then
     gum spin --spinner dot --title "Gum is installed..." -- sleep 0.1
 else
-    sudo mkdir -p /etc/apt/keyrings
-    curl -fsSL https://repo.charm.sh/apt/gpg.key | sudo gpg --dearmor -o /etc/apt/keyrings/charm.gpg
-    echo "deb [signed-by=/etc/apt/keyrings/charm.gpg] https://repo.charm.sh/apt/ * *" | sudo tee /etc/apt/sources.list.d/charm.list
-    sudo apt update && sudo apt install gum
+    if [ -n "$NMAP_PRIV" ]; then
+        $NMAP_PRIV mkdir -p /etc/apt/keyrings 2>/dev/null || true
+        curl -fsSL https://repo.charm.sh/apt/gpg.key | $NMAP_PRIV gpg --dearmor -o /etc/apt/keyrings/charm.gpg 2>/dev/null || true
+        echo "deb [signed-by=/etc/apt/keyrings/charm.gpg] https://repo.charm.sh/apt/ * *" | $NMAP_PRIV tee /etc/apt/sources.list.d/charm.list >/dev/null 2>&1 || true
+        $NMAP_PRIV apt update >/dev/null 2>&1 && $NMAP_PRIV apt install -y gum >/dev/null 2>&1 || true
+    fi
+fi
+if ! command -v gum >/dev/null 2>&1; then
+    gum() {
+        case "${1:-}" in
+            log)
+                shift
+                echo "[*] ${@: -1}"
+                ;;
+            style)
+                shift
+                echo "${@: -1}"
+                ;;
+            spin)
+                shift
+                while [ $# -gt 0 ] && [ "$1" != "--" ]; do shift; done
+                [ "${1:-}" = "--" ] && shift
+                "$@"
+                ;;
+            *)
+                shift
+                "$@"
+                ;;
+        esac
+    }
 fi
 
 echo "    ██╗      █████╗ ███████╗██╗   ██╗ ██████╗ ██╗    ██╗███╗   ██╗"
@@ -24,7 +83,6 @@ echo "    ██║     ██╔══██║ ███╔╝    ╚██╔
 echo "    ███████╗██║  ██║███████╗   ██║   ╚██████╔╝╚███╔███╔╝██║ ╚████║"
 echo "    ╚══════╝╚═╝  ╚═╝╚══════╝   ╚═╝    ╚═════╝  ╚══╝╚══╝ ╚═╝  ╚═══╝"
 echo "    LazyNmap...:::...::.::......::::....::..::::..:::..:::...:::..:"
-SUDO_KEEPALIVE_PID=""
 
 cleanup() {
     if [ -n "$SUDO_KEEPALIVE_PID" ] && kill -0 "$SUDO_KEEPALIVE_PID" 2>/dev/null; then
@@ -41,50 +99,8 @@ function ctrl_c() {
 	--foreground 212 --border-foreground 212 --border double \
 	--align center --width 50 --margin "1 2" --padding "2 4" \
 	"    [;,;] Trapped CTRL-C"
-	exit 1
+    exit 1
 }
-
-if [ "$(id -u)" -ne 0 ]; then
-    if [ "${LAZYOWN_AUTONOMOUS:-0}" = "1" ]; then
-        if [ "${LAZYOWN_SUDO_GRAPHICAL:-0}" = "1" ] && command -v sudo >/dev/null 2>&1 && [ -n "${SUDO_ASKPASS:-}" ]; then
-            if ! sudo -A -v 2>/dev/null; then
-                echo "[x] LazyNmap requires sudo; graphical askpass was denied. Aborting." >&2
-                exit 3
-            fi
-        elif ! sudo -n -v 2>/dev/null; then
-            echo "[x] LazyNmap requires sudo; unattended loop has no terminal for the password. Aborting." >&2
-            exit 3
-        fi
-    elif sudo -n -v 2>/dev/null; then
-        :
-    elif [ "${LAZYOWN_SUDO_GRAPHICAL:-0}" = "1" ]; then
-        gum style \
-            --foreground 212 --border-foreground 212 --border double \
-            --align center --width 50 --margin "1 2" --padding "2 4" \
-            "    [!] LazyNmap needs sudo. A graphical password dialog will appear."
-        if ! sudo -A -v; then
-            gum style \
-                --foreground 196 --border-foreground 196 --border double \
-                --align center --width 50 --margin "1 2" --padding "2 4" \
-                "    [x] sudo authentication failed. Aborting."
-            exit 1
-        fi
-    else
-        gum style \
-            --foreground 212 --border-foreground 212 --border double \
-            --align center --width 50 --margin "1 2" --padding "2 4" \
-            "    [!] LazyNmap needs sudo. Type your password below (input hidden)."
-        if ! sudo -v; then
-            gum style \
-                --foreground 196 --border-foreground 196 --border double \
-                --align center --width 50 --margin "1 2" --padding "2 4" \
-                "    [x] sudo authentication failed. Aborting."
-            exit 1
-        fi
-    fi
-    ( while true; do sudo -n -v 2>/dev/null || exit; sleep 60; done ) &
-    SUDO_KEEPALIVE_PID=$!
-fi
 
 # Best-effort ownership fixup: scans run under sudo leave root-owned files
 # behind, and only root can chown those. Try passwordless sudo first, fall
@@ -99,8 +115,8 @@ export -f fix_sessions_owner
 DIRECTORIO="./sessions"
 ARCHIVO="$DIRECTORIO/nmap-bootstrap.xsl"
 gum log --time rfc822 --level info "Start LazyNmap"
-gum spin --spinner dot --title "Chown 1000 ..." -- sudo -n chown 1000:1000 sessions -R
-gum spin --spinner dot --title "Chmod 775 in sessions ..." --  sudo -n chmod 777 sessions/temp_uploads -R
+gum spin --spinner dot --title "Chown 1000 ..." -- bash -c "$NMAP_PRIV chown 1000:1000 sessions -R 2>/dev/null || true"
+gum spin --spinner dot --title "Chmod 775 in sessions ..." -- bash -c "$NMAP_PRIV chmod 777 sessions/temp_uploads -R 2>/dev/null || true"
 # Verificar si el archivo no existe
 if [ ! -f "$ARCHIVO" ]; then
     gum log --time rfc822 --level info "    [*] The file don't exist. Downloading..."
@@ -146,24 +162,28 @@ if [ -z "$TARGET" ] && [ "$DISCOVER_NETWORK" = false ]; then
 	exit 1
 fi
 nmaptest() {
-
-  test -f /usr/bin/nmap
-  if [ "$(echo $?)" -ne 0 ]; then
-    sudo apt-get install nmap -y > /dev/null 2>&1
-    if [ "$(echo $?)" -ne 0 ]; then
-      sudo dnf install nmap -y > /dev/null 2>&1
-    elif [ "$(echo $?)" -ne 0 ]; then
-      sudo pacman -S nmap -y > /dev/null 2>&1
-    fi
+  command -v nmap >/dev/null 2>&1 && return 0
+  if [ -n "$NMAP_PRIV" ]; then
+    $NMAP_PRIV apt-get install nmap -y > /dev/null 2>&1 || true
+    command -v nmap >/dev/null 2>&1 && return 0
+    $NMAP_PRIV dnf install nmap -y > /dev/null 2>&1 || true
+    command -v nmap >/dev/null 2>&1 && return 0
+    $NMAP_PRIV pacman -S nmap --noconfirm > /dev/null 2>&1 || true
   fi
-
+  command -v nmap >/dev/null 2>&1
 }
 gum spin --spinner dot --title "Nmap Test..." -- nmaptest
+if ! command -v nmap >/dev/null 2>&1; then
+    echo "[x] LazyNmap: nmap is not installed and cannot be installed without root." >&2
+    exit 4
+fi
 gum style \
 	--foreground 212 --border-foreground 212 --border double \
 	--align center --width 50 --margin "1 2" --padding "2 4" \
  '    [+] Updating Nmap NSE Scripts DataBase...'
-gum spin --spinner dot --title "nmap updatedb..." -- sudo -n nmap --script-updatedb
+if [ -n "$NMAP_PRIV" ] || [ "$(id -u)" -eq 0 ]; then
+    gum spin --spinner dot --title "nmap updatedb..." -- $NMAP_PRIV nmap --script-updatedb >/dev/null 2>&1 || true
+fi
 
 discover_network() {
 	gum log --time rfc822 --level info "    [+] Discovering local network..."
@@ -171,7 +191,7 @@ discover_network() {
 	for net in $subnet; do
 		net_sanitized=$(echo "$net" | tr '/' '_')
 		gum log --time rfc822 --level info "    [-] Scannign subnet $net..."
-		gum spin --spinner dot --title "Nmap Discovering..." -- sudo -n nmap -sn $net -oG network_discovery -oN "sessions/scan_discovery_${net_sanitized}.nmap" --stylesheet "$ARCHIVO" -oX "sessions/scan_discovery_${net_sanitized}.nmap.xml"
+		gum spin --spinner dot --title "Nmap Discovering..." -- $NMAP_PRIV nmap -sn $net -oG network_discovery -oN "sessions/scan_discovery_${net_sanitized}.nmap" --stylesheet "$ARCHIVO" -oX "sessions/scan_discovery_${net_sanitized}.nmap.xml"
 		python3 modules/nmap2csv.py -i "sessions/scan_discovery_${net_sanitized}.nmap" -o "sessions/scan_discovery_${net_sanitized}.csv"
 		gum log --time rfc822 --level info "    [+] Active Host in the network $net:"
 		grep "Up" network_discovery | awk '{print $2}' | tee "sessions/hosts_$(echo "$net" | tr '/' '_')_discovery.txt"
@@ -821,7 +841,7 @@ gum style \
 	--foreground 212 --border-foreground 212 --border double \
 	--align center --width 50 --margin "1 2" --padding "2 4" \
     "    [-] Starting Recon LazyOwn RedTeam Framework Nmap Script..."
-gum spin --spinner dot --title "Nmap is doing the magic ..." -- sudo -n nmap -p- --open -sS --min-rate 5000 -vvv -n -Pn $TARGET -oG puertos -oN "sessions/scan_${TARGET}.nmap" --stylesheet "$ARCHIVO" -oX "sessions/scan_${TARGET}.nmap.xml"
+gum spin --spinner dot --title "Nmap is doing the magic ..." -- $NMAP_PRIV nmap -p- --open $SCAN_SYN --min-rate 5000 -vvv -n -Pn $TARGET -oG puertos -oN "sessions/scan_${TARGET}.nmap" --stylesheet "$ARCHIVO" -oX "sessions/scan_${TARGET}.nmap.xml"
 gum style \
 	--foreground 212 --border-foreground 212 --border double \
 	--align center --width 50 --margin "1 2" --padding "2 4" \
@@ -831,7 +851,7 @@ gum style \
 	--foreground 212 --border-foreground 212 --border double \
 	--align center --width 50 --margin "1 2" --padding "2 4" \
 	"sudo nmap -sTV -A --script=vulners.nse $TARGET -oN 'sessions/vulns_${TARGET}.nmap' --stylesheet '$ARCHIVO' -oX 'sessions/vulns_${TARGET}.nmap.xml'"
-gum spin --spinner dot --title "Nmap vulns script is doing the magic ..." -- sudo -n nmap -sTV -A --script=vulners.nse $TARGET -oN "sessions/vulns_${TARGET}.nmap" --stylesheet "$ARCHIVO" -oX "sessions/vulns_${TARGET}.nmap.xml"
+gum spin --spinner dot --title "Nmap vulns script is doing the magic ..." -- $NMAP_PRIV nmap -sTV $NMAP_AGGR --script=vulners.nse $TARGET -oN "sessions/vulns_${TARGET}.nmap" --stylesheet "$ARCHIVO" -oX "sessions/vulns_${TARGET}.nmap.xml"
 python3 modules/nmap2csv.py -i "sessions/vulns_${TARGET}.nmap" -o "sessions/vulns_${TARGET}.csv"
 
 extract_ports_info() {
@@ -866,7 +886,7 @@ run_nmap_script() {
 		--foreground 212 --border-foreground 212 --border double \
 		--align center --width 50 --margin "1 2" --padding "2 4" \
 	    "    [;,;] Scanning port: $PORT at the target: $TARGET..."
-	gum spin --spinner dot --title "Nmap is doing the magic ..." -- sudo -n nmap -p $PORT -sCV $TARGET -oN "sessions/scan_${TARGET}_${PORT}.nmap" --stylesheet "$ARCHIVO" -oX "sessions/scan_${TARGET}_${PORT}.nmap.xml"
+	gum spin --spinner dot --title "Nmap is doing the magic ..." -- $NMAP_PRIV nmap -p $PORT -sCV $TARGET -oN "sessions/scan_${TARGET}_${PORT}.nmap" --stylesheet "$ARCHIVO" -oX "sessions/scan_${TARGET}_${PORT}.nmap.xml"
 	python3 modules/nmap2csv.py -i "sessions/scan_${TARGET}_${PORT}.nmap" -o "sessions/scan_${TARGET}_${PORT}.csv"
 }
 

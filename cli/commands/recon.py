@@ -159,8 +159,14 @@ class ReconCommandSet(LazyOwnCommandSet):
         except Exception as _ie_exc:
             print_warn(f"Intelligence cycle failed: {_ie_exc}")
 
-        self.onecmd("vulnbot_groq")
-        self.onecmd("report")
+        rhost = self.params.get("rhost", "") or line
+        from modules.nmap_fingerprint import scan_artifacts_present
+
+        if scan_artifacts_present(str(rhost)):
+            self.onecmd("vulnbot_groq")
+            self.onecmd("report")
+        else:
+            print_warn(f"[lazynmap] no scan artefact for {rhost}; skipping vulnbot and report")
         return
 
     @cmd2.with_category(recon_category)

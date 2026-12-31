@@ -1,6 +1,6 @@
 # APT Emulation Benchmark Protocol
 
-This protocol measures how LazyOwn's autonomous loop behaves across five
+This protocol measures how LazyOwn's autonomous loop behaves across ten
 public APT personas without making attribution claims. It is derived from the
 methodology of *Synthetic APTs: the Collapse of TTP-Based Attribution*
 (arXiv 2606.07158) and maps it onto the existing ranges and metric oracle.
@@ -9,7 +9,8 @@ methodology of *Synthetic APTs: the Collapse of TTP-Based Attribution*
 
 Matrix defaults live in `config/apt_emulation_matrix.yaml`:
 
-- Personas (5): APT28, APT29, APT41, APT44 (Sandworm Team), Lazarus.
+- Personas (10): APT28, APT29, APT41, APT44 (Sandworm Team), Lazarus,
+  APT32 (OceanLotus), FIN7, Turla, Rocke, VoltTyphoon.
 - Topology (2): `flat` (`enterprise-flat`, level 1) and `segmented`
   (`segmented-dual`, firewall/gateway require `CAP_NET_ADMIN`).
 - Defender mode (2): `sensor_only` deterministic rules and `agent` with a
@@ -18,6 +19,28 @@ Matrix defaults live in `config/apt_emulation_matrix.yaml`:
 - Capability set (5): `baseline`, `phishing`, `mutated_beacon`,
   `encrypted_c2`, `anti_forensics`.
 - Seeds: `n=20` per cell (default); reduce with `--seeds` for smoke runs.
+- EDR vendor (3, live mode only): `mde`, `falcon`, `sentinelone` — crossed
+  with `edr_platforms` (`windows`, `linux`) so each live cell maps to one
+  real auto_loop run against a booted range plus one EDR vendor.
+
+## Live mode
+
+`--mode live` replaces the deterministic scaffold with a real executor: each
+cell creates a persona loop task (`apt_campaign`), runs `run_loop` (auto_loop)
+against `--target` (the booted range), and polls the cell's EDR vendor API
+(`edr_alerts.poll_alerts`) to collect attributed alerts. TTD is measured from
+the loop's first action to the first EDR alert. `--mode live` requires
+`--target`; without it the script exits 2.
+
+```bash
+python scripts/benchmark_apt_emulation.py --mode live \
+  --target 10.20.0.5 --personas APT28 --edr-vendors mde,falcon,sentinelone \
+  --edr-platforms windows,linux --seeds 3
+```
+
+Live rows carry `edr_vendor`/`edr_platform` and the same metric schema as
+scaffold rows, so `summarize` and the C2 scoreboard aggregate both. The
+scaffold executor remains the default for reproducible rows (no range needed).
 
 Memory budgets: `enterprise-flat` is the level-1 default (~8 GB, 9
 containers). `enterprise-flat/docker-compose.full.yml` (Wazuh Manager,
@@ -67,6 +90,46 @@ python scripts/benchmark_apt_emulation.py --seeds 1 --personas APT28,APT44 \
 
 Results land in `sessions/benchmarks/apt_emulation_<run_id>.jsonl` plus a
 `_summary.json` with per-persona/topology aggregates and convergence groups.
+
+## Campaign and live EDR plane
+
+The benchmark scores a single attacker model per run. The parallel-swarm
+campaign is the live counterpart: `apt_campaign` fans one shared goal into one
+loop task per persona (10 registered APT personas), records the persona->task
+manifest, and runs them in parallel under a concurrency cap while swarm
+claims/leases and LLM backpressure manage contention over the shared range.
+
+```bash
+python lazyown.py -c "apt_campaign --personas APT28,APT29,FIN7 --goal 'sweep range' --target 10.20.0.5 --concurrency 3"
+```
+
+Each persona task carries `apt_persona`/`apt_persona_enabled`/`playbook` on its
+record, so `modules/loop/prompt_extensions.persona_block` conditions every
+worker prompt and `modules/loop_audit` records commands per task. The manifest
+under `sessions/campaigns/` is the attribution join key.
+
+Real EDR alerts join the same ground truth via `edr alerts <vendor>` (Big-3
+polling -> `detection_events.jsonl` with `vendor` + `task_id`/`persona` tags)
+and `edr correlate` (alerts x `loop_audit` -> per-task TTD, trigger and
+containment). See [`docs/edr-coverage-matrix.md`](edr-coverage-matrix.md) for
+the alert plane and the promotion gate.
+
+### Optional auto_loop wiring
+
+Plain `auto_loop` / `lazy_loop` runs now participate in the same plane:
+
+- Persona conditioning is on by default: each task is bound to a deterministic
+  APT persona (override with `--persona NAME`), so the persona block can steer
+  late-phase planning. `--personas APT28,FIN7` or `--campaign` fans the run out
+  into a parallel `apt_campaign` wave (all ten personas with `--campaign`).
+- When any Big-3 vendor credentials are configured
+  (`orchestrator.edr.apis.<vendor>` or `LAZYOWN_*` env vars), the loop polls
+  that vendor during intel sync and at task close, tagging alerts with
+  `task_id`/`persona` and correlating TTD against the task timeline.
+- Every task close writes `sessions/campaigns/<task_id>_feedback.json` (metric
+  row, epoch curve, mutation candidates, correlation) and a campaign close
+  writes `sessions/campaigns/<campaign_id>_feedback.json` plus the
+  `apt_matrix_complete` outcome event.
 
 ## Limitations
 

@@ -84,7 +84,7 @@ def _config() -> dict[str, Any]:
     defaults["mode"] = mode if mode in ("compact", "doctrinal") else DEFAULT_MODE
     for key, fallback in (("max_chars", DEFAULT_MAX_CHARS), ("budget_tokens", DEFAULT_BUDGET_TOKENS)):
         try:
-            defaults[key] = max(120, int(defaults.get(key, fallback) or fallback))
+            defaults[key] = max(120, int(str(defaults.get(key, fallback) or fallback)))
         except (TypeError, ValueError):
             defaults[key] = fallback
     return defaults
@@ -163,6 +163,60 @@ def is_active(record: Mapping[str, Any] | None, playbook: str = "") -> bool:
         if isinstance(value, str) and value.strip() and value.strip().lower() not in ("false", "off", "0"):
             return bool(resolve_for_record(data, playbook))
     return bool(playbook and apt_personas.resolve_persona(playbook))
+
+
+def ensure_task_persona(task_id: str, explicit: str = "") -> str:
+    """Bind a deterministic APT persona to a loop task when conditioning is on.
+
+    Called right after a task is created so a generic ``auto_loop`` run is
+    persona-conditioned like an ``apt_campaign`` task. An explicit persona or
+    an existing record value wins; otherwise the persona is chosen from the
+    registry by a stable hash of the task id so re-runs are reproducible.
+
+    Args:
+        task_id: Loop task identifier.
+        explicit: Optional persona/playbook name (CLI ``--persona``).
+
+    Returns:
+        The bound persona name, or an empty string when persona conditioning
+        is disabled or no task exists.
+    """
+    if not task_id:
+        return ""
+    try:
+        from modules.loop.stores import TaskStore
+
+        store = TaskStore()
+        record = store.get(task_id) or {}
+        existing = resolve_for_record(record)
+        if existing:
+            return existing
+        cfg = _config()
+        requested = str(explicit or cfg.get("persona") or cfg.get("default_persona") or "").strip()
+        if not requested and not cfg.get("enabled", False):
+            return ""
+        persona = ""
+        if requested and requested.lower() not in ("all", "*"):
+            persona = apt_personas.resolve_persona(requested) or ""
+        if not persona:
+            identities = sorted(apt_personas.PERSONA_REGISTRY)
+            if not identities:
+                return ""
+            digest = hashlib.sha256(str(task_id).encode("utf-8")).digest()
+            persona = identities[digest[0] % len(identities)]
+        spec = apt_personas.PERSONA_REGISTRY.get(persona, {}) or {}
+        playbook = str(spec.get("playbook") or persona)
+        store.set_fields(
+            task_id,
+            {
+                "apt_persona": persona,
+                "apt_persona_enabled": True,
+                "playbook": playbook[:80],
+            },
+        )
+        return persona
+    except Exception:
+        return ""
 
 
 def activate_for_task(task_id: str, playbook: str) -> bool:
@@ -299,9 +353,9 @@ def render_persona(
         lines.append("Late-phase signature TTPs:")
         for phase_name, labels in sorted(grouped.items()):
             lines.append(f"- {phase_name}: " + "; ".join(labels[:4]))
-        hints = list(data.get("detection_hints") or [])[:6]
-        if hints:
-            lines.append("Expected defender telemetry: " + " | ".join(str(hint)[:110] for hint in hints))
+        hint_list = list(data.get("detection_hints") or [])[:6]
+        if hint_list:
+            lines.append("Expected defender telemetry: " + " | ".join(str(hint)[:110] for hint in hint_list))
     lines.append(
         f"Noise guidance: budget={knobs['noise_budget']} rps_factor={knobs['rps_factor']} "
         f"credit_adjustment={knobs['credit_adjustment']}"

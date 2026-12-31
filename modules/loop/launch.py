@@ -153,6 +153,27 @@ LOOP_OPTIONS: tuple[OptionSpec, ...] = (
         "experiment", "--experiment", "Experiment tag recorded on the task", "research", "value", "slug", "", "TAG"
     ),
     OptionSpec(
+        "persona", "--persona", "Bind one APT persona to this loop task", "research", "value", "slug", "", "NAME"
+    ),
+    OptionSpec(
+        "personas",
+        "--personas",
+        "Run a parallel APT persona campaign (comma list or 'all')",
+        "research",
+        "value",
+        "csv",
+        (),
+        "LIST",
+    ),
+    OptionSpec(
+        "campaign",
+        "--campaign",
+        "Shorthand for --personas all (parallel APT persona campaign)",
+        "research",
+        "flag",
+        set_value=True,
+    ),
+    OptionSpec(
         "beacon_client_id",
         "--beacon",
         "Run the complete beacon_loop itinerary for a connected beacon",
@@ -369,6 +390,14 @@ def render_option_tokens(options: dict[str, Any]) -> list[str]:
     experiment = str(options.get("experiment") or "").strip()
     if experiment:
         tokens.extend(["--experiment", shlex.quote(experiment)])
+    persona = str(options.get("persona") or "").strip()
+    if persona:
+        tokens.extend(["--persona", shlex.quote(persona)])
+    personas = options.get("personas")
+    if isinstance(personas, (list, tuple)) and personas:
+        tokens.extend(["--personas", shlex.quote(",".join(str(item) for item in personas))])
+    if options.get("campaign"):
+        tokens.append("--campaign")
     if options.get("dry_run"):
         tokens.append("--dry-run")
     override = options.get("confirm_destructive")
@@ -417,6 +446,25 @@ def normalize_web_options(raw: dict[str, Any]) -> dict[str, Any]:
         if not EXPERIMENT_RE.match(experiment):
             raise ValueError("experiment has an invalid shape")
         out["experiment"] = experiment
+    persona = str(raw.get("persona") or "").strip()
+    if persona:
+        if not LAB_SLUG_RE.match(persona):
+            raise ValueError("persona has an invalid shape")
+        out["persona"] = persona
+    personas = raw.get("personas")
+    if personas not in (None, "", [], ()):
+        if isinstance(personas, str):
+            values = list(_parse_csv(personas))
+        elif isinstance(personas, (list, tuple)):
+            values = [str(item).strip().lower() for item in personas if str(item).strip()]
+        else:
+            raise ValueError("personas must be a list or comma-separated string")
+        if len(values) > MAX_SKILLS:
+            raise ValueError(f"personas accepts at most {MAX_SKILLS} entries")
+        if values:
+            out["personas"] = list(dict.fromkeys(values))
+    if _truthy(raw.get("campaign")):
+        out["campaign"] = True
     if _truthy(raw.get("dry_run")):
         out["dry_run"] = True
     if "confirm_destructive" in raw and raw.get("confirm_destructive") is not None:

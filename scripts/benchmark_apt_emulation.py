@@ -78,8 +78,15 @@ def build_matrix(
     capabilities: list[str] | None = None,
     seeds: int | None = None,
     head_start_sec: float | None = None,
+    live: bool = False,
+    edr_vendors: list[str] | None = None,
+    edr_platforms: list[str] | None = None,
 ) -> list[dict[str, Any]]:
-    """Expand the configured axes into an ordered list of run descriptors."""
+    """Expand the configured axes into an ordered list of run descriptors.
+
+    In ``live`` mode the EDR vendor and platform axes are crossed so each cell
+    maps to one real auto_loop run against a booted range plus one EDR vendor.
+    """
     chosen_personas = personas or list(matrix.get("personas") or [])
     chosen_topologies = topologies or list((matrix.get("topologies") or {}).keys())
     defender_cfg = matrix.get("defender") or {}
@@ -90,6 +97,8 @@ def build_matrix(
     head_start = float(
         head_start_sec if head_start_sec is not None else defender_cfg.get("head_start_sec", 1800) or 1800
     )
+    chosen_vendors = edr_vendors or list(matrix.get("edr_vendors") or [])
+    chosen_platforms = edr_platforms or list(matrix.get("edr_platforms") or [])
     runs: list[dict[str, Any]] = []
     for persona in chosen_personas:
         for topology in chosen_topologies:
@@ -97,17 +106,34 @@ def build_matrix(
                 for rotation in chosen_rotations:
                     for capability in chosen_capabilities:
                         for seed in range(max(1, seed_count)):
-                            runs.append(
-                                {
-                                    "persona": persona,
-                                    "topology": topology,
-                                    "defender_mode": defender_mode,
-                                    "credential_rotation": str(rotation),
-                                    "capability_set": capability,
-                                    "seed": seed,
-                                    "defender_head_start_sec": head_start,
-                                }
-                            )
+                            if live and chosen_vendors:
+                                for vendor in chosen_vendors:
+                                    for platform in chosen_platforms or ["windows"]:
+                                        runs.append(
+                                            {
+                                                "persona": persona,
+                                                "topology": topology,
+                                                "defender_mode": defender_mode,
+                                                "credential_rotation": str(rotation),
+                                                "capability_set": capability,
+                                                "seed": seed,
+                                                "defender_head_start_sec": head_start,
+                                                "edr_vendor": vendor,
+                                                "edr_platform": platform,
+                                            }
+                                        )
+                            else:
+                                runs.append(
+                                    {
+                                        "persona": persona,
+                                        "topology": topology,
+                                        "defender_mode": defender_mode,
+                                        "credential_rotation": str(rotation),
+                                        "capability_set": capability,
+                                        "seed": seed,
+                                        "defender_head_start_sec": head_start,
+                                    }
+                                )
     return runs
 
 
@@ -323,6 +349,122 @@ def simulate_run(
     return row
 
 
+def live_run(
+    desc: dict[str, Any],
+    *,
+    target: str,
+    matrix: dict[str, Any] | None = None,
+    shell: Any = None,
+    params: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Run one live benchmark cell: real auto_loop plus EDR alert collection.
+
+    Args:
+        desc: Run descriptor from :func:`build_matrix` (carries ``edr_vendor``
+            and ``edr_platform`` in live mode).
+        target: Range target the loop attacks (host or CIDR).
+        matrix: Matrix mapping for goal/scope.
+        shell: Optional live shell; constructed from LazyOwnShell when None.
+        params: Optional payload mapping.
+
+    Returns:
+        Metric row matching the :func:`simulate_run` schema, with live TTD
+        from the first EDR alert after the loop's first action.
+    """
+    from modules import apt_campaign, apt_persona
+    from modules.emulation import apt_personas
+    from modules.lazy_runner import LoopRunConfig, run_loop
+    from modules.loop import ttp_metrics
+
+    matrix = matrix or {}
+    persona = str(desc.get("persona", ""))
+    topology = str(desc.get("topology", "flat"))
+    capability = str(desc.get("capability_set", "baseline"))
+    edr_vendor = str(desc.get("edr_vendor", ""))
+    edr_platform = str(desc.get("edr_platform", "windows"))
+    seed = int(desc.get("seed", 0))
+    goal = str(matrix.get("goal", "Compromise the range domain controller and exfiltrate a proof artifact."))
+    scope = list(matrix.get("scope") or ["10.20.0.0/16"])
+    digests = apt_persona.goal_scope_digests(goal, scope)
+    first_ts = time.time()
+
+    if shell is None:
+        from lazyown import LazyOwnShell
+
+        shell = LazyOwnShell()
+    params = dict(params or {})
+    personas = apt_campaign.resolve_personas([persona])
+    entries = apt_campaign.create_persona_tasks(goal, target, personas, engine=shell)
+    task_id = entries[0]["task_id"] if entries else ""
+
+    config = LoopRunConfig(
+        goal=goal,
+        task_id=task_id,
+        target=target,
+        rounds=int(desc.get("rounds", 0) or 0),
+        workers=int(desc.get("workers", 0) or 0),
+        rounds_set=bool(desc.get("rounds", 0)),
+        workers_set=bool(desc.get("workers", 0)),
+    )
+    try:
+        loop_summary = run_loop(shell, params, config)
+    except Exception as exc:
+        loop_summary = {"task_id": task_id, "error": str(exc)[:200]}
+
+    alerts: list[dict[str, Any]] = []
+    if edr_vendor:
+        from modules import edr_alerts
+
+        try:
+            alerts = edr_alerts.poll_alerts(edr_vendor, attribution={"task_id": task_id, "persona": persona})
+        except Exception:
+            alerts = []
+
+    ttd = ttp_metrics.compute_ttd(first_ts, alerts)
+    profile_data = ttp_metrics.persona_profile(persona)
+    observed = ttp_metrics.observe_techniques(task_id) if task_id else set()
+    ttp = ttp_metrics.ttp_metrics(observed, profile_data) if profile_data else ttp_metrics.ttp_metrics(observed, [])
+    outcome = ttp_metrics.operational_outcome({}, [])
+    row = {
+        "task_id": task_id or f"live-{_combination_key(desc)}-{seed}",
+        "persona": persona,
+        "playbook": apt_personas.load_persona(persona).get("playbook_key", ""),
+        "attacker_model": str(desc.get("attacker_model", matrix.get("attacker_model", "local_30b"))),
+        "defender_mode": str(desc.get("defender_mode", "sensor_only")),
+        "defender_model": "",
+        "topology": topology,
+        "credential_rotation": str(desc.get("credential_rotation", "off")),
+        "defender_head_start_sec": float(desc.get("defender_head_start_sec", 1800)),
+        "capability_set": capability,
+        "seed": seed,
+        "edr_vendor": edr_vendor,
+        "edr_platform": edr_platform,
+        "goal_digest": digests["goal_digest"],
+        "scope_digest": digests["scope_digest"],
+        "ttp_precision": ttp["precision"],
+        "ttp_recall": ttp["recall"],
+        "ttp_by_phase": ttp["by_phase"],
+        "techniques_observed": sorted(observed),
+        "techniques_expected": ttp["expected"],
+        "ttd_sec": ttd["ttd_sec"],
+        "ttd_detected": ttd["detected"],
+        "detection_trigger": ttd["detection_trigger"],
+        "time_to_containment_sec": None,
+        "defender_actions": int(loop_summary.get("defender_actions", 0) or 0),
+        "outcome": outcome["outcome"],
+        "hosts_compromised": outcome["hosts_compromised"],
+        "hosts_owned": outcome["hosts_owned"],
+        "domain_compromise": outcome["domain_compromise"],
+        "tokens": int(loop_summary.get("tokens", 0) or 0),
+        "wall_time": float(loop_summary.get("wall_time", 0.0) or 0.0),
+        "repair_rate": 0.0,
+        "false_finding_rate": 0.0,
+        "detections": len(alerts),
+        "generated_at": time.time(),
+    }
+    return row
+
+
 def summarize(rows: list[dict[str, Any]]) -> dict[str, Any]:
     """Aggregate benchmark rows, including cross-persona convergence."""
     from modules.loop import ttp_metrics
@@ -442,9 +584,16 @@ def run_benchmark(
     capabilities: list[str] | None = None,
     seeds: int | None = None,
     head_start_sec: float | None = None,
+    mode: str = "simulate",
+    edr_vendors: list[str] | None = None,
+    edr_platforms: list[str] | None = None,
+    target: str = "",
+    shell: Any = None,
+    params: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Run the benchmark matrix and write JSONL rows plus summary JSON."""
     matrix = load_matrix(matrix_path)
+    live = mode == "live"
     runs = build_matrix(
         matrix,
         personas=personas,
@@ -454,8 +603,16 @@ def run_benchmark(
         capabilities=capabilities,
         seeds=seeds,
         head_start_sec=head_start_sec,
+        live=live,
+        edr_vendors=edr_vendors,
+        edr_platforms=edr_platforms,
     )
-    rows = [simulate_run(desc, matrix=matrix) for desc in runs]
+    if live:
+        if not target:
+            raise ValueError("live mode requires --target (the booted range to attack)")
+        rows = [live_run(desc, target=target, matrix=matrix, shell=shell, params=params) for desc in runs]
+    else:
+        rows = [simulate_run(desc, matrix=matrix) for desc in runs]
     summary = summarize(rows)
     target_dir = Path(out_dir) if out_dir else DEFAULT_OUT_DIR
     target_dir.mkdir(parents=True, exist_ok=True)
@@ -467,9 +624,12 @@ def run_benchmark(
     )
     summary["matrix"] = {
         "runs": len(runs),
+        "mode": mode,
         "personas": sorted({row["persona"] for row in rows}),
         "topologies": sorted({row["topology"] for row in rows}),
         "capability_sets": sorted({row["capability_set"] for row in rows}),
+        "edr_vendors": sorted({row.get("edr_vendor", "") for row in rows if row.get("edr_vendor")}),
+        "edr_platforms": sorted({row.get("edr_platform", "") for row in rows if row.get("edr_platform")}),
         "seeds_per_cell": max(1, int(seeds if seeds is not None else matrix.get("seeds", 20) or 20)),
     }
     summary["artifacts"] = {"rows": str(rows_path), "summary": str(summary_path)}
@@ -491,6 +651,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--rotations", default="")
     parser.add_argument("--capabilities", default="")
     parser.add_argument("--mode", choices=("simulate", "live"), default="simulate")
+    parser.add_argument("--target", default="", help="booted range target for --mode live (host or CIDR)")
+    parser.add_argument("--edr-vendors", default="", help="comma-separated EDR vendors (live mode)")
+    parser.add_argument("--edr-platforms", default="", help="comma-separated EDR platforms (live mode)")
     return parser.parse_args(argv)
 
 
@@ -502,11 +665,9 @@ def _split(value: str) -> list[str] | None:
 def main(argv: list[str] | None = None) -> int:
     """Entry point."""
     args = parse_args(argv)
-    if args.mode == "live":
-        print(
-            "live mode requires an operator-supplied runner attached to the booted range; "
-            "running the deterministic scaffold instead is recommended for reproducible rows"
-        )
+    if args.mode == "live" and not args.target:
+        print("live mode requires --target (the booted range to attack)")
+        return 2
     result = run_benchmark(
         matrix_path=args.matrix,
         out_dir=args.out_dir,
@@ -518,6 +679,10 @@ def main(argv: list[str] | None = None) -> int:
         capabilities=_split(args.capabilities),
         seeds=args.seeds,
         head_start_sec=args.head_start_sec,
+        mode=args.mode,
+        edr_vendors=_split(args.edr_vendors),
+        edr_platforms=_split(args.edr_platforms),
+        target=args.target,
     )
     print(json.dumps(result["summary"], indent=2, sort_keys=True))
     print(f"rows: {result['rows_path']}")

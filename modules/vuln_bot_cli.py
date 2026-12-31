@@ -22,6 +22,12 @@ def parse_args():
 def main():
     print(BANNER)
     args = parse_args()
+    from pathlib import Path
+
+    if not Path(args.file).is_file():
+        print(f"[E] Error: Archivo no encontrado: {args.file}")
+        print("[i] Nothing to analyze: run the scan that produces this artefact first.")
+        sys.exit(2)
 
     bot = VulnBotCLI(provider=args.provider, mode=args.mode, debug=args.debug)
 

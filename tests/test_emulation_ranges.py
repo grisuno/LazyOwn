@@ -88,6 +88,8 @@ def test_apt_emulation_matrix_entry_declares_required_axes():
     assert set(matrix["topologies"]) == {"flat", "segmented"}
     assert matrix["credential_rotation"] == ["on", "off"]
     assert matrix["defender"]["head_start_sec"] == 1800
-    assert set(matrix["personas"]) == {"APT28", "APT29", "APT41", "APT44", "Lazarus"}
+    assert set(matrix["personas"]) == {
+        "APT28", "APT29", "APT32", "APT41", "APT44", "FIN7", "Lazarus", "Rocke", "Turla", "VoltTyphoon",
+    }
     assert "baseline" in matrix["capability_sets"]
     assert matrix["topologies"]["segmented"]["requires_cap_net_admin"] is True

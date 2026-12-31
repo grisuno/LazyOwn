@@ -143,6 +143,43 @@ values.
 Use `beacon_mutate matrix [run_id] --markdown` on a completed run to publish
 rows, and add only rows that pass the promotion gate below.
 
+## Live EDR alert plane (Big-3)
+
+`edr alerts` and `edr correlate` turn the hosted Big-3 consoles into the same
+`detection_events.jsonl` ground truth that the lab oracle consumes, so a real
+MDE/Falcon/SentinelOne measurement joins the matrix instead of staying in a
+vendor console.
+
+- `edr alerts [vendor] [--limit N] [--task TASK] [--persona NAME]` polls the
+  vendor REST API (Microsoft Defender for Endpoint, CrowdStrike Falcon,
+  SentinelOne), normalizes each alert into the detection-event schema and
+  appends it to `detection_events.jsonl` with `vendor` plus `task_id`/`persona`
+  attribution. Credentials come from `orchestrator.edr.apis.<vendor>` or the
+  `LAZYOWN_MDE_*`, `LAZYOWN_FALCON_*`, `LAZYOWN_SENTINEL_*` environment
+  variables — never hardcoded.
+- `edr correlate [--tasks t1,t2,...] [--alerts PATH]` joins the alert stream
+  with the per-task `loop_audit` timelines and reports, per task: time to
+  detection (TTD), the detection trigger rule, the vendor that fired and a
+  containment verdict (`blocked` / `alerted` / `missed`). With no `--tasks` it
+  correlates every registered task.
+- Attribution is the join key: tag alerts with `--task`/`--persona` (or run an
+  `apt_campaign`, whose manifest records persona->task) so ten parallel
+  personas on one shared range stay individually measurable instead of one
+  undifferentiated alert stream.
+
+The campaign workflow that feeds this plane:
+
+```
+apt_campaign --personas APT28,APT29,FIN7 --goal "sweep range" --target 10.20.0.5
+edr alerts mde --task <id> --persona APT28
+edr alerts falcon --task <id> --persona APT29
+edr correlate --tasks <id>
+```
+
+`modules/emulation/sensor_replay.py` accepts the same `attribution` tags, so
+the synthetic scaffold path and the real vendor path write the same schema and
+`modules/loop/ttp_metrics.compute_ttd` scores both identically.
+
 ## Promotion gate
 
 A stored row is promotable only when all gates hold:

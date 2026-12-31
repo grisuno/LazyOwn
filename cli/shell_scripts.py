@@ -212,8 +212,13 @@ class ScriptEntrypointsMixin:
         except Exception as _post_exc:
             print_warn(f"recon plan post-processing failed: {_post_exc}")
 
-        self.onecmd("vulnbot_groq")
-        self.onecmd("report")
+        from modules.nmap_fingerprint import scan_artifacts_present
+
+        if scan_artifacts_present(str(self.params.get("rhost", "") or target_ip)):
+            self.onecmd("vulnbot_groq")
+            self.onecmd("report")
+        else:
+            print_warn(f"[lazynmap] no scan artefact for {self.params.get('rhost', '')}; skipping vulnbot and report")
         return
 
     @cmd2.with_category(scanning_category)

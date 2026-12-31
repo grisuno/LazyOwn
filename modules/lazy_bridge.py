@@ -41,7 +41,7 @@ def _data_dir() -> Path:
     return LAZY_DIR
 
 
-IP_RE = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
+IP_RE = re.compile(r"(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w.])")
 CVE_RE = re.compile(r"CVE-\d{4}-\d{4,7}", re.IGNORECASE)
 OS_RE = re.compile(
     r"(?i)\b(?:os[:\s]+)?((?:gnu/)?linux[\w. -]{0,24}|windows (?:xp|vista|[789](?:\.\d)?(?: \w+)?|server \d{4}[\w ]*|10[\w ]*|11[\w ]*)|ubuntu[\w. -]{0,20}|debian[\w. -]{0,20}|centos[\w. -]{0,20}|unix\b|freebsd[\w. -]{0,12})"
@@ -217,8 +217,23 @@ def bridge_status() -> dict:
     }
 
 
+def _valid_graph_ip(value: str) -> bool:
+    """Return True when a graph-text match is an ingestible IPv4 literal."""
+    try:
+        from core.host_policy import is_ingestible_ip
+
+        return is_ingestible_ip(value)
+    except Exception:
+        return False
+
+
 def _extract_hosts_from_graph(graph: dict) -> dict:
     """Derive host, service, vuln and OS observations from graph nodes.
+
+    Only observed ``fact``/``finding`` nodes contribute hosts and every
+    match must pass :func:`core.host_policy.is_ingestible_ip` so version
+    strings (``0.7.9.4``) and malformed quads (``1.2.5.485``) can never
+    become world-model hosts.
 
     Args:
         graph: Experiment graph.
@@ -232,9 +247,13 @@ def _extract_hosts_from_graph(graph: dict) -> dict:
     for node in graph.get("nodes", []):
         if not isinstance(node, dict):
             continue
-        text = str(node.get("text", ""))
         kind = str(node.get("kind", ""))
+        if kind not in ("fact", "finding"):
+            continue
+        text = str(node.get("text", ""))
         for ip in IP_RE.findall(text):
+            if not _valid_graph_ip(ip):
+                continue
             entry = observations.setdefault(ip, {"services": [], "facts": [], "cves": [], "os": "", "open": False})
             entry["facts"].append(text[:1000])
             for match in SERVICE_RE.finditer(text):
@@ -329,7 +348,7 @@ def pull_to_world_model() -> dict:
             continue
         if str(asset.get("kind")) == "ip":
             value = str(asset.get("value", "")).strip()
-            if is_world_host(value):
+            if _valid_graph_ip(value):
                 hosts_synced.add(value)
     summary = {
         "hosts": sorted(hosts_synced),

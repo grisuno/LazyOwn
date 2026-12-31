@@ -84,11 +84,14 @@ def _tracked_candidates():
 
 
 def test_no_denylisted_identifiers_in_repo(monkeypatch):
-    monkeypatch.setenv("LAZYOWN_REFERENCE_DENYLIST", str(REPO / "tests" / "fixtures" / "reference_denylist.txt"))
+    denylist_path = REPO / "tests" / "fixtures" / "reference_denylist.txt"
+    monkeypatch.setenv("LAZYOWN_REFERENCE_DENYLIST", str(denylist_path))
     tokens = _denylist()
     assert tokens
     offenders = []
     for path in _tracked_candidates():
+        if path == denylist_path:
+            continue
         try:
             text = path.read_text(encoding="utf-8", errors="ignore").lower()
         except OSError:

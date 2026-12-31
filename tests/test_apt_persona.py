@@ -19,7 +19,7 @@ def _enable_persona(monkeypatch, **overrides):
     monkeypatch.setattr(apt_persona, "_config", lambda: cfg)
 
 
-def test_registry_maps_five_personas_and_aliases():
+def test_registry_maps_ten_personas_and_aliases():
     assert apt_personas.resolve_persona("APT28") == "APT28"
     assert apt_personas.resolve_persona("apt29") == "APT29"
     assert apt_personas.resolve_persona("APT41") == "APT41"
@@ -28,6 +28,18 @@ def test_registry_maps_five_personas_and_aliases():
     assert apt_personas.resolve_persona("apt_sandworm") == "APT44"
     assert apt_personas.resolve_persona("sandworm") == "APT44"
     assert apt_personas.resolve_persona("LazarusGroup") == "Lazarus"
+    assert apt_personas.resolve_persona("APT32") == "APT32"
+    assert apt_personas.resolve_persona("oceanlotus") == "APT32"
+    assert apt_personas.resolve_persona("ocean buffalo") == "APT32"
+    assert apt_personas.resolve_persona("FIN7") == "FIN7"
+    assert apt_personas.resolve_persona("carbanak") == "FIN7"
+    assert apt_personas.resolve_persona("Turla") == "Turla"
+    assert apt_personas.resolve_persona("uroburos") == "Turla"
+    assert apt_personas.resolve_persona("Rocke") == "Rocke"
+    assert apt_personas.resolve_persona("iron tiger") == "Rocke"
+    assert apt_personas.resolve_persona("VoltTyphoon") == "VoltTyphoon"
+    assert apt_personas.resolve_persona("volt typhoon") == "VoltTyphoon"
+    assert apt_personas.resolve_persona("vanguard panda") == "VoltTyphoon"
     assert apt_personas.resolve_persona("unknown") == ""
 
 
@@ -41,7 +53,7 @@ def test_load_persona_exposes_phases_techniques_hints_and_atomics():
     assert "T1003.006" in data["techniques"]
     assert data["detection_hints"]
     assert any(test["atomic_id"] == "T1003.006" for test in data["atomic_tests"])
-    assert len(apt_personas.list_personas()) == 5
+    assert len(apt_personas.list_personas()) == 10
 
 
 def test_late_phase_only_keeps_early_phases_persona_neutral(monkeypatch):
@@ -88,6 +100,10 @@ def test_persona_inactive_by_default_and_activated_by_playbook(monkeypatch):
 def test_noise_tiers_map_to_opsec_pacing_and_credit_knobs():
     assert apt_personas.noise_tier("APT29") == "stealthy"
     assert apt_personas.noise_tier("APT44") == "noisy"
+    assert apt_personas.noise_tier("APT32") == "moderate"
+    assert apt_personas.noise_tier("Turla") == "stealthy"
+    assert apt_personas.noise_tier("Rocke") == "noisy"
+    assert apt_personas.noise_tier("VoltTyphoon") == "stealthy"
     stealthy = apt_persona.noise_knobs("APT29")
     noisy = apt_persona.noise_knobs("APT44")
     assert stealthy["rps_factor"] < noisy["rps_factor"]

@@ -22,6 +22,7 @@ shipped when its code, workflow or test is in this repository.
 | MCP group authorization | `skills/lazyown_permissions.py`, `skills/mcp_tools/manage_permissions.py`, `tests/test_permissions_audit_chain.py` | Opt-in `recon-read|C2|exploit|admin` surface partitioning |
 | Loop/beacon audit hash chain | `modules/loop_audit.py`, `tests/test_loop_audit_chain.py` | Tamper-evident operator/beacon timeline linkage |
 | Signed scope policy | `core/signed_scope.py`, `core/command_scope.py`, `tests/test_oidc_and_signed_scope.py` | Ed25519-signed scope document, fail-closed on tamper |
+| Untrusted-data boundary toggle | `modules/loop/boundary.py`, `modules/orchestrator_config.py`, `lazyc2/blueprints/loop_compat.py`, `tests/test_security_review_hardening.py` | Default-on fence fails closed on configuration errors, but `boundary.enabled` is a `manage_policy` runtime toggle via `/api/loop/config`: untrusted-data fencing is configurable policy, not an invariant |
 | OIDC RS256 and mTLS pin helpers | `core/oidc_auth.py`, `tests/test_oidc_and_signed_scope.py` | Offline RS256/JWKS verification and certificate pinning helpers |
 | External toolchain pin/SBOM | `modules/toolchain_pins.py`, `scripts/toolchain_pins.py`, `external/toolchain.lock.json`, `tests/test_toolchain_pins.py` | Locked compilers/flags/external repo HEADs, CycloneDX SBOM, rebuild compare |
 | Native SOCKS5 adapter | `modules/socks_proxy_native.py`, `tests/test_socks_proxy_native.py` | RFC 1928/1929 password auth, ACLs and injected relay connector |

@@ -27,7 +27,7 @@ def client(monkeypatch):
     from lazyc2.blueprints.loop_api import loop_api_bp
     from lazyc2.blueprints.loop_console import loop_console_bp
 
-    monkeypatch.setattr(session_auth, "current_user", SimpleNamespace(is_authenticated=True))
+    monkeypatch.setattr(session_auth, "current_user", SimpleNamespace(is_authenticated=True, username="operator"))
     app = Flask(__name__)
     app.config["TESTING"] = True
     from lazyc2.security.csrf import CSRFPolicy

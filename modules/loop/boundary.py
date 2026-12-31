@@ -92,6 +92,22 @@ def _fingerprint(content: str) -> str:
     return hashlib.sha256(str(content or "").encode()).hexdigest()[:16]
 
 
+def fence_overhead(label: str) -> int:
+    """Return the fixed marker/newline characters around fenced content.
+
+    Args:
+        label: Surface label used in the marker token.
+
+    Returns:
+        Characters added by one fence around non-empty content (0 on error).
+    """
+    try:
+        probe = fence(label, "x")
+    except Exception:
+        return 0
+    return max(0, len(probe) - 1)
+
+
 def fence(label: str, content: str, value: str = "") -> str:
     """Wrap untrusted content between a nonce marker pair.
 

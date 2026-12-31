@@ -46,7 +46,13 @@ CREATE TABLE IF NOT EXISTS rbac_audit (
     subject TEXT DEFAULT '',
     detail TEXT DEFAULT ''
 );
+CREATE TABLE IF NOT EXISTS rbac_meta (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
 """
+
+_BOOTSTRAP_KEY = "admin_bootstrapped"
 
 ROLES: tuple[str, ...] = (
     "admin",
@@ -171,8 +177,23 @@ def record_audit(actor: str, action: str, subject: str = "", detail: str = "") -
     _audit(actor, action, subject, detail)
 
 
-def register_account(name: str, role: str, *, active: bool = True, password: str | None = None) -> dict[str, Any]:
-    """Create or update a named account with one of the seven roles."""
+def register_account(
+    name: str,
+    role: str,
+    *,
+    active: bool = True,
+    password: str | None = None,
+    commit: bool = True,
+) -> dict[str, Any]:
+    """Create or update a named account with one of the seven roles.
+
+    Args:
+        name: Account name.
+        role: Role name from :data:`ROLES`.
+        active: Whether the account is enabled.
+        password: Optional initial password, hashed at rest.
+        commit: Commit immediately; False keeps the caller's transaction open.
+    """
     key = str(name or "").strip().lower()
     role_name = str(role or "").strip().lower()
     if not key:
@@ -187,8 +208,9 @@ def register_account(name: str, role: str, *, active: bool = True, password: str
         "password_hash=CASE WHEN ? IS NULL THEN rbac_accounts.password_hash ELSE excluded.password_hash END",
         (key, role_name, 1 if active else 0, time.time(), password_hash or "", password_hash),
     )
-    conn.commit()
-    _audit(key, "account_upsert", role_name)
+    if commit:
+        conn.commit()
+        _audit(key, "account_upsert", role_name)
     row = conn.execute("SELECT rowid AS id, password_hash FROM rbac_accounts WHERE name = ?", (key,)).fetchone()
     return {
         "id": int(row["id"]) if row else 0,
@@ -315,6 +337,66 @@ def list_accounts(active_only: bool = True) -> list[dict[str, Any]]:
         return [dict(row) for row in rows]
     except Exception:
         return []
+
+
+def bootstrap_completed() -> bool:
+    """Return whether the first-admin bootstrap flag is persisted."""
+    try:
+        row = _conn().execute(
+            "SELECT value FROM rbac_meta WHERE key = ?",
+            (_BOOTSTRAP_KEY,),
+        ).fetchone()
+        return row is not None
+    except Exception:
+        return False
+
+
+def bootstrap_admin_once(name: str) -> bool:
+    """Create the first admin account at most once under a persisted flag.
+
+    Args:
+        name: Verified non-empty operator principal.
+
+    Returns:
+        True only when this call actually created the first admin account.
+        An existing account set or a previous bootstrap marks the flag and
+        returns False; failures leave the flag unset and grant nothing.
+    """
+    key = str(name or "").strip().lower()
+    if not key:
+        return False
+    conn = _conn()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        done = conn.execute(
+            "SELECT 1 FROM rbac_meta WHERE key = ?",
+            (_BOOTSTRAP_KEY,),
+        ).fetchone()
+        if done is not None:
+            conn.rollback()
+            return False
+        existing = conn.execute("SELECT 1 FROM rbac_accounts LIMIT 1").fetchone()
+        if existing is not None:
+            conn.execute(
+                "INSERT OR REPLACE INTO rbac_meta(key, value) VALUES (?, ?)",
+                (_BOOTSTRAP_KEY, str(time.time())),
+            )
+            conn.commit()
+            return False
+        register_account(key, "admin", commit=False)
+        conn.execute(
+            "INSERT OR REPLACE INTO rbac_meta(key, value) VALUES (?, ?)",
+            (_BOOTSTRAP_KEY, str(time.time())),
+        )
+        conn.commit()
+    except Exception:
+        try:
+            conn.rollback()
+        except Exception:
+            pass
+        return False
+    _audit(key, "account_bootstrap", "admin")
+    return True
 
 
 def account_role(name: str) -> str:
@@ -484,6 +566,8 @@ __all__ = [
     "ROLES",
     "account_role",
     "approver_capable",
+    "bootstrap_admin_once",
+    "bootstrap_completed",
     "approver_count",
     "audit_rows",
     "authorize",

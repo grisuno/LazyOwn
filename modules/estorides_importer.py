@@ -4,8 +4,9 @@ estorides_importer
 Bidirectional bridge between Estorides (passive OSINT) and LazyOwn (active pentest).
 
 Feeds LazyOwn host/domain intelligence into Estorides for passive discovery
-and imports Estorides-discovered entities back into LazyOwn's database, scope,
-and world model — creating a continuous feedback loop.
+and imports Estorides-discovered entities back into LazyOwn's database and
+world model. Expanding the authorized scope requires explicit operator
+approval and re-signs any configured signed scope document.
 
 Data flow:
 
@@ -31,6 +32,7 @@ Architecture:
 
 from __future__ import annotations
 
+import base64
 import ipaddress
 import json
 import logging
@@ -42,6 +44,10 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+
+from core.atomic_store import save_json as atomic_save_json
+from core.hardening import validate_host
+from core.scope_guard import normalize_scope, target_in_deny
 
 log = logging.getLogger("estorides_importer")
 
@@ -56,6 +62,34 @@ ESTORIDES_DATA = ESTORIDES_DIR / "data"
 ESTORIDES_CASES_DB = ESTORIDES_DATA / "estorides_cases.sqlite"
 ESTORIDES_STIX = ESTORIDES_DATA / "estorides_stix_bundle.json"
 ESTORIDES_GRAPHML = ESTORIDES_DATA / "estorides_graph.graphml"
+
+SCOPE_ENTITY_TYPES = frozenset({"ipv4", "ipv6", "domain"})
+SCOPE_SIGNING_KEY_ENV = "LAZYOWN_SCOPE_PRIVATE_KEY"
+
+
+def sessions_dir() -> Path:
+    """Return the sessions root, honouring ``LAZYOWN_SESSIONS_DIR``."""
+    raw = str(os.environ.get("LAZYOWN_SESSIONS_DIR", "") or "").strip()
+    if raw:
+        return Path(raw).expanduser()
+    return Path(__file__).resolve().parent.parent / "sessions"
+
+
+def default_db_path() -> Path:
+    """Return the default LazyOwn SQLite path inside the sessions root."""
+    return sessions_dir() / "db" / "lazyown.db"
+
+
+def default_config_path() -> Path:
+    """Return the default payload path, isolated when a sessions root override is set."""
+    override = str(os.environ.get("LAZYOWN_PAYLOAD_PATH", "") or "").strip()
+    if override:
+        return Path(override).expanduser()
+    raw = str(os.environ.get("LAZYOWN_SESSIONS_DIR", "") or "").strip()
+    if raw:
+        return Path(raw).expanduser() / "payload.json"
+    return Path("payload.json")
+
 
 ENTITY_TYPE_MAP: dict[str, str] = {
     "ipv4": "ipv4",
@@ -147,7 +181,7 @@ def extract_seeds_from_world_model(world_model_path: Path | None = None) -> list
     """
 
     if world_model_path is None:
-        world_model_path = Path("sessions") / "world_model.json"
+        world_model_path = sessions_dir() / "world_model.json"
     seeds: list[tuple[str, str]] = []
     seen: set[str] = set()
 
@@ -179,7 +213,7 @@ def extract_seeds_from_hosts_file(path: Path | None = None) -> list[tuple[str, s
     Returns list of (type, value) tuples.
     """
     if path is None:
-        path = Path("sessions") / "hostsdiscovery.txt"
+        path = sessions_dir() / "hostsdiscovery.txt"
     seeds: list[tuple[str, str]] = []
     seen: set[str] = set()
 
@@ -207,7 +241,7 @@ def extract_seeds_from_db(db_path: str | None = None) -> list[tuple[str, str]]:
     Returns list of (type, value) tuples.
     """
     if db_path is None:
-        db_path = os.path.join("sessions", "db", "lazyown.db")
+        db_path = str(default_db_path())
     seeds: list[tuple[str, str]] = []
     seen: set[str] = set()
 
@@ -246,12 +280,13 @@ def extract_seeds_from_scope(scope_entries: list[str] | None = None) -> list[tup
     Returns list of (type, value) tuples.
     """
     if scope_entries is None:
-        config_path = Path("payload.json")
+        config_path = default_config_path()
         if not config_path.exists():
             return []
         try:
-            cfg = json.loads(config_path.read_text(encoding="utf-8"))
-            scope_entries = cfg.get("scope", [])
+            with config_path.open(encoding="utf-8") as fh:
+                cfg = json.load(fh)
+            scope_entries = cfg.get("scope", []) if isinstance(cfg, dict) else []
         except (json.JSONDecodeError, OSError):
             return []
 
@@ -729,8 +764,7 @@ def find_lan_bundle_files(
         if lan_dir is not None:
             roots.append(Path(lan_dir))
         roots.append(ESTORIDES_LAN_DIR)
-        base = Path(__file__).resolve().parent.parent
-        roots.append(base / "sessions")
+        roots.append(sessions_dir())
         if sessions_dir is not None:
             roots.append(Path(sessions_dir))
         checkout = ESTORIDES_DIR
@@ -833,9 +867,76 @@ class LanBundleReader:
 
 
 def ensure_directories() -> None:
-    """Ensure sessions/ directories exist."""
-    for d in ("sessions", "sessions/db"):
-        os.makedirs(d, exist_ok=True)
+    """Ensure the sessions root and its database directory exist."""
+    root = sessions_dir()
+    for directory in (root, root / "db"):
+        directory.mkdir(parents=True, exist_ok=True)
+
+
+def _expected_scope_public_key(cfg: dict[str, Any]) -> bytes | None:
+    raw = str(cfg.get("scope_public_key") or "").strip()
+    if not raw:
+        return None
+    try:
+        return base64.b64decode(raw, validate=True)
+    except Exception:
+        try:
+            return bytes.fromhex(raw)
+        except ValueError:
+            return None
+
+
+def _scope_private_key(cfg: dict[str, Any]):
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+    raw = str(os.environ.get(SCOPE_SIGNING_KEY_ENV, "") or "").strip()
+    if not raw:
+        raw = str(cfg.get("scope_signing_key") or "").strip()
+    if not raw:
+        return None
+    candidates: list[bytes] = []
+    try:
+        candidates.append(base64.b64decode(raw, validate=True))
+    except Exception:
+        pass
+    try:
+        candidates.append(bytes.fromhex(raw))
+    except ValueError:
+        pass
+    for data in candidates:
+        if len(data) == 32:
+            try:
+                return Ed25519PrivateKey.from_private_bytes(data)
+            except Exception:
+                return None
+    return None
+
+
+def _resign_scope_document(cfg: dict[str, Any], scope: list[str]) -> dict[str, Any]:
+    from core.signed_scope import public_key_bytes, sign_scope, verify_scope
+
+    document = cfg.get("signed_scope")
+    if not isinstance(document, dict):
+        raise ValueError("signed_scope must be a mapping")
+    expected = _expected_scope_public_key(cfg)
+    if cfg.get("scope_public_key") and expected is None:
+        raise ValueError("invalid scope_public_key pin")
+    existing = verify_scope(document, expected)
+    if existing is None:
+        raise ValueError("existing signed_scope is invalid; refusing to modify")
+    key = _scope_private_key(cfg)
+    if key is None:
+        raise ValueError("signed_scope present but no scope signing key configured")
+    if expected is not None and public_key_bytes(public_key=key.public_key()) != expected:
+        raise ValueError("scope signing key does not match scope_public_key pin")
+    payload = {
+        name: existing[name]
+        for name in ("scope", "scope_deny", "scope_enforcement", "active_groups", "allowed_tools", "operator")
+        if name in existing
+    }
+    payload["scope"] = list(scope)
+    version = int(existing.get("version", 1) or 1)
+    return sign_scope(payload, key, version=version)
 
 
 class EstoridesToLazyOwnBridge:
@@ -843,23 +944,25 @@ class EstoridesToLazyOwnBridge:
 
     def __init__(
         self,
-        db_path: str | None = None,
-        config_path: str | None = None,
+        db_path: str | Path | None = None,
+        config_path: str | Path | None = None,
     ) -> None:
-        self.db_path = db_path or os.path.join("sessions", "db", "lazyown.db")
-        self.config_path = config_path or "payload.json"
+        self.db_path = str(db_path) if db_path is not None else str(default_db_path())
+        self.config_path = str(config_path) if config_path is not None else str(default_config_path())
 
     def import_entities(
         self,
         entities: Iterable[EstoridesEntity],
-        add_to_scope: bool = True,
+        add_to_scope: bool = False,
         add_to_db: bool = True,
     ) -> ImportResult:
-        """Import entities into LazyOwn DB and optionally scope.
+        """Import entities into LazyOwn DB and optionally authorized scope.
 
         Args:
             entities: Entities to import.
-            add_to_scope: If True, add new IPs/domains to payload.json scope.
+            add_to_scope: Add validated host entries to payload.json scope.
+                Defaults to False; callers must obtain explicit operator
+                approval before passing True.
             add_to_db: If True, add entities to lazyown.db hosts table.
 
         Returns:
@@ -945,31 +1048,42 @@ class EstoridesToLazyOwnBridge:
         result: ImportResult,
     ) -> None:
         try:
-            cfg = {}
-            if os.path.isfile(self.config_path):
-                cfg = json.loads(open(self.config_path, encoding="utf-8").read())
+            path = Path(self.config_path)
+            cfg: dict[str, Any] = {}
+            if path.is_file():
+                with path.open(encoding="utf-8") as fh:
+                    loaded = json.load(fh)
+                if not isinstance(loaded, dict):
+                    raise ValueError("payload config root must be an object")
+                cfg = loaded
 
-            current_scope: list[str] = list(cfg.get("scope") or [])
+            current_scope = list(normalize_scope(cfg.get("scope")))
+            deny = normalize_scope(cfg.get("scope_deny"))
             scope_set = set(current_scope)
-
-            for _ent_type, value, _source in imports:
-                entry = value.strip()
-                if not entry:
+            additions: list[str] = []
+            for ent_type, value, _source in imports:
+                if ent_type not in SCOPE_ENTITY_TYPES:
                     continue
-                if entry in scope_set:
+                entry = str(value).strip()
+                if not entry or entry in scope_set:
                     continue
-                current_scope.append(entry)
+                if not validate_host(entry) or target_in_deny(entry, deny):
+                    continue
+                additions.append(entry)
                 scope_set.add(entry)
-                result.scope_entries_added += 1
 
-            if result.scope_entries_added > 0:
-                cfg["scope"] = current_scope
-                tmp = self.config_path + ".tmp"
-                with open(tmp, "w", encoding="utf-8") as fh:
-                    json.dump(cfg, fh, indent=2, ensure_ascii=False)
-                os.replace(tmp, self.config_path)
+            if not additions:
+                return
 
-        except (json.JSONDecodeError, OSError) as e:
+            new_scope = current_scope + additions
+            if cfg.get("signed_scope") is not None:
+                cfg["signed_scope"] = _resign_scope_document(cfg, new_scope)
+            cfg["scope"] = new_scope
+            path.parent.mkdir(parents=True, exist_ok=True)
+            atomic_save_json(path, cfg)
+            result.scope_entries_added += len(additions)
+
+        except (json.JSONDecodeError, OSError, ValueError) as e:
             result.errors.append(f"Scope update error: {e}")
 
     def get_combined_surface(self) -> dict[str, Any]:
@@ -997,14 +1111,17 @@ class EstoridesToLazyOwnBridge:
             except Exception:
                 pass
 
-        if os.path.isfile(self.config_path):
+        config_path = Path(self.config_path)
+        if config_path.is_file():
             try:
-                cfg = json.loads(open(self.config_path, encoding="utf-8").read())
-                surface["from_scope"] = list(cfg.get("scope") or [])
+                with config_path.open(encoding="utf-8") as fh:
+                    cfg = json.load(fh)
+                if isinstance(cfg, dict):
+                    surface["from_scope"] = list(cfg.get("scope") or [])
             except (json.JSONDecodeError, OSError):
                 pass
 
-        wm_path = os.path.join("sessions", "world_model.json")
+        wm_path = str(sessions_dir() / "world_model.json")
         if os.path.isfile(wm_path):
             try:
                 from modules.world_model import read_state_dict
@@ -1028,7 +1145,7 @@ class FeedbackLoop:
       1. Extract seeds from LazyOwn (world model, scope, DB, hosts files)
       2. Feed each seed into estorides discover for passive OSINT
       3. Parse estorides output (cases + STIX)
-      4. Import new entities back into LazyOwn DB + scope
+      4. Import new entities back into LazyOwn DB (scope only by explicit approval)
       5. New entities become seeds for the next iteration
     """
 
@@ -1117,7 +1234,7 @@ class FeedbackLoop:
                 if entities:
                     result = self.bridge.import_entities(
                         entities,
-                        add_to_scope=True,
+                        add_to_scope=False,
                         add_to_db=True,
                     )
                     iter_result["entities_discovered"] += result.hosts_added
@@ -1170,7 +1287,7 @@ class FeedbackLoop:
 def export_combined_graph(output_path: str | None = None) -> Path | None:
     """Export the combined (Estorides + LazyOwn) graph as GraphML."""
     if output_path is None:
-        output_path = os.path.join("sessions", "combined_graph.graphml")
+        output_path = str(sessions_dir() / "combined_graph.graphml")
     path = Path(output_path)
 
     try:
@@ -1193,7 +1310,7 @@ def export_combined_graph(output_path: str | None = None) -> Path | None:
         except Exception as e:
             log.warning("Failed to load estorides graph: %s", e)
 
-    wm_path = Path("sessions") / "world_model.json"
+    wm_path = sessions_dir() / "world_model.json"
     if wm_path.exists():
         try:
             from modules.world_model import read_state_dict

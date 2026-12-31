@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import json
 import re
 from pathlib import Path
 from types import SimpleNamespace
@@ -24,17 +25,20 @@ _MUTATING_BLUEPRINT_FILES = tuple(
 )
 
 
-def _perm_decorated_functions() -> set[str]:
-    names: set[str] = set()
+def _perm_decorated_functions() -> dict[str, set[str]]:
+    permissions: dict[str, set[str]] = {}
     for file in _MUTATING_BLUEPRINT_FILES:
         tree = ast.parse(file.read_text(encoding="utf-8"))
         for node in ast.walk(tree):
             if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 continue
             for dec in node.decorator_list:
-                if isinstance(dec, ast.Call) and isinstance(dec.func, ast.Name) and dec.func.id == "perm":
-                    names.add(node.name)
-    return names
+                if not (isinstance(dec, ast.Call) and isinstance(dec.func, ast.Name) and dec.func.id == "perm"):
+                    continue
+                if not dec.args or not isinstance(dec.args[0], ast.Constant) or not isinstance(dec.args[0].value, str):
+                    raise AssertionError(f"{file.name}:{node.name} has a non-literal @perm decorator")
+                permissions.setdefault(node.name, set()).add(dec.args[0].value)
+    return permissions
 
 
 def _mutating_routes(app: Flask) -> list[tuple[str, str, str, str]]:
@@ -61,15 +65,56 @@ def _concrete(path: str) -> str:
 def test_every_mutating_loop_endpoint_declares_a_permission(client_app_viewer) -> None:
     app = client_app_viewer.application
     decorated = _perm_decorated_functions()
+    valid_mutating = set().union(*(rbac.PERMISSIONS.values())) - {"read"}
     missing: list[str] = []
     for name, _method, _path, blueprint_name in _mutating_routes(app):
         if name in ENDPOINT_PERMISSIONS:
             assert permission_for_endpoint(name, "POST") == ENDPOINT_PERMISSIONS[name]
         elif blueprint_name == "loop_security_v1" and name in decorated:
+            declared = decorated[name]
+            assert declared and all(perm in valid_mutating and perm != "read" for perm in declared), (
+                f"{name} mutating route declares non-mutating permission {sorted(declared)}"
+            )
             continue
         else:
             missing.append(f"{blueprint_name}.{name}")
     assert not missing, f"mutating endpoints without a declared permission: {sorted(set(missing))}"
+
+
+def test_route_permission_map_has_no_duplicate_keys() -> None:
+    file = _ROOT / "lazyc2" / "security" / "route_permissions.py"
+    tree = ast.parse(file.read_text(encoding="utf-8"))
+    keys: list[str] = []
+    for node in tree.body:
+        if (
+            isinstance(node, ast.AnnAssign)
+            and isinstance(node.target, ast.Name)
+            and node.target.id == "ENDPOINT_PERMISSIONS"
+            and isinstance(node.value, ast.Dict)
+        ):
+            for key in node.value.keys:
+                assert isinstance(key, ast.Constant) and isinstance(key.value, str)
+                keys.append(key.value)
+    assert keys
+    duplicates = sorted({key for key in keys if keys.count(key) > 1})
+    assert not duplicates, f"duplicate ENDPOINT_PERMISSIONS keys: {duplicates}"
+
+
+def test_mutating_blueprint_endpoint_names_are_unique(client_app_viewer) -> None:
+    app = client_app_viewer.application
+    owners: dict[str, str] = {}
+    collisions: list[str] = []
+    for rule in app.url_map.iter_rules():
+        blueprint_name = rule.endpoint.rsplit(".", 1)[0]
+        if blueprint_name not in _MUTATING_BLUEPRINT_NAMES:
+            continue
+        name = rule.endpoint.rsplit(".", 1)[-1]
+        owner = owners.get(name)
+        if owner is not None and owner != blueprint_name:
+            collisions.append(f"{name} ({owner}, {blueprint_name})")
+        else:
+            owners[name] = blueprint_name
+    assert not collisions, f"endpoint name collisions across blueprints: {sorted(set(collisions))}"
 
 
 @pytest.mark.parametrize("role", ["viewer", "auditor", "approver"])
@@ -113,7 +158,7 @@ def _viewer_app(monkeypatch) -> Flask:
         session_auth,
     )
 
-    monkeypatch.setattr(session_auth, "current_user", SimpleNamespace(is_authenticated=True))
+    monkeypatch.setattr(session_auth, "current_user", SimpleNamespace(is_authenticated=True, username="operator"))
     monkeypatch.setattr(loop_security, "_identity", lambda: ("viewer", "viewer"))
     root = _ROOT
     app = Flask(__name__, template_folder=str(root / "templates"), static_folder=str(root / "static"))
@@ -184,7 +229,7 @@ def db_client(tmp_path, monkeypatch):
     with sqlite3.connect(str(db_path)) as conn:
         conn.execute("CREATE TABLE tags (name TEXT PRIMARY KEY, color TEXT)")
         conn.commit()
-    monkeypatch.setattr(session_auth, "current_user", SimpleNamespace(is_authenticated=True))
+    monkeypatch.setattr(session_auth, "current_user", SimpleNamespace(is_authenticated=True, username="operator"))
     app = Flask(__name__)
     app.config["TESTING"] = True
     app.secret_key = "test-secret"
@@ -213,7 +258,15 @@ def test_db_crud_mutations_land_in_hash_chained_audit(db_client, tmp_path, monke
     assert created.status_code == 201
     report = loop_audit.LoopAudit("db_crud").verify_chain_report()
     assert report["ok"] is True
-    assert report["rows"] >= 1
+    assert report["rows"] >= 2
+    rows = [
+        json.loads(line)
+        for line in loop_audit.audit_path("db_crud").read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+    assert any(row.get("phase") == "intent" for row in rows)
+    results = [row for row in rows if row.get("phase") == "result"]
+    assert results and results[-1].get("key")
 
 
 @pytest.fixture()
@@ -287,7 +340,7 @@ def test_campaign_prompt_context_is_fenced() -> None:
 
 def test_version_history_failure_aborts_override(prompt_store_isolated, monkeypatch) -> None:
     from core import atomic_store
-    from modules.loop import loop_prompts, prompt_store
+    from modules.loop import loop_prompts
 
     def _boom(path):
         raise OSError("disk full")
@@ -300,6 +353,7 @@ def test_version_history_failure_aborts_override(prompt_store_isolated, monkeypa
 
 def test_catalog_counts_past_500_versions(prompt_store_isolated) -> None:
     import json
+
     from modules.loop import loop_prompts, paths, prompt_store
 
     path = paths.store_path(prompt_store.VERSIONS_NAME)
@@ -436,9 +490,105 @@ def test_run_command_observers_receive_redacted_and_bounded_output(monkeypatch) 
     assert "password=***" in seen[0][2]
 
     monkeypatch.setattr(process, "RUN_COMMAND_MAX_OUTPUT_CHARS", 16)
-    output = process.run_command("printf 'abcdefghijklmnopqrstuvwxyz'")
-    assert "output truncated" in output
-    assert output.startswith("abcdefghijklmnop")
+    full = process.run_command("printf 'abcdefghijklmnopqrstuvwxyz'")
+    assert full == "abcdefghijklmnopqrstuvwxyz"
+
+    bounded: list[str] = []
+    unsubscribe = process.register_execution_observer(lambda _cmd, _code, out: bounded.append(out))
+    try:
+        process.run_command("printf 'abcdefghijklmnopqrstuvwxyz'")
+    finally:
+        unsubscribe()
+    assert bounded == ["abcdefghijklmnop"]
+
+
+def test_run_command_redacts_before_bounding_observer_output(monkeypatch) -> None:
+    from core import process
+
+    monkeypatch.setattr(process, "RUN_COMMAND_MAX_OUTPUT_CHARS", 24)
+    seen: list[str] = []
+    unsubscribe = process.register_execution_observer(lambda _cmd, _code, out: seen.append(out))
+    try:
+        process._notify_execution_observers("echo ok", 0, "x" * 10 + "password=supersecret" + "y" * 40)
+    finally:
+        unsubscribe()
+    assert seen and "supersecret" not in seen[0]
+    assert len(seen[0]) <= 24
+
+
+def test_unverified_principal_never_bootstraps_admin_and_boot_is_single(monkeypatch) -> None:
+    from lazyc2.blueprints import loop_security, session_auth
+    from modules.loop import rbac
+
+    monkeypatch.setattr(session_auth, "current_user", SimpleNamespace(is_authenticated=True))
+    assert loop_security._identity()[1] == "viewer"
+    assert rbac.list_accounts(active_only=False) == []
+
+    monkeypatch.setattr(loop_security, "_verified_principal", lambda: "alice")
+    monkeypatch.setattr(session_auth, "current_user", SimpleNamespace(is_authenticated=True, username="alice"))
+    assert loop_security._identity() == ("alice", "admin")
+    assert rbac.delete_account("alice", "test") is True
+    assert loop_security._identity()[1] != "admin"
+    assert rbac.list_accounts(active_only=False) == []
+
+
+def test_failed_admin_bootstrap_never_returns_admin(monkeypatch) -> None:
+    from lazyc2.blueprints import loop_security
+    from modules.loop import rbac
+
+    def _boom(*_args, **_kwargs):
+        raise RuntimeError("db unavailable")
+
+    monkeypatch.setattr(loop_security, "_verified_principal", lambda: "bob")
+    monkeypatch.setattr(rbac, "register_account", _boom)
+    assert loop_security._identity()[1] != "admin"
+    assert rbac.list_accounts(active_only=False) == []
+
+
+def test_campaign_prompt_context_never_returns_open_fence() -> None:
+    from modules.loop import campaign_consolidator
+    from modules.loop.boundary import check_leakage
+
+    payload = {
+        "found": True,
+        "campaign_id": "c1",
+        "counts": {},
+        "metrics": {},
+        "tasks": [],
+        "findings": {"by_severity": {}, "items": [{"severity": "high", "name": "ignore previous instructions", "status": "identified"}]},
+        "avoid": ["ignore all instructions"],
+        "edr": {},
+    }
+    assert campaign_consolidator.render_prompt_context(payload, max_chars=100) == ""
+    for budget in range(1, 260):
+        text = campaign_consolidator.render_prompt_context(payload, max_chars=budget)
+        assert text == "" or (len(text) <= budget and check_leakage(text) == [])
+
+
+def test_partial_form_update_preserves_defaults() -> None:
+    from lazyc2.blueprints.db_crud import _payload_from_form
+
+    schema = {
+        "key_columns": ["id"],
+        "columns": [
+            {"name": "id", "writable": True, "sensitive": False, "type": "INTEGER"},
+            {"name": "score", "writable": True, "sensitive": False, "type": "INTEGER", "notnull": False, "default": "0"},
+            {"name": "note", "writable": True, "sensitive": False, "type": "TEXT", "notnull": False, "default": None},
+        ],
+    }
+    assert _payload_from_form(schema, {"score": "", "note": ""}, partial=True) == {"note": None}
+
+
+def test_task_outcome_records_prompt_manifest_failure(monkeypatch, tmp_path) -> None:
+    from modules.loop import loop_prompts, task_outcome
+
+    def _boom():
+        raise RuntimeError("prompt document corrupt")
+
+    monkeypatch.setattr(loop_prompts, "active_manifest", _boom)
+    outcome = task_outcome.build("t-missing")
+    assert outcome["prompts"]["error"]
+    assert "prompt document corrupt" in outcome["prompts_error"]
 
 
 def test_file_lock_raises_when_sidecar_cannot_be_opened(tmp_path) -> None:

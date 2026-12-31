@@ -200,7 +200,7 @@ def test_question_mutation_routes_enforce_csrf(monkeypatch):
     monkeypatch.setattr(
         session_auth,
         "current_user",
-        types.SimpleNamespace(is_authenticated=True),
+        types.SimpleNamespace(is_authenticated=True, username="operator"),
     )
     app = _app()
     app.config["LAZYOWN_CSRF_POLICY"] = CSRFPolicy()

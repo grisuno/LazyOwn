@@ -151,8 +151,10 @@ def _print_run_command_status(command: str, elapsed: float, exit_code: int | Non
 def run_command(command: str, timeout: float | None = None) -> str:
     """Run a command, streaming output in real time.
 
-    Uses ``subprocess.Popen`` to execute ``command``, printing stdout and
-    stderr as they arrive and returning the complete output string.
+    Uses ``subprocess.Popen`` to execute ``command``, printing redacted
+    stdout and stderr as they arrive and returning the complete output string.
+    The observer/ledger cap is applied only to the redacted observer copy, never
+    to the returned evidence.
 
     stderr is drained on a worker thread so a chatty process writing to
     stderr while stdout is quiet can never deadlock the read loop.
@@ -195,24 +197,12 @@ def run_command(command: str, timeout: float | None = None) -> str:
 
     combined: list[str] = []
     combined_lock = threading.Lock()
-    capture_state = {"chars": 0, "truncated": False}
 
     def _record(line: str) -> None:
         with combined_lock:
-            if not capture_state["truncated"]:
-                room = RUN_COMMAND_MAX_OUTPUT_CHARS - capture_state["chars"]
-                if room <= 0:
-                    combined.append(_RUN_COMMAND_TRUNCATION_NOTE)
-                    capture_state["truncated"] = True
-                elif len(line) > room:
-                    combined.append(line[:room])
-                    combined.append(_RUN_COMMAND_TRUNCATION_NOTE)
-                    capture_state["chars"] = RUN_COMMAND_MAX_OUTPUT_CHARS
-                    capture_state["truncated"] = True
-                else:
-                    combined.append(line)
-                    capture_state["chars"] += len(line)
-        sys.stdout.write(line)
+            combined.append(line)
+        safe_line = redact_command_line(line)
+        sys.stdout.write(safe_line)
 
     def _drain_stderr() -> None:
         if process is None or process.stderr is None:

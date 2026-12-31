@@ -10,27 +10,22 @@ them, and refreshes the loop summary.
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import cmd2
 
 from cli.commands._base import LazyOwnCommandSet, extract_flag
+from modules.surface_ops import (  # noqa: E402
+    default_sessions_dir,
+    discovery_targets,
+    parse_confirm,
+    write_world_model_hosts,
+    write_world_model_intel,
+)
 from utils import (
     print_error,
     print_msg,
     print_warn,
     recon_category,
     scanning_category,
-)
-
-BASE_DIR = Path(__file__).resolve().parent.parent.parent
-SESSIONS_DIR = BASE_DIR / "sessions"
-
-from modules.surface_ops import (  # noqa: E402
-    discovery_targets,
-    parse_confirm,
-    write_world_model_hosts,
-    write_world_model_intel,
 )
 
 
@@ -53,7 +48,7 @@ class SurfaceCommandSet(LazyOwnCommandSet):
         """
         args = (line or "").strip().split()
         pre_approved = "--yes" in args
-        sessions = str(SESSIONS_DIR)
+        sessions = str(default_sessions_dir())
         try:
             targets = discovery_targets(sessions)
         except Exception as exc:
@@ -117,7 +112,7 @@ class SurfaceCommandSet(LazyOwnCommandSet):
         except ImportError as exc:
             print_error(f"estorides fusion unavailable: {exc}")
             return
-        sessions = str(SESSIONS_DIR)
+        sessions = str(default_sessions_dir())
         export_path = find_export(sessions)
         if export_path is None or force_run:
             print_msg("refreshing estorides export (graph --export lazyown) ...")

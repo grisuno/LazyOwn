@@ -90,8 +90,15 @@ def _principal() -> str:
     return "operator"
 
 
-def _audit(action: str, db_name: str, table: str, key: Any = None) -> None:
-    """Record one mutation in the hash-chained audit and RBAC trails.
+def _audit(action: str, db_name: str, table: str, key: Any = None, *, phase: str = "result") -> None:
+    """Record one mutation phase in the hash-chained audit and RBAC trails.
+
+    Args:
+        action: Mutation verb (create, update, delete).
+        db_name: Logical database name.
+        table: Table name.
+        key: Affected row key (result phase only; None on intent).
+        phase: ``intent`` before the write or ``result`` after it.
 
     Raises:
         RuntimeError: The hash-chained audit could not persist the event.
@@ -99,13 +106,14 @@ def _audit(action: str, db_name: str, table: str, key: Any = None) -> None:
     from modules.loop_audit import LoopAudit
 
     actor = _principal()
-    detail = f"database={db_name} table={table}"
+    detail = f"phase={phase} database={db_name} table={table}"
     if key is not None:
         detail += f" key={str(key)[:_AUDIT_KEY_LIMIT]}"
     event = LoopAudit("db_crud").record(
         "db_crud",
         actor=actor[:80],
         action=f"db_crud.{action}",
+        phase=phase,
         database=db_name,
         table=table,
         key="" if key is None else str(key)[:_AUDIT_KEY_LIMIT],
@@ -373,7 +381,11 @@ def _payload_from_form(schema: dict[str, Any], form: Any, *, partial: bool) -> d
             payload[name] = {"__blob__": raw.strip()}
             continue
         if raw == "":
-            if partial and not column.get("notnull", True):
+            if (
+                partial
+                and not column.get("notnull", True)
+                and column.get("default") is None
+            ):
                 payload[name] = None
             continue
         payload[name] = raw
@@ -493,8 +505,9 @@ def row_create(db_name: str, table_name: str):
         return _error_page(exc)
     try:
         payload = _payload_from_form(schema, request.form, partial=False)
-        _audit("create", db_name, table_name, None)
+        _audit("create", db_name, table_name, None, phase="intent")
         result = model.create(db_name, table_name, payload)
+        _audit("create", db_name, table_name, result.get("key"), phase="result")
     except Exception as exc:
         status = _status_for(exc)
         if status in (400, 409) and isinstance(exc, (ValidationError, ConflictError)):
@@ -578,8 +591,9 @@ def row_update(db_name: str, table_name: str, key: str):
     key_value = _key_path(schema, result["key"])
     try:
         payload = _payload_from_form(schema, request.form, partial=True)
-        _audit("update", db_name, table_name, key_value)
+        _audit("update", db_name, table_name, key_value, phase="intent")
         updated = model.update(db_name, table_name, key_value, payload)
+        _audit("update", db_name, table_name, updated.get("key"), phase="result")
     except Exception as exc:
         status = _status_for(exc)
         if status in (400, 409) and isinstance(exc, (ValidationError, ConflictError)):
@@ -615,8 +629,9 @@ def row_delete(db_name: str, table_name: str, key: str):
     """Handle the delete form submission and redirect to the table list."""
     model = _model()
     try:
-        _audit("delete", db_name, table_name, key)
-        model.delete(db_name, table_name, key)
+        _audit("delete", db_name, table_name, key, phase="intent")
+        result = model.delete(db_name, table_name, key)
+        _audit("delete", db_name, table_name, result.get("key", key), phase="result")
     except Exception as exc:
         return _error_page(exc)
     flash("Row deleted.", "success")
@@ -677,8 +692,9 @@ def list_rows(db_name: str, table: str):
 def create_row(db_name: str, table: str):
     """Insert one row from a JSON object of validated columns."""
     try:
-        _audit("create", db_name, table, None)
+        _audit("create", db_name, table, None, phase="intent")
         result = _model().create(db_name, table, _body())
+        _audit("create", db_name, table, result.get("key"), phase="result")
         return jsonify(result), 201
     except Exception as exc:
         return _fail(exc)
@@ -700,8 +716,9 @@ def get_row(db_name: str, table: str, key: str):
 def update_row(db_name: str, table: str, key: str):
     """Update one keyed row from a JSON object of writable columns."""
     try:
-        _audit("update", db_name, table, key)
+        _audit("update", db_name, table, key, phase="intent")
         result = _model().update(db_name, table, key, _body())
+        _audit("update", db_name, table, result.get("key"), phase="result")
         return jsonify(result), 200
     except Exception as exc:
         return _fail(exc)
@@ -713,8 +730,9 @@ def update_row(db_name: str, table: str, key: str):
 def delete_row(db_name: str, table: str, key: str):
     """Delete one keyed row."""
     try:
-        _audit("delete", db_name, table, key)
+        _audit("delete", db_name, table, key, phase="intent")
         result = _model().delete(db_name, table, key)
+        _audit("delete", db_name, table, result.get("key", key), phase="result")
         return jsonify(result), 200
     except Exception as exc:
         return _fail(exc)

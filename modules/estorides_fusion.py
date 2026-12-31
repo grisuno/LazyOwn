@@ -19,7 +19,17 @@ import subprocess
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-SESSIONS_DIR = BASE_DIR / "sessions"
+
+
+def default_sessions_dir() -> Path:
+    """Return the sessions root, honouring ``LAZYOWN_SESSIONS_DIR``."""
+    raw = str(os.environ.get("LAZYOWN_SESSIONS_DIR", "") or "").strip()
+    if raw:
+        return Path(raw).expanduser()
+    return BASE_DIR / "sessions"
+
+
+SESSIONS_DIR = default_sessions_dir()
 
 LAZYOWN_EXPORT = "estorides_lazyown.json"
 RAW_EXPORT = "estorides_graph.json"
@@ -86,9 +96,9 @@ def estorides_checkout() -> Path | None:
     return None
 
 
-def find_export(sessions_dir: str | Path = SESSIONS_DIR) -> Path | None:
+def find_export(sessions_dir: str | Path | None = None) -> Path | None:
     """Find an estorides export, preferring the LazyOwn vocabulary file."""
-    root = Path(str(sessions_dir))
+    root = Path(str(sessions_dir)) if sessions_dir is not None else default_sessions_dir()
     for name in (LAZYOWN_EXPORT, RAW_EXPORT):
         candidate = root / name
         if candidate.is_file():
@@ -103,7 +113,7 @@ def find_export(sessions_dir: str | Path = SESSIONS_DIR) -> Path | None:
 
 
 def run_export(
-    sessions_dir: str | Path = SESSIONS_DIR, cli_path: str | None = None, timeout_sec: float = 300.0
+    sessions_dir: str | Path | None = None, cli_path: str | None = None, timeout_sec: float = 300.0
 ) -> Path | None:
     """Run ``estorides_cli.py graph --export lazyown`` into sessions/.
 
@@ -121,7 +131,9 @@ def run_export(
         checkout = estorides_checkout()
     if checkout is None:
         return None
-    dest = Path(str(sessions_dir)) / LAZYOWN_EXPORT
+    root = Path(str(sessions_dir)) if sessions_dir is not None else default_sessions_dir()
+    root.mkdir(parents=True, exist_ok=True)
+    dest = root / LAZYOWN_EXPORT
     try:
         subprocess.run(
             ["python3", "estorides_cli.py", "graph", "--export", "lazyown"],
@@ -307,7 +319,7 @@ def merge_estorides(nodes: dict[str, dict], edges: list[dict], est: dict, cap: i
 
 
 def merge_export_file(
-    document: dict, sessions_dir: str | Path = SESSIONS_DIR,
+    document: dict, sessions_dir: str | Path | None = None,
 ) -> Path | None:
     """Merge a pivot/document payload into ``sessions/estorides_lazyown.json``.
 
@@ -316,7 +328,9 @@ def merge_export_file(
     returns the written path or ``None``.
     """
     try:
-        root = Path(str(sessions_dir))
+        from core.atomic_store import save_json
+
+        root = Path(str(sessions_dir)) if sessions_dir is not None else default_sessions_dir()
         root.mkdir(parents=True, exist_ok=True)
         path = root / LAZYOWN_EXPORT
         current: dict = {"source": "estorides", "nodes": [], "edges": []}
@@ -390,17 +404,15 @@ def merge_export_file(
                 "evidence": str(edge.get("evidence", "estorides"))[:200],
             })
         current.update({"source": "estorides", "nodes": nodes, "edges": edges})
-        tmp = path.with_suffix(".json.tmp")
-        tmp.write_text(json.dumps(current, indent=2, ensure_ascii=False), encoding="utf-8")
-        tmp.replace(path)
+        save_json(path, current)
         return path
     except OSError:
         return None
 
 
-def find_lan_bundle(sessions_dir: str | Path = SESSIONS_DIR) -> Path | None:
+def find_lan_bundle(sessions_dir: str | Path | None = None) -> Path | None:
     """Find a LAN bundle deliverable, preferring LazyOwn vocabulary."""
-    roots: list[Path] = [Path(str(sessions_dir))]
+    roots: list[Path] = [Path(str(sessions_dir)) if sessions_dir is not None else default_sessions_dir()]
     checkout = estorides_checkout()
     if checkout is not None:
         roots.append(checkout / "data" / "lan_output")

@@ -1005,11 +1005,22 @@ def render_prompt_context(payload: Mapping[str, Any], *, max_chars: int = 1200) 
         max_chars: Maximum characters returned.
 
     Returns:
-        Compact text block, or an empty string when nothing was consolidated.
+        Compact fenced text block, or an empty string when nothing was
+        consolidated or the budget cannot hold a complete fence.
     """
     if not payload or not payload.get("found"):
         return ""
-    limit = max(120, int(max_chars or 1200))
+    limit = int(max_chars or 1200)
+    try:
+        from modules.loop import boundary
+
+        overhead = boundary.fence_overhead("campaign_consolidated")
+        if overhead <= 0:
+            return ""
+    except Exception:
+        return ""
+    if limit <= overhead:
+        return ""
     counts = payload.get("counts") or {}
     metrics = payload.get("metrics") or {}
     data_lines: list[str] = [f"[campaign {payload.get('campaign_id', '')}]"]
@@ -1052,23 +1063,29 @@ def render_prompt_context(payload: Mapping[str, Any], *, max_chars: int = 1200) 
 
     def _render(data_limit: int, with_prefix: bool) -> str:
         text = _fit_lines(data_lines, max(1, data_limit))
-        try:
-            from modules.loop.boundary import fence
-
-            fenced = fence("campaign_consolidated", text) or text
-        except Exception:
-            fenced = text
-        return f"{fenced}\n{prefix}" if prefix and with_prefix else fenced
+        block = boundary.fence("campaign_consolidated", text) if text else ""
+        if not block:
+            return ""
+        return f"{block}\n{prefix}" if prefix and with_prefix else block
 
     for with_prefix in ((True, False) if prefix else (False,)):
-        base_limit = max(1, limit - (len(prefix) + 1 if prefix and with_prefix else 0))
-        result = _render(base_limit, with_prefix)
-        for _ in range(4):
-            if len(result) <= limit:
+        prefix_len = len(prefix) + 1 if prefix and with_prefix else 0
+        data_limit = limit - prefix_len - overhead
+        if data_limit < 1:
+            continue
+        for _ in range(8):
+            result = _render(data_limit, with_prefix)
+            if result and len(result) <= limit:
+                if boundary.check_leakage(result):
+                    return ""
                 return result
-            base_limit = max(1, base_limit - (len(result) - limit) - 1)
-            result = _render(base_limit, with_prefix)
-    return result[:limit]
+            if not result:
+                break
+            shrink = len(result) - limit
+            data_limit -= max(1, shrink)
+            if data_limit < 1:
+                break
+    return ""
 
 
 def _fit_lines(lines: Sequence[str], limit: int) -> str:

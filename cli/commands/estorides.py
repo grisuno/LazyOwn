@@ -2,7 +2,7 @@
 
 Commands:
     estorides_seed     Feed LazyOwn hosts into Estorides for passive discovery.
-    estorides_import   Import Estorides-discovered entities into LazyOwn DB/scope.
+    estorides_import   Import Estorides-discovered entities into LazyOwn DB (optional approved scope).
     estorides_loop     Run the full bidirectional feedback loop (N iterations).
     estorides_surface  Show the combined active + passive attack surface.
 """
@@ -10,7 +10,6 @@ Commands:
 from __future__ import annotations
 
 import json
-import os
 
 import cmd2
 
@@ -32,6 +31,7 @@ from modules.estorides_importer import (
     parse_pivot_document,
     run_estorides_discover,
     run_estorides_pivot,
+    sessions_dir,
 )
 from utils import (
     GREEN,
@@ -155,8 +155,10 @@ class EstoridesCommandSet(LazyOwnCommandSet):
         total_domains = 0
         total_entities = 0
 
+        sessions_root = sessions_dir()
+        sessions_root.mkdir(parents=True, exist_ok=True)
         for seed_type, seed_value in seeds:
-            out_path = os.path.join("sessions", f"estorides_seed_{seed_value.replace('/', '_').replace(':', '_')}.json")
+            out_path = str(sessions_root / f"estorides_seed_{seed_value.replace('/', '_').replace(':', '_')}.json")
             surface = run_estorides_discover(
                 seed_type=seed_type,
                 seed_value=seed_value,
@@ -194,11 +196,13 @@ class EstoridesCommandSet(LazyOwnCommandSet):
 
         Usage:
             estorides_plate <plate> [--depth N] [--steps N] [--deadline S]
-                                   [--cli PATH] [--no-world]
+                                   [--cli PATH] [--no-world] [--scope] [--yes]
 
         Runs Estorides' recursive pivot (plate -> owner name -> phone/email/
-        username/web -> ...), imports hosts into DB/scope and feeds the intel
+        username/web -> ...), imports hosts into the DB and feeds the intel
         graph plus the ``osint`` section of ``sessions/world_model.json``.
+        The authorized scope is not expanded unless ``--scope`` is given and
+        the operator confirms (``--yes`` skips the prompt).
         """
         from pathlib import Path as _Path
 
@@ -210,6 +214,8 @@ class EstoridesCommandSet(LazyOwnCommandSet):
         depth, steps, deadline = 3, 60, 120.0
         cli_path: str | None = None
         write_world = True
+        want_scope = False
+        pre_approved = False
         i = 0
         while i < len(args):
             token = args[i]
@@ -237,6 +243,12 @@ class EstoridesCommandSet(LazyOwnCommandSet):
             elif token == "--no-world":
                 write_world = False
                 i += 1
+            elif token == "--scope":
+                want_scope = True
+                i += 1
+            elif token == "--yes":
+                pre_approved = True
+                i += 1
             else:
                 if not plate:
                     plate = token
@@ -246,8 +258,9 @@ class EstoridesCommandSet(LazyOwnCommandSet):
             return
         print_msg(f"{_green('Pivot')} {plate} (depth={depth}, steps={steps})...")
         safe = "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in plate)[:80]
-        out_json = str(_Path("sessions") / f"estorides_pivot_{safe}.json")
-        _Path("sessions").mkdir(parents=True, exist_ok=True)
+        sessions_root = sessions_dir()
+        out_json = str(sessions_root / f"estorides_pivot_{safe}.json")
+        sessions_root.mkdir(parents=True, exist_ok=True)
         document = run_estorides_pivot(
             plate, out_json=out_json, depth=depth, steps=steps, deadline=deadline,
             timeout=max(deadline + 30.0, 30.0), cli_path=cli_path,
@@ -265,17 +278,31 @@ class EstoridesCommandSet(LazyOwnCommandSet):
         for etype in sorted(counts):
             sample = ", ".join(e.value for e in entities if e.entity_type == etype)[:100]
             print_msg(f"  {etype:<12} {counts[etype]:>4}  {sample}")
+        scope_approved = False
+        if want_scope:
+            if pre_approved:
+                scope_approved = True
+            else:
+                from modules.surface_ops import parse_confirm
+
+                answer = self.ask(
+                    f"Add {len(entities)} discovered entities to the authorized scope? [y/N] ",
+                    "n",
+                )
+                scope_approved = parse_confirm(answer)
+            if not scope_approved:
+                print_warn("Scope unchanged (approval declined).")
         bridge = EstoridesToLazyOwnBridge()
-        imported = bridge.import_entities(entities, add_to_scope=True, add_to_db=True)
+        imported = bridge.import_entities(entities, add_to_scope=scope_approved, add_to_db=True)
         print_msg(
-            f"DB/scope: +{imported.hosts_added} host(s), +{imported.scope_entries_added} scope, "
+            f"DB: +{imported.hosts_added} host(s); scope: +{imported.scope_entries_added}; "
             f"{imported.entities_total} entities"
         )
         if write_world:
             try:
                 from modules.surface_ops import write_world_model_hosts, write_world_model_intel
 
-                sessions = "sessions"
+                sessions = str(sessions_root)
                 _Path(sessions).mkdir(parents=True, exist_ok=True)
                 lazy_doc = entities_as_lazyown_document(entities, links)
                 hosts_added = write_world_model_hosts(lazy_doc, sessions)
@@ -291,9 +318,9 @@ class EstoridesCommandSet(LazyOwnCommandSet):
             from modules.estorides_fusion import merge_export_file
 
             merge_export_file(lazy_doc if write_world else entities_as_lazyown_document(entities, links),
-                              "sessions")
-            attack = build_attack_graph("sessions")
-            refresh_summary(attack, "sessions")
+                              str(sessions_root))
+            attack = build_attack_graph(str(sessions_root))
+            refresh_summary(attack, str(sessions_root))
             print_msg(f"intel graph refreshed: {len(attack['nodes'])} nodes, {len(attack['edges'])} edges")
         except Exception as exc:
             print_warn(f"graph refresh skipped: {exc}")
@@ -307,26 +334,28 @@ class EstoridesCommandSet(LazyOwnCommandSet):
         """Import Estorides-discovered entities into LazyOwn database and scope.
 
         Usage:
-            estorides_import [--from <source>] [--case-id <id>] [--no-scope] [--no-db]
+            estorides_import [--from <source>] [--case-id <id>] [--scope [--yes]] [--no-db] [--preview]
 
         Import sources:
             case        - Read from estorides case store (SQLite)
             stix        - Parse STIX 2.1 bundles from estorides data/
             lan         - Read Estorides LAN bundle (data/lan_output or
-                          sessions/lan_inventory.json) into DB + scope
+                          sessions/lan_inventory.json) into DB (scope only with --scope)
             all         - All available sources (default)
 
         Options:
             --from <s>      Source to import from (case, stix, lan, all)
             --case-id <id>  Import a specific case by ID
-            --no-scope      Do not add discovered assets to payload.json scope
+            --scope         Add validated hosts to payload.json scope (prompts)
+            --yes           Approve scope expansion without prompting (requires --scope)
             --no-db         Do not add discovered assets to lazyown.db
             --preview       Preview entities only, do not import
 
         Examples:
-            estorides_import                          # import all
+            estorides_import                          # import all (DB only)
             estorides_import --from stix              # from STIX bundles
             estorides_import --from case --case-id a1b2c3d4
+            estorides_import --scope                  # review then authorize scope
             estorides_import --preview                # preview only
         """
         if not self._check_estorides():
@@ -335,7 +364,8 @@ class EstoridesCommandSet(LazyOwnCommandSet):
         args = line.strip().split()
         source = "all"
         case_id: str | None = None
-        add_scope = True
+        want_scope = False
+        pre_approved = False
         add_db = True
         preview = False
 
@@ -347,8 +377,14 @@ class EstoridesCommandSet(LazyOwnCommandSet):
             elif args[i] == "--case-id" and i + 1 < len(args):
                 case_id = args[i + 1]
                 i += 2
+            elif args[i] == "--scope":
+                want_scope = True
+                i += 1
+            elif args[i] == "--yes":
+                pre_approved = True
+                i += 1
             elif args[i] == "--no-scope":
-                add_scope = False
+                want_scope = False
                 i += 1
             elif args[i] == "--no-db":
                 add_db = False
@@ -409,10 +445,24 @@ class EstoridesCommandSet(LazyOwnCommandSet):
             self._preview_entities(all_entities)
             return
 
+        scope_approved = False
+        if want_scope:
+            if pre_approved:
+                scope_approved = True
+            else:
+                from modules.surface_ops import parse_confirm
+
+                answer = self.ask(
+                    "Add discovered hosts to the authorized scope? [y/N] ",
+                    "n",
+                )
+                scope_approved = parse_confirm(answer)
+            if not scope_approved:
+                print_warn("Scope unchanged (approval declined).")
         bridge = EstoridesToLazyOwnBridge()
         result = bridge.import_entities(
             all_entities,
-            add_to_scope=add_scope,
+            add_to_scope=scope_approved,
             add_to_db=add_db,
         )
 
@@ -457,7 +507,8 @@ class EstoridesCommandSet(LazyOwnCommandSet):
         Each iteration:
           1. Extract seeds from LazyOwn (world model, scope, DB, hosts files)
           2. Feed each seed into Estorides discover for passive OSINT
-          3. Import new entities back into LazyOwn DB + scope
+          3. Import new entities back into LazyOwn DB (scope stays unchanged
+             unless separately authorized through 'estorides_import --scope')
           4. New entities become seeds for the next iteration
           5. Runs lazynmap / nuclei if operator opts in on new targets
 

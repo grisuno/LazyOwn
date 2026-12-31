@@ -84,7 +84,7 @@ def sessions_root(tmp_path: Path) -> Path:
 def client(sessions_root: Path, monkeypatch):
     from lazyc2.blueprints import session_auth
 
-    monkeypatch.setattr(session_auth, "current_user", SimpleNamespace(is_authenticated=True))
+    monkeypatch.setattr(session_auth, "current_user", SimpleNamespace(is_authenticated=True, username="operator"))
     root = Path(__file__).resolve().parent.parent
     app = Flask(
         __name__,

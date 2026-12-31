@@ -467,7 +467,7 @@ def api_llm_records_list():
 
 @loop_compat_bp.route("/api/llm/records", methods=["DELETE"])
 @csrf_guard
-def api_llm_records_delete():
+def api_llm_records_delete_compat():
     """Delete raw LLM records for one task or all tasks."""
     from modules.lazy_loop import LlmPool
 

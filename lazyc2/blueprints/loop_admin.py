@@ -2021,7 +2021,7 @@ def api_skills_missing():
 
 @loop_admin_bp.route("/api/loop/skills/<name>/usage", methods=["GET"])
 @loop_admin_bp.route("/api/skills/<name>/usage", methods=["GET"])
-def api_skill_usage(name: str):
+def api_skill_usage_detail(name: str):
     """Return recent usage for one skill."""
     from modules.loop import observability
 

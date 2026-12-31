@@ -44,14 +44,14 @@ def _app(monkeypatch):
     import lazyc2.blueprints.session_auth as session_auth
     from lazyc2.blueprints.loop_console import loop_console_bp
 
-    monkeypatch.setattr(session_auth, "current_user", types.SimpleNamespace(is_authenticated=True))
+    monkeypatch.setattr(session_auth, "current_user", types.SimpleNamespace(is_authenticated=True, username="operator"))
     app = Flask(
         __name__,
         template_folder=str(_REPO_ROOT / "templates"),
         static_folder=str(_REPO_ROOT / "static"),
     )
     app.config["TESTING"] = True
-    app.jinja_env.globals["current_user"] = types.SimpleNamespace(is_authenticated=True)
+    app.jinja_env.globals["current_user"] = types.SimpleNamespace(is_authenticated=True, username="operator")
 
     @app.route("/")
     def index():

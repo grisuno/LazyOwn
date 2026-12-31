@@ -5,13 +5,24 @@ Used by the ``surface`` CommandSet and unit-tested without the shell.
 
 from __future__ import annotations
 
+import os
 import re
 import time
 from pathlib import Path
 from typing import Any
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-SESSIONS_DIR = BASE_DIR / "sessions"
+
+
+def default_sessions_dir() -> Path:
+    """Return the sessions root, honouring ``LAZYOWN_SESSIONS_DIR``."""
+    raw = str(os.environ.get("LAZYOWN_SESSIONS_DIR", "") or "").strip()
+    if raw:
+        return Path(raw).expanduser()
+    return BASE_DIR / "sessions"
+
+
+SESSIONS_DIR = default_sessions_dir()
 
 _IPV4_RE = re.compile(r"^(\d{1,3})(\.\d{1,3}){3}$")
 
@@ -29,9 +40,9 @@ def parse_confirm(answer: str) -> bool:
     return (answer or "").strip().lower() in ("y", "yes")
 
 
-def discovery_targets(sessions_dir: str | Path = SESSIONS_DIR) -> list[str]:
+def discovery_targets(sessions_dir: str | Path | None = None) -> list[str]:
     """List every discovery IP across the sessions discovery files."""
-    root = Path(str(sessions_dir))
+    root = Path(str(sessions_dir)) if sessions_dir is not None else default_sessions_dir()
     paths = [root / "hostsdiscovery.txt"] + sorted(root.glob("hosts_*_discovery.txt"))
     out: list[str] = []
     for path in paths:
@@ -187,6 +198,7 @@ def write_world_model_intel(document: dict, sessions: str | Path) -> dict[str, i
 
 
 __all__ = [
+    "default_sessions_dir",
     "discovery_targets",
     "is_ipv4",
     "parse_confirm",

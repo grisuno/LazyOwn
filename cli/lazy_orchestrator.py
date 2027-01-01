@@ -9,8 +9,9 @@ A Textual TUI in the spirit of the marketplace configurator:
 - Pipeline: orchestrator stages with enable/disable toggles;
 - Verbs: auto-verb registry with a searchable command picker;
 - Triggers: scheduler triggers with YAML seeds + runtime controls;
-- Playbooks/Gyms/Chains/Profiles: YAML asset tabs managed by the
-  ``OrchestratorAssetsMixin``; Models and Guard rules live here.
+- Playbooks/Gyms/Chains/BOFs/Beacon loop/Profiles: YAML asset tabs managed
+  by the ``OrchestratorAssetsMixin`` (Beacon loop edits the editable
+  ``config/beacon_loop.yaml`` action ladder); Models and Guard rules live here.
 - Models: the LLM failover chain (add/remove members);
 - Guard: the intercept rules (add/remove).
 
@@ -156,6 +157,7 @@ class LazyOrchestratorApp(OrchestratorAssetsMixin, App[None]):
     #config-status { height: 3; color: $text-muted; }
     #chains-detail, #profiles-detail, #playbooks-detail, #gyms-detail, #bofs-detail { height: 10;
         border: round $secondary; padding: 0 1; }
+    #beacon-actions-detail { height: 6; border: round $secondary; padding: 0 1; }
     DataTable { height: 1fr; }
     .modal-box { width: 70; height: auto; padding: 1 2; background: $surface;
                  border: round $accent; }
@@ -287,6 +289,17 @@ class LazyOrchestratorApp(OrchestratorAssetsMixin, App[None]):
                         "BOF YAML contracts; space stages the compiled artifact",
                         id="bofs-detail",
                     )
+            with TabPane("Beacon loop", id="tab-beacon"):
+                with Vertical():
+                    yield DataTable(id="beacon-actions-table")
+                    yield Static(
+                        "beacon loop action ladder (config/beacon_loop.yaml); a adds, e edits, d removes",
+                        id="beacon-actions-detail",
+                    )
+                    with Horizontal():
+                        yield Button("Add action", id="beacon-add", variant="primary")
+                        yield Button("Edit action", id="beacon-edit", variant="default")
+                        yield Button("Remove action", id="beacon-delete", variant="warning")
             with TabPane("Profiles", id="tab-profiles"):
                 with Vertical():
                     yield DataTable(id="profiles-table")
@@ -338,6 +351,7 @@ class LazyOrchestratorApp(OrchestratorAssetsMixin, App[None]):
         self._refresh_gyms()
         self._refresh_chains()
         self._refresh_bofs()
+        self._refresh_beacon_actions()
         self._refresh_profiles()
         self._refresh_models()
         self._refresh_params()
@@ -545,6 +559,15 @@ class LazyOrchestratorApp(OrchestratorAssetsMixin, App[None]):
         if event.button.id == "prompts-clear":
             self._clear_selected_prompt()
             return
+        if event.button.id == "beacon-add":
+            self._add_beacon_action_dialog()
+            return
+        if event.button.id == "beacon-edit":
+            self._edit_beacon_action_dialog()
+            return
+        if event.button.id == "beacon-delete":
+            self._delete_beacon_action_dialog()
+            return
         if event.button.id == "harness-save":
             self._submit_harness_save()
             return
@@ -624,6 +647,7 @@ class LazyOrchestratorApp(OrchestratorAssetsMixin, App[None]):
         self._refresh_gyms()
         self._refresh_chains()
         self._refresh_bofs()
+        self._refresh_beacon_actions()
         self._refresh_profiles()
         self._refresh_models()
         self._refresh_params()
@@ -1087,6 +1111,8 @@ class LazyOrchestratorApp(OrchestratorAssetsMixin, App[None]):
                 ),
                 _done_rule,
             )
+        elif tab == "tab-beacon":
+            self._add_beacon_action_dialog()
         elif tab == "tab-verbs":
 
             def _picked(value: str | None) -> None:
@@ -1254,6 +1280,9 @@ class LazyOrchestratorApp(OrchestratorAssetsMixin, App[None]):
     def action_edit_item(self) -> None:
         """Edit the selected playbook YAML, LLM member priority or parameter."""
         tab = self._active_tab()
+        if tab == "tab-beacon":
+            self._edit_beacon_action_dialog()
+            return
         if tab == "tab-playbooks":
             filename = self._selected_row("playbooks-table")
             if filename:
@@ -1338,6 +1367,9 @@ class LazyOrchestratorApp(OrchestratorAssetsMixin, App[None]):
     def action_delete_item(self) -> None:
         """Delete the selected row in the active tab."""
         tab = self._active_tab()
+        if tab == "tab-beacon":
+            self._delete_beacon_action_dialog()
+            return
         if tab == "tab-models":
             try:
                 table = self.query_one("#models-table", DataTable)

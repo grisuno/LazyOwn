@@ -724,9 +724,82 @@ def _validate_candidate(raw: object) -> str | None:
         return None
     if command in ALLOWED_SHELL_PROBES:
         return command
+    try:
+        from modules import beacon_loop_actions
+
+        if command in beacon_loop_actions.allowed_shell_commands():
+            return command
+    except Exception:
+        pass
     if _ESCAPE_FETCH_RE.fullmatch(command) or _ESCAPE_VERIFY_RE.fullmatch(command) or _ESCAPE_RUN_RE.fullmatch(command):
         return command
     return None
+
+
+EXFIL_GOAL_WORDS = ("exfil", "loot", "data", "shadow", "dump")
+PERSIST_GOAL_WORDS = ("persist", "surviv", "reboot", "startup")
+
+
+def _phase_gate_words() -> dict[str, tuple[str, ...]]:
+    """Return the goal keywords that enable each gated ladder phase.
+
+    Reads the editable YAML catalogue and falls back to the built-in
+    keyword tuples when the document is unavailable.
+
+    Returns:
+        Mapping of phase name to lowercase goal keywords.
+    """
+    defaults = {
+        "exfil": EXFIL_GOAL_WORDS,
+        "persistence": PERSIST_GOAL_WORDS,
+        "docker_escape": DOCKER_ESCAPE_GOAL_WORDS,
+    }
+    try:
+        from modules import beacon_loop_actions
+
+        gates = {phase: tuple(beacon_loop_actions.phase_gate_words(phase)) for phase in defaults}
+    except Exception:
+        return defaults
+    return {phase: words or defaults[phase] for phase, words in gates.items()}
+
+
+def _actions_ladder(platform: str) -> list[tuple[str, list[str]]]:
+    """Return the ordered ladder from the YAML catalogue or built-in defaults.
+
+    Args:
+        platform: ``linux``, ``windows`` or another platform string.
+
+    Returns:
+        Ordered ``(phase, commands)`` pairs for every phase with actions.
+    """
+    key = "windows" if platform == "windows" else "linux"
+    try:
+        from modules import beacon_loop_actions
+
+        return beacon_loop_actions.ladder(key)
+    except Exception:
+        probes = SHELL_PROBES_WINDOWS if key == "windows" else SHELL_PROBES_LINUX
+        discovery = DISCOVERY_WINDOWS if key == "windows" else DISCOVERY_LINUX
+        exfil_targets = EXFIL_TARGETS_WINDOWS if key == "windows" else EXFIL_TARGETS_LINUX
+        privesc = list(WINDOWS_PRIVESC_COMMANDS) if key == "windows" else [PRIVESC_COMMAND]
+        return [
+            ("awareness", list(probes)),
+            ("discovery", list(discovery)),
+            ("privesc", privesc),
+            ("docker_escape", [DOCKER_SOCK_PROBE, DOCKER_CAPS_PROBE]),
+            ("exfil", [f"exfil:{target}" for target in exfil_targets]),
+            ("persistence", [PERSIST_COMMAND]),
+        ]
+
+
+def windows_privesc_actions() -> list[str]:
+    """Return the Windows privesc ladder from the editable YAML catalogue."""
+    try:
+        from modules import beacon_loop_actions
+
+        return beacon_loop_actions.phase_commands("windows", "privesc")
+    except Exception:
+        return list(WINDOWS_PRIVESC_COMMANDS)
 
 
 def playbook_ladder(goal: str, platform: str) -> list[tuple[str, list[str]]]:
@@ -734,9 +807,9 @@ def playbook_ladder(goal: str, platform: str) -> list[tuple[str, list[str]]]:
 
     The ladder covers the full post-foothold kill chain: situational
     awareness, network discovery, privilege escalation, exfiltration and
-    (goal-gated) persistence. Every phase entry is a candidate command;
-    the planner walks the ladder in order and only proposes commands the
-    history has not answered yet.
+    (goal-gated) persistence. Phase actions come from the editable YAML
+    catalogue (``config/beacon_loop.yaml``); the planner walks the ladder
+    in order and only proposes commands the history has not answered yet.
 
     Args:
         goal: Natural-language goal.
@@ -745,29 +818,28 @@ def playbook_ladder(goal: str, platform: str) -> list[tuple[str, list[str]]]:
     Returns:
         Ordered ``(phase, commands)`` pairs.
     """
-    windows = platform == "windows"
-    probes = SHELL_PROBES_WINDOWS if windows else SHELL_PROBES_LINUX
-    discovery = DISCOVERY_WINDOWS if windows else DISCOVERY_LINUX
-    exfil_targets = EXFIL_TARGETS_WINDOWS if windows else EXFIL_TARGETS_LINUX
     lowered_goal = (goal or "").lower()
-    wants_exfil = any(word in lowered_goal for word in ("exfil", "loot", "data", "shadow", "dump"))
-    wants_persist = any(word in lowered_goal for word in ("persist", "surviv", "reboot", "startup"))
-    wants_docker_escape = _docker_escape_requested(lowered_goal)
-    ladder: list[tuple[str, list[str]]] = [
-        ("awareness", list(probes)),
-        ("discovery", list(discovery)),
-        ("privesc", list(WINDOWS_PRIVESC_COMMANDS) if windows else [PRIVESC_COMMAND]),
-    ]
-    if wants_docker_escape:
-        ladder.append(("docker_escape", [DOCKER_SOCK_PROBE, DOCKER_CAPS_PROBE]))
-    if wants_exfil:
-        ladder.append(("exfil", [f"exfil:{target}" for target in exfil_targets]))
-    if wants_persist:
-        ladder.append(("persistence", [PERSIST_COMMAND]))
+    gates = _phase_gate_words()
+    wants_exfil = any(word in lowered_goal for word in gates["exfil"])
+    wants_persist = any(word in lowered_goal for word in gates["persistence"])
+    wants_docker_escape = _docker_escape_requested(lowered_goal, gates["docker_escape"])
+    gated = {
+        "exfil": wants_exfil,
+        "persistence": wants_persist,
+        "docker_escape": wants_docker_escape,
+    }
+    ladder: list[tuple[str, list[str]]] = []
+    for phase, commands in _actions_ladder(platform):
+        if phase in gated and not gated[phase]:
+            continue
+        ladder.append((phase, list(commands)))
     return ladder
 
 
-def _docker_escape_requested(lowered_goal: str) -> bool:
+def _docker_escape_requested(
+    lowered_goal: str,
+    words: tuple[str, ...] | list[str] | None = None,
+) -> bool:
     """Return True when the operator asked for container escape.
 
     The phase fires on goal keywords (docker, escape, container, host)
@@ -775,11 +847,13 @@ def _docker_escape_requested(lowered_goal: str) -> bool:
 
     Args:
         lowered_goal: Lowercased operator goal.
+        words: Optional keyword gate override from the action catalogue.
 
     Returns:
         True when the docker-escape phase belongs in the ladder.
     """
-    if any(word in lowered_goal for word in DOCKER_ESCAPE_GOAL_WORDS):
+    keywords = tuple(words) if words else DOCKER_ESCAPE_GOAL_WORDS
+    if any(word in lowered_goal for word in keywords):
         return True
     try:
         from core.config import load_payload
@@ -1213,7 +1287,7 @@ def heuristic_plan(
 
     plan: list[str] = []
     if platform == "windows":
-        for command in WINDOWS_PRIVESC_COMMANDS:
+        for command in windows_privesc_actions():
             if command in seen_commands or logical_command_seen(command, records):
                 continue
             validated_bof = _validate_candidate(command)
@@ -1802,6 +1876,7 @@ __all__ = [
     "heuristic_plan",
     "lateral_plan",
     "wants_lateral",
+    "windows_privesc_actions",
     "llm_plan",
     "queue_beacon_command",
     "run_beacon_loop",

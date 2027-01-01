@@ -1,0 +1,79 @@
+version: 1
+description: >-
+  Curated beacon_loop action list. Every phase is an ordered list of
+  beacon commands per platform; the planner walks the ladder in order and
+  skips actions the beacon history already answered. Editable from the
+  lazy_orchestrator Beacon tab and the Flask loop configurator
+  (config/orchestrator auto loop config). Commands must either carry a
+  capability prefix (discover:, portscan:, bof:, blister:, exfil:, ...)
+  or be metacharacter-free read-only shell probes.
+phases:
+  - awareness
+  - discovery
+  - privesc
+  - docker_escape
+  - exfil
+  - persistence
+phase_gates:
+  exfil:
+    - exfil
+    - loot
+    - data
+    - shadow
+    - dump
+  persistence:
+    - persist
+    - surviv
+    - reboot
+    - startup
+  docker_escape:
+    - docker
+    - escape
+    - container
+    - host
+platforms:
+  linux:
+    awareness:
+      - id
+      - uname -a
+      - hostname
+      - pwd
+      - ls -la /etc
+      - cat /etc/passwd
+    discovery:
+      - "netconfig:"
+      - "softenum:"
+      - "discover:"
+      - "portscan:"
+    privesc:
+      - "escalatelin:"
+    docker_escape:
+      - ls -la /var/run/docker.sock
+      - grep CapEff /proc/self/status
+    exfil:
+      - exfil:/etc/passwd
+      - exfil:/etc/shadow
+    persistence:
+      - "persist:"
+  windows:
+    awareness:
+      - whoami /all
+      - hostname
+      - net user
+      - dir %USERPROFILE%\Desktop
+      - ipconfig /all
+    discovery:
+      - "netconfig:"
+      - "discover:"
+      - "portscan:"
+    privesc:
+      - bof:probofs_sudo
+      - blister:load
+      - bof:probofs_iat_resolve
+    docker_escape:
+      - ls -la /var/run/docker.sock
+      - grep CapEff /proc/self/status
+    exfil:
+      - exfil:%USERPROFILE%\Desktop
+    persistence:
+      - "persist:"

@@ -219,6 +219,10 @@ def accept_report(app_config: Any, client_id: str, payload: dict[str, Any]) -> b
         return False
     record = dict(payload)
     record["client_id"] = safe
+    if not record.get("timestamp"):
+        from datetime import datetime, timezone
+
+        record["timestamp"] = datetime.now(timezone.utc).isoformat()
     command = str(record.get("command", "") or "")
     _ack_command(app_config, safe, command)
     ok = _append_history(app_config, safe, record)

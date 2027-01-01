@@ -1,10 +1,13 @@
 name: probofs_iat_resolve
 description: >-
   Resolve kernel32 by walking the host EXE's IAT (no PEB, no GetProcAddress),
-  then resolve one kernel32 export and call it. No args -> diagnostic mode
-  (prints kernel32 base, export count and WinExec/GetTickCount64 samples).
-  With args: token[0]=export name, token[1..4]=arguments (an all-digit token
-  is passed as an integer, anything else as a NUL-terminated string pointer).
+  then resolve one kernel32 export and call it. Each IAT thunk is mapped with
+  VirtualQuery, validated as PE32+, and exact kernel32.dll is preferred over
+  kernelbase.dll. Forwarders are detected by export-directory range and a
+  failed forwarder returns 0 with a diagnostic. No args -> diagnostic mode
+  (prints module, export count and WinExec/GetTickCount64 samples).
+  With args: token[0]=export name, token[1..8]=arguments. Per token:
+  i:<dec>, x:<hex> (pointers), s:<str>; bare all-digits = int, else string.
 author: Grisuno
 url: https://github.com/grisuno/probofs
 source_file: iat_resolve.c
@@ -13,6 +16,6 @@ platform: windows
 category: execution
 client_artifact: bof/probofs/probofs_iat_resolve.x64.o
 required_args: []
-optional_args: ['export', 'arg1', 'arg2', 'arg3', 'arg4']
-mitre_technique: T1105
+optional_args: ['export', 'arg1', 'arg2', 'arg3', 'arg4', 'arg5', 'arg6', 'arg7', 'arg8']
+mitre_technique: T1106
 enabled: true

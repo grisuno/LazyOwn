@@ -10,6 +10,6 @@ platform: windows
 category: privilege_escalation
 client_artifact: bof/probofs/probofs_sudo.x64.o
 required_args: []
-optional_args: []
+optional_args: ['revert']
 mitre_technique: T1134
 enabled: true

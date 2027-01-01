@@ -1139,6 +1139,7 @@ def wait_for_beacon(
     config: BofDeliveryConfig | None = None,
     payload: dict[str, Any] | None = None,
     command: str | None = None,
+    baseline: int | None = None,
 ) -> dict[str, Any] | None:
     """Wait until a beacon answers, then return its latest record.
 
@@ -1165,10 +1166,13 @@ def wait_for_beacon(
                 rows = read_records(client_id, config=history_cfg)
             except Exception:
                 rows = []
+            if baseline is not None:
+                rows = rows[baseline:]
             for row in reversed(rows):
-                if command is not None and str(row.get("command", "")) != command:
+                row_command = str(row.get("command", ""))
+                if command is not None and not _command_matches(row_command, command):
                     continue
-                if _record_after(row, since):
+                if baseline is not None or _record_after(row, since):
                     return row
         else:
             recent = _beacons_from_history(cfg)
@@ -1189,6 +1193,17 @@ def wait_for_beacon(
         time.sleep(_POLL_INTERVAL_S)
     return None
 
+
+
+def _command_matches(row_command: str, expected: str) -> bool:
+    """Match a beacon-reported command against the queued command.
+
+    Windows beacons report ``bof:<url>`` without the argument suffix they
+    received, so an exact string compare would miss every BOF with args.
+    """
+    if row_command == expected:
+        return True
+    return bool(row_command) and expected.startswith(row_command) and expected[len(row_command) : len(row_command) + 1] == " "
 
 def _record_after(row: dict[str, Any], since: float | None) -> bool:
     """Return True when a beacon history record is newer than ``since``.
@@ -1280,11 +1295,27 @@ def run_bof(
     c2_url = f"https://{lhost}:{c2_port}"
     stage_bof(bof_name, cfg)
     command = delivery_command(bof_name, c2_url, args=args)
+    baseline: int | None = None
+    if wait:
+        from modules.beacon_history import read_records as _read_records
+
+        try:
+            baseline = len(_read_records(sanitize_client_id(client_id), config=_history_config(cfg)))
+        except Exception:
+            baseline = None
     delivered = queue_to_beacon(client_id, command, cfg, data)
     result: dict[str, Any] | None = None
     since = time.time() if wait else None
     if delivered and wait:
-        result = wait_for_beacon(client_id, since=since, timeout=wait, config=cfg, payload=data)
+        result = wait_for_beacon(
+            client_id,
+            since=since,
+            timeout=wait,
+            config=cfg,
+            payload=data,
+            command=command,
+            baseline=baseline,
+        )
     return {"delivered": delivered, "client_id": client_id, "command": command, "result": result}
 
 

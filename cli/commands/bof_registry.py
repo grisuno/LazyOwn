@@ -461,12 +461,31 @@ class BofMarketplaceCommandSet(LazyOwnCommandSet):
         platform = ""
         try:
             rows = read_records(clean_id)
-            for row in reversed(rows):
-                platform = str(row.get("client", "") or "")
-                if platform:
-                    break
         except Exception:
-            platform = ""
+            rows = []
+        for row in reversed(rows):
+            raw_client = str(row.get("client", "") or "").strip().lower()
+            if raw_client in ("windows", "linux"):
+                platform = raw_client
+                break
+            pwd = str(row.get("result_pwd", "") or "")
+            if pwd:
+                windows_path = "\\" in pwd or (len(pwd) > 1 and pwd[1] == ":")
+                platform = "windows" if windows_path else "linux"
+                break
+        if not platform:
+            try:
+                from modules.beacon_kinds import kind_for
+
+                kind = kind_for(clean_id, getattr(self, "sessions_dir", "sessions"))
+            except Exception:
+                kind = ""
+            if kind == "bsb":
+                platform = "linux"
+            elif kind in ("c_win", "go"):
+                platform = "windows"
+            elif clean_id.lower().startswith("beacon_"):
+                platform = "windows"
         bof_name = desktop_bof_for_client(platform)
         rhost = str(self.params.get("rhost", "") or "")
 

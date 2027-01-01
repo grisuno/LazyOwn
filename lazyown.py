@@ -1770,6 +1770,13 @@ class LazyOwnShell(
         """Return a cached C2 HTTP client bound to the current auth/TLS config."""
         from modules.c2_client import C2Client, C2ClientConfig
 
+        # The C2 rotates/regenerates the operator pair on every boot; a long
+        # running CLI must adopt .c2_credentials.txt before talking to it or
+        # every call fails with 401 until the operator restarts the shell.
+        try:
+            self._sync_c2_credentials()
+        except Exception:
+            pass
         config = C2ClientConfig(
             base_url=self.c2_url,
             auth=tuple(self.c2_auth),

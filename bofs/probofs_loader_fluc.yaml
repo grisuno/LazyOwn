@@ -1,7 +1,9 @@
 name: probofs_loader_fluc
 description: >-
   In-memory PE loader with module fluctuation (sleep-time text encryption,
-  radiatum masking) executing an HTTP-served encrypted payload
+  radiatum masking) executing an HTTP-served encrypted payload. Wire arg is
+  one slash token host:port/cipher_path/key_path with an optional trailing
+  space + 1 to enable fluctuation (quote it in bof_run)
 author: Grisuno
 url: https://github.com/grisuno/probofs
 source_file: loader_fluc.c

@@ -1,7 +1,9 @@
 name: probofs_shellcodeloader
 description: >-
   Download shellcode over HTTP into a callback-armed section inside a
-  legit module (e.g. ntdll) and execute it; args are port, dll, func, server, shellcode_path
+  legit module (e.g. ntdll) and execute it. Wire arg is one slash token:
+  pid/dll/func/host:port/shellcode_path (e.g.
+  1234/ntdll.dll/NtClose/192.168.122.1:18080/sc.bin)
 author: Grisuno
 url: https://github.com/grisuno/probofs
 source_file: shellcodeloader.c

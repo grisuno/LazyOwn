@@ -1533,7 +1533,7 @@ class PostexpMigratedCommandSet(LazyOwnCommandSet):
         if line:
             parts = line.split(maxsplit=1)
             nparts = len(parts)
-            if nparts == "1":
+            if nparts == 1:
                 self.issue_command_to_c2(line)
             else:
                 user = parts[0]

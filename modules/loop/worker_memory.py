@@ -165,14 +165,19 @@ class WorkerMemoryMixin:
         if not combined:
             return ""
         try:
-            from modules import orchestrator_config
-            from modules.loop.boundary import fence
+            from modules.loop.boundary import enabled as boundary_enabled, fence
 
-            if bool(orchestrator_config.boundary_config().get("enabled", True)):
+            if boundary_enabled():
                 return fence("memory", combined)
+            return combined
         except Exception as exc:
-            log.debug("memory fence unavailable: %s", type(exc).__name__)
-        return combined
+            log.debug("memory fence unavailable, applying fence: %s", type(exc).__name__)
+            try:
+                from modules.loop.boundary import fence
+
+                return fence("memory", combined)
+            except Exception:
+                return combined
 
     def _absorb_reaction(self, intent, command: str, output: str) -> None:
         """Park reactive decisions and reuse captured credentials in-session."""

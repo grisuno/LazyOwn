@@ -19,7 +19,17 @@ import subprocess
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-SESSIONS_DIR = BASE_DIR / "sessions"
+
+
+def default_sessions_dir() -> Path:
+    """Return the sessions root, honouring ``LAZYOWN_SESSIONS_DIR``."""
+    raw = str(os.environ.get("LAZYOWN_SESSIONS_DIR", "") or "").strip()
+    if raw:
+        return Path(raw).expanduser()
+    return BASE_DIR / "sessions"
+
+
+SESSIONS_DIR = default_sessions_dir()
 
 LAZYOWN_EXPORT = "estorides_lazyown.json"
 RAW_EXPORT = "estorides_graph.json"
@@ -41,6 +51,11 @@ RAW_TYPE_MAP = {
     "email": "email",
     "asn": "asn",
     "mac": "mac",
+    "plate": "vehicle",
+    "person": "person",
+    "org": "org",
+    "phone": "phone",
+    "phone_e164": "phone",
 }
 
 KNOWN_EDGE_TYPES = frozenset(
@@ -81,9 +96,9 @@ def estorides_checkout() -> Path | None:
     return None
 
 
-def find_export(sessions_dir: str | Path = SESSIONS_DIR) -> Path | None:
+def find_export(sessions_dir: str | Path | None = None) -> Path | None:
     """Find an estorides export, preferring the LazyOwn vocabulary file."""
-    root = Path(str(sessions_dir))
+    root = Path(str(sessions_dir)) if sessions_dir is not None else default_sessions_dir()
     for name in (LAZYOWN_EXPORT, RAW_EXPORT):
         candidate = root / name
         if candidate.is_file():
@@ -98,7 +113,7 @@ def find_export(sessions_dir: str | Path = SESSIONS_DIR) -> Path | None:
 
 
 def run_export(
-    sessions_dir: str | Path = SESSIONS_DIR, cli_path: str | None = None, timeout_sec: float = 300.0
+    sessions_dir: str | Path | None = None, cli_path: str | None = None, timeout_sec: float = 300.0
 ) -> Path | None:
     """Run ``estorides_cli.py graph --export lazyown`` into sessions/.
 
@@ -116,7 +131,9 @@ def run_export(
         checkout = estorides_checkout()
     if checkout is None:
         return None
-    dest = Path(str(sessions_dir)) / LAZYOWN_EXPORT
+    root = Path(str(sessions_dir)) if sessions_dir is not None else default_sessions_dir()
+    root.mkdir(parents=True, exist_ok=True)
+    dest = root / LAZYOWN_EXPORT
     try:
         subprocess.run(
             ["python3", "estorides_cli.py", "graph", "--export", "lazyown"],
@@ -301,9 +318,101 @@ def merge_estorides(nodes: dict[str, dict], edges: list[dict], est: dict, cap: i
     return stats
 
 
-def find_lan_bundle(sessions_dir: str | Path = SESSIONS_DIR) -> Path | None:
+def merge_export_file(
+    document: dict, sessions_dir: str | Path | None = None,
+) -> Path | None:
+    """Merge a pivot/document payload into ``sessions/estorides_lazyown.json``.
+
+    New nodes/edges are deduplicated by ``(kind, lower(value))`` and union
+    their ``sources``; existing records keep their provenance. Never raises;
+    returns the written path or ``None``.
+    """
+    try:
+        from core.atomic_store import save_json
+
+        root = Path(str(sessions_dir)) if sessions_dir is not None else default_sessions_dir()
+        root.mkdir(parents=True, exist_ok=True)
+        path = root / LAZYOWN_EXPORT
+        current: dict = {"source": "estorides", "nodes": [], "edges": []}
+        if path.is_file():
+            try:
+                loaded = json.loads(path.read_text(encoding="utf-8"))
+                if isinstance(loaded, dict):
+                    current = {
+                        "source": "estorides",
+                        "nodes": loaded.get("nodes") if isinstance(loaded.get("nodes"), list) else [],
+                        "edges": loaded.get("edges") if isinstance(loaded.get("edges"), list) else [],
+                    }
+            except (OSError, ValueError):
+                pass
+        nodes = [n for n in current.get("nodes", []) if isinstance(n, dict)]
+        edges = [e for e in current.get("edges", []) if isinstance(e, dict)]
+        by_key = {
+            (str(n.get("kind", "intel")), str(n.get("value", "")).lower()): n
+            for n in nodes if n.get("value")
+        }
+        for node in document.get("nodes", []) or []:
+            if not isinstance(node, dict):
+                continue
+            value = str(node.get("value", "")).strip()
+            if not value:
+                continue
+            kind = str(node.get("kind", "intel"))
+            key = (kind, value.lower())
+            sources = [str(s) for s in (node.get("sources") or []) if s]
+            if key in by_key:
+                rec = by_key[key]
+                merged = list(rec.get("sources") or [])
+                for src in sources:
+                    if src not in merged:
+                        merged.append(src)
+                rec["sources"] = merged
+            elif len(nodes) < 5000:
+                rec = {
+                    "kind": kind,
+                    "etype": str(node.get("etype", "")),
+                    "value": value,
+                    "label": str(node.get("label", value))[:200],
+                    "sources": sources or ["estorides"],
+                    "attrs": node.get("attrs") if isinstance(node.get("attrs"), dict) else {},
+                }
+                nodes.append(rec)
+                by_key[key] = rec
+        seen_edges = {
+            (str(e.get("source_value", "")).lower(), str(e.get("target_value", "")).lower(),
+             str(e.get("type", "")))
+            for e in edges
+        }
+        for edge in document.get("edges", []) or []:
+            if not isinstance(edge, dict) or len(edges) >= 10000:
+                continue
+            src = str(edge.get("source_value", ""))
+            dst = str(edge.get("target_value", ""))
+            etype = str(edge.get("type", "related"))
+            if not src or not dst:
+                continue
+            key = (src.lower(), dst.lower(), etype)
+            if key in seen_edges:
+                continue
+            seen_edges.add(key)
+            edges.append({
+                "source_kind": str(edge.get("source_kind", "intel")),
+                "source_value": src,
+                "target_kind": str(edge.get("target_kind", "intel")),
+                "target_value": dst,
+                "type": etype,
+                "evidence": str(edge.get("evidence", "estorides"))[:200],
+            })
+        current.update({"source": "estorides", "nodes": nodes, "edges": edges})
+        save_json(path, current)
+        return path
+    except OSError:
+        return None
+
+
+def find_lan_bundle(sessions_dir: str | Path | None = None) -> Path | None:
     """Find a LAN bundle deliverable, preferring LazyOwn vocabulary."""
-    roots: list[Path] = [Path(str(sessions_dir))]
+    roots: list[Path] = [Path(str(sessions_dir)) if sessions_dir is not None else default_sessions_dir()]
     checkout = estorides_checkout()
     if checkout is not None:
         roots.append(checkout / "data" / "lan_output")
@@ -408,6 +517,7 @@ __all__ = [
     "load_export",
     "load_lan_bundle",
     "merge_estorides",
+    "merge_export_file",
     "run_export",
     "split_lan_targets",
 ]

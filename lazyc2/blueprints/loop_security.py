@@ -24,41 +24,70 @@ _log = logging.getLogger("lazyc2.loop_security")
 require_operator_session(loop_security_bp)
 
 
-def _principal() -> str:
-    """Return the verified operator identity for audit and RBAC decisions."""
+def _current_user() -> Any:
+    """Return the authenticated operator object exposed by the session gate."""
     try:
-        from flask_login import current_user
+        from lazyc2.blueprints import session_auth
 
-        if getattr(current_user, "is_authenticated", False):
-            return str(getattr(current_user, "username", "") or "operator")
+        return getattr(session_auth, "current_user", None)
+    except Exception as exc:
+        _log.debug("current user lookup failed: %s", exc)
+        return None
+
+
+def _verified_principal() -> str:
+    """Return a verified non-default operator identity, or an empty string."""
+    try:
+        user = _current_user()
+        if getattr(user, "is_authenticated", False):
+            username = str(getattr(user, "username", "") or "").strip()
+            if username:
+                return username
     except Exception as exc:
         _log.debug("principal lookup failed: %s", exc)
     try:
         from flask import session
 
-        value = session.get("user") or session.get("username")
+        value = str(session.get("user") or session.get("username") or "").strip()
         if value:
-            return str(value)
+            return value
     except Exception as exc:
         _log.debug("session principal lookup failed: %s", exc)
-    return "operator"
+    return ""
+
+
+def _principal() -> str:
+    """Return the verified operator identity for audit and RBAC decisions."""
+    return _verified_principal() or "unknown"
 
 
 def _identity() -> tuple[str, str]:
-    """Resolve the caller's loop RBAC role, bootstrapping first admin."""
+    """Resolve the caller's loop RBAC role, bootstrapping first admin once."""
     from modules.loop import rbac
 
-    name = _principal()
+    name = _verified_principal()
+    if not name:
+        return "unverified", "viewer"
     role = rbac.account_role(name)
     if role:
         return name, role
-    if not rbac.list_accounts(active_only=False):
-        return name, "admin"
+    if not rbac.bootstrap_completed():
+        if not rbac.list_accounts(active_only=False):
+            try:
+                if rbac.bootstrap_admin_once(name):
+                    return name, "admin"
+            except Exception as exc:
+                _log.warning("admin bootstrap failed for %s: %s", name, exc)
+            if not rbac.bootstrap_completed():
+                return name, "viewer"
+        else:
+            try:
+                rbac.bootstrap_admin_once(name)
+            except Exception as exc:
+                _log.warning("admin bootstrap flag failed for %s: %s", name, exc)
     raw = ""
     try:
-        from flask_login import current_user
-
-        raw = str(getattr(current_user, "role", "") or "").strip().lower()
+        raw = str(getattr(_current_user(), "role", "") or "").strip().lower()
     except Exception:
         raw = ""
     mapping = {

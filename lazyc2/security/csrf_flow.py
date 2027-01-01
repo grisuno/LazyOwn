@@ -158,8 +158,8 @@ def csrf_guard(view):
     """Enforce the app-wide CSRF policy on one blueprint view.
 
     The shared policy instance is stashed in ``app.config`` by the main
-    application module; when it is absent the view runs unwrapped so a
-    misconfigured boot degrades instead of erroring.
+    application module; a missing policy or enabled callback fails closed
+    with 403 and an error log instead of running the view unwrapped.
 
     Args:
         view: The Flask view to wrap.

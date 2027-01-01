@@ -49,6 +49,21 @@ NONCE_BYTES = 8
 _MAX_FENCED_CHARS = 60000
 
 
+def enabled() -> bool:
+    """Return whether the untrusted boundary is enabled, failing closed.
+
+    A configuration read failure applies the boundary instead of silently
+    disabling it. The toggle remains a policy setting; untrusted data is
+    fenced by default.
+    """
+    try:
+        from modules import orchestrator_config as _oc
+
+        return bool(_oc.boundary_config().get("enabled", True))
+    except Exception:
+        return True
+
+
 def fence_result(content: str) -> str:
     """Fence one tool result and append the short code-owned tail.
 
@@ -75,6 +90,22 @@ def nonce() -> str:
 def _fingerprint(content: str) -> str:
     """Return a stable short digest of fenced content."""
     return hashlib.sha256(str(content or "").encode()).hexdigest()[:16]
+
+
+def fence_overhead(label: str) -> int:
+    """Return the fixed marker/newline characters around fenced content.
+
+    Args:
+        label: Surface label used in the marker token.
+
+    Returns:
+        Characters added by one fence around non-empty content (0 on error).
+    """
+    try:
+        probe = fence(label, "x")
+    except Exception:
+        return 0
+    return max(0, len(probe) - 1)
 
 
 def fence(label: str, content: str, value: str = "") -> str:

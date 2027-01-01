@@ -75,7 +75,8 @@ class BofMarketplaceCommandSet(LazyOwnCommandSet):
         if artifact is None:
             print_error(
                 f"No compiled object found for BOF '{bof_name}' "
-                f"(client={entry.client or 'unknown'}). Check external/.exploit/"
+                f"(client={entry.client or 'unknown'}, client_artifact={entry.client_artifact!r}). "
+                "Set client_artifact to a repo-relative or absolute .o path, or check external/.exploit/"
             )
             return None
         staging_dir = self._ensure_staging_dir()

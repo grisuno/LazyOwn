@@ -5,8 +5,8 @@ One shared service backing the ``/loop/configurator`` page and the
 routes. It reads the unified launch schema, skill packs, destructive gate,
 orchestrator profiles, pacing, selectors, limits, budget and environment,
 and applies allowlisted edits (engine mode, profile, harness, confirm
-destructive, skill toggles, selector toggles, pacing knobs) through the
-existing persistence homes.
+destructive, skill toggles, selector toggles, pacing knobs and the
+beacon_loop action ladder patch) through the existing persistence homes.
 """
 
 from __future__ import annotations
@@ -100,6 +100,12 @@ def snapshot() -> dict[str, Any]:
         data["actions"] = action_spec.catalogue()
     except Exception:
         data["actions"] = {"schema": "loop-actions/v1", "actions": []}
+    try:
+        from modules import beacon_loop_actions
+
+        data["beacon_loop"] = beacon_loop_actions.catalogue()
+    except Exception:
+        data["beacon_loop"] = {"schema": "beacon-loop-actions/v1", "platforms": {}}
     return data
 
 
@@ -126,7 +132,7 @@ def apply(body: dict[str, Any]) -> dict[str, Any]:
 
     editable = {
         "loop_engine", "confirm_destructive", "profile", "harness", "skills",
-        "selectors", "pacing", "local_llm", "external_agents",
+        "selectors", "pacing", "local_llm", "external_agents", "beacon_loop",
     }
     if not isinstance(body, dict):
         raise ValueError("body must be a JSON object")
@@ -191,6 +197,11 @@ def apply(body: dict[str, Any]) -> dict[str, Any]:
             if number < 0:
                 raise ValueError(f"pacing {name} must be non-negative")
             validated_pacing.append((name, number))
+    validated_beacon_loop: dict[str, Any] | None = None
+    if "beacon_loop" in body:
+        from modules import beacon_loop_actions
+
+        validated_beacon_loop = beacon_loop_actions.normalize_patch(body.get("beacon_loop"))
     applied: list[str] = []
     if loop_engine:
         from core.config import load_payload, save_payload
@@ -263,6 +274,10 @@ def apply(body: dict[str, Any]) -> dict[str, Any]:
         profile.update(patch)
         profiles["external_agent"] = profile
         save_payload(payload)
+    if validated_beacon_loop is not None:
+        from modules import beacon_loop_actions
+
+        beacon_loop_actions.apply_patch(validated_beacon_loop)
     applied = provided
     data = snapshot()
     data["applied"] = applied

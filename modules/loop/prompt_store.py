@@ -337,10 +337,17 @@ def set_wrapup(agent: str, family: str, text: str, *, source: str = "admin", not
 
     Returns:
         ``{"agent", "family", "text", "stored", "version"}``.
+
+    Raises:
+        ValueError: The body fails prompt validation.
     """
     key = _key(agent) or str(agent or "").strip().lower()
     kind = _family(family)
     body = str(text or "")
+    if body.strip():
+        from modules.loop import loop_prompts
+
+        loop_prompts.validate(f"wrapup:{key}:{kind}", body)
     payload = _load()
     compound = f"{key}|{kind}"
     record = _record_version(

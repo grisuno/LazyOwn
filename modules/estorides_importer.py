@@ -4,8 +4,9 @@ estorides_importer
 Bidirectional bridge between Estorides (passive OSINT) and LazyOwn (active pentest).
 
 Feeds LazyOwn host/domain intelligence into Estorides for passive discovery
-and imports Estorides-discovered entities back into LazyOwn's database, scope,
-and world model — creating a continuous feedback loop.
+and imports Estorides-discovered entities back into LazyOwn's database and
+world model. Expanding the authorized scope requires explicit operator
+approval and re-signs any configured signed scope document.
 
 Data flow:
 
@@ -31,6 +32,7 @@ Architecture:
 
 from __future__ import annotations
 
+import base64
 import ipaddress
 import json
 import logging
@@ -42,6 +44,10 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+
+from core.atomic_store import save_json as atomic_save_json
+from core.hardening import validate_host
+from core.scope_guard import normalize_scope, target_in_deny, target_in_scope
 
 log = logging.getLogger("estorides_importer")
 
@@ -56,6 +62,37 @@ ESTORIDES_DATA = ESTORIDES_DIR / "data"
 ESTORIDES_CASES_DB = ESTORIDES_DATA / "estorides_cases.sqlite"
 ESTORIDES_STIX = ESTORIDES_DATA / "estorides_stix_bundle.json"
 ESTORIDES_GRAPHML = ESTORIDES_DATA / "estorides_graph.graphml"
+
+SCOPE_ENTITY_TYPES = frozenset({"ipv4", "ipv6", "domain"})
+SCOPE_SIGNING_KEY_ENV = "LAZYOWN_SCOPE_PRIVATE_KEY"
+SCOPE_SIGNING_KEY_FILE_ENV = "LAZYOWN_SCOPE_PRIVATE_KEY_FILE"
+SCOPE_AUDIT_TASK_ID = "estorides"
+_RESERVED_PRINCIPALS = frozenset({"", "unknown", "unverified"})
+
+
+def sessions_dir() -> Path:
+    """Return the sessions root, honouring ``LAZYOWN_SESSIONS_DIR``."""
+    raw = str(os.environ.get("LAZYOWN_SESSIONS_DIR", "") or "").strip()
+    if raw:
+        return Path(raw).expanduser()
+    return Path(__file__).resolve().parent.parent / "sessions"
+
+
+def default_db_path() -> Path:
+    """Return the default LazyOwn SQLite path inside the sessions root."""
+    return sessions_dir() / "db" / "lazyown.db"
+
+
+def default_config_path() -> Path:
+    """Return the default payload path, isolated when a sessions root override is set."""
+    override = str(os.environ.get("LAZYOWN_PAYLOAD_PATH", "") or "").strip()
+    if override:
+        return Path(override).expanduser()
+    raw = str(os.environ.get("LAZYOWN_SESSIONS_DIR", "") or "").strip()
+    if raw:
+        return Path(raw).expanduser() / "payload.json"
+    return Path("payload.json")
+
 
 ENTITY_TYPE_MAP: dict[str, str] = {
     "ipv4": "ipv4",
@@ -104,6 +141,7 @@ class ImportResult:
     cves_found: int = 0
     emails_found: int = 0
     scope_entries_added: int = 0
+    scope_additions: list[str] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
 
     @property
@@ -120,8 +158,64 @@ class ImportResult:
             "cves_found": self.cves_found,
             "emails_found": self.emails_found,
             "scope_entries_added": self.scope_entries_added,
+            "scope_additions": list(self.scope_additions),
             "errors": self.errors,
         }
+
+
+@dataclass(frozen=True)
+class ScopeApproval:
+    """Verified operator approval for expanding the authorized scope.
+
+    Attributes:
+        principal: Authenticated operator identity that approved the change.
+        reason: Human-readable justification recorded in the audit trail.
+        source: Approval channel (``cli`` interactive, ``api``, ...).
+    """
+
+    principal: str
+    reason: str
+    source: str = "api"
+
+    def normalized(self) -> tuple[str, str, str]:
+        """Return validated ``(principal, reason, source)`` strings.
+
+        Raises:
+            ValueError: Principal or reason is missing or reserved.
+        """
+        principal = str(self.principal or "").strip()
+        reason = str(self.reason or "").strip()
+        source = str(self.source or "api").strip() or "api"
+        if not principal or principal.lower() in _RESERVED_PRINCIPALS:
+            raise ValueError("verified approval principal is required")
+        if not reason:
+            raise ValueError("approval reason is required")
+        return principal[:80], reason[:500], source[:40]
+
+
+def _coerce_scope_approval(raw: object) -> ScopeApproval:
+    """Validate a ScopeApproval or mapping approval record.
+
+    Args:
+        raw: :class:`ScopeApproval` or mapping with principal/reason keys.
+
+    Returns:
+        A validated :class:`ScopeApproval`.
+
+    Raises:
+        ValueError: The record is missing or lacks a verified principal/reason.
+    """
+    if isinstance(raw, ScopeApproval):
+        raw.normalized()
+        return raw
+    if isinstance(raw, dict):
+        principal = raw.get("principal") or raw.get("approved_by") or raw.get("actor") or ""
+        reason = raw.get("reason") or raw.get("motivo") or ""
+        source = raw.get("source") or raw.get("channel") or "api"
+        approval = ScopeApproval(str(principal), str(reason), str(source))
+        approval.normalized()
+        return approval
+    raise ValueError("scope expansion requires a verified approval record (principal and reason)")
 
 
 @dataclass
@@ -147,7 +241,7 @@ def extract_seeds_from_world_model(world_model_path: Path | None = None) -> list
     """
 
     if world_model_path is None:
-        world_model_path = Path("sessions") / "world_model.json"
+        world_model_path = sessions_dir() / "world_model.json"
     seeds: list[tuple[str, str]] = []
     seen: set[str] = set()
 
@@ -179,7 +273,7 @@ def extract_seeds_from_hosts_file(path: Path | None = None) -> list[tuple[str, s
     Returns list of (type, value) tuples.
     """
     if path is None:
-        path = Path("sessions") / "hostsdiscovery.txt"
+        path = sessions_dir() / "hostsdiscovery.txt"
     seeds: list[tuple[str, str]] = []
     seen: set[str] = set()
 
@@ -207,7 +301,7 @@ def extract_seeds_from_db(db_path: str | None = None) -> list[tuple[str, str]]:
     Returns list of (type, value) tuples.
     """
     if db_path is None:
-        db_path = os.path.join("sessions", "db", "lazyown.db")
+        db_path = str(default_db_path())
     seeds: list[tuple[str, str]] = []
     seen: set[str] = set()
 
@@ -246,12 +340,13 @@ def extract_seeds_from_scope(scope_entries: list[str] | None = None) -> list[tup
     Returns list of (type, value) tuples.
     """
     if scope_entries is None:
-        config_path = Path("payload.json")
+        config_path = default_config_path()
         if not config_path.exists():
             return []
         try:
-            cfg = json.loads(config_path.read_text(encoding="utf-8"))
-            scope_entries = cfg.get("scope", [])
+            with config_path.open(encoding="utf-8") as fh:
+                cfg = json.load(fh)
+            scope_entries = cfg.get("scope", []) if isinstance(cfg, dict) else []
         except (json.JSONDecodeError, OSError):
             return []
 
@@ -381,6 +476,140 @@ def run_estorides_run(
     except Exception as e:
         log.error("estorides run error: %s", e)
         return None
+
+
+def _estorides_cli(cli_path: str | Path | None) -> tuple[Path, Path] | None:
+    """Resolve (cli_file, checkout_dir) from an explicit path or ESTORIDES_CLI."""
+    candidates: list[Path] = []
+    if cli_path:
+        raw = Path(str(cli_path))
+        candidates.append(raw if raw.name == "estorides_cli.py" else raw / "estorides_cli.py")
+    candidates.append(ESTORIDES_CLI)
+    for candidate in candidates:
+        try:
+            if candidate.is_file():
+                return candidate, candidate.parent
+        except OSError:
+            continue
+    return None
+
+
+def run_estorides_pivot(
+    query: str,
+    *,
+    out_json: str | None = None,
+    depth: int = 3,
+    steps: int = 60,
+    max_entities: int = 2000,
+    deadline: float = 120.0,
+    timeout: float = 300.0,
+    cli_path: str | Path | None = None,
+    extra_args: list[str] | None = None,
+) -> dict[str, Any] | None:
+    """Run ``estorides pivot`` (recursive OSINT) and return its JSON document."""
+    resolved = _estorides_cli(cli_path)
+    if resolved is None:
+        log.error("estorides CLI not found")
+        return None
+    cli_file, checkout = resolved
+    wanted = query.strip()
+    if not wanted:
+        return None
+    safe = "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in wanted)[:80]
+    out_path = Path(out_json) if out_json else ESTORIDES_DATA / f"pivot_{safe}.json"
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    cmd = [
+        sys.executable, str(cli_file), "pivot", wanted,
+        "--max-depth", str(max(1, min(int(depth), 4))),
+        "--max-steps", str(max(1, min(int(steps), 200))),
+        "--max-entities", str(max(1, min(int(max_entities), 20000))),
+        "--deadline", str(max(1.0, min(float(deadline), 120.0))),
+        "--out-json", str(out_path),
+    ]
+    if extra_args:
+        cmd.extend(str(a) for a in extra_args)
+    try:
+        proc = subprocess.run(  # noqa: S603 - argument list, no shell, operator input
+            cmd, capture_output=True, text=True, timeout=timeout, cwd=str(checkout), check=False,
+        )
+        if not out_path.is_file():
+            log.warning("estorides pivot produced no output (rc=%s): %s", proc.returncode,
+                        (proc.stderr or "")[-300:])
+            return None
+        data = json.loads(out_path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else None
+    except (OSError, subprocess.SubprocessError, ValueError) as exc:
+        log.warning("estorides pivot failed: %s", exc)
+        return None
+
+
+def parse_pivot_document(
+    document: dict[str, Any],
+) -> tuple[list[EstoridesEntity], list[dict[str, str]]]:
+    """Turn ``estorides pivot`` events into entities + provenance links."""
+    by_key: dict[tuple[str, str], EstoridesEntity] = {}
+    links: list[dict[str, str]] = []
+    seen_links: set[tuple[str, str, str, str]] = set()
+    events = document.get("events")
+    if not isinstance(events, list):
+        return [], []
+    for event in events:
+        if not isinstance(event, dict) or event.get("type") != "entity":
+            continue
+        ent = event.get("entity")
+        if not isinstance(ent, dict):
+            continue
+        etype = str(ent.get("type") or "").strip()
+        value = str(ent.get("value") or "").strip()
+        if not etype or not value:
+            continue
+        source = str(ent.get("source") or "").strip()
+        key = (etype, value.lower())
+        existing = by_key.get(key)
+        if existing is None:
+            by_key[key] = EstoridesEntity(
+                entity_type=etype, value=value, source=source,
+                sources=[source] if source else [], case_id="",
+            )
+        elif source and source not in existing.sources:
+            existing.sources.append(source)
+        parent = event.get("from")
+        if isinstance(parent, dict):
+            ptype = str(parent.get("type") or "").strip()
+            pval = str(parent.get("value") or "").strip()
+            link_key = (ptype, pval.lower(), etype, value.lower())
+            if ptype and pval and link_key not in seen_links:
+                seen_links.add(link_key)
+                links.append({
+                    "source_type": ptype, "source_value": pval,
+                    "target_type": etype, "target_value": value,
+                    "relation": "pivot_from", "evidence": "estorides:pivot",
+                })
+    return list(by_key.values()), links
+
+
+def entities_as_lazyown_document(
+    entities: Iterable[EstoridesEntity], links: list[dict[str, str]] | None = None,
+) -> dict[str, Any]:
+    """Project pivot entities/links into the ``--export lazyown`` shape."""
+    kind_map = {
+        "ipv4": "host", "ipv6": "host", "domain": "domain", "url": "url",
+        "email": "email", "asn": "asn", "mac": "mac", "cve": "finding",
+        "ghsa": "finding", "plate": "vehicle", "person": "person",
+        "org": "org", "phone": "phone", "phone_e164": "phone",
+    }
+    nodes = []
+    for ent in entities:
+        sources = list(ent.sources) if ent.sources else ([ent.source] if ent.source else [])
+        nodes.append({
+            "kind": kind_map.get(ent.entity_type, "intel"),
+            "etype": ent.entity_type,
+            "value": ent.value,
+            "label": ent.value,
+            "sources": sources or ["estorides"],
+            "attrs": {},
+        })
+    return {"source": "estorides", "nodes": nodes, "edges": list(links or [])}
 
 
 class EstoridesCaseReader:
@@ -595,8 +824,7 @@ def find_lan_bundle_files(
         if lan_dir is not None:
             roots.append(Path(lan_dir))
         roots.append(ESTORIDES_LAN_DIR)
-        base = Path(__file__).resolve().parent.parent
-        roots.append(base / "sessions")
+        roots.append(sessions_dir())
         if sessions_dir is not None:
             roots.append(Path(sessions_dir))
         checkout = ESTORIDES_DIR
@@ -699,9 +927,196 @@ class LanBundleReader:
 
 
 def ensure_directories() -> None:
-    """Ensure sessions/ directories exist."""
-    for d in ("sessions", "sessions/db"):
-        os.makedirs(d, exist_ok=True)
+    """Ensure the sessions root and its database directory exist."""
+    root = sessions_dir()
+    for directory in (root, root / "db"):
+        directory.mkdir(parents=True, exist_ok=True)
+
+
+def _expected_scope_public_key(cfg: dict[str, Any]) -> bytes | None:
+    raw = str(cfg.get("scope_public_key") or "").strip()
+    if not raw:
+        return None
+    try:
+        return base64.b64decode(raw, validate=True)
+    except Exception:
+        try:
+            return bytes.fromhex(raw)
+        except ValueError:
+            return None
+
+
+def _reject_inline_signing_key(cfg: dict[str, Any]) -> None:
+    """Refuse payload documents carrying a scope signing private key."""
+    if str(cfg.get("scope_signing_key") or "").strip():
+        raise ValueError(
+            "scope_signing_key must not be stored in payload.json; "
+            "use LAZYOWN_SCOPE_PRIVATE_KEY or LAZYOWN_SCOPE_PRIVATE_KEY_FILE"
+        )
+
+
+def _scope_private_key(cfg: dict[str, Any]):
+    """Load the Ed25519 signing key from the environment or an external file."""
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+    _reject_inline_signing_key(cfg)
+    raw = str(os.environ.get(SCOPE_SIGNING_KEY_ENV, "") or "").strip()
+    if not raw:
+        file_raw = str(os.environ.get(SCOPE_SIGNING_KEY_FILE_ENV, "") or "").strip()
+        if file_raw:
+            try:
+                key_path = Path(file_raw).expanduser()
+                if key_path.stat().st_size > 4096:
+                    raise ValueError("scope signing key file too large")
+                raw = key_path.read_text(encoding="utf-8").strip()
+            except OSError as exc:
+                raise ValueError(f"scope signing key file unavailable: {exc}") from exc
+    if not raw:
+        return None
+    candidates: list[bytes] = []
+    try:
+        candidates.append(base64.b64decode(raw, validate=True))
+    except Exception:
+        pass
+    try:
+        candidates.append(bytes.fromhex(raw))
+    except ValueError:
+        pass
+    for data in candidates:
+        if len(data) == 32:
+            try:
+                return Ed25519PrivateKey.from_private_bytes(data)
+            except Exception:
+                return None
+    return None
+
+
+def _resign_scope_document(cfg: dict[str, Any], scope: list[str]) -> dict[str, Any]:
+    """Verify and re-sign a scope document with a monotonic version."""
+    from core.signed_scope import public_key_bytes, scope_version_floor, sign_scope, verify_scope
+
+    document = cfg.get("signed_scope")
+    if not isinstance(document, dict):
+        raise ValueError("signed_scope must be a mapping")
+    if not str(cfg.get("scope_public_key") or "").strip():
+        raise ValueError("signed_scope requires a scope_public_key pin")
+    expected = _expected_scope_public_key(cfg)
+    if expected is None:
+        raise ValueError("invalid scope_public_key pin")
+    existing = verify_scope(document, expected)
+    if existing is None:
+        raise ValueError("existing signed_scope is invalid; refusing to modify")
+    key = _scope_private_key(cfg)
+    if key is None:
+        raise ValueError("signed_scope present but no scope signing key configured")
+    if public_key_bytes(public_key=key.public_key()) != expected:
+        raise ValueError("scope signing key does not match scope_public_key pin")
+    current_version = int(existing.get("version", 0) or 0)
+    if current_version < 1:
+        raise ValueError("existing signed_scope has an invalid version")
+    floor = scope_version_floor(public_key_bytes(public_key=key.public_key()))
+    if current_version < floor:
+        raise ValueError("existing signed_scope version is stale; refusing rollback")
+    payload = {
+        name: existing[name]
+        for name in ("scope", "scope_deny", "scope_enforcement", "active_groups", "allowed_tools", "operator")
+        if name in existing
+    }
+    payload["scope"] = list(scope)
+    return sign_scope(payload, key, version=max(current_version, floor) + 1)
+
+
+def _valid_scope_entry(ent_type: str, value: str) -> bool:
+    """Validate one declared entity value against its declared type."""
+    if ent_type == "ipv4":
+        try:
+            return ipaddress.ip_address(value).version == 4
+        except ValueError:
+            return False
+    if ent_type == "ipv6":
+        try:
+            return ipaddress.ip_address(value).version == 6
+        except ValueError:
+            return False
+    if ent_type == "domain":
+        if not value or "/" in value or ":" in value or value.startswith("*"):
+            return False
+        if not validate_host(value):
+            return False
+        try:
+            ipaddress.ip_address(value)
+            return False
+        except ValueError:
+            return True
+    return False
+
+
+def _plan_scope_additions(
+    imports: Iterable[tuple[str, str, str]],
+    current_scope: list[str],
+    deny: list[str],
+) -> list[str]:
+    """Return validated, deduplicated scope entries not already covered."""
+    existing = list(current_scope)
+    additions: list[str] = []
+    for ent_type, value, _source in imports:
+        if ent_type not in SCOPE_ENTITY_TYPES:
+            continue
+        entry = str(value).strip()
+        if not entry or not _valid_scope_entry(ent_type, entry):
+            continue
+        if target_in_deny(entry, deny):
+            continue
+        if target_in_scope(entry, existing):
+            continue
+        if target_in_scope(entry, additions):
+            continue
+        additions.append(entry)
+        existing.append(entry)
+    return additions
+
+
+def _record_scope_audit(
+    phase: str,
+    approval: ScopeApproval,
+    additions: list[str],
+    audit_task_id: str,
+) -> bool:
+    """Write one intent/result scope-expansion event to the audit chain."""
+    principal, reason, source = approval.normalized()
+    try:
+        from modules import loop_audit
+
+        event = loop_audit.LoopAudit(audit_task_id).record(
+            "scope_expansion",
+            phase=phase,
+            actor=principal,
+            principal=principal,
+            approved_by=principal,
+            approval_source=source,
+            action="estorides.scope_expand",
+            reason=reason,
+            additions=list(additions),
+            scope_additions=list(additions),
+            detail=f"phase={phase} added={len(additions)} targets={','.join(additions)}"[:300],
+        )
+        if event is None:
+            return False
+    except Exception as exc:
+        log.error("scope expansion audit failed: %s", exc)
+        return False
+    try:
+        from modules.loop.rbac import record_audit
+
+        record_audit(
+            principal,
+            "estorides.scope_expand",
+            f"{phase}:{len(additions)}",
+            f"reason={reason} additions={','.join(additions)}"[:300],
+        )
+    except Exception as exc:
+        log.debug("scope rbac audit skipped: %s", exc)
+    return True
 
 
 class EstoridesToLazyOwnBridge:
@@ -709,24 +1124,57 @@ class EstoridesToLazyOwnBridge:
 
     def __init__(
         self,
-        db_path: str | None = None,
-        config_path: str | None = None,
+        db_path: str | Path | None = None,
+        config_path: str | Path | None = None,
     ) -> None:
-        self.db_path = db_path or os.path.join("sessions", "db", "lazyown.db")
-        self.config_path = config_path or "payload.json"
+        self.db_path = str(db_path) if db_path is not None else str(default_db_path())
+        self.config_path = str(config_path) if config_path is not None else str(default_config_path())
+
+    def _host_imports(self, entities: Iterable[EstoridesEntity]) -> list[tuple[str, str, str]]:
+        """Return host-like ``(type, value, source)`` tuples from entities."""
+        imports: list[tuple[str, str, str]] = []
+        for ent in entities:
+            if ent.entity_type in HOST_ENTITY_TYPES:
+                imports.append((ent.entity_type, ent.value, ent.source))
+        return imports
+
+    def preview_scope_additions(self, entities: Iterable[EstoridesEntity]) -> list[str]:
+        """Return the exact validated scope entries an approved import would add."""
+        try:
+            path = Path(self.config_path)
+            cfg: dict[str, Any] = {}
+            if path.is_file():
+                with path.open(encoding="utf-8") as fh:
+                    loaded = json.load(fh)
+                if isinstance(loaded, dict):
+                    cfg = loaded
+            current_scope = list(normalize_scope(cfg.get("scope")))
+            deny = list(normalize_scope(cfg.get("scope_deny")))
+            return _plan_scope_additions(self._host_imports(entities), current_scope, deny)
+        except (json.JSONDecodeError, OSError, ValueError):
+            return []
 
     def import_entities(
         self,
         entities: Iterable[EstoridesEntity],
-        add_to_scope: bool = True,
+        add_to_scope: bool = False,
         add_to_db: bool = True,
+        *,
+        scope_approval: ScopeApproval | dict[str, Any] | None = None,
+        approval: ScopeApproval | dict[str, Any] | None = None,
+        audit_task_id: str = SCOPE_AUDIT_TASK_ID,
     ) -> ImportResult:
-        """Import entities into LazyOwn DB and optionally scope.
+        """Import entities into LazyOwn DB and optionally authorized scope.
 
         Args:
             entities: Entities to import.
-            add_to_scope: If True, add new IPs/domains to payload.json scope.
+            add_to_scope: Add validated host entries to payload.json scope.
+                Defaults to False; requires a verified approval record.
             add_to_db: If True, add entities to lazyown.db hosts table.
+            scope_approval: Verified :class:`ScopeApproval` or mapping with
+                ``principal`` and ``reason``; mandatory when add_to_scope.
+            approval: Alias for scope_approval.
+            audit_task_id: Audit timeline identifier for scope events.
 
         Returns:
             ImportResult with counts.
@@ -751,11 +1199,19 @@ class EstoridesToLazyOwnBridge:
                     result.domains_found += 1
                 imports.append((ent.entity_type, ent.value, ent.source))
 
+        approval_obj: ScopeApproval | None = None
+        if add_to_scope:
+            raw_approval = scope_approval if scope_approval is not None else approval
+            try:
+                approval_obj = _coerce_scope_approval(raw_approval)
+            except ValueError as exc:
+                result.errors.append(f"Scope approval error: {exc}")
+
         if add_to_db and imports:
             self._import_to_db(imports, result)
 
-        if add_to_scope and imports:
-            self._import_to_scope(imports, result)
+        if add_to_scope and approval_obj is not None and imports:
+            self._import_to_scope(imports, result, approval_obj, audit_task_id=audit_task_id)
 
         return result
 
@@ -809,33 +1265,50 @@ class EstoridesToLazyOwnBridge:
         self,
         imports: list[tuple[str, str, str]],
         result: ImportResult,
+        approval: ScopeApproval,
+        *,
+        audit_task_id: str = SCOPE_AUDIT_TASK_ID,
     ) -> None:
         try:
-            cfg = {}
-            if os.path.isfile(self.config_path):
-                cfg = json.loads(open(self.config_path, encoding="utf-8").read())
+            path = Path(self.config_path)
+            cfg: dict[str, Any] = {}
+            if path.is_file():
+                with path.open(encoding="utf-8") as fh:
+                    loaded = json.load(fh)
+                if not isinstance(loaded, dict):
+                    raise ValueError("payload config root must be an object")
+                cfg = loaded
+            _reject_inline_signing_key(cfg)
 
-            current_scope: list[str] = list(cfg.get("scope") or [])
-            scope_set = set(current_scope)
+            current_scope = list(normalize_scope(cfg.get("scope")))
+            deny = list(normalize_scope(cfg.get("scope_deny")))
+            additions = _plan_scope_additions(imports, current_scope, deny)
+            if not additions:
+                return
 
-            for _ent_type, value, _source in imports:
-                entry = value.strip()
-                if not entry:
-                    continue
-                if entry in scope_set:
-                    continue
-                current_scope.append(entry)
-                scope_set.add(entry)
-                result.scope_entries_added += 1
+            new_scope = current_scope + additions
+            signed_document: dict[str, Any] | None = None
+            if cfg.get("signed_scope") is not None:
+                signed_document = _resign_scope_document(cfg, new_scope)
+                cfg["signed_scope"] = signed_document
+            cfg["scope"] = new_scope
 
-            if result.scope_entries_added > 0:
-                cfg["scope"] = current_scope
-                tmp = self.config_path + ".tmp"
-                with open(tmp, "w", encoding="utf-8") as fh:
-                    json.dump(cfg, fh, indent=2, ensure_ascii=False)
-                os.replace(tmp, self.config_path)
+            if not _record_scope_audit("intent", approval, additions, audit_task_id):
+                raise RuntimeError("scope audit unavailable; refusing to expand scope")
+            path.parent.mkdir(parents=True, exist_ok=True)
+            atomic_save_json(path, cfg)
+            if signed_document is not None:
+                from core.signed_scope import record_signed_scope
 
-        except (json.JSONDecodeError, OSError) as e:
+                expected_pin = _expected_scope_public_key(cfg)
+                if not record_signed_scope(signed_document, expected_pin):
+                    raise RuntimeError("signed scope version record failed")
+            result.scope_entries_added += len(additions)
+            result.scope_additions.extend(additions)
+            if not _record_scope_audit("result", approval, additions, audit_task_id):
+                result.errors.append("Scope audit result error: audit unavailable")
+
+        except (json.JSONDecodeError, OSError, ValueError, RuntimeError) as e:
             result.errors.append(f"Scope update error: {e}")
 
     def get_combined_surface(self) -> dict[str, Any]:
@@ -863,14 +1336,17 @@ class EstoridesToLazyOwnBridge:
             except Exception:
                 pass
 
-        if os.path.isfile(self.config_path):
+        config_path = Path(self.config_path)
+        if config_path.is_file():
             try:
-                cfg = json.loads(open(self.config_path, encoding="utf-8").read())
-                surface["from_scope"] = list(cfg.get("scope") or [])
+                with config_path.open(encoding="utf-8") as fh:
+                    cfg = json.load(fh)
+                if isinstance(cfg, dict):
+                    surface["from_scope"] = list(cfg.get("scope") or [])
             except (json.JSONDecodeError, OSError):
                 pass
 
-        wm_path = os.path.join("sessions", "world_model.json")
+        wm_path = str(sessions_dir() / "world_model.json")
         if os.path.isfile(wm_path):
             try:
                 from modules.world_model import read_state_dict
@@ -894,7 +1370,7 @@ class FeedbackLoop:
       1. Extract seeds from LazyOwn (world model, scope, DB, hosts files)
       2. Feed each seed into estorides discover for passive OSINT
       3. Parse estorides output (cases + STIX)
-      4. Import new entities back into LazyOwn DB + scope
+      4. Import new entities back into LazyOwn DB (scope only by explicit approval)
       5. New entities become seeds for the next iteration
     """
 
@@ -983,7 +1459,7 @@ class FeedbackLoop:
                 if entities:
                     result = self.bridge.import_entities(
                         entities,
-                        add_to_scope=True,
+                        add_to_scope=False,
                         add_to_db=True,
                     )
                     iter_result["entities_discovered"] += result.hosts_added
@@ -1036,7 +1512,7 @@ class FeedbackLoop:
 def export_combined_graph(output_path: str | None = None) -> Path | None:
     """Export the combined (Estorides + LazyOwn) graph as GraphML."""
     if output_path is None:
-        output_path = os.path.join("sessions", "combined_graph.graphml")
+        output_path = str(sessions_dir() / "combined_graph.graphml")
     path = Path(output_path)
 
     try:
@@ -1059,7 +1535,7 @@ def export_combined_graph(output_path: str | None = None) -> Path | None:
         except Exception as e:
             log.warning("Failed to load estorides graph: %s", e)
 
-    wm_path = Path("sessions") / "world_model.json"
+    wm_path = sessions_dir() / "world_model.json"
     if wm_path.exists():
         try:
             from modules.world_model import read_state_dict

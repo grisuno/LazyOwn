@@ -2236,13 +2236,18 @@ class WorkerAgenticMixin:
             cache_settings = {}
         code_tail = ""
         try:
-            from modules import orchestrator_config as _oc
             from modules.lazy_loop import code_tail as _code_tail
+            from modules.loop.boundary import enabled as boundary_enabled
 
-            if _oc.boundary_config().get("enabled", True):
+            if boundary_enabled():
                 code_tail = _code_tail()
         except Exception:
-            code_tail = ""
+            try:
+                from modules.lazy_loop import code_tail as _code_tail
+
+                code_tail = _code_tail()
+            except Exception:
+                code_tail = ""
         if cache_settings.get("enabled", True):
             static_text, dynamic_text, _joined = order_segments(stable, dynamic)
             prefix = "\n".join(part for part in (static_text, code_tail) if part)
@@ -2336,13 +2341,18 @@ class WorkerAgenticMixin:
                 "a concise factual summary."
             )
         try:
-            from modules import orchestrator_config as _oc
             from modules.lazy_loop import code_tail as _code_tail
+            from modules.loop.boundary import enabled as boundary_enabled
 
-            if _oc.boundary_config().get("enabled", True):
+            if boundary_enabled():
                 launch_prompt = launch_prompt + "\n" + _code_tail()
         except Exception:
-            pass
+            try:
+                from modules.lazy_loop import code_tail as _code_tail
+
+                launch_prompt = launch_prompt + "\n" + _code_tail()
+            except Exception:
+                pass
         steer = self._drain_steer(intent)
         if steer:
             launch_prompt = f"[OPERATOR MESSAGE] {steer}\n\n{launch_prompt}"

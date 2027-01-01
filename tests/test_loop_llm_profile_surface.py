@@ -53,7 +53,7 @@ def _app() -> Flask:
 def _auth(monkeypatch):
     import lazyc2.blueprints.session_auth as session_auth
 
-    monkeypatch.setattr(session_auth, "current_user", types.SimpleNamespace(is_authenticated=True))
+    monkeypatch.setattr(session_auth, "current_user", types.SimpleNamespace(is_authenticated=True, username="operator"))
 
 
 def test_manifest_exposes_llm_profile_surface():

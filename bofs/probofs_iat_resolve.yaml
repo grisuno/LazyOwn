@@ -1,0 +1,18 @@
+name: probofs_iat_resolve
+description: >-
+  Resolve kernel32 by walking the host EXE's IAT (no PEB, no GetProcAddress),
+  then resolve one kernel32 export and call it. No args -> diagnostic mode
+  (prints kernel32 base, export count and WinExec/GetTickCount64 samples).
+  With args: token[0]=export name, token[1..4]=arguments (an all-digit token
+  is passed as an integer, anything else as a NUL-terminated string pointer).
+author: Grisuno
+url: https://github.com/grisuno/probofs
+source_file: iat_resolve.c
+client: beacon
+platform: windows
+category: execution
+client_artifact: bof/probofs/probofs_iat_resolve.x64.o
+required_args: []
+optional_args: ['export', 'arg1', 'arg2', 'arg3', 'arg4']
+mitre_technique: T1105
+enabled: true

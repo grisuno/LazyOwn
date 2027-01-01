@@ -142,7 +142,7 @@ def test_flask_api_reads_and_updates_state(payload_store, monkeypatch):
     import lazyc2.blueprints.session_auth as session_auth
 
     monkeypatch.setattr(
-        session_auth, "current_user", types.SimpleNamespace(is_authenticated=True)
+        session_auth, "current_user", types.SimpleNamespace(is_authenticated=True, username="operator")
     )
     client = _app().test_client()
     options = client.get("/api/loop/options")
@@ -178,7 +178,7 @@ def test_pages_render_and_require_operator_session(payload_store, monkeypatch):
     import lazyc2.blueprints.configurator as configurator_bp_module
 
     monkeypatch.setattr(
-        session_auth, "current_user", types.SimpleNamespace(is_authenticated=True)
+        session_auth, "current_user", types.SimpleNamespace(is_authenticated=True, username="operator")
     )
     monkeypatch.setattr(
         configurator_bp_module, "render_template", lambda name, **context: f"page:{name}"

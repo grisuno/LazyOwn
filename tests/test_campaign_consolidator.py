@@ -253,7 +253,7 @@ def _setup_campaign(tmp_path, monkeypatch):
 def client(monkeypatch):
     import lazyc2.blueprints.session_auth as session_auth
 
-    monkeypatch.setattr(session_auth, "current_user", types.SimpleNamespace(is_authenticated=True))
+    monkeypatch.setattr(session_auth, "current_user", types.SimpleNamespace(is_authenticated=True, username="operator"))
     app = Flask(__name__)
     app.register_blueprint(loop_console_bp)
     app.config["TESTING"] = True

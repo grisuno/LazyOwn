@@ -78,12 +78,18 @@ def build(task_id: str) -> dict:
     except Exception:
         lesson_count = 0
     activity = ActivityLog(task_id)
+    prompts: dict = {}
+    prompts_error = ""
     try:
         from modules.loop import loop_prompts
 
         prompts = loop_prompts.active_manifest()
-    except Exception:
-        prompts = {}
+    except Exception as exc:
+        prompts_error = f"{type(exc).__name__}: {exc}"[:200]
+        prompts = {"error": prompts_error}
+        import logging
+
+        logging.getLogger(__name__).warning("prompt manifest unavailable for outcome %s: %s", task_id, exc)
     created = float(record.get("created", 0.0) or 0.0)
     updated = float(record.get("updated", 0.0) or 0.0)
     budget = Budget(store)
@@ -112,6 +118,7 @@ def build(task_id: str) -> dict:
         "skills": {"calls": skills.get("calls", 0), "misses": skills.get("misses", 0), "top_gaps": gaps},
         "lessons": lesson_count,
         "prompts": prompts,
+        "prompts_error": prompts_error,
     }
 
 

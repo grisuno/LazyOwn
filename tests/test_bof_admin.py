@@ -64,6 +64,14 @@ class TestValidate:
         errors = validate_bof({**VALID, "client_artifact": "../../etc/x"})
         assert any("client_artifact" in e for e in errors)
 
+    def test_repo_relative_and_absolute_artifacts_accepted(self):
+        assert validate_bof({**VALID, "client_artifact": "external/.exploit/probofs/iat_resolve.x64.o"}) == []
+        assert validate_bof({**VALID, "client_artifact": "/opt/bofs/demo.x64.o"}) == []
+
+    def test_bad_artifact_backslash(self):
+        errors = validate_bof({**VALID, "client_artifact": "build\\bof\\demo.x64.o"})
+        assert any("client_artifact" in e for e in errors)
+
     def test_bad_mitre(self):
         errors = validate_bof({**VALID, "mitre_technique": "X9999"})
         assert any("mitre_technique" in e for e in errors)

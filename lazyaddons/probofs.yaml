@@ -5,8 +5,9 @@ description: |
   Compiles and stages the probofs COFF BOFs (Windows beacon): probofs_getsystem
   (SYSTEM escalation via token manipulation), probofs_sudo (SYSTEM escalation
   via impersonation), probofs_loader (HTTP-served encrypted PE reflective
-  loader), probofs_loader_fluc (module-fluctuation loader) and
-  probofs_shellcodeloader (HTTP-served shellcode runner).
+  loader), probofs_loader_fluc (module-fluctuation loader),
+  probofs_shellcodeloader (HTTP-served shellcode runner) and
+  probofs_iat_resolve (kernel32 resolution by walking the host IAT).
 
   First-time setup is automatic: the lazyaddon clones
   https://github.com/grisuno/probofs into external/.exploit/probofs and
@@ -35,5 +36,6 @@ tool:
     x86_64-w64-mingw32-gcc -c -fno-stack-protector -s -O2 -masm=intel loader.c -o loader.x64.o &&
     x86_64-w64-mingw32-gcc -c -fno-stack-protector -s -O2 -masm=intel loader_fluc.c -o loader_fluc.x64.o &&
     x86_64-w64-mingw32-gcc -c -fno-stack-protector -s -O2 -masm=intel shellcodeloader.c -o shellcodeloader.x64.o &&
-    x86_64-w64-mingw32-gcc -c -fno-stack-protector -s -O2 -masm=intel sudo.c -o sudo.x64.o
+    x86_64-w64-mingw32-gcc -c -fno-stack-protector -s -O2 -masm=intel sudo.c -o sudo.x64.o &&
+    x86_64-w64-mingw32-gcc -c -fno-stack-protector -s -O2 -masm=intel iat_resolve.c -o iat_resolve.x64.o
   execute_command: bash ../../../scripts/stage_probofs_bofs.sh

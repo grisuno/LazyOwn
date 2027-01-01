@@ -71,7 +71,7 @@ EXFIL_TARGETS_LINUX = ("/etc/passwd", "/etc/shadow")
 EXFIL_TARGETS_WINDOWS = ("%USERPROFILE%\\Desktop",)
 
 PRIVESC_COMMAND = "escalatelin:"
-WINDOWS_PRIVESC_COMMANDS = ("bof:probofs_sudo", "blister:load")
+WINDOWS_PRIVESC_COMMANDS = ("bof:probofs_sudo", "blister:load", "bof:probofs_iat_resolve")
 PERSIST_COMMAND = "persist:"
 
 DOCKER_ESCAPE_GOAL_WORDS = ("docker", "escape", "container", "host")

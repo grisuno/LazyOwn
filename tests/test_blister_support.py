@@ -73,7 +73,7 @@ def test_logical_command_seen_matches_materialized_commands():
 
 def test_windows_ladder_runs_sudo_bof_then_blister():
     windows = dict(beacon_loop.playbook_ladder("privesc", "windows"))
-    assert windows["privesc"] == ["bof:probofs_sudo", "blister:load"]
+    assert windows["privesc"] == ["bof:probofs_sudo", "blister:load", "bof:probofs_iat_resolve"]
     linux = dict(beacon_loop.playbook_ladder("privesc", "linux"))
     assert linux["privesc"] == ["escalatelin:"]
 

@@ -18,8 +18,10 @@ All reads are fail-soft; the consolidator never raises on missing files.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
+import threading
 import time
 from collections import Counter
 from collections.abc import Mapping, Sequence
@@ -42,6 +44,30 @@ DEFAULT_LIMITS = {"tasks": 40, "commands": 30, "errors": 12, "findings": 30}
 
 _SUCCESS_STATUSES = {"done", "success", "achieved", "completed"}
 _TTD_METRICS = ("ttd_sec",)
+
+_LOG = logging.getLogger(__name__)
+_PROMPT_CONTEXT_DROPS: Counter = Counter()
+_PROMPT_CONTEXT_DROP_LOCK = threading.Lock()
+
+
+def prompt_context_drops() -> dict[str, int]:
+    """Return counts of prompt contexts dropped by fail-closed reason."""
+    with _PROMPT_CONTEXT_DROP_LOCK:
+        return dict(_PROMPT_CONTEXT_DROPS)
+
+
+def _drop_prompt_context(reason: str, limit: int, **extra: Any) -> str:
+    """Count and log one dropped campaign prompt context."""
+    with _PROMPT_CONTEXT_DROP_LOCK:
+        _PROMPT_CONTEXT_DROPS[reason] += 1
+    _LOG.warning(
+        "campaign prompt context dropped: reason=%s max_chars=%s %s",
+        reason,
+        limit,
+        " ".join(f"{key}={value}" for key, value in sorted(extra.items())),
+    )
+    return ""
+
 
 METRIC_DIRECTIONS = {
     "success": "higher_better",
@@ -1016,11 +1042,11 @@ def render_prompt_context(payload: Mapping[str, Any], *, max_chars: int = 1200) 
 
         overhead = boundary.fence_overhead("campaign_consolidated")
         if overhead <= 0:
-            return ""
+            return _drop_prompt_context("fence_overhead", limit)
     except Exception:
-        return ""
+        return _drop_prompt_context("fence_error", limit)
     if limit <= overhead:
-        return ""
+        return _drop_prompt_context("budget", limit, overhead=overhead)
     counts = payload.get("counts") or {}
     metrics = payload.get("metrics") or {}
     data_lines: list[str] = [f"[campaign {payload.get('campaign_id', '')}]"]
@@ -1077,7 +1103,7 @@ def render_prompt_context(payload: Mapping[str, Any], *, max_chars: int = 1200) 
             result = _render(data_limit, with_prefix)
             if result and len(result) <= limit:
                 if boundary.check_leakage(result):
-                    return ""
+                    return _drop_prompt_context("leakage", limit)
                 return result
             if not result:
                 break
@@ -1085,7 +1111,7 @@ def render_prompt_context(payload: Mapping[str, Any], *, max_chars: int = 1200) 
             data_limit -= max(1, shrink)
             if data_limit < 1:
                 break
-    return ""
+    return _drop_prompt_context("budget", limit, overhead=overhead)
 
 
 def _fit_lines(lines: Sequence[str], limit: int) -> str:

@@ -13,6 +13,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from collections.abc import Callable
@@ -121,6 +122,7 @@ def is_package_installed(package_name: str) -> bool:
 RUN_COMMAND_STATUS_MIN_SECONDS = 1.0
 _RUN_COMMAND_MAX_DISPLAY = 80
 RUN_COMMAND_MAX_OUTPUT_CHARS = 1_048_576
+RUN_COMMAND_SPOOL_MAX_BYTES = 8 * 1024 * 1024
 _RUN_COMMAND_TRUNCATION_NOTE = "\n[... output truncated ...]\n"
 
 
@@ -137,7 +139,7 @@ def _print_run_command_status(command: str, elapsed: float, exit_code: int | Non
             return
         if elapsed < RUN_COMMAND_STATUS_MIN_SECONDS and exit_code in (0, None):
             return
-        label = command
+        label = redact_command_line(command)
         if len(label) > _RUN_COMMAND_MAX_DISPLAY:
             label = label[: _RUN_COMMAND_MAX_DISPLAY - 1] + "…"
         code = "interrupted" if exit_code is None else f"exit={exit_code}"
@@ -195,12 +197,18 @@ def run_command(command: str, timeout: float | None = None) -> str:
         _print_run_command_status(command, time.monotonic() - start_time, 127)
         return output
 
-    combined: list[str] = []
+    combined = tempfile.SpooledTemporaryFile(
+        max_size=RUN_COMMAND_SPOOL_MAX_BYTES,
+        mode="w+",
+        encoding="utf-8",
+        errors="replace",
+        newline="",
+    )
     combined_lock = threading.Lock()
 
     def _record(line: str) -> None:
         with combined_lock:
-            combined.append(line)
+            combined.write(line)
         safe_line = redact_command_line(line)
         sys.stdout.write(safe_line)
 
@@ -223,14 +231,17 @@ def run_command(command: str, timeout: float | None = None) -> str:
         except subprocess.TimeoutExpired:
             process.kill()
             process.wait()
-            print_error(f"Command timed out: {command}")
+            print_error(f"Command timed out: {redact_command_line(command)}")
     except KeyboardInterrupt:
         process.terminate()
         print_warn("\n[Interrupted] Process terminated")
         process.wait()
     finally:
         exit_code = process.returncode
-        output = "".join(combined)
+        with combined_lock:
+            combined.seek(0)
+            output = combined.read()
+        combined.close()
         _print_run_command_status(command, time.monotonic() - start_time, exit_code)
         _notify_command_observers(command, exit_code)
         _notify_execution_observers(command, exit_code, output)
@@ -317,7 +328,11 @@ def _notify_execution_observers(command: str, exit_code: int | None, output: str
         output: Captured combined output.
     """
     safe_command = redact_command_line(command)
-    safe_output = redact_command_line(output)[:RUN_COMMAND_MAX_OUTPUT_CHARS]
+    full_output = redact_command_line(output)
+    if len(full_output) > RUN_COMMAND_MAX_OUTPUT_CHARS:
+        safe_output = full_output[:RUN_COMMAND_MAX_OUTPUT_CHARS] + _RUN_COMMAND_TRUNCATION_NOTE
+    else:
+        safe_output = full_output
     for observer in list(_EXECUTION_OBSERVERS):
         try:
             observer(safe_command, exit_code, safe_output)

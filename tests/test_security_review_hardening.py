@@ -499,7 +499,8 @@ def test_run_command_observers_receive_redacted_and_bounded_output(monkeypatch) 
         process.run_command("printf 'abcdefghijklmnopqrstuvwxyz'")
     finally:
         unsubscribe()
-    assert bounded == ["abcdefghijklmnop"]
+    assert bounded and bounded[0].startswith("abcdefghijklmnop")
+    assert process._RUN_COMMAND_TRUNCATION_NOTE in bounded[0]
 
 
 def test_run_command_redacts_before_bounding_observer_output(monkeypatch) -> None:
@@ -509,11 +510,54 @@ def test_run_command_redacts_before_bounding_observer_output(monkeypatch) -> Non
     seen: list[str] = []
     unsubscribe = process.register_execution_observer(lambda _cmd, _code, out: seen.append(out))
     try:
-        process._notify_execution_observers("echo ok", 0, "x" * 10 + "password=supersecret" + "y" * 40)
+        process._notify_execution_observers("echo ok", 0, "x" * 10 + "password=supersecret " + "y" * 40)
     finally:
         unsubscribe()
     assert seen and "supersecret" not in seen[0]
-    assert len(seen[0]) <= 24
+    assert process._RUN_COMMAND_TRUNCATION_NOTE in seen[0]
+    assert len(seen[0]) <= 24 + len(process._RUN_COMMAND_TRUNCATION_NOTE)
+
+
+def test_run_command_status_redacts_command(monkeypatch) -> None:
+    from core import process
+
+    class _Out:
+        def __init__(self) -> None:
+            self.text = ""
+
+        def isatty(self) -> bool:
+            return True
+
+        def write(self, text: str) -> None:
+            self.text += text
+
+        def flush(self) -> None:
+            pass
+
+    out = _Out()
+    monkeypatch.setattr(process.sys, "stdout", out)
+    process._print_run_command_status("curl -u alice:secret https://example.test", 2.0, 1)
+    assert "secret" not in out.text and "alice:***" in out.text
+
+
+def test_campaign_prompt_context_drop_is_logged_and_counted(caplog) -> None:
+    from modules.loop import campaign_consolidator
+
+    payload = {
+        "found": True,
+        "campaign_id": "c1",
+        "counts": {},
+        "metrics": {},
+        "tasks": [],
+        "findings": {},
+        "avoid": [],
+        "edr": {},
+    }
+    before = campaign_consolidator.prompt_context_drops().get("budget", 0)
+    with caplog.at_level("WARNING"):
+        assert campaign_consolidator.render_prompt_context(payload, max_chars=10) == ""
+    assert campaign_consolidator.prompt_context_drops().get("budget", 0) == before + 1
+    assert "campaign prompt context dropped" in caplog.text
 
 
 def test_unverified_principal_never_bootstraps_admin_and_boot_is_single(monkeypatch) -> None:

@@ -10,6 +10,7 @@ Commands:
 from __future__ import annotations
 
 import json
+import logging
 
 import cmd2
 
@@ -23,6 +24,7 @@ from modules.estorides_importer import (
     EstoridesToLazyOwnBridge,
     FeedbackLoop,
     LanBundleReader,
+    ScopeApproval,
     entities_as_lazyown_document,
     extract_seeds_from_db,
     extract_seeds_from_hosts_file,
@@ -41,6 +43,8 @@ from utils import (
     print_warn,
     recon_category,
 )
+
+_log = logging.getLogger(__name__)
 
 
 def _yellow(text: str) -> str:
@@ -67,6 +71,87 @@ class EstoridesCommandSet(LazyOwnCommandSet):
             print_warn(f"estorides CLI not found at {ESTORIDES_CLI}")
             return False
         return True
+
+    def _verified_operator_principal(self) -> str:
+        """Return the logged-in CLI operator name, or an empty string."""
+        try:
+            from modules.cli_auth import get_current_operator
+
+            name = str(get_current_operator() or "").strip()
+            if name:
+                return name
+        except Exception as exc:
+            _log.debug("CLI operator identity lookup failed: %s", exc)
+        shell = self._resolve_shell()
+        return str(getattr(shell, "operator_name", "") or "").strip()
+
+    def _headless_mode(self) -> bool:
+        """Return True when no interactive operator can approve scope changes."""
+        if self.headless:
+            return True
+        try:
+            import utils as _utils
+
+            return bool(getattr(_utils, "HEADLESS", False))
+        except Exception:
+            return False
+
+    def _confirm_scope_expansion(
+        self,
+        bridge: EstoridesToLazyOwnBridge,
+        entities,
+        *,
+        want_scope: bool,
+        pre_approved: bool,
+        reason: str,
+    ) -> ScopeApproval | None:
+        """Show exact scope additions and obtain a verified approval record."""
+        if not want_scope:
+            return None
+        additions = bridge.preview_scope_additions(entities)
+        if not additions:
+            print_msg("No new validated scope entries to add.")
+            return None
+        print_msg(f"\n{_yellow('Scope additions')} ({len(additions)}):")
+        for entry in additions:
+            print_msg(f"  + {entry}")
+        if pre_approved:
+            if self._headless_mode():
+                print_warn("Scope expansion refused: --yes is disabled in headless/autonomous mode.")
+                return None
+            approved = True
+            source = "cli:--yes"
+        else:
+            if self._headless_mode():
+                print_warn("Scope expansion requires interactive operator confirmation; scope unchanged.")
+                return None
+            from modules.surface_ops import parse_confirm
+
+            noun = "entry" if len(additions) == 1 else "entries"
+            answer = self.ask(
+                f"Add {len(additions)} validated scope {noun} to payload.json? [y/N] ",
+                "n",
+            )
+            approved = parse_confirm(answer)
+            source = "cli:interactive"
+        if not approved:
+            print_warn("Scope unchanged (approval declined).")
+            return None
+        principal = self._verified_operator_principal()
+        if not principal:
+            print_warn("Scope expansion requires an authenticated CLI operator (run 'login'); scope unchanged.")
+            return None
+        approval = ScopeApproval(
+            principal=principal,
+            reason=reason or "operator approved Estorides scope expansion",
+            source=source,
+        )
+        try:
+            approval.normalized()
+        except ValueError as exc:
+            print_warn(f"Scope expansion refused: {exc}")
+            return None
+        return approval
 
     # ------------------------------------------------------------------
     # estorides_seed
@@ -197,12 +282,15 @@ class EstoridesCommandSet(LazyOwnCommandSet):
         Usage:
             estorides_plate <plate> [--depth N] [--steps N] [--deadline S]
                                    [--cli PATH] [--no-world] [--scope] [--yes]
+                                   [--reason TEXT]
 
         Runs Estorides' recursive pivot (plate -> owner name -> phone/email/
         username/web -> ...), imports hosts into the DB and feeds the intel
         graph plus the ``osint`` section of ``sessions/world_model.json``.
         The authorized scope is not expanded unless ``--scope`` is given and
-        the operator confirms (``--yes`` skips the prompt).
+        an authenticated operator confirms. The prompt lists the exact
+        validated additions; ``--yes`` skips it only outside headless or
+        autonomous execution.
         """
         from pathlib import Path as _Path
 
@@ -216,6 +304,7 @@ class EstoridesCommandSet(LazyOwnCommandSet):
         write_world = True
         want_scope = False
         pre_approved = False
+        approval_reason = "operator approved Estorides scope expansion"
         i = 0
         while i < len(args):
             token = args[i]
@@ -249,6 +338,9 @@ class EstoridesCommandSet(LazyOwnCommandSet):
             elif token == "--yes":
                 pre_approved = True
                 i += 1
+            elif token == "--reason" and i + 1 < len(args):
+                approval_reason = args[i + 1].strip() or approval_reason
+                i += 2
             else:
                 if not plate:
                     plate = token
@@ -278,22 +370,20 @@ class EstoridesCommandSet(LazyOwnCommandSet):
         for etype in sorted(counts):
             sample = ", ".join(e.value for e in entities if e.entity_type == etype)[:100]
             print_msg(f"  {etype:<12} {counts[etype]:>4}  {sample}")
-        scope_approved = False
-        if want_scope:
-            if pre_approved:
-                scope_approved = True
-            else:
-                from modules.surface_ops import parse_confirm
-
-                answer = self.ask(
-                    f"Add {len(entities)} discovered entities to the authorized scope? [y/N] ",
-                    "n",
-                )
-                scope_approved = parse_confirm(answer)
-            if not scope_approved:
-                print_warn("Scope unchanged (approval declined).")
         bridge = EstoridesToLazyOwnBridge()
-        imported = bridge.import_entities(entities, add_to_scope=scope_approved, add_to_db=True)
+        approval = self._confirm_scope_expansion(
+            bridge,
+            entities,
+            want_scope=want_scope,
+            pre_approved=pre_approved,
+            reason=approval_reason,
+        )
+        imported = bridge.import_entities(
+            entities,
+            add_to_scope=approval is not None,
+            add_to_db=True,
+            scope_approval=approval,
+        )
         print_msg(
             f"DB: +{imported.hosts_added} host(s); scope: +{imported.scope_entries_added}; "
             f"{imported.entities_total} entities"
@@ -334,7 +424,8 @@ class EstoridesCommandSet(LazyOwnCommandSet):
         """Import Estorides-discovered entities into LazyOwn database and scope.
 
         Usage:
-            estorides_import [--from <source>] [--case-id <id>] [--scope [--yes]] [--no-db] [--preview]
+            estorides_import [--from <source>] [--case-id <id>] [--scope [--yes]]
+                             [--reason <text>] [--no-db] [--preview]
 
         Import sources:
             case        - Read from estorides case store (SQLite)
@@ -347,7 +438,9 @@ class EstoridesCommandSet(LazyOwnCommandSet):
             --from <s>      Source to import from (case, stix, lan, all)
             --case-id <id>  Import a specific case by ID
             --scope         Add validated hosts to payload.json scope (prompts)
-            --yes           Approve scope expansion without prompting (requires --scope)
+            --yes           Approve scope expansion without prompting only outside
+                            headless/autonomous execution (requires --scope)
+            --reason <text> Approval reason recorded in the scope audit trail
             --no-db         Do not add discovered assets to lazyown.db
             --preview       Preview entities only, do not import
 
@@ -366,6 +459,7 @@ class EstoridesCommandSet(LazyOwnCommandSet):
         case_id: str | None = None
         want_scope = False
         pre_approved = False
+        approval_reason = "operator approved Estorides scope expansion"
         add_db = True
         preview = False
 
@@ -383,6 +477,9 @@ class EstoridesCommandSet(LazyOwnCommandSet):
             elif args[i] == "--yes":
                 pre_approved = True
                 i += 1
+            elif args[i] == "--reason" and i + 1 < len(args):
+                approval_reason = args[i + 1].strip() or approval_reason
+                i += 2
             elif args[i] == "--no-scope":
                 want_scope = False
                 i += 1
@@ -445,25 +542,19 @@ class EstoridesCommandSet(LazyOwnCommandSet):
             self._preview_entities(all_entities)
             return
 
-        scope_approved = False
-        if want_scope:
-            if pre_approved:
-                scope_approved = True
-            else:
-                from modules.surface_ops import parse_confirm
-
-                answer = self.ask(
-                    "Add discovered hosts to the authorized scope? [y/N] ",
-                    "n",
-                )
-                scope_approved = parse_confirm(answer)
-            if not scope_approved:
-                print_warn("Scope unchanged (approval declined).")
         bridge = EstoridesToLazyOwnBridge()
+        approval = self._confirm_scope_expansion(
+            bridge,
+            all_entities,
+            want_scope=want_scope,
+            pre_approved=pre_approved,
+            reason=approval_reason,
+        )
         result = bridge.import_entities(
             all_entities,
-            add_to_scope=scope_approved,
+            add_to_scope=approval is not None,
             add_to_db=add_db,
+            scope_approval=approval,
         )
 
         print_msg(f"\n{_green('Import complete:')}")

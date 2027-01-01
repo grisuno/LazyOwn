@@ -158,10 +158,10 @@ def validate_bof(data: Any) -> list[str]:
         errors.append(f"invalid mitre_technique: {mitre!r}")
     artifact = str(data.get("client_artifact", "") or "").strip()
     if artifact:
-        if artifact.startswith(("/", "..")) or ".." in artifact.split("/") or "\\" in artifact:
-            errors.append(f"client_artifact must be a repository-relative path: {artifact!r}")
-        elif "\\" in artifact:
+        if "\\" in artifact:
             errors.append(f"client_artifact must use forward slashes: {artifact!r}")
+        elif ".." in artifact.split("/"):
+            errors.append(f"client_artifact must not contain '..': {artifact!r}")
     for key in BOF_REQUIRED_FIELDS:
         if not str(data.get(key, "") or "").strip():
             errors.append(f"missing required field: {key}")

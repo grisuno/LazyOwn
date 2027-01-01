@@ -365,3 +365,47 @@ class TestBofEnums:
         assert BofCategory.RECON.value == "reconnaissance"
         assert BofCategory.CRED.value == "credential_access"
         assert BofCategory.GENERAL.value == "general"
+
+
+class TestClientArtifactResolution:
+    """``client_artifact`` resolves from the client checkout, repo root or an absolute path."""
+
+    def test_repo_relative_artifact_resolves(self, tmp_path, monkeypatch):
+        from modules import bof_registry as registry
+
+        target = tmp_path / "external" / "custom" / "demo_bof.x64.o"
+        target.parent.mkdir(parents=True)
+        target.write_bytes(b"COFF")
+        monkeypatch.setattr(registry, "_REPO_ROOT", tmp_path)
+        entry = BofEntry(
+            name="demo_bof",
+            description="d",
+            author="a",
+            url="u",
+            source_file="demo.c",
+            platform=BofPlatform.WINDOWS,
+            client="beacon",
+            client_artifact="external/custom/demo_bof.x64.o",
+        )
+        assert registry.find_client_artifact(entry) == str(target)
+
+    def test_absolute_artifact_resolves_and_stages(self, tmp_path):
+        from modules import bof_registry as registry
+
+        target = tmp_path / "elsewhere" / "custom.x64.o"
+        target.parent.mkdir(parents=True)
+        target.write_bytes(b"COFF")
+        entry = BofEntry(
+            name="custom_bof",
+            description="d",
+            author="a",
+            url="u",
+            source_file="custom.c",
+            platform=BofPlatform.WINDOWS,
+            client="beacon",
+            client_artifact=str(target),
+        )
+        assert registry.find_client_artifact(entry) == str(target)
+        staged = registry.stage_entry_bof(entry, sessions_dir=tmp_path / "sessions")
+        assert staged is not None
+        assert Path(staged).read_bytes() == b"COFF"

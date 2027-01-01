@@ -22,7 +22,7 @@ existing engine and stores.
 | Events | `/loop/events` | Campaign event catalog (SQLite), recent engine events and event triggers; toggle catalog rows or re-seed from YAML |
 | Cron | `/loop/cron` | Persistent campaign cron jobs, scheduler status, recent runs and add/run-now/toggle/remove controls |
 | World | `/loop/world` | Deterministic compact full world-model projection plus read-only campaign query |
-| Configurator | `/loop/configurator` | Launch schema, skill packs, destructive gate, profiles, pacing, selectors and resolved config |
+| Configurator | `/loop/configurator` | Launch schema, skill packs, destructive gate, profiles, pacing, selectors, beacon loop action ladder (`config/beacon_loop.yaml`) and resolved config |
 | Skills | `/loop/skills` | Skill-pack catalogue with persistent enable/disable toggles |
 | Labs | `/loop/labs` | LazyBox lab scenarios and gym families with readiness state |
 | Research | `/loop/research` | Per-task objectives, web surface, experiments, captured flags, pivots and live engine events |

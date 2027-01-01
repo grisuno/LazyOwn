@@ -170,7 +170,7 @@
     "cli/commands/encoding.py": "030b4a1bd068bc161e7685d1011bdc420d116ec0f025a36dad7c9d4a2fa0a7f1",
     "cli/commands/enum.py": "87d2d1fc4abcfb4483a0e87827ecee632bba9574cfe3306a35d4c863c234760d",
     "cli/commands/episode_memory.py": "e547e8d5aa4cc8adb52c0e7c28d1ce43ba20408ccb10b418e41c897036d7d7e6",
-    "cli/commands/estorides.py": "8f34ae1b021447d59b70fd5cf7b730a179cca3b57d752de0653657e32e697c2f",
+    "cli/commands/estorides.py": "08854ec6eba8bebf563700255dda62189cb57893012fa566f4dc3a9d009212c7",
     "cli/commands/evasive_payload.py": "fa8172ad550e9d023671a1420e66a6b6c02e844c8fc470c674392d6459f4cbdd",
     "cli/commands/exfiltration.py": "8696f801fdc5bc7bb31e25c3f7064f8624335a5361a17b694c42b206a98d6099",
     "cli/commands/exploit.py": "a1977b3d5d7ff51020ef556c5823f0e1be5c583c50d769bae4959e5d600e0ddc",
@@ -244,15 +244,15 @@
     "cli/commands/sleep_obfuscation.py": "5f2a212857eb38a2e9143f8498d54d7b35f7d8f92ad0a0cf40830b2151adedde",
     "cli/commands/socks_proxy.py": "e99a7a2b9659faa77c93932118fcd4798ca09fbacc85a69c4e01046cc098dc1f",
     "cli/commands/supply_chain.py": "e4d84e33d769d54f5045447a490a439c4da933f9874470702062077b0edc8cda",
-    "cli/commands/surface.py": "e1c5391eac03ed2b67a0b638d7adee6c2c3f8bece2f3be497a59e81fe1cbfd38",
+    "cli/commands/surface.py": "c4e17e924be0241606c441c5a9b282d1552af1dee1908a484cb2fef4ea07f616",
     "cli/commands/ux.py": "3707156f3afd8e03ebb896e9118818088401db76b6ca5f63679c6e4af137bacf",
     "cli/commands/verb_admin.py": "a8a3e29349b6f9d0d73250858e06852d1c0bc337ecd94bba5170f97846ded898",
     "cli/commands/voidbox_gym.py": "02e3bcc3629546ad784185ddaebdf4ec93f2e149e003ec5459022567b5d53747",
     "cli/commands/winbox_gym.py": "bd6b05d1ccb2d3c9a00121193e3ad3139db7aadbfff0fa04572c563065d4eaea"
   },
   "totals": {
-    "method_definitions": 1177,
-    "unique_commands": 1177,
+    "method_definitions": 1178,
+    "unique_commands": 1178,
     "duplicates": 0,
     "phases": 15,
     "categories": 30
@@ -1267,6 +1267,7 @@
       "do_estorides_import",
       "do_estorides_intel",
       "do_estorides_loop",
+      "do_estorides_plate",
       "do_estorides_seed",
       "do_estorides_surface",
       "do_finalrecon",
@@ -2214,6 +2215,7 @@
       "do_estorides_import",
       "do_estorides_intel",
       "do_estorides_loop",
+      "do_estorides_plate",
       "do_estorides_seed",
       "do_estorides_surface",
       "do_finalrecon",
@@ -5389,7 +5391,7 @@
     },
     {
       "name": "do_estorides_seed",
-      "line": 73,
+      "line": 161,
       "summary": "Feed LazyOwn hosts/domains into Estorides for passive OSINT discovery.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -5399,8 +5401,19 @@
       "duplicate_of": null
     },
     {
+      "name": "do_estorides_plate",
+      "line": 279,
+      "summary": "Autonomous OSINT loop from a vehicle plate into LazyOwn.",
+      "category": "01. Reconnaissance",
+      "phase": "recon",
+      "source_file": "cli/commands/estorides.py",
+      "class_name": "EstoridesCommandSet",
+      "community": null,
+      "duplicate_of": null
+    },
+    {
       "name": "do_estorides_import",
-      "line": 189,
+      "line": 423,
       "summary": "Import Estorides-discovered entities into LazyOwn database and scope.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -5411,7 +5424,7 @@
     },
     {
       "name": "do_estorides_loop",
-      "line": 337,
+      "line": 595,
       "summary": "Run the bidirectional Estorides <-> LazyOwn feedback loop.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -5422,7 +5435,7 @@
     },
     {
       "name": "do_estorides_surface",
-      "line": 441,
+      "line": 700,
       "summary": "Show the combined active + passive attack surface.",
       "category": "01. Reconnaissance",
       "phase": "recon",
@@ -12275,7 +12288,7 @@
     },
     {
       "name": "do_scandiscovery",
-      "line": 43,
+      "line": 39,
       "summary": "Scan every discovery IP with operator confirmation.",
       "category": "02. Scanning & Enumeration",
       "phase": "enum",
@@ -12286,7 +12299,7 @@
     },
     {
       "name": "do_estorides_intel",
-      "line": 86,
+      "line": 82,
       "summary": "Fuse estorides OSINT entities into the campaign intel graphs.",
       "category": "01. Reconnaissance",
       "phase": "recon",

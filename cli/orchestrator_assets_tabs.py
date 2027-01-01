@@ -13,6 +13,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from cli.orchestrator_assets_beacon import BeaconLoopActionsMixin
 from cli.orchestrator_assets_chains import ChainBofTriggerMixin
 from cli.orchestrator_assets_common import (
     CONFIG_FIELDS,
@@ -46,6 +47,7 @@ class OrchestratorAssetsMixin(
     ChainBofTriggerMixin,
     ConfigModelsGuardMixin,
     CronTabMixin,
+    BeaconLoopActionsMixin,
 ):
     """Every orchestrator tab controller behind one importable mixin."""
 

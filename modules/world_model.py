@@ -76,6 +76,7 @@ PASSTHROUGH_KEYS: tuple[str, ...] = (
     "target",
     "phase_updated_at",
     "bloodhound",
+    "osint",
 )
 
 

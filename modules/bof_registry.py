@@ -61,6 +61,7 @@ from modules.bof_admin import (
 
 log = logging.getLogger("bof_registry")
 
+_REPO_ROOT = Path(__file__).resolve().parent.parent
 BOF_INSTALL_DIR_NAME = "bofs"
 BOF_MANIFEST_FILENAME = "bof_manifest.json"
 BOF_CACHE_FILENAME = "bof_cache.json"
@@ -366,12 +367,20 @@ def find_client_artifact(
 ) -> str | None:
     """Resolve the compiled object file of a BOF across all known source trees.
 
+    ``client_artifact`` is honoured in both forms the operator can write in
+    the BOF YAML: relative to the client lazyaddon checkout (e.g.
+    ``bof/probofs/foo.x64.o``) or relative to the repository root (e.g.
+    ``external/.exploit/probofs/foo.x64.o``); an absolute path to an
+    existing object file is also accepted.
+
     Resolution order:
         1. The client lazyaddon's ``tool.install_path`` (repo-relative
            checkout) joined with the entry's ``client_artifact``.
-        2. The client's canonical compiled layout
+        2. The repository-root join (or the absolute path) of
+           ``client_artifact``.
+        3. The client's canonical compiled layout
            (``<checkout>/build/bof/<name>.x64.o``, ``.o``).
-        3. A repository-wide search under ``external/.exploit`` (plus the
+        4. A repository-wide search under ``external/.exploit`` (plus the
            Windows beacon canonical ``bof`` layouts).
 
     Args:
@@ -381,6 +390,7 @@ def find_client_artifact(
     Returns:
         The path to the compiled object, or None when none is found.
     """
+    artifact_rel = str(entry.client_artifact or "").strip()
     candidates: list[str] = []
     if entry.client in BOF_CLIENTS:
         addon_path = client_addon_install_path(entry.client) or ""
@@ -388,11 +398,16 @@ def find_client_artifact(
             checkout = Path(addon_path)
             if not checkout.is_dir():
                 checkout = Path(external_root) / addon_path
-            if entry.client_artifact:
-                candidates.append(str(checkout / entry.client_artifact))
+            if artifact_rel and not os.path.isabs(artifact_rel):
+                candidates.append(str(checkout / artifact_rel))
             candidates.extend(str(checkout / "build" / "bof" / f"{entry.name}{suffix}") for suffix in (".x64.o", ".o"))
             candidates.append(str(checkout / "bof" / entry.name / f"{entry.name}.o"))
             candidates.append(str(checkout / "bof" / entry.name / "bof.o"))
+    if artifact_rel:
+        if os.path.isabs(artifact_rel):
+            candidates.append(artifact_rel)
+        else:
+            candidates.append(str(_REPO_ROOT / artifact_rel))
     candidates.extend(
         [
             str(Path(external_root) / "beacon" / "bof" / f"{entry.name}.o"),
@@ -476,9 +491,11 @@ def stage_entry_bof(
     artifact = find_client_artifact(entry)
     if artifact is None:
         log.warning(
-            "No compiled object for BOF '%s' (client=%s); check external/.exploit/",
+            "No compiled object for BOF '%s' (client=%s, client_artifact=%r); "
+            "set client_artifact to a repo-relative or absolute .o path or check external/.exploit/",
             entry.name,
             entry.client or "unknown",
+            entry.client_artifact,
         )
         return None
     staging_dir = Path(sessions_dir) / "temp_uploads" / "bofs"

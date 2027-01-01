@@ -26,7 +26,7 @@ def client(monkeypatch):
 
     from lazyc2.blueprints import session_auth
 
-    monkeypatch.setattr(session_auth, "current_user", types.SimpleNamespace(is_authenticated=True))
+    monkeypatch.setattr(session_auth, "current_user", types.SimpleNamespace(is_authenticated=True, username="operator"))
     app = _app()
     app.config["TESTING"] = True
     from lazyc2.security.csrf import CSRFPolicy
@@ -76,7 +76,7 @@ def test_events_api_seed_read_toggle_and_csrf(client, monkeypatch):
     assert client.post("/api/loop/events/toggle", json={}).status_code == 400
     import types
 
-    monkeypatch.setattr(session_auth, "current_user", types.SimpleNamespace(is_authenticated=True))
+    monkeypatch.setattr(session_auth, "current_user", types.SimpleNamespace(is_authenticated=True, username="operator"))
     app = _app()
     app.config["LAZYOWN_CSRF_POLICY"] = CSRFPolicy()
     app.config["LAZYOWN_CSRF_ENABLED_FN"] = lambda: True
@@ -127,7 +127,7 @@ def test_cron_api_csrf_rejects_missing_token(client, monkeypatch):
     from lazyc2.blueprints import session_auth
     from lazyc2.security.csrf import CSRFPolicy
 
-    monkeypatch.setattr(session_auth, "current_user", types.SimpleNamespace(is_authenticated=True))
+    monkeypatch.setattr(session_auth, "current_user", types.SimpleNamespace(is_authenticated=True, username="operator"))
     app = _app()
     app.config["LAZYOWN_CSRF_POLICY"] = CSRFPolicy()
     app.config["LAZYOWN_CSRF_ENABLED_FN"] = lambda: True

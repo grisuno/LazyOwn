@@ -8,13 +8,14 @@ editing code.
 
 The document is re-read when its mtime changes; a manually edited YAML
 file takes effect on the next prompt render without a process restart.
-Missing or malformed documents degrade to an empty catalog so callers
-keep their existing safe fallbacks instead of crashing a loop.
+A missing or malformed document fails closed: loading raises and the last
+good cached document is preserved, never replaced with an empty catalog.
 """
 
 from __future__ import annotations
 
 import hashlib
+import logging
 import os
 import threading
 from pathlib import Path
@@ -24,6 +25,11 @@ _DEFAULT_PATH = Path(__file__).resolve().parents[2] / "config" / "loop_prompts.y
 _ENV_KEY = "LAZYOWN_PROMPT_DOCUMENT"
 _LOCK = threading.Lock()
 _CACHE: dict[str, Any] = {"key": None, "data": {}}
+_log = logging.getLogger(__name__)
+
+
+class PromptDocumentError(RuntimeError):
+    """Raised when the authoritative prompt document is missing or malformed."""
 
 
 def document_path() -> Path:
@@ -49,33 +55,41 @@ def load_document(*, force: bool = False) -> dict[str, Any]:
 
     Returns:
         Mapping with ``version``, ``description``, ``prompts`` and ``tails``.
-        A missing or unreadable file returns an empty catalog.
+
+    Raises:
+        PromptDocumentError: The document is missing, unreadable, malformed
+            or carries no prompt catalogue. The last good cached document
+            stays cached and is never replaced by an empty result.
     """
     path = document_path()
     try:
         stat = path.stat()
         key = (str(path.resolve()), stat.st_mtime_ns, stat.st_size)
-    except OSError:
-        return _empty()
+    except OSError as exc:
+        _log.error("prompt document unavailable at %s: %s", path, exc)
+        raise PromptDocumentError(f"prompt document unavailable: {path}") from exc
     with _LOCK:
         if not force and _CACHE.get("key") == key:
             return dict(_CACHE["data"])
-        data = _empty()
         try:
             import yaml
 
-            raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-            if isinstance(raw, dict):
-                prompts = raw.get("prompts")
-                tails = raw.get("tails")
-                data = {
-                    "version": raw.get("version", 1),
-                    "description": str(raw.get("description", "") or ""),
-                    "prompts": prompts if isinstance(prompts, dict) else {},
-                    "tails": tails if isinstance(tails, dict) else {},
-                }
-        except Exception:
-            data = _empty()
+            raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+            if not isinstance(raw, dict):
+                raise ValueError("document root must be a mapping")
+            prompts = raw.get("prompts")
+            if not isinstance(prompts, dict) or not prompts:
+                raise ValueError("document has no prompt catalogue")
+            tails = raw.get("tails")
+            data = {
+                "version": raw.get("version", 1),
+                "description": str(raw.get("description", "") or ""),
+                "prompts": prompts,
+                "tails": tails if isinstance(tails, dict) else {},
+            }
+        except Exception as exc:
+            _log.error("prompt document invalid at %s: %s", path, exc)
+            raise PromptDocumentError(f"prompt document invalid: {path}: {exc}") from exc
         _CACHE["key"] = key
         _CACHE["data"] = data
         return dict(data)
@@ -142,6 +156,7 @@ def tail(name: str) -> str:
 
 
 __all__ = [
+    "PromptDocumentError",
     "all_specs",
     "body",
     "document_fingerprint",

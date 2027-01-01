@@ -20,6 +20,7 @@
   <button type="button" class="lz-tab" data-tab="pacing">Pacing</button>
   <button type="button" class="lz-tab" data-tab="selectors">Selectors</button>
   <button type="button" class="lz-tab" data-tab="skills">Skills</button>
+  <button type="button" class="lz-tab" data-tab="beacon">Beacon loop</button>
   <button type="button" class="lz-tab" data-tab="launch">Launch options</button>
   <button type="button" class="lz-tab" data-tab="destructive">Destructive</button>
   <button type="button" class="lz-tab" data-tab="resolved">Resolved</button>
@@ -67,6 +68,28 @@
   <div class="lz-panel">
     <div class="lz-panel-head"><h2>Skill packs</h2><a class="lz-badge" href="/loop/skills">Open full skills page</a><button type="button" id="lz-save-skills">Save skills</button></div>
     <div id="lz-skills"></div>
+  </div>
+</div>
+
+<div id="lz-panel-beacon" class="lz-tab-panel" hidden>
+  <div class="lz-panel">
+    <div class="lz-panel-head"><h2>Beacon loop actions</h2><span class="lz-tag" id="lz-beacon-meta"></span></div>
+    <p class="muted">Curated beacon_loop playbook ladder stored in <code>config/beacon_loop.yaml</code>. Capability prefixes (discover:, bof:, blister:, exfil:, ...) or metacharacter-free shell probes only.</p>
+    <div class="lz-field-grid">
+      <label class="lz-field">Platform
+        <select id="lz-beacon-platform"><option value="linux">linux</option><option value="windows">windows</option></select>
+      </label>
+      <label class="lz-field">Phase
+        <select id="lz-beacon-phase"></select>
+      </label>
+      <label class="lz-field">New action
+        <input id="lz-beacon-command" placeholder="bof:probofs_iat_resolve">
+      </label>
+      <label class="lz-field">&nbsp;
+        <button type="button" id="lz-beacon-add">Add action</button>
+      </label>
+    </div>
+    <div id="lz-beacon-actions"></div>
   </div>
 </div>
 
@@ -132,6 +155,40 @@
         return "<tr><td>" + LZ.esc(row.id) + "</td><td><code>" + LZ.esc(row.regex) + "</code></td></tr>";
       }).join("") + "</tbody></table>");
   }
+  function renderBeacon(data) {
+    var beacon = (data && data.beacon_loop) || {};
+    var platforms = beacon.platforms || {};
+    var phases = beacon.phases || [];
+    var phaseSelect = el("lz-beacon-phase");
+    if (phaseSelect) {
+      phaseSelect.innerHTML = phases.map(function (phase) {
+        return "<option value='" + LZ.esc(phase) + "'>" + LZ.esc(phase) + "</option>";
+      }).join("");
+    }
+    LZ.setText("lz-beacon-meta", beacon.schema ? (beacon.schema + " v" + (beacon.version || 1)) : "");
+    var html = "";
+    ["linux", "windows"].forEach(function (platform) {
+      var block = platforms[platform] || {};
+      var rows = [];
+      phases.forEach(function (phase) {
+        (block[phase] || []).forEach(function (command, index) {
+          rows.push("<tr><td>" + LZ.esc(platform) + "</td><td>" + LZ.esc(phase) + "</td><td>" + index + "</td>" +
+            "<td><code>" + LZ.esc(command) + "</code></td>" +
+            "<td><button type='button' class='lz-beacon-edit' data-platform='" + LZ.esc(platform) + "' data-phase='" + LZ.esc(phase) + "' data-index='" + index + "' data-command='" + LZ.esc(command) + "'>Edit</button> " +
+            "<button type='button' class='lz-beacon-remove' data-platform='" + LZ.esc(platform) + "' data-phase='" + LZ.esc(phase) + "' data-index='" + index + "'>Remove</button></td></tr>");
+        });
+      });
+      html += "<div class='lz-panel'><h3>" + LZ.esc(platform) + "</h3><table class='lz-table'><thead><tr><th>Platform</th><th>Phase</th><th>#</th><th>Command</th><th></th></tr></thead><tbody>" +
+        (rows.join("") || "<tr><td colspan='5' class='muted'>no actions</td></tr>") + "</tbody></table></div>";
+    });
+    LZ.show("lz-beacon-actions", html);
+  }
+  function beaconPatch(patch) {
+    LZ.post("/api/loop/configurator", { beacon_loop: patch }).then(function (data) {
+      render(data);
+      LZ.setText("lz-msg", "beacon action saved");
+    }).catch(function (e) { LZ.setText("lz-msg", e.message); });
+  }
   function render(data) {
     state = data;
     var cfg = data.config || {};
@@ -160,6 +217,7 @@
       return "<label class='lz-inline-field' style='display:inline-flex;margin-right:1rem'><input type='checkbox' data-skill='" + LZ.esc(skill.skill_id) + "'" + checked + "> " + LZ.esc(skill.order + ". " + skill.label) + "</label>";
     }).join(""));
     renderOptions(data);
+    renderBeacon(data);
     var blocks = ["limits", "budget", "environment", "termination", "progress"].map(function (key) {
       return "<div class='lz-panel'><h3>" + LZ.esc(key) + "</h3><pre>" + LZ.esc(JSON.stringify(data[key] || {}, null, 2)) + "</pre></div>";
     }).join("");
@@ -203,6 +261,37 @@
       skills[box.getAttribute("data-skill")] = box.checked;
     });
     apply({ skills: skills }, "skills");
+  });
+  document.getElementById("lz-beacon-add").addEventListener("click", function () {
+    var input = el("lz-beacon-command");
+    var command = input.value.trim();
+    if (!command) { return; }
+    beaconPatch({
+      op: "add",
+      platform: el("lz-beacon-platform").value,
+      phase: el("lz-beacon-phase").value,
+      command: command
+    });
+    input.value = "";
+  });
+  document.getElementById("lz-beacon-actions").addEventListener("click", function (event) {
+    var target = event.target;
+    if (!target || !target.getAttribute) { return; }
+    var platform = target.getAttribute("data-platform");
+    var phase = target.getAttribute("data-phase");
+    var index = target.getAttribute("data-index");
+    if (!platform || !phase || index === null) { return; }
+    if (target.classList.contains("lz-beacon-remove")) {
+      if (!window.confirm("Remove action #" + index + " from " + platform + "." + phase + "?")) { return; }
+      beaconPatch({ op: "remove", platform: platform, phase: phase, index: Number(index) });
+    } else if (target.classList.contains("lz-beacon-edit")) {
+      var current = target.getAttribute("data-command") || "";
+      var updated = window.prompt("Edit action (" + platform + "." + phase + ")", current);
+      if (updated === null) { return; }
+      updated = updated.trim();
+      if (!updated || updated === current) { return; }
+      beaconPatch({ op: "update", platform: platform, phase: phase, index: Number(index), command: updated });
+    }
   });
   document.getElementById("lz-refresh").addEventListener("click", load);
   tabs();

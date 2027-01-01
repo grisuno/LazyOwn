@@ -64,7 +64,7 @@ def role_prompt(role: str, goal: str = "", context: str = "") -> str:
     try:
         from modules.loop import loop_prompts
 
-        base_prompt = loop_prompts.effective(f"role:{clean}")
+        base_prompt = loop_prompts.effective(f"role:{clean}", {"Goal": goal, "Context": context})
     except Exception:
         pass
     parts = [base_prompt]

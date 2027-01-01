@@ -3000,13 +3000,13 @@ def build_prompt_context(
 
 
 def _boundary_enabled() -> bool:
-    """Return whether the untrusted boundary is enabled (fail-open off)."""
+    """Return whether the untrusted boundary is enabled, failing closed."""
     try:
-        from modules import orchestrator_config as _oc
+        from modules.loop import boundary
 
-        return bool(_oc.boundary_config().get("enabled", True))
+        return bool(boundary.enabled())
     except Exception:
-        return False
+        return True
 
 
 def _mask_prompt_context(text: str) -> str:

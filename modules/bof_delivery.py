@@ -1655,6 +1655,14 @@ def _atomic_session(target: str):
             return webshell
     except Exception as exc:
         log.debug("webshell session probe failed: %s", exc)
+    try:
+        from modules.atomic_exploit.session_manager import _winbox_agent_session
+
+        winbox = _winbox_agent_session(target)
+        if winbox is not None:
+            return winbox
+    except Exception as exc:
+        log.debug("winbox guest-agent session probe failed: %s", exc)
     return _docker_session_for(target)
 
 

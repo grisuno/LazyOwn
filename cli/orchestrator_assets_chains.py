@@ -116,7 +116,10 @@ class ChainBofTriggerMixin:
             self.notify(f"bof not staged: {exc}", severity="error")
             return False
         if staged is None:
-            self.notify(f"no compiled artifact for {stem}", severity="warning")
+            self.notify(
+                f"no compiled artifact for {stem}: set client_artifact to a repo-relative or absolute .o path",
+                severity="warning",
+            )
             return False
         self._refresh_bofs()
         self.notify(f"staged {stem}", severity="information")

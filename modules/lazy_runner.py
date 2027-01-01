@@ -1738,9 +1738,15 @@ def run_loop(shell, params: dict, config: LoopRunConfig) -> dict:
     Returns:
         Orchestrator summary from the configured run.
     """
+    from modules.loop import prompt_doc
     from modules.loop.gym_context import apply_active_gym_context
     from modules.orchestrator_config import applied_environment
 
+    try:
+        prompt_doc.load_document()
+    except prompt_doc.PromptDocumentError as exc:
+        print_error(f"lazy_loop: prompt catalogue unavailable ({exc})")
+        return {"error": str(exc)}
     apply_active_gym_context(config, params)
     with applied_environment(config.profile):
         return _run_loop(shell, params, config)

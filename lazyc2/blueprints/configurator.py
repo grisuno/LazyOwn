@@ -2,7 +2,8 @@
 
 Exposes the unified launch-option catalogue, the loop skill-pack registry,
 the destructive-command gate and the consolidated configurator snapshot
-(profiles, pacing, selectors, limits, budget, environment, termination).
+(profiles, pacing, selectors, limits, budget, environment, termination and
+the editable beacon_loop action ladder).
 Every route requires an operator session and every mutating route uses the
 shared CSRF guard; writes go through :mod:`modules.loop.configurator` and
 never touch the payload directly.
@@ -131,7 +132,7 @@ def api_loop_configurator_apply():
         return jsonify(configurator.apply(body)), 200
     except (KeyError, ValueError) as exc:
         _log.info("configurator request rejected: %s", exc)
-        return jsonify({"error": "invalid configurator request"}), 400
+        return jsonify({"error": f"invalid configurator request: {str(exc)[:160]}", "detail": str(exc)[:200]}), 400
     except Exception as exc:
         _log.warning("configurator apply failed: %s", exc)
         return jsonify({"error": "configurator write failed"}), 500

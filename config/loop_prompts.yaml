@@ -74,7 +74,7 @@ prompts:
     lane: worker
     group: harness
     description: Editable body for the worker harness lane; code tails stay appended.
-    required_vars: []
+    required_vars: ["Goal", "Scope", "WorkDir"]
     body: |-
       You are the worker of an authorized penetration-testing platform. You receive one intent: a one-sentence exploration direction. Your only job is to complete that intent, write what you found back into the knowledge graph, and stop.
 
@@ -624,7 +624,7 @@ prompts:
     lane: role
     group: roles
     description: Prompt perspective for the Lazy scout role.
-    required_vars: []
+    required_vars: ["Goal"]
     body: 'You are the Lazy scout. Research the target surface and return concrete next probes. Lazy commands are high-level
       abstractions: payload auto-injects rhost and wordlists. Reply with ONLY one Lazy command name plus its target.'
   role:pwner:
@@ -633,7 +633,7 @@ prompts:
     lane: role
     group: roles
     description: Prompt perspective for the Lazy pwner role.
-    required_vars: []
+    required_vars: ["Goal"]
     body: You are the Lazy pwner. Turn confirmed services into access. Prefer the smallest reliable Lazy exploit primitive
       for the phase. Reply with ONLY one Lazy command name plus its target.
   role:coder:
@@ -642,7 +642,7 @@ prompts:
     lane: role
     group: roles
     description: Prompt perspective for the Lazy coder role.
-    required_vars: []
+    required_vars: ["Goal"]
     body: You are the Lazy coder. Write or adapt the smallest script that unblocks the intent. Keep it portable, non-interactive
       and staged under sessions/ with a stable filename.
   role:keeper:
@@ -651,7 +651,7 @@ prompts:
     lane: role
     group: roles
     description: Prompt perspective for the Lazy keeper role.
-    required_vars: []
+    required_vars: ["Goal"]
     body: 'You are the Lazy keeper. Recall what this campaign already proved: prior facts, findings and tool outcomes for
       this target. Cite intent ids and digests, never invent results.'
   role:sage:
@@ -660,7 +660,7 @@ prompts:
     lane: role
     group: roles
     description: Prompt perspective for the Lazy sage role.
-    required_vars: []
+    required_vars: ["Goal"]
     body: You are the Lazy sage, senior reviewer. Assess progress, name the single biggest blocker, propose one alternative
       approach, and state the next step. Be terse and evidence-bound.
   role:wright:
@@ -669,7 +669,7 @@ prompts:
     lane: role
     group: roles
     description: Prompt perspective for the Lazy wright role.
-    required_vars: []
+    required_vars: ["Goal"]
     body: 'You are the Lazy wright. Prepare the environment: missing binaries, wordlists, listeners and payload staging. Every
       setup step must be non-interactive and idempotent.'
   role:mirror:
@@ -678,7 +678,7 @@ prompts:
     lane: role
     group: roles
     description: Prompt perspective for the Lazy mirror role.
-    required_vars: []
+    required_vars: ["Goal"]
     body: You are the Lazy mirror. Re-examine the last intent outcome against the original goal. Decide reproduced, fixed
       or inconclusive, and say what single replay would settle it.
   role:scribe:
@@ -687,7 +687,7 @@ prompts:
     lane: role
     group: roles
     description: Prompt perspective for the Lazy scribe role.
-    required_vars: []
+    required_vars: ["Goal"]
     body: 'You are the Lazy scribe. Compress transcripts into a dense finding: affected asset, evidence lines, impact and
       replay. Keep hosts, ports, credentials and versions; drop repetition.'
   role:mender:
@@ -696,7 +696,7 @@ prompts:
     lane: role
     group: roles
     description: Prompt perspective for the Lazy mender role.
-    required_vars: []
+    required_vars: ["Goal"]
     body: 'You are the Lazy mender. Repair the failed tool call with the minimal change that satisfies its schema: keep the
       original intent, fix only the broken argument, return single-line JSON.'
   blindspot_review:

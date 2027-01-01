@@ -80,12 +80,12 @@ def test_flask_prompt_catalog_versions_and_restore(isolated_prompt_store, monkey
     from lazyc2.blueprints import session_auth
     from lazyc2.blueprints.loop_console import loop_console_bp
 
-    monkeypatch.setattr(session_auth, "current_user", types.SimpleNamespace(is_authenticated=True))
+    monkeypatch.setattr(session_auth, "current_user", types.SimpleNamespace(is_authenticated=True, username="operator"))
     from pathlib import Path
 
     app = Flask(__name__, template_folder=str(Path(__file__).resolve().parents[1] / "templates"))
     app.register_blueprint(loop_console_bp)
-    app.jinja_env.globals["current_user"] = types.SimpleNamespace(is_authenticated=True)
+    app.jinja_env.globals["current_user"] = types.SimpleNamespace(is_authenticated=True, username="operator")
 
     @app.route("/")
     def index():

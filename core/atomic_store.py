@@ -153,8 +153,8 @@ def file_lock(path: Path, timeout: float | None = None):
 
     The lock is an ``flock`` on ``<path>.lock``; it serialises writers in
     different processes, not only different threads. On a platform without
-    ``fcntl`` the lock degrades to a no-op so the caller still runs, trading
-    cross-process exclusion for availability.
+    ``fcntl`` the lock degrades to a no-op, but any ``OSError`` opening or
+    acquiring the sidecar propagates so a control cannot silently fall open.
 
     Args:
         path: The file whose sidecar lock is taken.
@@ -166,19 +166,29 @@ def file_lock(path: Path, timeout: float | None = None):
 
     Raises:
         TimeoutError: When ``timeout`` is set and the lock stays busy.
+        OSError: When the sidecar lock cannot be opened or acquired.
         ValueError: When the path carries a NUL byte or ``..`` segment.
     """
     path = _validated_path(path)
     _ensure_parent(path)
     lock_path = path.with_name(f".{path.name}.lock")
-    handle = None
-    acquired = False
     try:
         import fcntl
-
-        flags = os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW
-        fd = os.open(str(lock_path), flags, SECRET_FILE_MODE)
+    except ImportError:
+        yield
+        return
+    flags = os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW
+    fd = os.open(str(lock_path), flags, SECRET_FILE_MODE)
+    try:
         handle = os.fdopen(fd, "w")
+    except OSError:
+        try:
+            os.close(fd)
+        except OSError:
+            pass
+        raise
+    acquired = False
+    try:
         if timeout is None:
             fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
             acquired = True
@@ -193,33 +203,19 @@ def file_lock(path: Path, timeout: float | None = None):
                     if time.monotonic() >= deadline:
                         break
                     time.sleep(_FLOCK_POLL_INTERVAL_SEC)
-    except (OSError, ImportError):
-        if handle is not None:
-            try:
-                handle.close()
-            except OSError:
-                pass
-            handle = None
-    if timeout is not None and handle is not None and not acquired:
-        try:
-            handle.close()
-        finally:
-            handle = None
-        raise TimeoutError(f"timed out after {float(timeout):.1f}s waiting for lock {lock_path}")
-    try:
+        if not acquired:
+            raise TimeoutError(f"timed out after {float(timeout):.1f}s waiting for lock {lock_path}")
         yield
     finally:
-        if handle is not None:
-            try:
-                import fcntl
-
+        try:
+            if acquired:
                 fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
-            except (OSError, ImportError):
-                pass
-            try:
-                handle.close()
-            except OSError:
-                pass
+        except OSError:
+            pass
+        try:
+            handle.close()
+        except OSError:
+            pass
 
 
 def update_json(path: Path, mutate: Callable[[dict], Any], default: dict | None = None) -> dict:

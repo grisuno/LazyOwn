@@ -192,12 +192,12 @@ def validate(prompt_id: str, text: str) -> list[str]:
     known = set(_known_ids()) | set(prompt_store.AGENT_KEYS)
     if not key or (key not in known and not _is_wrapup(key)):
         raise ValueError(f"unknown prompt id: {key!r}")
-    allowed = set(_variables(default(key)))
+    required = set(_metadata(key).get("required_vars") or [])
+    allowed = set(_variables(default(key))) | required
     used = set(_variables(text))
     unknown = sorted(used - allowed)
     if unknown:
         raise ValueError(f"unknown template variable(s): {', '.join(unknown)}")
-    required = set(_metadata(key).get("required_vars") or [])
     missing = sorted(required - used)
     if missing:
         raise ValueError(f"missing required template variable(s): {', '.join(missing)}")
@@ -236,16 +236,17 @@ def effective_meta(prompt_id: str, values: dict[str, Any] | None = None) -> dict
         }
     body = override(key)
     fallback = default(key)
+    meta = _metadata(key)
     source = "default"
     if body.strip():
-        unknown = set(_variables(body)) - set(_variables(fallback))
+        allowed_vars = set(_variables(fallback)) | set(meta.get("required_vars") or [])
+        unknown = set(_variables(body)) - allowed_vars
         if not unknown:
             source = "override"
         else:
             body = ""
     raw = body.strip() and body or fallback
     text = _render(raw, values)
-    meta = _metadata(key)
     if meta.get("kind") == "system":
         tail = _system_tail()
         if tail and tail not in text:
@@ -340,6 +341,8 @@ def active_manifest() -> dict[str, Any]:
     overrides: dict[str, dict[str, Any]] = {}
     ignored: list[str] = []
     for prompt_id in _known_ids():
+        if not override(prompt_id).strip():
+            continue
         meta = effective_meta(prompt_id)
         if meta["source"] == "override":
             overrides[prompt_id] = {
@@ -348,7 +351,7 @@ def active_manifest() -> dict[str, Any]:
                 "sha256": meta["sha256"],
                 "chars": len(str(meta["text"])),
             }
-        elif override(prompt_id).strip():
+        else:
             ignored.append(prompt_id)
     # Include overrides for ids not in the document (legacy store entries).
     try:

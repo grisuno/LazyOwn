@@ -11,6 +11,7 @@ of literals scattered through commands.
   hardcoding values.
 - `orchestrator.yaml` `swarm` section holds the flag-gated swarm defaults (disabled by default, role model floors, backpressure thresholds, main/small serving presets). `apt_emulation_matrix.yaml` defaults to `local_14b` with a documented `local_30b_moe` (`--n-cpu-moe`) preset.
 - `campaign_events.yaml` is the declarative campaign event catalog and event-trigger policy seed (`id`, engine `kind`, `match` filters, `trigger` agent/message/action/tools/window). It materializes into `campaign_events` in `sessions/db/loop_state.db`; operator toggles persist in SQLite and reseeding never re-enables a disabled event.
+- `beacon_loop.yaml` is the editable beacon_loop playbook ladder: per-platform (`linux`/`windows`) ordered action lists per phase (`awareness`, `discovery`, `privesc`, `docker_escape`, `exfil`, `persistence`) plus goal-gate keywords. Read by `modules/beacon_loop_actions.py` (mtime cache, metacharacter/forbidden-token policy on write) and edited from the lazy_orchestrator **Beacon loop** tab and the Flask `/loop/configurator` page; capability prefixes (`netconfig:`, `bof:`, ...) must stay quoted in YAML.
 - Live engagement values always win: commands read `payload.json`
   first (via `assign`) and fall back to these defaults only when the
   key is unset. The TOML file itself is never rewritten at runtime;

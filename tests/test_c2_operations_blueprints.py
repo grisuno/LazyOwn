@@ -32,7 +32,7 @@ def _basic(user: str = "op", password: str = "pw") -> dict[str, str]:
 
 @pytest.fixture
 def operator_app(monkeypatch):
-    monkeypatch.setattr(session_auth, "current_user", SimpleNamespace(is_authenticated=True))
+    monkeypatch.setattr(session_auth, "current_user", SimpleNamespace(is_authenticated=True, username="operator"))
     app = Flask(__name__)
     app.config["TESTING"] = True
     app.secret_key = "test-secret"

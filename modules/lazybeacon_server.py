@@ -18,11 +18,16 @@ from core.paths import realpath_within_base
 from modules.beacon_protocol import (
     DIRECTION_BEACON_TO_C2,
     DIRECTION_C2_TO_BEACON,
+    SERVER_IDENTITY_FILENAME,
     HandshakeSessions,
     ProtocolError,
     ReplayWindow,
+    ServerIdentity,
     SessionKeys,
     open_frame,
+    parse_ratchet_header,
+    ratchet_for_session,
+    ratchet_header,
     seal_frame,
 )
 
@@ -32,18 +37,43 @@ class ProtocolServerState:
 
     def __init__(self, *, ttl_sec: float = 3600.0, max_entries: int = 4096) -> None:
         self.sessions = HandshakeSessions(ttl_sec=ttl_sec, max_entries=max_entries)
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
         self._out_counters: dict[str, int] = {}
-        self._replays: dict[str, ReplayWindow] = {}
+        self._replays: dict[str, dict[int, ReplayWindow]] = {}
         self._clients: dict[str, str] = {}
+        self._ratchets: dict[str, Any] = {}
+
+    def _forget_locked(self, session_id: str) -> None:
+        session_id = str(session_id)
+        ratchet = self._ratchets.pop(session_id, None)
+        if ratchet is not None:
+            try:
+                ratchet.close()
+            except Exception:
+                pass
+        self._out_counters.pop(session_id, None)
+        self._replays.pop(session_id, None)
+        self._clients.pop(session_id, None)
+
+    def _live_keys(self, session_id: str) -> SessionKeys | None:
+        keys = self.sessions.get(session_id)
+        if keys is None:
+            with self._lock:
+                self._forget_locked(session_id)
+        return keys
 
     def create_session(self, keys: SessionKeys, client_id: str = "") -> str:
-        """Store one handshake session and return its opaque id."""
+        """Store one handshake session and its responder ratchet."""
         session_id = self.sessions.create(keys)
+        ratchet = ratchet_for_session(keys, role="responder")
         with self._lock:
+            for stale_id in list(self._ratchets):
+                if self.sessions.get(stale_id) is None:
+                    self._forget_locked(stale_id)
             self._out_counters[session_id] = 1
-            self._replays[session_id] = ReplayWindow()
+            self._replays[session_id] = {}
             self._clients[session_id] = str(client_id or "")
+            self._ratchets[session_id] = ratchet
         return session_id
 
     def client_for(self, session_id: str) -> str:
@@ -65,42 +95,59 @@ class ProtocolServerState:
 
     def keys_for(self, session_id: str) -> SessionKeys | None:
         """Return live keys for a session id or None."""
-        return self.sessions.get(session_id)
+        return self._live_keys(session_id)
 
     def next_counter(self, session_id: str) -> int:
-        """Allocate the next server-to-beacon frame counter."""
+        """Allocate the next server-to-beacon frame counter (legacy helper)."""
         with self._lock:
             value = int(self._out_counters.get(session_id, 0)) + 1
             self._out_counters[session_id] = value
             return value
 
-    def seal_to_beacon(self, session_id: str, plaintext: bytes) -> bytes:
-        """Seal a C2-to-beacon frame for one session."""
-        keys = self.sessions.get(session_id)
-        if keys is None:
-            raise ProtocolError("unknown or expired beacon session")
-        counter = self.next_counter(session_id)
-        return seal_frame(keys, DIRECTION_C2_TO_BEACON, counter, plaintext)
+    def seal_to_beacon(self, session_id: str, plaintext: bytes, aad: bytes = b"") -> bytes:
+        """Seal a ratcheted C2-to-beacon frame for one session."""
+        self._live_keys(session_id)
+        with self._lock:
+            ratchet = self._ratchets.get(session_id)
+            if ratchet is None:
+                raise ProtocolError("unknown or expired beacon session")
+            epoch, counter = ratchet.send_coordinates()
+            header = ratchet_header(DIRECTION_C2_TO_BEACON, epoch, counter)
+            try:
+                _, _, blob = ratchet.seal(plaintext, aad=header + bytes(aad))
+            except ValueError as exc:
+                raise ProtocolError(str(exc)) from exc
+            return header + blob
 
     def open_from_beacon(self, session_id: str, frame: bytes, aad: bytes = b"") -> bytes:
-        """Authenticate and decrypt one beacon-to-C2 frame."""
-        keys = self.sessions.get(session_id)
-        if keys is None:
-            raise ProtocolError("unknown or expired beacon session")
+        """Authenticate and decrypt one ratcheted beacon-to-C2 frame."""
+        self._live_keys(session_id)
+        header, direction, epoch, counter, blob = parse_ratchet_header(frame)
+        if direction != DIRECTION_BEACON_TO_C2:
+            raise ProtocolError("ratchet frame direction mismatch")
         with self._lock:
-            replay = self._replays.get(session_id)
+            ratchet = self._ratchets.get(session_id)
+            if ratchet is None:
+                raise ProtocolError("unknown or expired beacon session")
+            epoch_replays = self._replays.setdefault(session_id, {})
+            replay = epoch_replays.get(epoch)
             if replay is None:
                 replay = ReplayWindow()
-                self._replays[session_id] = replay
-            return open_frame(keys, DIRECTION_BEACON_TO_C2, frame, aad=aad, replay=replay)
+                epoch_replays[epoch] = replay
+            if not replay.accepts(counter):
+                raise ProtocolError("replayed or expired frame counter")
+            try:
+                plaintext = ratchet.open(epoch, counter, blob, aad=header + bytes(aad))
+            except ValueError as exc:
+                raise ProtocolError(str(exc)) from exc
+            replay.remember(counter)
+            return plaintext
 
     def drop(self, session_id: str) -> None:
-        """Forget one session and its counters/replay state."""
+        """Forget one session and zeroize its keys, ratchet and counters."""
         self.sessions.drop(session_id)
         with self._lock:
-            self._out_counters.pop(session_id, None)
-            self._replays.pop(session_id, None)
-            self._clients.pop(session_id, None)
+            self._forget_locked(session_id)
 
 
 def state_from_config(app_config: Any) -> ProtocolServerState:
@@ -110,6 +157,21 @@ def state_from_config(app_config: Any) -> ProtocolServerState:
         state = ProtocolServerState()
         app_config["LAZYOWN_PROTOCOL_SESSIONS"] = state
     return state
+
+
+def server_identity_for_config(app_config: Any, *, rotate: bool = False) -> ServerIdentity:
+    """Load or create the persistent server X25519 identity (mode 0600)."""
+    raw_path = str(app_config.get("BEACON_SERVER_IDENTITY_PATH", "") or "").strip()
+    if raw_path:
+        path = Path(raw_path)
+    else:
+        path = _sessions_dir(app_config) / SERVER_IDENTITY_FILENAME
+    return ServerIdentity.load_or_create(path, rotate=rotate)
+
+
+def server_public_key_hex(app_config: Any) -> str:
+    """Return the pinned server public key hex for beacon build configuration."""
+    return server_identity_for_config(app_config).public_hex()
 
 
 def _sessions_dir(app_config: Any) -> Path:
@@ -250,5 +312,7 @@ __all__ = [
     "accept_report",
     "encode_handshake_response",
     "peek_command",
+    "server_identity_for_config",
+    "server_public_key_hex",
     "state_from_config",
 ]

@@ -140,6 +140,7 @@ def api_beacon_handshake():
     never leave the C2 process.
     """
     from modules.beacon_protocol import ProtocolError, respond_handshake
+    from modules.lazybeacon_server import server_identity_for_config
 
     raw = request.get_data(cache=False) or b""
     if not raw:
@@ -154,7 +155,8 @@ def api_beacon_handshake():
         except Exception:
             candidate = raw
     try:
-        reply, keys = respond_handshake(candidate)
+        identity = server_identity_for_config(current_app.config)
+        reply, keys = respond_handshake(candidate, identity)
     except ProtocolError as exc:
         _log.info("beacon handshake rejected: %s", exc)
         return jsonify({"error": "invalid handshake"}), 400

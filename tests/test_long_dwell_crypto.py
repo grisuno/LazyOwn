@@ -18,18 +18,91 @@ def test_ratchet_seals_opens_and_rejects_replay():
         receiver.open(epoch, counter, blob)
 
 
-def test_ratchet_new_epoch_rejects_old_messages():
+def test_ratchet_unilateral_epoch_advance_and_reject_old_messages():
     sender = RatchetSession(root_key=b"k" * 32, role="initiator")
     receiver = RatchetSession(root_key=b"k" * 32, role="responder")
     old_epoch, old_counter, old_blob = sender.seal(b"old")
     sender.ratchet()
     epoch, counter, blob = sender.seal(b"new")
+    assert epoch == 1
     with pytest.raises(RatchetError):
-        receiver.open(epoch, counter, blob)  # receiver has not advanced
-    receiver.ratchet()
+        receiver.open(epoch + 1, counter, blob)
     assert receiver.open(epoch, counter, blob) == b"new"
+    assert receiver.epoch == epoch
     with pytest.raises(RatchetError):
         receiver.open(old_epoch, old_counter, old_blob)
+
+
+def test_ratchet_failed_open_leaves_state_intact():
+    sender = RatchetSession(root_key=b"k" * 32, role="initiator")
+    receiver = RatchetSession(root_key=b"k" * 32, role="responder")
+    epoch, counter, blob = sender.seal(b"tasking", aad=b"aad")
+    tampered = bytearray(blob)
+    tampered[-1] ^= 1
+    with pytest.raises(RatchetError):
+        receiver.open(epoch, counter, bytes(tampered), aad=b"aad")
+    assert receiver.recv_counter == 0
+    assert receiver.epoch == 0
+    with pytest.raises(RatchetError):
+        receiver.open(epoch, counter, blob, aad=b"wrong")
+    assert receiver.recv_counter == 0
+    assert receiver.open(epoch, counter, blob, aad=b"aad") == b"tasking"
+
+
+def test_ratchet_rejects_nonce_counter_mismatch():
+    sender = RatchetSession(root_key=b"k" * 32, role="initiator")
+    receiver = RatchetSession(root_key=b"k" * 32, role="responder")
+    epoch, counter, blob = sender.seal(b"tasking")
+    bad = bytearray(blob)
+    bad[11] ^= 1
+    with pytest.raises(RatchetError):
+        receiver.open(epoch, counter, bytes(bad))
+    assert receiver.recv_counter == 0
+    assert receiver.open(epoch, counter, blob) == b"tasking"
+
+
+def test_ratchet_skipped_window_eviction_is_fifo():
+    sender = RatchetSession(root_key=b"k" * 32, role="initiator")
+    receiver = RatchetSession(root_key=b"k" * 32, role="responder")
+    frames = [sender.seal(f"m{i}".encode()) for i in range(67)]
+    epoch, counter, blob = frames[64]
+    assert receiver.open(epoch, counter, blob) == b"m64"
+    assert len(receiver.skipped) == 64
+    epoch, counter, blob = frames[66]
+    assert receiver.open(epoch, counter, blob) == b"m66"
+    assert len(receiver.skipped) == 64
+    with pytest.raises(RatchetError):
+        receiver.open(*frames[0])
+    assert receiver.open(*frames[1]) == b"m1"
+
+
+def test_ratchet_simultaneous_epoch_crossing(monkeypatch):
+    import modules.key_ratchet as kr
+
+    monkeypatch.setattr(kr, "RATCHET_ADVANCE_MESSAGES", 2)
+    sender = kr.RatchetSession(root_key=b"k" * 32, role="initiator")
+    receiver = kr.RatchetSession(root_key=b"k" * 32, role="responder")
+    sender_frames = [sender.seal(f"s{i}".encode()) for i in range(2)]
+    receiver_frames = [receiver.seal(f"r{i}".encode()) for i in range(2)]
+    assert sender.epoch == 1 and receiver.epoch == 1
+    with pytest.raises(RatchetError):
+        sender.open(*receiver_frames[0])
+    with pytest.raises(RatchetError):
+        receiver.open(*sender_frames[0])
+    next_frame = sender.seal(b"epoch1")
+    assert receiver.open(*next_frame) == b"epoch1"
+
+
+def test_ratchet_close_wipes_and_disables():
+    session = RatchetSession(root_key=b"k" * 32, role="initiator")
+    session.close()
+    with pytest.raises(RatchetError):
+        session.seal(b"x")
+    with pytest.raises(RatchetError):
+        session.open(0, 0, b"\x00" * 28)
+    assert all(byte == 0 for byte in session.root_key)
+    assert all(byte == 0 for byte in session.send_chain)
+    assert all(byte == 0 for byte in session.recv_chain)
 
 
 def test_signed_tasking_ledger_and_tamper(tmp_path):
@@ -45,10 +118,11 @@ def test_signed_tasking_ledger_and_tamper(tmp_path):
 
 
 def test_beacon_protocol_session_derives_ratchet_pair():
-    from modules.beacon_protocol import ratchet_for_session, respond_handshake, start_handshake
+    from modules.beacon_protocol import ServerIdentity, ratchet_for_session, respond_handshake, start_handshake
 
-    initiator = start_handshake()
-    reply, server_keys = respond_handshake(initiator.hello())
+    identity = ServerIdentity.generate()
+    initiator = start_handshake(identity.public_bytes)
+    reply, server_keys = respond_handshake(initiator.hello(), identity)
     client_keys = initiator.finish(reply)
     client_ratchet = ratchet_for_session(client_keys, role="initiator")
     server_ratchet = ratchet_for_session(server_keys, role="responder")

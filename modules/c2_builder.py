@@ -34,6 +34,16 @@ from utils import is_exist
 LB2_GO_SOURCE = "sessions/implant/implant_lb2.go"
 
 
+def _resolve_server_pubkey_hex(sessions_dir: str) -> str:
+    """Return the pinned X25519 server public key hex for implant builds."""
+    try:
+        from modules.lazybeacon_server import server_identity_for_config
+
+        return server_identity_for_config({"SESSIONS_DIR": str(sessions_dir or "sessions")}).public_hex()
+    except Exception:
+        return ""
+
+
 def _lb2_enabled() -> bool:
     """Return whether do_c2 compiles the unified post-quantum Go implant."""
     from modules.orchestrator_config import beaconing_config
@@ -784,6 +794,7 @@ chmod +x /tmp/stub && \
             "malleable": malleable,
             "maleable": malleable,  # alias for Go source typo {maleable}
             "protocol": protocol,
+            "server_pubkey": _resolve_server_pubkey_hex(self.sessions_dir),
             "useragent": user_agent,
             "key": aes_key_hex,
             "rat_key": str(load_payload().get("rat_key", "") or ""),

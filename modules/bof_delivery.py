@@ -329,7 +329,7 @@ def beacon_runtime_config(
                 "Mozilla/5.0 (Linux; Android 10; SM-G973F) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36",
                 "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Firefox/120.0",
             ],
-            "verify_tls": False,
+            "verify_tls": True,
         },
         # Desktop captures (bof desktop_vnc snap) stream base64 through
         # the captured output; 256 KiB keeps a half-scale RLE frame intact.

@@ -17,12 +17,29 @@ from modules.beacon_protocol import (
     DIRECTION_C2_TO_BEACON,
     ProtocolError,
     ReplayWindow,
+    ServerIdentity,
     open_frame,
+    parse_ratchet_header,
+    ratchet_for_session,
+    ratchet_header,
     respond_handshake,
     seal_frame,
     start_handshake,
 )
 from modules.beacon_registry import list_beacons, load_catalog, resolve_beacon, validate_catalog
+
+
+def _seal_ratchet(ratchet, payload: bytes, direction: int, aad: bytes = b"") -> bytes:
+    epoch, counter = ratchet.send_coordinates()
+    header = ratchet_header(direction, epoch, counter)
+    _, _, blob = ratchet.seal(payload, aad=header + aad)
+    return header + blob
+
+
+def _open_ratchet(ratchet, frame: bytes, direction: int, aad: bytes = b"") -> bytes:
+    header, got_direction, epoch, counter, blob = parse_ratchet_header(frame)
+    assert got_direction == direction
+    return ratchet.open(epoch, counter, blob, aad=header + aad)
 
 
 def test_registry_catalog_is_valid_and_contains_all_families():
@@ -50,9 +67,10 @@ def test_registry_catalog_is_valid_and_contains_all_families():
 
 
 def test_protocol_hybrid_pq_roundtrip_and_replay_fencing():
-    initiator = start_handshake()
+    identity = ServerIdentity.generate()
+    initiator = start_handshake(identity.public_bytes)
     hello = initiator.hello()
-    reply, server_keys = respond_handshake(hello)
+    reply, server_keys = respond_handshake(hello, identity)
     client_keys = initiator.finish(reply)
     assert client_keys == server_keys
     assert client_keys.kem_suite == "X25519+ML-KEM-768"
@@ -69,14 +87,62 @@ def test_protocol_hybrid_pq_roundtrip_and_replay_fencing():
         open_frame(client_keys, DIRECTION_C2_TO_BEACON, bytes(bad))
 
 
-def test_protocol_rejects_legacy_or_malformed_handshake():
+def test_protocol_server_authentication_fails_closed():
+    identity = ServerIdentity.generate()
+    pin = identity.public_bytes
+    hello = start_handshake(pin).hello()
     with pytest.raises(ProtocolError):
-        respond_handshake(b"not-json")
-    initiator = start_handshake()
+        respond_handshake(hello)
+    reply, _ = respond_handshake(hello, identity)
+    with pytest.raises(ProtocolError):
+        start_handshake().finish(reply)
+    with pytest.raises(ProtocolError):
+        start_handshake(ServerIdentity.generate().public_bytes).finish(reply)
+    parsed = json.loads(reply)
+    missing = dict(parsed)
+    missing.pop("auth")
+    with pytest.raises(ProtocolError):
+        start_handshake(pin).finish(json.dumps(missing).encode())
+    tampered = dict(parsed)
+    raw_auth = bytearray(base64.b64decode(tampered["auth"]))
+    raw_auth[0] ^= 1
+    tampered["auth"] = base64.b64encode(bytes(raw_auth)).decode()
+    with pytest.raises(ProtocolError):
+        start_handshake(pin).finish(json.dumps(tampered).encode())
+    other_hello = start_handshake(pin).hello()
+    mitm_reply, _ = respond_handshake(other_hello, ServerIdentity.generate())
+    with pytest.raises(ProtocolError):
+        start_handshake(pin).finish(mitm_reply)
+    low_hello = json.loads(start_handshake(pin).hello())
+    low_hello["x25519"] = base64.b64encode(b"\x00" * 32).decode()
+    with pytest.raises(ProtocolError):
+        respond_handshake(json.dumps(low_hello).encode(), identity)
+
+
+def test_server_identity_file_is_private_and_rotatable(tmp_path):
+    from modules.beacon_protocol import ServerIdentity
+
+    path = tmp_path / "identity.json"
+    identity = ServerIdentity.load_or_create(path)
+    assert identity.public_bytes != b"\x00" * 32
+    assert path.stat().st_mode & 0o777 == 0o600
+    assert ServerIdentity.load(path).public_bytes == identity.public_bytes
+    rotated = ServerIdentity.load_or_create(path, rotate=True)
+    assert rotated.public_bytes != identity.public_bytes
+    path.chmod(0o644)
+    with pytest.raises(ProtocolError):
+        ServerIdentity.load(path)
+
+
+def test_protocol_rejects_legacy_or_malformed_handshake():
+    identity = ServerIdentity.generate()
+    with pytest.raises(ProtocolError):
+        respond_handshake(b"not-json", identity)
+    initiator = start_handshake(identity.public_bytes)
     hello = json.loads(initiator.hello())
     hello["kem"] = "RSA-1024"
     with pytest.raises(ProtocolError):
-        respond_handshake(json.dumps(hello).encode())
+        respond_handshake(json.dumps(hello).encode(), identity)
 
 
 def test_creator_rejects_legacy_crypto_and_unknown_family():
@@ -119,10 +185,15 @@ def test_creator_descriptor_for_every_beacon_family(tmp_path, beacon_id, platfor
 def test_flask_catalog_create_and_handshake(monkeypatch, tmp_path):
     from lazyc2.blueprints.beacon_creator import beacon_creator_bp
 
+    from lazyc2.security.csrf import CSRFPolicy
+
     monkeypatch.setattr("lazyc2.security.auth.check_auth", lambda u, p: True)
     app = Flask(__name__)
     app.config["TESTING"] = True
     app.config["SESSIONS_DIR"] = str(tmp_path)
+    app.config["LAZYOWN_CSRF_POLICY"] = CSRFPolicy()
+    app.config["LAZYOWN_CSRF_ENABLED_FN"] = lambda: True
+    app.config["LAZYOWN_CSRF_BASIC_AUTH_FN"] = lambda: True
     beacon_creator_bp._got_registered_once = False
     app.register_blueprint(beacon_creator_bp)
     client = app.test_client()
@@ -148,13 +219,19 @@ def test_flask_catalog_create_and_handshake(monkeypatch, tmp_path):
     assert downloaded.get_json()["beacon_id"] == "go_linux"
     deleted = client.delete(f"/api/beacons/created/{filename}", headers=headers)
     assert deleted.status_code == 200
-    hello = start_handshake().hello()
+    from modules.lazybeacon_server import server_identity_for_config
+
+    identity = server_identity_for_config(app.config)
+    initiator = start_handshake(identity.public_bytes)
+    hello = initiator.hello()
     hs = client.post("/api/beacon/handshake", data=hello)
     assert hs.status_code == 200
     body = hs.get_json()
     assert body["session_id"]
     assert "session" not in body and "keys" not in body
     reply = body["reply_b64"]
+    keys = initiator.finish(base64.b64decode(reply))
+    assert keys.kem_suite == "X25519+ML-KEM-768"
 
 
 def _responder(sessions: Path, client_id: str, platform: str, stop: threading.Event) -> None:
@@ -302,13 +379,8 @@ def test_lazybeacon_server_poll_and_report_frames(tmp_path, monkeypatch):
     from flask import Flask
 
     from lazyc2.blueprints.beacon_creator import beacon_creator_bp
-    from modules.beacon_protocol import (
-        DIRECTION_BEACON_TO_C2,
-        DIRECTION_C2_TO_BEACON,
-        open_frame,
-        seal_frame,
-        start_handshake,
-    )
+    from modules.beacon_protocol import start_handshake
+    from modules.lazybeacon_server import server_identity_for_config
 
     monkeypatch.setattr("lazyc2.security.auth.check_auth", lambda u, p: True)
     sessions = tmp_path / "sessions"
@@ -320,7 +392,8 @@ def test_lazybeacon_server_poll_and_report_frames(tmp_path, monkeypatch):
     beacon_creator_bp._got_registered_once = False
     app.register_blueprint(beacon_creator_bp)
     client = app.test_client()
-    initiator = start_handshake()
+    identity = server_identity_for_config(app.config)
+    initiator = start_handshake(identity.public_bytes)
     hs = client.post(
         "/api/beacon/handshake",
         data=initiator.hello(),
@@ -328,7 +401,8 @@ def test_lazybeacon_server_poll_and_report_frames(tmp_path, monkeypatch):
     )
     assert hs.status_code == 200, hs.get_json()
     body = hs.get_json()
-    keys = initiator.finish(body["reply_b64"].encode())
+    keys = initiator.finish(base64.b64decode(body["reply_b64"]))
+    client_ratchet = ratchet_for_session(keys, "initiator")
     sid = body["session_id"]
     poll = client.get(
         f"/api/lazybeacon/poll/{client_id}",
@@ -336,9 +410,9 @@ def test_lazybeacon_server_poll_and_report_frames(tmp_path, monkeypatch):
     )
     assert poll.status_code == 200
     assert poll.mimetype == "application/octet-stream"
-    assert open_frame(keys, DIRECTION_C2_TO_BEACON, poll.data) == b"id"
+    assert _open_ratchet(client_ratchet, poll.data, DIRECTION_C2_TO_BEACON) == b"id"
     report = {"client": client_id, "command": "id", "output": "uid=0(root) gid=0(root)", "cmd_id": ""}
-    frame = seal_frame(keys, DIRECTION_BEACON_TO_C2, 1, json.dumps(report).encode())
+    frame = _seal_ratchet(client_ratchet, json.dumps(report).encode(), DIRECTION_BEACON_TO_C2)
     posted = client.post(
         f"/api/lazybeacon/report/{client_id}",
         data=frame,
@@ -365,7 +439,7 @@ def test_lazybeacon_server_poll_and_report_frames(tmp_path, monkeypatch):
         headers={"X-LazyBeacon-Session": sid},
     )
     assert hooked.status_code == 200
-    assert open_frame(keys, DIRECTION_C2_TO_BEACON, hooked.data) == b"echo hook"
+    assert _open_ratchet(client_ratchet, hooked.data, DIRECTION_C2_TO_BEACON) == b"echo hook"
 
 
 def test_c_beacons_use_lazybeacon_pq_sources():
@@ -381,7 +455,8 @@ def test_c_beacons_use_lazybeacon_pq_sources():
     assert "lb2.h" in template_src and "lb2_send_report" in template_src
     assert 'aes_key_hex = "' not in builder_src
     bsb_src = (bsb_root / "beacons" / "v4" / "beacon.c").read_text(encoding="utf-8")
-    assert "bsb_lb2_handshake" in bsb_src and "lb2_open" in bsb_src and "lb2_seal" in bsb_src
+    assert "bsb_lb2_handshake" in bsb_src
+    assert "lb2_ratchet_open_frame" in bsb_src and "lb2_ratchet_seal_frame" in bsb_src
     bsb_cfg = (bsb_root / "include" / "config.c").read_text(encoding="utf-8")
     assert "protocol" in bsb_cfg and "lazybeacon" in bsb_cfg.lower()
     server_src = (bsb_root / "c2" / "server.py").read_text(encoding="utf-8")

@@ -30,6 +30,7 @@ Usage:
 from __future__ import annotations
 
 import logging
+import os
 import re
 from dataclasses import dataclass, field
 from typing import Any
@@ -125,6 +126,7 @@ class BeaconConfig:
     beacon_family: str = ""
     beacon_platform: str = ""
     allow_legacy_fallback: bool = False
+    server_pubkey_hex: str = ""
 
     def to_gen_beacon_args(self) -> list[str]:
         """Produce CLI arguments for gen_beacon.sh."""
@@ -142,6 +144,7 @@ class BeaconConfig:
             f"--user-agent2={self.user_agent_2 or self.user_agent}",
             f"--user-agent3={self.user_agent_3 or self.user_agent}",
             f"--key={self.xor_key_hex}",
+            f"--server-pubkey={self.server_pubkey_hex}",
             f"--output={self.output_binary}",
         ]
         return args
@@ -171,6 +174,7 @@ class BeaconConfig:
             "protocol_mode": self.protocol_mode,
             "kem_suite": self.kem_suite,
             "cipher_suite": self.cipher_suite,
+            "server_pubkey": self.server_pubkey_hex,
         }
 
     def to_config_json(self) -> dict[str, Any]:
@@ -203,6 +207,7 @@ class BeaconConfig:
                 "cipher": self.cipher_suite,
                 "replay_window": self.replay_window,
                 "allow_legacy_fallback": self.allow_legacy_fallback,
+                "server_pubkey": self.server_pubkey_hex,
             },
             "beacon_family": self.beacon_family,
             "beacon_platform": self.beacon_platform,
@@ -264,6 +269,7 @@ class BeaconConfig:
                 "cipher": self.cipher_suite,
                 "replay_window": self.replay_window,
                 "allow_legacy_fallback": self.allow_legacy_fallback,
+                "server_pubkey": self.server_pubkey_hex,
             },
             "beacon_family": self.beacon_family,
             "beacon_platform": self.beacon_platform,
@@ -315,6 +321,15 @@ class BeaconConfigBuilder:
         user_agent_3 = p.get("user_agent_3", "")
         sleep_ms = int(p.get("sleep", 6)) * 1000
         c2_user, c2_pass = resolve_credentials(p)
+        server_pubkey_hex = str(p.get("server_pubkey") or os.environ.get("LAZYOWN_BEACON_SERVER_PUBKEY") or "").strip()
+        if not server_pubkey_hex:
+            try:
+                from modules.lazybeacon_server import server_identity_for_config
+
+                sessions_dir = str(p.get("sessions_dir") or p.get("SESSIONS_DIR") or os.environ.get("LAZYOWN_SESSIONS_DIR") or "sessions")
+                server_pubkey_hex = server_identity_for_config({"SESSIONS_DIR": sessions_dir}).public_hex()
+            except Exception:
+                server_pubkey_hex = ""
 
         config = BeaconConfig(
             name=beacon_name,
@@ -342,6 +357,7 @@ class BeaconConfigBuilder:
             enable_debug=bool(p.get("enable_c2_implant_debug", False)),
             output_binary=f"{beacon_name}.exe",
             xor_key_hex="0x33",
+            server_pubkey_hex=server_pubkey_hex,
         )
 
         self._inject_profile_engine(config)

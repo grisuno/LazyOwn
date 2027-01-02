@@ -24,11 +24,15 @@ Contracts:
 from __future__ import annotations
 
 import base64
+import hashlib
+import hmac
 import json
+import os
 import secrets
 import threading
 import time
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives import hashes
@@ -51,9 +55,15 @@ DIRECTION_C2_TO_BEACON = 1
 _KEY_INFO = b"lazybeacon/2 session keys"
 _HELLO_DOMAIN = b"lazybeacon/2 hello"
 _REPLY_DOMAIN = b"lazybeacon/2 reply"
+SERVER_AUTH_DOMAIN = b"lazybeacon/2 server auth\x00"
+_SERVER_AUTH_SALT = hashlib.sha256(SERVER_AUTH_DOMAIN).digest()
+SERVER_IDENTITY_FILENAME = ".lazybeacon_server_identity"
 MAX_FRAME_BYTES = 16 * 1024 * 1024
 MAX_COUNTER = (1 << 63) - 1
 HEADER_BYTES = len(FRAME_MAGIC) + 1 + 1 + 8
+RATCHET_FRAME_MAGIC = b"LZB2R"
+RATCHET_FRAME_VERSION = 1
+RATCHET_FRAME_HEADER_BYTES = len(RATCHET_FRAME_MAGIC) + 1 + 1 + 8 + 8
 
 
 class ProtocolError(ValueError):
@@ -220,6 +230,160 @@ def _header(direction: int, counter: int) -> bytes:
     return FRAME_MAGIC + bytes((PROTOCOL_VERSION, direction)) + counter.to_bytes(8, "big")
 
 
+def _parse_pinned_pubkey(value: object) -> bytes:
+    """Parse a pinned 32-byte X25519 server public key, fail closed."""
+    if value is None:
+        raise ProtocolError("pinned server public key required")
+    if isinstance(value, x25519.X25519PublicKey):
+        raw = value.public_bytes_raw()
+    elif isinstance(value, (bytes, bytearray, memoryview)):
+        raw = bytes(value)
+        if len(raw) == 64:
+            try:
+                raw = bytes.fromhex(raw.decode("ascii"))
+            except (UnicodeDecodeError, ValueError):
+                raise ProtocolError("invalid pinned server public key")
+    elif isinstance(value, str):
+        text = value.strip()
+        try:
+            if len(text) == 64:
+                raw = bytes.fromhex(text)
+            else:
+                raw = base64.b64decode(text, validate=True)
+        except Exception as exc:
+            raise ProtocolError("invalid pinned server public key encoding") from exc
+    else:
+        raise ProtocolError("invalid pinned server public key type")
+    if len(raw) != 32:
+        raise ProtocolError("pinned server public key must be 32 bytes")
+    if not any(raw):
+        raise ProtocolError("pinned server public key is all zeros")
+    return raw
+
+
+@dataclass(frozen=True)
+class ServerIdentity:
+    """Long-lived X25519 identity used to authenticate handshake replies."""
+
+    private_key: x25519.X25519PrivateKey
+
+    @classmethod
+    def generate(cls) -> "ServerIdentity":
+        """Return a fresh random server identity."""
+        return cls(x25519.X25519PrivateKey.generate())
+
+    @classmethod
+    def from_private_bytes(cls, raw: bytes) -> "ServerIdentity":
+        """Load an identity from its 32-byte private scalar."""
+        data = bytes(raw)
+        if len(data) != 32 or not any(data):
+            raise ProtocolError("invalid server identity private key")
+        return cls(x25519.X25519PrivateKey.from_private_bytes(data))
+
+    @classmethod
+    def load(cls, path: str | Path) -> "ServerIdentity":
+        """Load an identity file, refusing insecure permissions."""
+        file_path = Path(path)
+        info = file_path.stat()
+        if info.st_mode & 0o077:
+            raise ProtocolError("server identity file permissions must be 0600")
+        raw = file_path.read_bytes()
+        if len(raw) == 32:
+            return cls.from_private_bytes(raw)
+        try:
+            parsed = json.loads(raw.decode("utf-8"))
+        except Exception as exc:
+            raise ProtocolError("invalid server identity file") from exc
+        if not isinstance(parsed, dict) or not isinstance(parsed.get("private_key"), str):
+            raise ProtocolError("invalid server identity file")
+        try:
+            key = bytes.fromhex(parsed["private_key"])
+        except ValueError as exc:
+            raise ProtocolError("invalid server identity private key encoding") from exc
+        return cls.from_private_bytes(key)
+
+    @classmethod
+    def load_or_create(cls, path: str | Path, *, rotate: bool = False) -> "ServerIdentity":
+        """Load an existing identity or create one atomically with mode 0600."""
+        file_path = Path(path)
+        if file_path.exists() and not rotate:
+            return cls.load(file_path)
+        identity = cls.generate()
+        file_path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = file_path.with_name(file_path.name + f".tmp.{secrets.token_hex(4)}")
+        payload = json.dumps(
+            {"private_key": identity.private_bytes.hex()},
+            separators=(",", ":"),
+            sort_keys=True,
+        ).encode("utf-8")
+        fd = os.open(str(tmp), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        try:
+            os.write(fd, payload)
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, file_path)
+        os.chmod(file_path, 0o600)
+        return identity
+
+    @property
+    def private_bytes(self) -> bytes:
+        """Return the raw 32-byte private key."""
+        return self.private_key.private_bytes_raw()
+
+    @property
+    def public_bytes(self) -> bytes:
+        """Return the raw 32-byte public key to pin on beacons."""
+        return self.private_key.public_key().public_bytes_raw()
+
+    def public_hex(self) -> str:
+        """Return the public key as lowercase hex for build configuration."""
+        return self.public_bytes.hex()
+
+
+def _server_auth_input(hello: bytes, server_x_pub: bytes, mlkem_ct: bytes) -> bytes:
+    """Return the exact authenticated transcript for reply authentication."""
+    return (
+        SERVER_AUTH_DOMAIN
+        + PROTOCOL_ID.encode("ascii")
+        + b"\x00"
+        + KEM_SUITE.encode("ascii")
+        + b"\x00"
+        + hello
+        + b"\x00"
+        + server_x_pub
+        + mlkem_ct
+    )
+
+
+def _server_auth_tag(shared_static: bytes, transcript: bytes) -> bytes:
+    """Derive the reply authentication key and return its HMAC tag."""
+    if len(shared_static) != 32 or not any(shared_static):
+        raise ProtocolError("invalid server authentication shared secret")
+    auth_key = HKDF(
+        algorithm=hashes.SHA256(),
+        length=32,
+        salt=_SERVER_AUTH_SALT,
+        info=transcript,
+    ).derive(shared_static)
+    return hmac.new(auth_key, transcript, hashlib.sha256).digest()
+
+
+def _load_json_handshake(raw: bytes, label: str) -> tuple[dict, bytes]:
+    """Decode a JSON handshake message, accepting plain or base64 bytes."""
+    try:
+        data = json.loads(raw.decode("utf-8"))
+        return data, raw
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        try:
+            decoded = base64.b64decode(raw, validate=True)
+            data = json.loads(decoded.decode("utf-8"))
+            return data, decoded
+        except Exception as exc2:
+            raise ProtocolError(f"malformed handshake {label}: {exc}") from exc2
+
+
 class HandshakeInitiator:
     """Client side of the hybrid X25519 + ML-KEM-768 handshake.
 
@@ -228,7 +392,8 @@ class HandshakeInitiator:
     the directional session keys.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, pinned_server_pubkey: object | None = None) -> None:
+        self._pinned = _parse_pinned_pubkey(pinned_server_pubkey) if pinned_server_pubkey is not None else None
         self._x25519_private = x25519.X25519PrivateKey.generate()
         self._mlkem_private = _mlkem_generate_private()
         self._hello: bytes | None = None
@@ -249,44 +414,55 @@ class HandshakeInitiator:
             ).encode("utf-8")
         return self._hello
 
-    def finish(self, reply: bytes | str) -> SessionKeys:
+    def finish(self, reply: bytes | str, pinned_server_pubkey: object | None = None) -> SessionKeys:
         """Consume the server reply and derive the session keys.
 
         Args:
             reply: Raw JSON reply or base64 text of it.
+            pinned_server_pubkey: Optional pinned server X25519 public key
+                overriding the one supplied to the constructor.
 
         Returns:
             The derived :class:`SessionKeys`.
 
         Raises:
             ProtocolError: When the reply is malformed, wrong protocol,
+                missing/invalid reply authentication, no pin is configured,
                 or the KEM exchange fails.
         """
         if self._keys is not None:
             raise ProtocolError("handshake already finished")
+        pin = _parse_pinned_pubkey(pinned_server_pubkey) if pinned_server_pubkey is not None else self._pinned
+        if pin is None:
+            raise ProtocolError("pinned server public key required")
         hello = self.hello()
         raw_reply = reply.encode("utf-8") if isinstance(reply, str) else bytes(reply)
-        try:
-            data = json.loads(raw_reply.decode("utf-8"))
-        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-            try:
-                raw_reply = base64.b64decode(raw_reply)
-                data = json.loads(raw_reply.decode("utf-8"))
-            except Exception as exc2:
-                raise ProtocolError(f"malformed handshake reply: {exc}") from exc2
+        data, raw_reply = _load_json_handshake(raw_reply, "reply")
         if not isinstance(data, dict) or data.get("protocol") != PROTOCOL_ID:
             raise ProtocolError("handshake reply protocol mismatch")
         if data.get("kem") != KEM_SUITE:
             raise ProtocolError("handshake reply KEM mismatch")
         peer_raw = _b64d(data.get("x25519"), "server x25519")
         ct = _b64d(data.get("mlkem768"), "server mlkem ciphertext")
+        auth_raw = _b64d(data.get("auth"), "server auth")
         if len(peer_raw) != 32:
             raise ProtocolError("invalid server X25519 key length")
         if len(ct) != 1088:
             raise ProtocolError("invalid ML-KEM-768 ciphertext length")
+        if len(auth_raw) != 32:
+            raise ProtocolError("invalid server auth tag length")
         try:
+            pinned = x25519.X25519PublicKey.from_public_bytes(pin)
+            shared_static = self._x25519_private.exchange(pinned)
             peer = x25519.X25519PublicKey.from_public_bytes(peer_raw)
             shared_x = self._x25519_private.exchange(peer)
+        except Exception as exc:
+            raise ProtocolError(f"hybrid KEM finish failed: {exc}") from exc
+        transcript = _server_auth_input(hello, peer_raw, ct)
+        expected = _server_auth_tag(shared_static, transcript)
+        if not hmac.compare_digest(auth_raw, expected):
+            raise ProtocolError("server authentication failed")
+        try:
             shared_m = self._mlkem_private.decapsulate(ct)
         except Exception as exc:
             raise ProtocolError(f"hybrid KEM finish failed: {exc}") from exc
@@ -297,26 +473,29 @@ class HandshakeInitiator:
 class HandshakeResponder:
     """Server side of the hybrid X25519 + ML-KEM-768 handshake."""
 
-    def respond(self, hello: bytes | str) -> tuple[bytes, SessionKeys]:
+    def respond(self, hello: bytes | str, identity: ServerIdentity | bytes | None = None) -> tuple[bytes, SessionKeys]:
         """Consume a client hello and return ``(reply_bytes, session_keys)``.
 
         Args:
             hello: Raw JSON hello bytes/text from :class:`HandshakeInitiator`.
+            identity: Server X25519 static identity used to authenticate the
+                reply. Required; omitting it fails closed.
 
         Returns:
             Tuple of server reply bytes and derived :class:`SessionKeys`.
 
         Raises:
-            ProtocolError: When the hello is malformed or KEM operations fail.
+            ProtocolError: When the hello is malformed, identity is missing,
+                or KEM operations fail.
         """
+        if identity is None:
+            raise ProtocolError("server identity required")
+        if isinstance(identity, (bytes, bytearray)):
+            identity = ServerIdentity.from_private_bytes(bytes(identity))
+        if not isinstance(identity, ServerIdentity):
+            raise ProtocolError("invalid server identity")
         raw_hello = hello.encode("utf-8") if isinstance(hello, str) else bytes(hello)
-        try:
-            data = json.loads(raw_hello.decode("utf-8"))
-        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-            try:
-                data = json.loads(base64.b64decode(raw_hello).decode("utf-8"))
-            except Exception as exc2:
-                raise ProtocolError(f"malformed handshake hello: {exc}") from exc2
+        data, raw_hello = _load_json_handshake(raw_hello, "hello")
         if not isinstance(data, dict) or data.get("protocol") != PROTOCOL_ID:
             raise ProtocolError("handshake hello protocol mismatch")
         if data.get("kem") != KEM_SUITE:
@@ -328,18 +507,24 @@ class HandshakeResponder:
         if len(client_m_raw) != 1184:
             raise ProtocolError("invalid ML-KEM-768 public key length")
         server_x = x25519.X25519PrivateKey.generate()
+        server_x_pub = server_x.public_key().public_bytes_raw()
         try:
-            shared_x = server_x.exchange(x25519.X25519PublicKey.from_public_bytes(client_x_raw))
+            client_x_pub = x25519.X25519PublicKey.from_public_bytes(client_x_raw)
+            shared_x = server_x.exchange(client_x_pub)
+            shared_static = identity.private_key.exchange(client_x_pub)
             client_mlkem = _mlkem_public_from_bytes(client_m_raw)
             shared_m, ciphertext = client_mlkem.encapsulate()
         except Exception as exc:
             raise ProtocolError(f"hybrid KEM respond failed: {exc}") from exc
+        transcript = _server_auth_input(raw_hello, server_x_pub, ciphertext)
+        auth = _server_auth_tag(shared_static, transcript)
         reply = json.dumps(
             {
                 "protocol": PROTOCOL_ID,
                 "kem": KEM_SUITE,
-                "x25519": _b64e(server_x.public_key().public_bytes_raw()),
+                "x25519": _b64e(server_x_pub),
                 "mlkem768": _b64e(ciphertext),
+                "auth": _b64e(auth),
             },
             separators=(",", ":"),
             sort_keys=True,
@@ -370,14 +555,53 @@ def ratchet_for_session(keys: SessionKeys, role: str = "initiator"):
     return RatchetSession(root_key=root, role=role)
 
 
-def start_handshake() -> HandshakeInitiator:
-    """Return a fresh handshake initiator."""
-    return HandshakeInitiator()
+def start_handshake(pinned_server_pubkey: object | None = None) -> HandshakeInitiator:
+    """Return a fresh handshake initiator pinned to the server public key."""
+    return HandshakeInitiator(pinned_server_pubkey)
 
 
-def respond_handshake(hello: bytes | str) -> tuple[bytes, SessionKeys]:
-    """Run the server half of a handshake."""
-    return HandshakeResponder().respond(hello)
+def respond_handshake(
+    hello: bytes | str, identity: ServerIdentity | bytes | None = None
+) -> tuple[bytes, SessionKeys]:
+    """Run the server half of a handshake with the static server identity."""
+    return HandshakeResponder().respond(hello, identity)
+
+
+def ratchet_header(direction: int, epoch: int, counter: int) -> bytes:
+    """Build the authenticated transport envelope header for a ratchet frame."""
+    if direction not in (DIRECTION_BEACON_TO_C2, DIRECTION_C2_TO_BEACON):
+        raise ProtocolError(f"invalid direction: {direction!r}")
+    if not 0 <= epoch <= MAX_COUNTER:
+        raise ProtocolError("ratchet epoch out of range")
+    if not 0 <= counter <= MAX_COUNTER:
+        raise ProtocolError("ratchet counter out of range")
+    return (
+        RATCHET_FRAME_MAGIC
+        + bytes((RATCHET_FRAME_VERSION, direction))
+        + epoch.to_bytes(8, "big")
+        + counter.to_bytes(8, "big")
+    )
+
+
+def parse_ratchet_header(frame: bytes) -> tuple[bytes, int, int, int, bytes]:
+    """Validate and split a transport ratchet frame into header and internals."""
+    raw = bytes(frame)
+    if len(raw) < RATCHET_FRAME_HEADER_BYTES + 12 + 16:
+        raise ProtocolError("ratchet frame length invalid")
+    if len(raw) > RATCHET_FRAME_HEADER_BYTES + 12 + 16 + MAX_FRAME_BYTES:
+        raise ProtocolError("ratchet frame length invalid")
+    if raw[:5] != RATCHET_FRAME_MAGIC:
+        raise ProtocolError("ratchet frame magic mismatch")
+    if raw[5] != RATCHET_FRAME_VERSION:
+        raise ProtocolError(f"unsupported ratchet frame version: {raw[5]}")
+    direction = raw[6]
+    if direction not in (DIRECTION_BEACON_TO_C2, DIRECTION_C2_TO_BEACON):
+        raise ProtocolError("ratchet frame direction invalid")
+    epoch = int.from_bytes(raw[7:15], "big")
+    counter = int.from_bytes(raw[15:23], "big")
+    if epoch > MAX_COUNTER or counter > MAX_COUNTER:
+        raise ProtocolError("ratchet frame coordinates out of range")
+    return raw[:RATCHET_FRAME_HEADER_BYTES], direction, epoch, counter, raw[RATCHET_FRAME_HEADER_BYTES:]
 
 
 @dataclass
@@ -581,14 +805,22 @@ __all__ = [
     "MLKEM_PARAMETER_SET",
     "PROTOCOL_ID",
     "PROTOCOL_VERSION",
+    "RATCHET_FRAME_HEADER_BYTES",
+    "RATCHET_FRAME_MAGIC",
+    "RATCHET_FRAME_VERSION",
     "HandshakeInitiator",
     "HandshakeResponder",
     "HandshakeSessions",
     "ProtocolError",
     "ReplayWindow",
+    "SERVER_AUTH_DOMAIN",
+    "SERVER_IDENTITY_FILENAME",
+    "ServerIdentity",
     "SessionKeys",
     "new_counter",
     "open_frame",
+    "parse_ratchet_header",
+    "ratchet_header",
     "ratchet_for_session",
     "respond_handshake",
     "seal_frame",

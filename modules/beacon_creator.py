@@ -244,6 +244,7 @@ def _runtime_config(
     host: str,
     c2_port: int,
     spec: Mapping[str, Any],
+    sessions_dir: str | Path | None = None,
 ) -> dict[str, Any]:
     """Build runtime configuration through the shared config builder."""
     merged = dict(payload)
@@ -251,10 +252,14 @@ def _runtime_config(
     merged["c2_port"] = c2_port
     merged["rhost"] = payload.get("rhost", host)
     merged["line"] = client_id
+    if sessions_dir is not None:
+        merged["sessions_dir"] = str(sessions_dir)
+    server_pubkey_hex = ""
     try:
         from modules.beacon_config_builder import BeaconConfigBuilder
 
         cfg = BeaconConfigBuilder(merged).build(name=client_id)
+        server_pubkey_hex = str(cfg.server_pubkey_hex or "")
         runtime = cfg.to_config_json()
         runtime["name"] = cfg.name
         runtime["client_id"] = client_id
@@ -273,7 +278,9 @@ def _runtime_config(
         "mode": str(protocol.get("mode", "hybrid_pq")),
         "kem": str(protocol.get("kem", "X25519+ML-KEM-768")),
         "cipher": str(protocol.get("cipher", "AES-256-GCM")),
+        "server_pubkey": server_pubkey_hex,
     }
+    runtime["server_pubkey"] = server_pubkey_hex
     runtime["beacon_family"] = str(spec.get("family", ""))
     runtime["platform"] = str(spec.get("platform", ""))
     return runtime
@@ -380,7 +387,9 @@ def create_beacon(
     one_liner = _render(delivery_tpl, context)
     if len(one_liner) > MAX_ONE_LINER_CHARS:
         raise BeaconCreationError("rendered one-liner is too long")
-    runtime = _runtime_config(payload, client_id=client_id, host=lhost, c2_port=c2_port, spec=resolved)
+    runtime = _runtime_config(
+        payload, client_id=client_id, host=lhost, c2_port=c2_port, spec=resolved, sessions_dir=sessions_dir
+    )
     descriptor: dict[str, Any] = {
         "ok": True,
         "beacon_id": beacon_id,

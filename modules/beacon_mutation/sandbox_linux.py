@@ -218,11 +218,18 @@ def prepare_linux_candidate(
     config_source = config_dir / "config.json"
     config_source.write_text(json.dumps(document, indent=2), encoding="utf-8")
 
+    try:
+        from modules.lazybeacon_server import server_identity_for_config
+
+        server_pubkey = server_identity_for_config({"SESSIONS_DIR": str(sessions_dir)}).public_hex()
+    except Exception:
+        server_pubkey = str(payload.get("server_pubkey") or "").strip()
     env = {
         **rendered.env,
         "LAZYOWN_AUTO_CRYPTO": "0",
         "NO_PROXY": "*",
         "no_proxy": "*",
+        "LB2_SERVER_PUBKEY_HEX": server_pubkey,
     }
     tools = str(payload.get("bsb_tools_path") or payload.get("tools_path") or "").strip()
     if tools:

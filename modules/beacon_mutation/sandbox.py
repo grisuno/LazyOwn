@@ -219,7 +219,7 @@ class SandboxBuilder:
         inject_build_nonce(source_dir, rendered.nonce)
         client_id = self._client_id(payload, rendered.params)
         output_name = str(rendered.params.get("output_name") or "beacon.exe")
-        args = self._build_args(payload, rendered.params, workspace, client_id, output_name)
+        args = self._build_args(payload, rendered.params, workspace, client_id, output_name, Path(sessions_dir))
         env = {
             **rendered.env,
             "LAZYOWN_AUTO_CRYPTO": "0",
@@ -304,6 +304,7 @@ class SandboxBuilder:
         workspace: Path,
         client_id: str,
         output_name: str,
+        sessions_dir: Path | None = None,
     ) -> list[str]:
         host = str(payload.get("c2_bind_address", "") or "").strip()
         if is_unspecified_bind(host):
@@ -312,6 +313,15 @@ class SandboxBuilder:
         route = str(params.get("malleable_route") or payload.get("c2_malleable_route") or "/")
         user, password = self._credentials(workspace, payload)
         aes_key = self._aes_key(workspace)
+        server_pubkey = str(payload.get("server_pubkey") or "").strip()
+        if not server_pubkey:
+            try:
+                from modules.lazybeacon_server import server_identity_for_config
+
+                server_dir = str(sessions_dir or (Path.cwd() / "sessions"))
+                server_pubkey = server_identity_for_config({"SESSIONS_DIR": server_dir}).public_hex()
+            except Exception:
+                server_pubkey = ""
         args = [
             "--c2-host",
             host,
@@ -356,6 +366,8 @@ class SandboxBuilder:
                 or payload.get("user_agent")
                 or DEFAULT_USER_AGENT
             ),
+            "--server-pubkey",
+            server_pubkey,
         ]
         if "sleep_base_ms" in params:
             args.extend(["--sleep-base", str(params["sleep_base_ms"])])
